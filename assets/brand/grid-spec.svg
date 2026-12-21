@@ -1,0 +1,208 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" font-family="monospace">
+<rect width="1200" height="720" fill="#1A1B1E"/>
+<rect x="312" y="90" width="48" height="48" fill="#FFC20E" shape-rendering="crispEdges"/>
+<rect x="408" y="138" width="48" height="48" fill="#FF5A1F" shape-rendering="crispEdges"/>
+<rect x="120" y="186" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="168" y="186" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="216" y="186" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="264" y="186" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="312" y="186" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="120" y="234" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="168" y="234" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="216" y="234" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="264" y="234" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="312" y="234" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="360" y="234" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="456" y="234" width="48" height="48" fill="#E5241B" shape-rendering="crispEdges"/>
+<rect x="120" y="282" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="168" y="282" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="312" y="282" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="360" y="282" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="120" y="330" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="168" y="330" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="312" y="330" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="360" y="330" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="120" y="378" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="168" y="378" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="216" y="378" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="264" y="378" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="312" y="378" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="360" y="378" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="120" y="426" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="168" y="426" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="216" y="426" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="264" y="426" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="312" y="426" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="120" y="474" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="168" y="474" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="120" y="522" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="168" y="522" width="48" height="48" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<line x1="120" y1="90" x2="120" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="168" y1="90" x2="168" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="216" y1="90" x2="216" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="264" y1="90" x2="264" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="312" y1="90" x2="312" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="360" y1="90" x2="360" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="408" y1="90" x2="408" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="456" y1="90" x2="456" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="504" y1="90" x2="504" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="90" x2="504" y2="90" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="138" x2="504" y2="138" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="186" x2="504" y2="186" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="234" x2="504" y2="234" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="282" x2="504" y2="282" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="330" x2="504" y2="330" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="378" x2="504" y2="378" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="426" x2="504" y2="426" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="474" x2="504" y2="474" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="522" x2="504" y2="522" stroke="#C3C7CC" stroke-opacity=".35"/>
+<line x1="120" y1="570" x2="504" y2="570" stroke="#C3C7CC" stroke-opacity=".35"/>
+<text x="144.0" y="76" fill="#C3C7CC" font-size="16" text-anchor="middle">0</text>
+<text x="192.0" y="76" fill="#C3C7CC" font-size="16" text-anchor="middle">1</text>
+<text x="240.0" y="76" fill="#C3C7CC" font-size="16" text-anchor="middle">2</text>
+<text x="288.0" y="76" fill="#C3C7CC" font-size="16" text-anchor="middle">3</text>
+<text x="336.0" y="76" fill="#C3C7CC" font-size="16" text-anchor="middle">4</text>
+<text x="384.0" y="76" fill="#C3C7CC" font-size="16" text-anchor="middle">5</text>
+<text x="432.0" y="76" fill="#C3C7CC" font-size="16" text-anchor="middle">6</text>
+<text x="480.0" y="76" fill="#C3C7CC" font-size="16" text-anchor="middle">7</text>
+<text x="104" y="120.0" fill="#C3C7CC" font-size="16" text-anchor="end">0</text>
+<text x="104" y="168.0" fill="#C3C7CC" font-size="16" text-anchor="end">1</text>
+<text x="104" y="216.0" fill="#C3C7CC" font-size="16" text-anchor="end">2</text>
+<text x="104" y="264.0" fill="#C3C7CC" font-size="16" text-anchor="end">3</text>
+<text x="104" y="312.0" fill="#C3C7CC" font-size="16" text-anchor="end">4</text>
+<text x="104" y="360.0" fill="#C3C7CC" font-size="16" text-anchor="end">5</text>
+<text x="104" y="408.0" fill="#C3C7CC" font-size="16" text-anchor="end">6</text>
+<text x="104" y="456.0" fill="#C3C7CC" font-size="16" text-anchor="end">7</text>
+<text x="104" y="504.0" fill="#C3C7CC" font-size="16" text-anchor="end">8</text>
+<text x="104" y="552.0" fill="#C3C7CC" font-size="16" text-anchor="end">9</text>
+<text x="120" y="614" fill="#C3C7CC" font-size="18">8 × 10 cells · 1 cell = whole pixels only</text>
+<text x="620" y="110" fill="#F4F4F2" font-size="26" font-weight="bold">Pockon mark</text>
+<rect x="620" y="150" width="40" height="40" fill="#F4F4F2" stroke="#C3C7CC" stroke-opacity=".5"/>
+<text x="676" y="177" fill="#F4F4F2" font-size="18">#F4F4F2  Paper / letter</text>
+<rect x="620" y="208" width="40" height="40" fill="#FFC20E" stroke="#C3C7CC" stroke-opacity=".5"/>
+<text x="676" y="235" fill="#F4F4F2" font-size="18">#FFC20E  Signal 1</text>
+<rect x="620" y="266" width="40" height="40" fill="#FF5A1F" stroke="#C3C7CC" stroke-opacity=".5"/>
+<text x="676" y="293" fill="#F4F4F2" font-size="18">#FF5A1F  Signal 2</text>
+<rect x="620" y="324" width="40" height="40" fill="#E5241B" stroke="#C3C7CC" stroke-opacity=".5"/>
+<text x="676" y="351" fill="#F4F4F2" font-size="18">#E5241B  Signal 3</text>
+<rect x="620" y="382" width="40" height="40" fill="#1A1B1E" stroke="#C3C7CC" stroke-opacity=".5"/>
+<text x="676" y="409" fill="#F4F4F2" font-size="18">#1A1B1E  Lead / background</text>
+<text x="620" y="454" fill="#C3C7CC" font-size="16">favicon sizes, real pixels shown at 4×</text>
+<rect x="620" y="470" width="64" height="64" fill="#000" stroke="#C3C7CC" stroke-opacity=".3"/>
+<rect x="652" y="482" width="4" height="4" fill="#FFC20E" shape-rendering="crispEdges"/>
+<rect x="660" y="486" width="4" height="4" fill="#FF5A1F" shape-rendering="crispEdges"/>
+<rect x="636" y="490" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="640" y="490" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="644" y="490" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="648" y="490" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="652" y="490" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="636" y="494" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="640" y="494" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="644" y="494" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="648" y="494" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="652" y="494" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="656" y="494" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="664" y="494" width="4" height="4" fill="#E5241B" shape-rendering="crispEdges"/>
+<rect x="636" y="498" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="640" y="498" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="652" y="498" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="656" y="498" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="636" y="502" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="640" y="502" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="652" y="502" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="656" y="502" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="636" y="506" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="640" y="506" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="644" y="506" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="648" y="506" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="652" y="506" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="656" y="506" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="636" y="510" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="640" y="510" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="644" y="510" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="648" y="510" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="652" y="510" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="636" y="514" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="640" y="514" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="636" y="518" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="640" y="518" width="4" height="4" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<text x="620" y="558" fill="#C3C7CC" font-size="16">16 px</text>
+<rect x="724" y="470" width="128" height="128" fill="#000" stroke="#C3C7CC" stroke-opacity=".3"/>
+<rect x="788" y="494" width="8" height="8" fill="#FFC20E" shape-rendering="crispEdges"/>
+<rect x="804" y="502" width="8" height="8" fill="#FF5A1F" shape-rendering="crispEdges"/>
+<rect x="756" y="510" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="764" y="510" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="772" y="510" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="780" y="510" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="788" y="510" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="756" y="518" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="764" y="518" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="772" y="518" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="780" y="518" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="788" y="518" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="796" y="518" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="812" y="518" width="8" height="8" fill="#E5241B" shape-rendering="crispEdges"/>
+<rect x="756" y="526" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="764" y="526" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="788" y="526" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="796" y="526" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="756" y="534" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="764" y="534" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="788" y="534" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="796" y="534" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="756" y="542" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="764" y="542" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="772" y="542" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="780" y="542" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="788" y="542" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="796" y="542" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="756" y="550" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="764" y="550" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="772" y="550" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="780" y="550" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="788" y="550" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="756" y="558" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="764" y="558" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="756" y="566" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="764" y="566" width="8" height="8" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<text x="724" y="622" fill="#C3C7CC" font-size="16">32 px</text>
+<rect x="892" y="470" width="192" height="192" fill="#000" stroke="#C3C7CC" stroke-opacity=".3"/>
+<rect x="988" y="506" width="12" height="12" fill="#FFC20E" shape-rendering="crispEdges"/>
+<rect x="1012" y="518" width="12" height="12" fill="#FF5A1F" shape-rendering="crispEdges"/>
+<rect x="940" y="530" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="952" y="530" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="964" y="530" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="976" y="530" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="988" y="530" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="940" y="542" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="952" y="542" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="964" y="542" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="976" y="542" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="988" y="542" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="1000" y="542" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="1024" y="542" width="12" height="12" fill="#E5241B" shape-rendering="crispEdges"/>
+<rect x="940" y="554" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="952" y="554" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="988" y="554" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="1000" y="554" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="940" y="566" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="952" y="566" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="988" y="566" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="1000" y="566" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="940" y="578" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="952" y="578" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="964" y="578" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="976" y="578" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="988" y="578" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="1000" y="578" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="940" y="590" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="952" y="590" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="964" y="590" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="976" y="590" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="988" y="590" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="940" y="602" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="952" y="602" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="940" y="614" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<rect x="952" y="614" width="12" height="12" fill="#F4F4F2" shape-rendering="crispEdges"/>
+<text x="892" y="686" fill="#C3C7CC" font-size="16">48 px</text>
+</svg>

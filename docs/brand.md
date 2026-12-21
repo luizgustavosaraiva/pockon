@@ -34,6 +34,29 @@ Rules:
 - Silver only for detail: lines, edges, the metal look. Never large flat areas.
 - No gradients on the logo. Matte, solid colors, like painted metal and anodized aluminum.
 
+## Logo
+
+![The Pockon mark on its pixel grid](../assets/brand/grid-spec.png)
+
+A white pixel P with three signal dots leaving its corner: the gadget's screen, switched **on**, in your **pock**et.
+It is drawn on a grid of 8 × 10 cells, and every file is built from that grid by
+[`assets/brand/build.py`](../assets/brand/build.py).
+
+| File | Use |
+|---|---|
+| `assets/brand/logo-dark.svg` | the main logo, on dark backgrounds |
+| `assets/brand/logo-light.svg` | on light backgrounds (the letter in Lead) |
+| `assets/brand/icon.svg` | app icon, avatar, favicon (on Lead) |
+| `assets/brand/png/<name>-<size>.png` | 16, 32, 48, 64, 128, 180, 192, 256, 512 and 1024 px |
+
+Pixel-perfect rules:
+
+- One cell is always a whole number of pixels. Scale by whole numbers only (×2, ×3, ...), never by 1.5.
+- No anti-aliasing and no smoothing: resize with "nearest neighbor". Every exported PNG holds only the palette
+  colors (`magick file.png -format %k info:` gives 5 or fewer).
+- Never redraw the mark: change `GRID` in `build.py` and run it again.
+- The dots always go yellow, orange, red, from the P outwards. Keep at least one cell of empty space around the mark.
+
 ## Boot screen and sound
 
 When the gadget turns on, the logo lights up on a black screen: first the white P, then the three signal dots, one
@@ -48,7 +71,7 @@ at a time, from the one closest to the P outwards (yellow, orange, red). Each do
 
 | Image | File | Size | Where it shows |
 |---|---|---|---|
-| Logo | `assets/brand/logo.svg`, `logo-512.png` | square, 1024 to export | README, avatar, favicon, plugin store |
+| Logo | see [Logo](#logo) | 16 to 1024 | README, avatar, favicon, plugin store |
 | Social preview (cover) | `assets/brand/social-preview.png` | 1280 × 640 | the card when someone shares the repository link (Settings → Social preview) |
 | README hero | `assets/brand/hero.png` | 1600 × 600 | top of the README |
 
@@ -56,56 +79,16 @@ Keep the important content of the social preview inside the central 1200 × 600:
 
 ### Prompts
 
-Written in English because image models follow English best. Generate several, pick one, then redraw the logo as a
-vector (SVG): a generated image is a starting point, not the final logo.
-
-The logo plays with the name: **Pock**et + **on** (switched on), and the letter **P**. Four directions to try:
-
-**Logo A: the P is the power button**
-
-> Premium logo mark for "Pockon", an open-source pocket gadget for AI agents. A bold, geometric capital letter P
-> whose round bowl is drawn as a power symbol: an open ring with a short vertical bar cutting into its top, and the
-> bar continues straight down to become the stem of the P. So the mark reads as both "P" and "on". Rally yellow
-> #FFC20E letter with a thin silver #C3C7CC inner bevel line, a small signal orange #FF5A1F notch where the bar meets
-> the ring, like a lit indicator. Thick confident strokes, squared-off rounded terminals, perfectly balanced negative
-> space, flat vector with crisp edges, centered on near-black #1A1B1E. Feels like a motorsport team badge or a premium
-> power tool brand. Readable at 16 px. No gradients, no 3D, no extra text, no generic square.
-
-**Logo B: the P is the gadget**
-
-> Logo mark: the capital letter P formed by a tiny handheld gadget. The bowl of the P is the device's square screen,
-> with rounded corners and a near-black #1A1B1E display; on the screen, two small rounded rectangles as friendly
-> eyes, one of them a bright rally yellow #FFC20E and the other signal orange #FF5A1F, giving the device a face. The
-> stem of the P is the device's grip, in rally yellow, with three tiny silver #C3C7CC grip lines and a small red
-> #E5241B button on its side. Clean industrial design language, flat vector with one subtle highlight line, bold
-> silhouette, centered on #1A1B1E, works as an app icon. No gradients, no extra text.
-
-**Logo C: switched on in your pocket**
-
-> Logo mark: a stylized jeans back pocket shape (a shield with a pointed bottom) in graphite #2A2C31 with dashed
-> silver #C3C7CC stitching along its edge. A small square gadget peeks out of the pocket's top, its screen glowing
-> rally yellow #FFC20E with a minimal power symbol cut out in near-black. A tiny signal orange #FF5A1F dot on the
-> pocket like a rivet. Bold, simple shapes, flat vector, sporty and playful, centered on #1A1B1E, recognizable as a
-> small icon. No gradients, no realistic fabric texture, no extra text.
-
-**Logo D: the wordmark**
-
-> Wordmark "pockon" in lowercase, a custom bold geometric sans-serif with squared-off rounded corners, paper white
-> #F4F4F2. The first "o" is a tiny square screen with rounded corners, like the gadget seen from the front. The
-> second "o", in "on", is a power symbol in rally yellow #FFC20E, as if the word is switching on. The dot of light on
-> the power symbol in signal orange #FF5A1F. Tight, even letter spacing, strong horizontal rhythm, flat vector on
-> near-black #1A1B1E, lots of empty space. Spell the word exactly: p-o-c-k-o-n.
-
-Tips: generate each direction several times and ask for "logo sheet, 4 variations" to see options side by side. Ask
-for the mark alone first; image models often misspell words, so the wordmark is usually redrawn by hand.
+Written in English because image models follow English best. Generate several and pick one. Never let a generator
+draw the logo: place the real files from `assets/brand/` on top.
 
 **Social preview (cover), 1280 × 640**
 
-> Product banner, 2:1. On the left, large bold text "Pockon" in paper white with "on" in rally yellow #FFC20E, and
-> under it a smaller line in silver #C3C7CC: "The open pocket gadget for AI agents". On the right, a photorealistic
-> small square handheld device in matte near-black anodized aluminum (#1A1B1E) with silver chamfered edges, a rally
-> yellow side button and a tiny signal orange knob, held at a slight three-quarter angle. Its screen shows a simple
-> home screen: a large clock, a round yellow microphone button and two small round icons in orange and red. Studio
+> Product banner, 2:1. Keep the left third completely empty, plain near-black #1A1B1E, for a logo to be placed later.
+> On the right, a photorealistic small square handheld device in matte near-black anodized aluminum (#1A1B1E) with
+> silver chamfered edges, a rally yellow side button and a tiny signal orange knob, held at a slight three-quarter
+> angle. Its screen is black and shows a crisp pixel-art letter P in white with three small square pixels, yellow,
+> orange and red, rising from its top-right corner like a signal. Studio
 > lighting, soft reflections, dark graphite #2A2C31 background with a subtle grid, sporty and technical, like a
 > motorsport instrument. No other text, no brand logos.
 

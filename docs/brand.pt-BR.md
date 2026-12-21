@@ -34,6 +34,30 @@ Regras:
 - Prata só para detalhe: linhas, bordas, o ar de metal. Nunca áreas grandes e chapadas.
 - Sem degradê no logo. Cores sólidas e foscas, como metal pintado e alumínio anodizado.
 
+## Logo
+
+![O símbolo do Pockon na grade de pixels](../assets/brand/grid-spec.png)
+
+Um P branco de pixels com três pontos de sinal saindo do canto: a tela do gadget, ligada (**on**), no seu bolso
+(**pock**et). Ele é desenhado numa grade de 8 × 10 células, e todo arquivo sai dessa grade pelo
+[`assets/brand/build.py`](../assets/brand/build.py).
+
+| Arquivo | Uso |
+|---|---|
+| `assets/brand/logo-dark.svg` | o logo principal, sobre fundo escuro |
+| `assets/brand/logo-light.svg` | sobre fundo claro (a letra em Chumbo) |
+| `assets/brand/icon.svg` | ícone de app, avatar, favicon (sobre Chumbo) |
+| `assets/brand/png/<nome>-<tamanho>.png` | 16, 32, 48, 64, 128, 180, 192, 256, 512 e 1024 px |
+
+Regras de pixel perfeito:
+
+- Uma célula é sempre um número inteiro de pixels. Amplie só por números inteiros (×2, ×3, ...), nunca por 1,5.
+- Sem suavização: redimensione com "vizinho mais próximo". Todo PNG exportado tem só as cores da paleta
+  (`magick arquivo.png -format %k info:` dá 5 ou menos).
+- Nunca redesenhe o símbolo: mude o `GRID` no `build.py` e rode de novo.
+- Os pontos vão sempre amarelo, laranja e vermelho, do P para fora. Deixe pelo menos uma célula de espaço vazio em
+  volta.
+
 ## Tela e som de ligar
 
 Quando o gadget liga, o logo acende numa tela preta: primeiro o P branco, depois os três pontos do sinal, um de cada
@@ -48,7 +72,7 @@ dan", o último mais agudo. Esses três tons são o som do Pockon ligando.
 
 | Imagem | Arquivo | Tamanho | Onde aparece |
 |---|---|---|---|
-| Logo | `assets/brand/logo.svg`, `logo-512.png` | quadrado, 1024 para exportar | README, avatar, favicon, loja de plugins |
+| Logo | veja [Logo](#logo) | 16 a 1024 | README, avatar, favicon, loja de plugins |
 | Capa (prévia social) | `assets/brand/social-preview.png` | 1280 × 640 | o cartão quando alguém compartilha o link do repositório (Settings → Social preview) |
 | Imagem principal do README | `assets/brand/hero.png` | 1600 × 600 | topo do README |
 
@@ -57,5 +81,5 @@ Deixe o conteúdo importante da capa dentro dos 1200 × 600 centrais: alguns sit
 ### Prompts
 
 Os prompts estão em inglês na [versão em inglês desta página](brand.md#prompts), porque os geradores de imagem
-seguem melhor o inglês. Gere várias, escolha uma e depois redesenhe o logo em vetor (SVG): a imagem gerada é um ponto
-de partida, não o logo final.
+seguem melhor o inglês. Gere várias e escolha uma. Nunca deixe o gerador desenhar o
+logo: coloque por cima os arquivos de verdade de `assets/brand/`.
