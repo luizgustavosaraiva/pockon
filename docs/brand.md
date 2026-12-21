@@ -34,6 +34,16 @@ Rules:
 - Silver only for detail: lines, edges, the metal look. Never large flat areas.
 - No gradients on the logo. Matte, solid colors, like painted metal and anodized aluminum.
 
+## Boot screen and sound
+
+When the gadget turns on, the logo lights up on a black screen: first the white P, then the three signal dots, one
+at a time, from the one closest to the P outwards (yellow, orange, red). Each dot plays one tone as it lights:
+"tum, dan, dan", the last one higher. Those three tones are the sound of Pockon turning on.
+
+- The three tones are short, and the third is higher than the second.
+- The sequence must not delay the boot: it plays while the core starts, never in front of it.
+- The tone pitches and the timing will be fixed when the boot screen is built; until then this is the reference.
+
 ## Images
 
 | Image | File | Size | Where it shows |
