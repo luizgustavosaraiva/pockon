@@ -106,6 +106,32 @@ placeholders such as `192.0.2.1` and `example.com`.
 6. A maintainer reviews it. Core, board and schema changes need a maintainer's approval
    ([CODEOWNERS](.github/CODEOWNERS)). Expect questions: they are how we keep the gadget working for everyone.
 
+## How pull requests are merged
+
+`main` is protected. Nobody pushes to it directly, maintainers included: every change goes through a pull request.
+GitHub enforces these rules, so a pull request that doesn't meet them can't be merged:
+
+| Rule | Why |
+|---|---|
+| Every CI check passes: `Firmware (ESP-IDF)`, `Rust plugins (Xtensa)`, `Service prototypes (Bun, Go)`, `Tools (Python)`, `Docs and schemas`, `PR rules` | nothing that breaks a build, a test or the docs reaches `main` |
+| The title follows Conventional Commits (`fix(core): ...`, `docs: ...`) | the title becomes the commit message on `main` and feeds the changelog |
+| Every commit is signed off (`git commit -s`) | the Developer Certificate of Origin: you have the right to contribute the code |
+| One approving review from a code owner | someone who knows that part of the gadget looked at it |
+| A new push dismisses earlier approvals | what was approved is what gets merged |
+| Every review conversation is resolved | no question is left behind |
+| The branch is up to date with `main` | CI ran against what `main` will actually become |
+| Squash merge only, linear history | one commit per pull request on `main`, easy to read and to revert |
+
+After the merge, the branch is deleted automatically.
+
+### Labels and lifecycle
+
+- New issues are triaged by a maintainer and labeled (`bug`, `board`, `plugin`, `documentation`, `good first issue`).
+- An issue labeled `good first issue` is a good place to start. Comment on it before you begin, so two people don't
+  do the same work.
+- A pull request with no activity from its author for 30 days after a review request may be closed. It can be
+  reopened at any time.
+
 ## Running the checks locally
 
 ```sh

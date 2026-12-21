@@ -107,6 +107,33 @@ exemplos como `192.0.2.1` e `example.com`.
 6. Um mantenedor revisa. Mudanças no core, em placas e em esquemas precisam da aprovação de um mantenedor
    ([CODEOWNERS](.github/CODEOWNERS)). Espere perguntas: é assim que o gadget continua funcionando para todos.
 
+## Como os pull requests entram
+
+O `main` é protegido. Ninguém envia direto para ele, nem os mantenedores: toda mudança passa por um pull request. O
+GitHub faz cumprir estas regras, então um pull request que não as cumpre não pode entrar:
+
+| Regra | Por quê |
+|---|---|
+| Todas as verificações do CI passam: `Firmware (ESP-IDF)`, `Rust plugins (Xtensa)`, `Service prototypes (Bun, Go)`, `Tools (Python)`, `Docs and schemas`, `PR rules` | nada que quebre um build, um teste ou a documentação chega ao `main` |
+| O título segue o Conventional Commits (`fix(core): ...`, `docs: ...`) | o título vira a mensagem do commit no `main` e alimenta o changelog |
+| Todo commit é assinado (`git commit -s`) | o Developer Certificate of Origin: você tem o direito de contribuir com o código |
+| Uma revisão aprovando, de um code owner | alguém que conhece aquela parte do gadget olhou |
+| Um envio novo descarta as aprovações anteriores | o que foi aprovado é o que entra |
+| Toda conversa da revisão está resolvida | nenhuma pergunta fica para trás |
+| O branch está em dia com o `main` | o CI rodou contra o que o `main` vai virar de fato |
+| Só squash merge, histórico linear | um commit por pull request no `main`, fácil de ler e de desfazer |
+
+Depois do merge, o branch é apagado sozinho.
+
+### Etiquetas e ciclo de vida
+
+- Issues novas são triadas por um mantenedor e recebem etiquetas (`bug`, `board`, `plugin`, `documentation`,
+  `good first issue`).
+- Uma issue com `good first issue` é um bom lugar para começar. Comente nela antes de começar, para duas pessoas não
+  fazerem o mesmo trabalho.
+- Um pull request sem atividade do autor por 30 dias depois de um pedido de revisão pode ser fechado. Ele pode ser
+  reaberto quando quiser.
+
 ## Rodar as verificações na sua máquina
 
 ```sh
