@@ -5,13 +5,38 @@
 
 #include "pockon/ui.h"
 
+static pk_setup_phase_t phase = PK_SETUP_WAITING;
+static bool fail;
+
 static void status(pk_ui_status_t *st) {
   *st = (pk_ui_status_t){.time_ok = true, .hour = 9, .min = 41, .wday = 6, .mday = 20, .mon = 11, .battery = 80,
                          .wifi = PK_WIFI_CONNECTED, .ssid = "Desktop_F8211567", .ip = "192.168.0.42", .version = "0.1.0",
-                         .board = "Waveshare ESP32-S3-Touch-LCD-1.54"};
+                         .board = "Waveshare ESP32-S3-Touch-LCD-1.54", .saved = 3,
+                         .saved_ssid = {"Desktop_F8211567", "Casa_Visitas", "Escritório"},
+                         .setup = {.phase = phase, .ok = !fail, .ap_ssid = "Pockon-AFC4", .ap_pass = "k7m2p9qx",
+                                   .ssid = "Casa_Visitas"}};
+  snprintf(st->setup.message, sizeof st->setup.message, "%s", fail ? "Não conectou" : "Conectado");
+  snprintf(st->setup.detail, sizeof st->setup.detail, "%s",
+           fail ? "A senha de Casa_Visitas não foi aceita. Tente de novo pela página no celular."
+                : "Casa_Visitas foi salva. Pode fechar a página no celular.");
 }
 
-static const pk_ui_host_t HOST = {.status = status};
+// A stand-in for the board's QR encoder: a 29 x 29 pattern with the three finder squares, enough to check layout.
+static int fake_qr(const char *text, uint8_t *m, int max) {
+  (void)text;
+  int n = 29;
+  if (n > max) return 0;
+  for (int y = 0; y < n; y++)
+    for (int x = 0; x < n; x++) {
+      int fx = x < 7 ? x : x >= n - 7 ? x - (n - 7) : -1, fy = y < 7 ? y : y >= n - 7 ? y - (n - 7) : -1;
+      bool finder = fx >= 0 && fy >= 0 && !(x >= n - 7 && y >= n - 7);
+      m[y * n + x] = finder ? (fx == 0 || fx == 6 || fy == 0 || fy == 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4))
+                            : ((x * 7 + y * 13 + x * y) % 5 < 2);
+    }
+  return n;
+}
+
+static const pk_ui_host_t HOST = {.status = status, .qr = fake_qr};
 static uint16_t px[240 * 240];
 
 static void save(pk_fb_t *fb, const char *dir, const char *name) {
@@ -52,5 +77,10 @@ int main(int argc, char **argv) {
   pk_ui_open("settings", 0), pk_ui_draw(&fb, 0);
   pk_ui_touch(true, 120, 200, 0), pk_ui_touch(true, 120, 150, 50), pk_ui_touch(true, 120, 80, 100);
   pk_ui_draw(&fb, 100), save(&fb, dir, "settings-scrolled"), pk_ui_touch(false, 0, 0, 150);
+  pk_ui_open("wifi-add", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "wifi-add");
+  phase = PK_SETUP_DONE, pk_ui_draw(&fb, 0), save(&fb, dir, "wifi-add-done");
+  fail = true, pk_ui_draw(&fb, 0), save(&fb, dir, "wifi-add-failed"), fail = false;
+  pk_ui_open("wifi", 0), pk_ui_draw(&fb, 0), tap(120, 40 + 66 + 22 + 30, 0), pk_ui_draw(&fb, 0);
+  save(&fb, dir, "wifi-net");
   return 0;
 }

@@ -21,9 +21,16 @@ Everything is drawn by `gadget/src/ui.c` from the same sources as the previews i
 
 - **Buttons:** PWR goes back, held 2.5 s turns off; BOOT goes Home.
 - **Touch:** tap, swipe sideways between Home and the app pages, swipe right to go back, drag to scroll.
-- **Wi-Fi:** joins the networks saved in NVS (a gadget that ran the Charm brings its networks once) and sets the clock
-  from the internet, in Brasília time. Setting up a network by QR comes next.
-- **Measured:** a new screen takes about 4.5 ms to draw and 25 ms to send; 140 KB of internal RAM stay free with Wi-Fi.
+- **Wi-Fi:** remembers up to 5 networks and tries them in turn, newest first (a gadget that ran the Charm brings its
+  networks once), and sets the clock from the internet, in Brasília time. Wi-Fi › a saved network shows it and can
+  forget it.
+- **Adding a network:** Wi-Fi › Adicionar rede opens the gadget's own network (`Pockon-XXXX`, a new password each
+  time) and shows a QR code that joins a phone to it. The phone opens the setup page by itself (every name resolves
+  to the gadget, and unknown addresses redirect to it), lists the networks around, and sends the one chosen; the
+  gadget tries it and shows the result on both screens. Only a network that connected is saved. Leaving the screen
+  closes the gadget's network.
+- **Measured:** a new screen takes about 4.5 ms to draw and 25 ms to send; 85 KB of internal RAM stay free with Wi-Fi
+  connected. (The 140 KB written here before was taken before Wi-Fi had started.)
 
 - **Sounds:** a short click on every tap that does something ("Cliques" in Settings turns it off), a tone at the new
   volume while changing it, and the boot tones when a timer rings. The codec stays on while sounds come close together

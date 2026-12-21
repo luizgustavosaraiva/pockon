@@ -39,6 +39,8 @@
 #include "nvs_flash.h"
 #include "pockon/boot.h"
 #include "pockon/ui.h"
+#include "net.h"
+#include "qrcode.h"
 
 #define VERSION "0.1.0"
 #define BOARD "Waveshare ESP32-S3-Touch-LCD-1.54"
@@ -354,121 +356,6 @@ static void battery_update(void) {
   bat_mv = bat_mv < 1 ? mv : bat_mv * 0.9f + mv * 0.1f;
 }
 
-// ---------------------------------------------------------------- Wi-Fi and the clock
-
-typedef struct { char ssid[33]; char pass[65]; } network_t;  // as the Charm firmware saved them
-
-static struct {
-  pk_wifi_state_t state;
-  char ssid[33], ip[16], why[64];
-  int reason;
-} net;
-static SemaphoreHandle_t net_lock;
-static EventGroupHandle_t net_ev;
-#define NET_UP BIT0
-#define NET_DOWN BIT1
-
-static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
-  if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-    net.reason = ((wifi_event_sta_disconnected_t *)data)->reason;
-    xEventGroupSetBits(net_ev, NET_DOWN);
-  } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-    esp_ip4_addr_t ip = ((ip_event_got_ip_t *)data)->ip_info.ip;
-    xSemaphoreTake(net_lock, portMAX_DELAY);
-    snprintf(net.ip, sizeof net.ip, IPSTR, IP2STR(&ip));
-    net.state = PK_WIFI_CONNECTED, net.why[0] = 0;
-    xSemaphoreGive(net_lock);
-    xEventGroupSetBits(net_ev, NET_UP);
-  }
-}
-
-// Pockon keeps its networks in "pockon"/"wifi". A gadget that ran the Charm firmware brings them from "wifi"/"nets".
-static int load_networks(network_t *nets, int max) {
-  nvs_handle_t h;
-  size_t len = max * sizeof nets[0];
-  if (nvs_open("pockon", NVS_READONLY, &h) == ESP_OK) {
-    esp_err_t e = nvs_get_blob(h, "wifi", nets, &len);
-    nvs_close(h);
-    if (e == ESP_OK) return len / sizeof nets[0];
-  }
-  len = max * sizeof nets[0];
-  if (nvs_open("wifi", NVS_READONLY, &h) != ESP_OK) return 0;
-  esp_err_t e = nvs_get_blob(h, "nets", nets, &len);
-  nvs_close(h);
-  if (e != ESP_OK) return 0;
-  if (nvs_open("pockon", NVS_READWRITE, &h) == ESP_OK) {
-    nvs_set_blob(h, "wifi", nets, len);
-    nvs_commit(h);
-    nvs_close(h);
-    printf("UI wifi: %d network(s) brought from the Charm settings\n", (int)(len / sizeof nets[0]));
-  }
-  return len / sizeof nets[0];
-}
-
-static void set_net(pk_wifi_state_t st, const char *ssid, const char *why) {
-  xSemaphoreTake(net_lock, portMAX_DELAY);
-  net.state = st;
-  if (ssid) snprintf(net.ssid, sizeof net.ssid, "%s", ssid);
-  snprintf(net.why, sizeof net.why, "%s", why ? why : "");
-  xSemaphoreGive(net_lock);
-}
-
-static void reason_words(char *out, size_t n, const char *ssid, int reason) {
-  if (reason == WIFI_REASON_AUTH_FAIL || reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
-      reason == WIFI_REASON_HANDSHAKE_TIMEOUT)
-    snprintf(out, n, "A senha de %s não foi aceita.", ssid);
-  else if (reason == WIFI_REASON_NO_AP_FOUND)
-    snprintf(out, n, "A rede %s não está ao alcance.", ssid);
-  else
-    snprintf(out, n, "%s recusou a conexão (motivo %d).", ssid, reason);
-}
-
-static void wifi_task(void *arg) {
-  network_t nets[5];
-  int n = load_networks(nets, 5);
-  if (!n) {
-    set_net(PK_WIFI_NONE, "", NULL);
-    printf("UI wifi: no saved network\n");
-    vTaskDelete(NULL);
-  }
-  esp_netif_create_default_wifi_sta();
-  wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-  ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-  esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, wifi_event, NULL);
-  esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event, NULL);
-  esp_wifi_set_mode(WIFI_MODE_STA);
-  esp_wifi_start();
-  esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
-  setenv("TZ", TZ, 1);
-  tzset();
-  bool sntp_on = false;
-  for (int i = 0;; i = (i + 1) % n) {
-    wifi_config_t wc = {0};
-    strlcpy((char *)wc.sta.ssid, nets[i].ssid, sizeof wc.sta.ssid);
-    strlcpy((char *)wc.sta.password, nets[i].pass, sizeof wc.sta.password);
-    esp_wifi_set_config(WIFI_IF_STA, &wc);
-    memset(&wc, 0, sizeof wc);
-    set_net(PK_WIFI_CONNECTING, nets[i].ssid, NULL);
-    xEventGroupClearBits(net_ev, NET_UP | NET_DOWN);
-    esp_wifi_connect();
-    EventBits_t b = xEventGroupWaitBits(net_ev, NET_UP | NET_DOWN, false, false, pdMS_TO_TICKS(15000));
-    if (b & NET_UP) {
-      printf("UI wifi: joined %s\n", nets[i].ssid);
-      if (!sntp_on) sntp_on = esp_netif_sntp_init(&sntp) == ESP_OK;
-      xEventGroupClearBits(net_ev, NET_DOWN);
-      xEventGroupWaitBits(net_ev, NET_DOWN, false, false, portMAX_DELAY);  // stays until it drops
-      printf("UI wifi: dropped from %s (reason %d)\n", nets[i].ssid, net.reason);
-    }
-    char why[64];
-    if (b & NET_UP) snprintf(why, sizeof why, "A conexão com %s caiu. Tentando de novo.", nets[i].ssid);
-    else if (b & NET_DOWN) reason_words(why, sizeof why, nets[i].ssid, net.reason);
-    else snprintf(why, sizeof why, "%s não respondeu.", nets[i].ssid);
-    esp_wifi_disconnect();
-    set_net(PK_WIFI_FAILED, nets[i].ssid, why);
-    vTaskDelay(pdMS_TO_TICKS(i == n - 1 ? 10000 : 1000));  // a pause after trying every network
-  }
-}
-
 // ---------------------------------------------------------------- screenshot over USB
 
 // "shot" sent on the USB serial port answers with what the panel shows: "SHOT 240 240", the RGB565 pixels (little
@@ -536,12 +423,25 @@ static void ui_status(pk_ui_status_t *st) {
                          .wday = lt.tm_wday, .mday = lt.tm_mday, .mon = lt.tm_mon,
                          .battery = bat_mv > 1 ? percent_of((int)bat_mv) : -1,
                          .charging = gpio_get_level(CHG_STAT) == 0, .version = VERSION, .board = BOARD};
-  xSemaphoreTake(net_lock, portMAX_DELAY);
-  st->wifi = net.state;
-  memcpy(st->ssid, net.ssid, sizeof st->ssid);
-  memcpy(st->ip, net.ip, sizeof st->ip);
-  memcpy(st->wifi_why, net.why, sizeof st->wifi_why);
-  xSemaphoreGive(net_lock);
+  net_status(st);
+}
+
+// A QR code with Espressif's encoder: it calls back with the finished code, copied out here as modules.
+static uint8_t *qr_out;
+static int qr_max, qr_got;
+
+static void qr_copy(esp_qrcode_handle_t q) {
+  int n = esp_qrcode_get_size(q);
+  qr_got = n <= qr_max ? n : 0;
+  for (int y = 0; y < qr_got; y++)
+    for (int x = 0; x < qr_got; x++) qr_out[y * n + x] = esp_qrcode_get_module(q, x, y);
+}
+
+static int ui_qr(const char *text, uint8_t *modules, int max_side) {
+  esp_qrcode_config_t c = {.display_func = qr_copy, .max_qrcode_version = 10, .qrcode_ecc_level = ESP_QRCODE_ECC_LOW};
+  qr_out = modules, qr_max = max_side, qr_got = 0;
+  if (esp_qrcode_generate(&c, text) != ESP_OK) return 0;
+  return qr_got;
 }
 
 static void play_boot(pk_boot_mode_t mode) {
@@ -596,7 +496,8 @@ static void power_off(void) {
 }
 
 static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume,
-                                  .sound = ui_sound, .power_off = power_off, .save = save_setting};
+                                  .sound = ui_sound, .power_off = power_off, .save = save_setting,
+                                  .wifi_setup = net_setup, .wifi_forget = net_forget, .qr = ui_qr};
 
 // ---------------------------------------------------------------- main loop
 
@@ -615,8 +516,6 @@ void app_main(void) {
   bool touch_sounds = setting("sounds", 1);
   esp_netif_init();
   esp_event_loop_create_default();
-  net_lock = xSemaphoreCreateMutex();
-  net_ev = xEventGroupCreate();
 
   i2c_master_bus_config_t bus = {.i2c_port = I2C_NUM_0, .sda_io_num = I2C_SDA, .scl_io_num = I2C_SCL,
                                  .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7,
@@ -641,7 +540,7 @@ void app_main(void) {
   touch_init();
   battery_init();
   battery_update();
-  xTaskCreatePinnedToCore(wifi_task, "wifi", 6144, NULL, 4, NULL, 0);
+  net_init(VERSION, BOARD);
 
   pk_ui_init(&HOST, brightness, volume, touch_sounds);
   pk_fb_t fb;

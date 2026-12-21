@@ -170,6 +170,13 @@ $("form").onsubmit = async ev => {
     let res;
     if (DEMO) res = await new Promise(r => setTimeout(() => r({ok: true, message: "Conectado. Pode fechar esta página.", detail: "O Pockon voltou para a tela inicial."}), 900));
     else res = await (await fetch("/api/setup", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})).json();
+    // Trying a network takes a while: the gadget answers "pending" at once, and the page asks for the result. The
+    // radio may change channel while it tries, so a missed answer is retried for up to 40 seconds.
+    for (let t = 0; res.pending && t < 40; t++) {
+      await new Promise(r => setTimeout(r, 1000));
+      try { res = await (await fetch("/api/setup/status")).json(); } catch (e) { /* the phone is rejoining */ }
+    }
+    if (res.pending) throw new Error("no result");
     show(res.ok ? "ok" : "error", res.message, res.detail);
   } catch (e) {
     show("error", "O Pockon não respondeu.", "Confira se o celular ainda está na rede do Pockon e tente de novo.");

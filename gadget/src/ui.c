@@ -19,10 +19,10 @@
 
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
-  S_INFO,
+  S_INFO, S_WIFI_NET, S_WIFI_ADD,
 } screen_t;
 
-typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS } action_t;
+typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; } target_t;
 
@@ -32,6 +32,7 @@ static const pk_ui_host_t *host;
 static screen_t screen = S_PAGER, stack[6];
 static int depth, page;  // pager page: 0 Home, 1 and 2 the apps
 static info_t info;
+static char net_pick[33];  // the saved network a Wi-Fi row opened
 static int brightness = 70, volume = 60;
 static bool sounds_on = true;  // a click on every tap
 
@@ -55,18 +56,32 @@ static const int POMO_MIN[] = {25, 5, 15};
 
 // ---------------------------------------------------------------- navigation
 
+// Adding a network keeps the gadget's own network open only while its screen is on.
+static void entering(screen_t s) {
+  if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(true);
+}
+
+static void leaving(screen_t s) {
+  if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
+}
+
 static void go(screen_t s) {
   if (depth < (int)(sizeof stack / sizeof stack[0])) stack[depth++] = screen;
   screen = s, scroll = 0, pressed = -1;
+  entering(s);
 }
 
 static void back(void) {
   pressed = -1;
-  if (depth) screen = stack[--depth];
-  else if (screen == S_PAGER && page) page = 0;
+  if (depth) leaving(screen), screen = stack[--depth];
+  else if (screen != S_PAGER) leaving(screen), screen = S_PAGER;
+  else if (page) page = 0;
 }
 
-static void home(void) { depth = 0, screen = S_PAGER, page = 0, pressed = -1; }
+static void home(void) {
+  leaving(screen);
+  depth = 0, screen = S_PAGER, page = 0, pressed = -1;
+}
 
 static void show_toast(const char *text, const char *icon, uint32_t now) {
   snprintf(toast.text, sizeof toast.text, "%s", text);
@@ -102,7 +117,7 @@ static void pomo_next(uint32_t now) {
 static void run_clocks(uint32_t now) {
   if (tm_.st == T_RUNNING && now >= tm_.end) {
     tm_.st = T_DONE, tm_.rang = 0;
-    depth = 0, screen = S_PAGER;
+    home();
     go(S_TIMER);  // the alert takes the screen, from anywhere
   }
   if (tm_.st == T_DONE && (tm_.rang == 0 || now - tm_.rang >= 3000)) {
@@ -393,30 +408,140 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
   title_bar(fb, "AJUSTES", true, NULL);
 }
 
+// The list of a scrolling screen: everything below the title moves with `scroll`.
+static void list_begin(pk_fb_t *fb, int content) {
+  int view = W - LIST_Y;
+  scroll_max = content > view ? content - view : 0;
+  if (scroll > scroll_max) scroll = scroll_max;
+  if (scroll < 0) scroll = 0;
+  pk_clip(fb, 0, LIST_Y, W, view);
+}
+
+static void list_end(pk_fb_t *fb, int content, const char *title) {
+  pk_unclip(fb);
+  scrollbar(fb, LIST_Y, W - LIST_Y, scroll, content);
+  title_bar(fb, title, true, NULL);  // drawn and hit last: a row under the title never takes its taps
+}
+
 static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
-  title_bar(fb, "WI-FI", true, NULL);
   const char *state = "Sem conexão", *icon = "wifi-off";
   uint16_t sc = C(PAPER);
   if (st->wifi == PK_WIFI_CONNECTED) state = "Conectado", icon = "wifi", sc = C(YELLOW);
   else if (st->wifi == PK_WIFI_CONNECTING) state = "Conectando…", icon = "wifi-searching";
-  else if (!st->ssid[0]) state = "Nenhuma rede";
-  // The state in the card, the network's name whole below it: a name never shares a line with another text.
-  pk_notched(fb, MARGIN, LIST_Y, W - 2 * MARGIN, ROW_H, C(GRAPHITE), 6);
-  pk_art(fb, pk_icon(icon), MARGIN + 12, LIST_Y + (ROW_H - 27) / 2, 3, C(PAPER));
-  pk_text(fb, state, MARGIN + 51, LIST_Y + ROW_H / 2 + 6, &pk_font_17_600, sc, PK_LEFT);
-  int y = 128;
-  if (st->ssid[0]) {
-    pk_text(fb, "Rede", MARGIN, y, &pk_font_14_500, C(DIM), PK_LEFT);
-    y += 22;
-    y += wrapped(fb, st->ssid, MARGIN, y, W - 2 * MARGIN, &pk_font_17_600, C(PAPER), 22, PK_LEFT) * 22 + 4;
-  }
-  const char *why;
+  else if (!st->saved) state = "Nenhuma rede";
   char buf[96];
-  if (st->wifi == PK_WIFI_CONNECTED) snprintf(buf, sizeof buf, "Endereço %s", st->ip), why = buf;
-  else if (st->wifi == PK_WIFI_FAILED && st->wifi_why[0]) why = st->wifi_why;
-  else if (!st->ssid[0]) why = "Nenhuma rede salva. Configurar pelo QR Code chega na próxima versão.";
-  else why = "Procurando a rede.";
-  wrapped(fb, why, MARGIN, y, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_LEFT);
+  const char *why = NULL;
+  if (st->wifi == PK_WIFI_FAILED && st->wifi_why[0]) why = st->wifi_why;
+  else if (!st->saved) why = "Toque em Adicionar rede e siga os passos no celular.";
+  int why_h = why ? 20 * 3 + 8 : 0;  // up to three lines
+  int content = ROW_STEP + 22 + (st->saved + 1) * ROW_STEP + why_h + 6;
+  list_begin(fb, content);
+  int y = LIST_Y - scroll;
+  // The state in a card of its own; names never share a line with another text.
+  pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, C(GRAPHITE), 6);
+  pk_art(fb, pk_icon(icon), MARGIN + 12, y + (ROW_H - 27) / 2, 3, C(PAPER));
+  pk_text(fb, state, MARGIN + 51, y + ROW_H / 2 + 6, &pk_font_17_600, sc, PK_LEFT);
+  y += ROW_STEP;
+  if (why) y += wrapped(fb, why, MARGIN, y + 14, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_LEFT) * 20 + 8;
+  pk_text(fb, st->saved ? "REDES SALVAS" : "", MARGIN, y + 14, &pk_font_14_600, C(DIM), PK_LEFT);
+  y += 22;
+  for (int i = 0; i < st->saved; i++, y += ROW_STEP) {
+    // The network in use has its icon in yellow; the name takes the whole row.
+    bool on = st->wifi == PK_WIFI_CONNECTED && !strcmp(st->saved_ssid[i], st->ssid);
+    char lb[64];
+    pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, is_pressed(MARGIN, y) ? C(RAISED) : C(GRAPHITE), 6);
+    pk_art(fb, pk_icon("wifi"), MARGIN + 12, y + (ROW_H - 27) / 2, 3, on ? C(YELLOW) : C(DIM));
+    pk_text(fb, fit(lb, sizeof lb, st->saved_ssid[i], &pk_font_17_600, W - 2 * MARGIN - 51 - 36), MARGIN + 51,
+            y + ROW_H / 2 + 6, &pk_font_17_600, C(PAPER), PK_LEFT);
+    pk_art(fb, pk_icon("next"), W - MARGIN - 12 - 18, y + (ROW_H - 18) / 2, 2, C(DIM));
+    target(MARGIN, y, W - 2 * MARGIN, ROW_H, A_NET, i);
+  }
+  if (st->saved < PK_WIFI_MAX) {
+    row(fb, y, "Adicionar rede", "plus", NULL, 0, true, A_OPEN, S_WIFI_ADD);
+  } else {
+    snprintf(buf, sizeof buf, "%d de %d", st->saved, PK_WIFI_MAX);
+    pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, C(GRAPHITE), 6);
+    pk_art(fb, pk_icon("plus"), MARGIN + 12, y + (ROW_H - 27) / 2, 3, C(DIM));
+    pk_text(fb, "Limite de redes", MARGIN + 51, y + ROW_H / 2 + 6, &pk_font_17_600, C(DIM), PK_LEFT);
+    pk_text(fb, buf, W - MARGIN - 12, y + ROW_H / 2 + 6, &pk_font_15_500, C(DIM), PK_RIGHT);
+  }
+  list_end(fb, content, "WI-FI");
+}
+
+static void scr_wifi_net(pk_fb_t *fb, const pk_ui_status_t *st) {
+  title_bar(fb, "REDE", true, NULL);
+  bool on = st->wifi == PK_WIFI_CONNECTED && !strcmp(net_pick, st->ssid);
+  int lines = wrapped(fb, net_pick, MARGIN, 72, W - 2 * MARGIN, &pk_font_19_650, C(PAPER), 24, PK_LEFT);
+  char buf[48];
+  if (on) snprintf(buf, sizeof buf, "Em uso · %s", st->ip);
+  else snprintf(buf, sizeof buf, "Salva");
+  pk_text(fb, buf, MARGIN, 72 + lines * 24 + 4, &pk_font_15_500, on ? C(YELLOW) : C(SILVER), PK_LEFT);
+  button(fb, MARGIN, 167, W - 2 * MARGIN, "Esquecer rede", B_DANGER, NULL, A_FORGET, 0);
+}
+
+static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot, const char *head,
+                    const char *body);
+
+static uint8_t qr_mods[57 * 57];
+static char qr_text[112];  // as long as the text scr_wifi_add makes
+static int qr_side;
+
+// Makes the QR code of `text` (only when the text changed) and returns its side in modules.
+static int qr_prepare(const char *text) {
+  if (strcmp(text, qr_text)) {
+    snprintf(qr_text, sizeof qr_text, "%s", text);
+    qr_side = host && host->qr ? host->qr(text, qr_mods, 57) : 0;
+  }
+  return qr_side;
+}
+
+// Draws the prepared QR code: whole blocks of `module` px on paper, with a quiet zone of 2 modules.
+static void draw_qr(pk_fb_t *fb, int x, int y, int module) {
+  int n = qr_side, q = 2 * module, side = n * module + 2 * q;
+  pk_rect(fb, x, y, side, side, C(PAPER));
+  for (int r = 0; r < n; r++)
+    for (int c = 0; c < n; c++)
+      if (qr_mods[r * n + c]) pk_rect(fb, x + q + c * module, y + q + r * module, module, module, C(LEAD));
+}
+
+static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
+  const pk_setup_t *su = &st->setup;
+  title_bar(fb, "ADICIONAR", su->phase != PK_SETUP_TRYING, NULL);
+  char buf[112];
+  switch (su->phase) {
+    case PK_SETUP_OFF:
+    case PK_SETUP_STARTING:
+      message(fb, NULL, pk_icon("wifi-searching"), 6, "Abrindo a rede do Pockon…", "");
+      break;
+    case PK_SETUP_WAITING: {
+      snprintf(buf, sizeof buf, "WIFI:T:WPA;S:%s;P:%s;;", su->ap_ssid, su->ap_pass);
+      int module = 4, side = (qr_prepare(buf) + 4) * module;
+      if (side > 140) module = 3, side = (qr_side + 4) * module;  // a long network name makes a bigger code
+      draw_qr(fb, (W - side) / 2, 44, module);
+      pk_text(fb, "Aponte a câmera do celular", W / 2, 44 + side + 22, &pk_font_15_600, C(PAPER), PK_CENTER);
+      snprintf(buf, sizeof buf, "%s · senha %s", su->ap_ssid, su->ap_pass);
+      pk_text(fb, buf, W / 2, 44 + side + 42, &pk_font_14_500, C(SILVER), PK_CENTER);
+      break;
+    }
+    case PK_SETUP_PHONE:
+      message(fb, NULL, pk_icon("check"), 6, "Celular conectado",
+              "Escolha a rede na página que abriu. Se não abriu, acesse 192.168.4.1.");
+      break;
+    case PK_SETUP_TRYING:
+      snprintf(buf, sizeof buf, "Testando a senha de %s.", su->ssid);
+      message(fb, NULL, pk_icon("wifi-searching"), 6, "Conectando…", buf);
+      break;
+    case PK_SETUP_DONE: {  // compact: the icon, the result, two lines of detail, the button
+      char hb[64];
+      pk_art(fb, pk_icon(su->ok ? "check" : "wifi-off"), W / 2 - 18, 48, 4, su->ok ? C(YELLOW) : C(RED));
+      pk_text(fb, fit(hb, sizeof hb, su->message, &pk_font_18_650, W - 2 * MARGIN), W / 2, 112, &pk_font_18_650,
+              C(PAPER), PK_CENTER);
+      wrapped(fb, su->detail, MARGIN, 136, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 19, PK_CENTER);
+      // A failure is tried again from the page on the phone, which stays open: the detail says so.
+      if (su->ok) button(fb, MARGIN, 167, W - 2 * MARGIN, "OK", B_PRIMARY, NULL, A_BACK, 0);
+      break;
+    }
+  }
 }
 
 static void level_screen(pk_fb_t *fb, const char *title, const char *icon, int value, uint16_t icon_color) {
@@ -512,11 +637,15 @@ static void scr_pomodoro(pk_fb_t *fb, uint32_t now) {
          B_PRIMARY, NULL, A_TOGGLE, 0);
 }
 
+// An icon or picture, a heading and a sentence or two. With a NULL title, the caller drew the title bar.
 static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot, const char *head,
                     const char *body) {
-  title_bar(fb, title, true, NULL);
-  pk_art(fb, art, W / 2 - art->w * dot / 2, 52 + (48 - art->h * dot) / 2, dot, C(DIM));
-  pk_text(fb, head, W / 2, 132, &pk_font_18_650, C(PAPER), PK_CENTER);
+  if (title) title_bar(fb, title, true, NULL);
+  uint16_t color = art && art->w == 9 ? C(YELLOW) : C(DIM);  // a system icon speaks; an app picture stays quiet
+  if (art) pk_art(fb, art, W / 2 - art->w * dot / 2, 52 + (54 - art->h * dot) / 2, dot, color);
+  char hb[64];
+  pk_text(fb, fit(hb, sizeof hb, head, &pk_font_18_650, W - 2 * MARGIN), W / 2, 132, &pk_font_18_650, C(PAPER),
+          PK_CENTER);
   wrapped(fb, body, MARGIN, 158, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_CENTER);
 }
 
@@ -581,6 +710,19 @@ static void act(const target_t *t, uint32_t now) {
       sounds_on = !sounds_on;
       if (host && host->save) host->save("sounds", sounds_on);
       break;
+    case A_NET: {
+      pk_ui_status_t st = {0};
+      if (host && host->status) host->status(&st);
+      if (t->arg >= st.saved) break;
+      snprintf(net_pick, sizeof net_pick, "%s", st.saved_ssid[t->arg]);
+      go(S_WIFI_NET);
+      break;
+    }
+    case A_FORGET:
+      if (host && host->wifi_forget) host->wifi_forget(net_pick);
+      show_toast("Rede esquecida", "check", now);
+      back();
+      break;
     case A_CONFIRM:
       if (host && host->power_off) host->power_off();
       break;
@@ -636,7 +778,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     int dx = x - touch.x0, dy = y - touch.y0;
     if (!touch.moved && (dx * dx + dy * dy > TOUCH_SLOP * TOUCH_SLOP)) {
       touch.moved = true, pressed = -1;
-      touch.scrolling = screen == S_SETTINGS && (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
+      touch.scrolling = (screen == S_SETTINGS || screen == S_WIFI) && (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
     }
     if (touch.scrolling) scroll = touch.scroll0 - dy;
     return;
@@ -695,6 +837,10 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (uint32_t)(st.time_ok ? st.hour * 60 + st.min : -1));
   k = hash(k, (uint32_t)st.battery), k = hash(k, st.charging), k = hash(k, st.wifi);
   for (const char *p = st.ssid; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st.wifi_why; *p; p++) k = hash(k, (uint8_t)*p);
+  for (int i = 0; i < st.saved; i++)
+    for (const char *p = st.saved_ssid[i]; *p; p++) k = hash(k, (uint8_t)*p);
+  k = hash(k, (uint32_t)st.saved), k = hash(k, st.setup.phase), k = hash(k, st.setup.ok);
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
   k = hash(k, toast.text[0] && now < toast.until);
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
@@ -721,6 +867,8 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
       break;
     case S_SETTINGS: scr_settings(fb, &st); break;
     case S_WIFI: scr_wifi(fb, &st); break;
+    case S_WIFI_NET: scr_wifi_net(fb, &st); break;
+    case S_WIFI_ADD: scr_wifi_add(fb, &st); break;
     case S_BRIGHT: level_screen(fb, "BRILHO", "brightness", brightness, C(YELLOW)); break;
     case S_VOLUME: level_screen(fb, "VOLUME", volume ? "speaker" : "mute", volume, C(PAPER)); break;
     case S_ABOUT: scr_about(fb, &st); break;
@@ -744,11 +892,13 @@ bool pk_ui_open(const char *name, uint32_t now) {
       {"settings", S_SETTINGS, 0},  {"wifi", S_WIFI, 0},          {"brightness", S_BRIGHT, 0},
       {"volume", S_VOLUME, 0},      {"about", S_ABOUT, 0},        {"power", S_POWER, 0},
       {"stopwatch", S_STOPWATCH, 0}, {"timer", S_TIMER, 0},       {"pomodoro", S_POMODORO, 0},
-      {"notices", S_NOTICES, 0},    {"assistant", S_INFO, 0}};
+      {"notices", S_NOTICES, 0},    {"assistant", S_INFO, 0},     {"wifi-add", S_WIFI_ADD, 0}};
   (void)now;
   for (size_t i = 0; i < sizeof N / sizeof N[0]; i++)
     if (!strcmp(N[i].name, name)) {
+      leaving(screen);
       depth = 0, screen = N[i].s, page = N[i].page, scroll = 0, info = INFO_ASSISTANT;
+      entering(screen);
       return true;
     }
   return false;

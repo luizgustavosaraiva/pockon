@@ -49,7 +49,8 @@ through two calls:
 ```
 
 The answer is `{"ok": true|false, "message": "…", "detail": "…"}`: one sentence of what happened, one of how to fix
-it. A field's `type` is one of `text`, `url`, `password` or `number`; labels and hints come in the gadget's language.
+it. Trying a network takes up to 15 seconds, so the gadget may answer `{"pending": true, …}` at once; the page then
+asks `GET /api/setup/status` every second, which answers the same way until the result is in. A field's `type` is one of `text`, `url`, `password` or `number`; labels and hints come in the gadget's language.
 A password is never sent back in `GET`.
 
 ## Changing the page

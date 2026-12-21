@@ -9,6 +9,27 @@
 
 typedef enum { PK_WIFI_NONE, PK_WIFI_CONNECTING, PK_WIFI_CONNECTED, PK_WIFI_FAILED } pk_wifi_state_t;
 
+#define PK_WIFI_MAX 5  // networks the gadget remembers
+
+// Adding a network: the gadget opens its own network, shows a QR code that joins a phone to it, and serves the setup
+// page (docs/setup-page.md); the phone sends a network, the gadget tries it.
+typedef enum {
+  PK_SETUP_OFF,
+  PK_SETUP_STARTING,  // opening the gadget's network
+  PK_SETUP_WAITING,   // the QR is on screen, no phone yet
+  PK_SETUP_PHONE,     // a phone joined: the page is open or about to be
+  PK_SETUP_TRYING,    // trying the network the phone sent
+  PK_SETUP_DONE,      // the try is over: ok says how it went
+} pk_setup_phase_t;
+
+typedef struct {
+  pk_setup_phase_t phase;
+  bool ok;
+  char ap_ssid[33], ap_pass[16];  // the gadget's own network, shown and in the QR
+  char ssid[33];                  // the network being tried
+  char message[64], detail[160];  // the result, in words
+} pk_setup_t;
+
 typedef struct {
   bool time_ok;  // false until the clock was set from the network
   int hour, min, sec, wday, mday, mon;  // wday 0 = Sunday, mon 0 = January
@@ -17,7 +38,10 @@ typedef struct {
   pk_wifi_state_t wifi;
   char ssid[33];
   char ip[16];
-  char wifi_why[64];  // why the last try failed, in words
+  char wifi_why[96];  // why the last try failed, in words
+  int saved;                   // networks saved, up to PK_WIFI_MAX
+  char saved_ssid[5][33];
+  pk_setup_t setup;
   const char *version, *board;
 } pk_ui_status_t;
 
@@ -36,6 +60,10 @@ typedef struct {
   void (*sound)(pk_sound_t s);
   void (*power_off)(void);
   void (*save)(const char *key, int value);  // remembers a setting across restarts
+  void (*wifi_setup)(bool on);              // opens or closes the gadget's own network for adding one
+  void (*wifi_forget)(const char *ssid);
+  // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
+  int (*qr)(const char *text, uint8_t *modules, int max_side);
 } pk_ui_host_t;
 
 void pk_ui_init(const pk_ui_host_t *host, int brightness, int volume, bool touch_sounds);

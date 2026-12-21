@@ -47,7 +47,9 @@ duas chamadas:
 {"wifi": {"ssid": "Casa", "password": "…"}, "values": {"agentes.base_url": "https://agentes.chat"}}
 ```
 
-A resposta é `{"ok": true|false, "message": "…", "detail": "…"}`: uma frase do que houve e uma de como resolver. O
+A resposta é `{"ok": true|false, "message": "…", "detail": "…"}`: uma frase do que houve e uma de como resolver.
+Testar uma rede leva até 15 segundos, então o gadget pode responder `{"pending": true, …}` na hora; a página pergunta
+`GET /api/setup/status` a cada segundo, que responde do mesmo jeito até sair o resultado. O
 `type` de um campo é `text`, `url`, `password` ou `number`; rótulos e dicas vêm no idioma do gadget. Uma senha nunca
 volta no `GET`.
 
