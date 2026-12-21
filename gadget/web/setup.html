@@ -168,7 +168,7 @@ $("form").onsubmit = async ev => {
   show("warn", `Conectando em ${body.wifi.ssid}…`, "Isto leva até 20 segundos. O Pockon mostra o resultado na tela dele também.");
   try {
     let res;
-    if (DEMO) res = await new Promise(r => setTimeout(() => r({ok: true, message: "Conectado. Pode fechar esta página.", detail: "O Pockon voltou para a tela inicial."}), 900));
+    if (DEMO) res = await new Promise(r => setTimeout(() => r({ok: true, message: "Conectado", detail: "Casa foi salva. A rede do Pockon fecha e o celular volta para a dele."}), 900));
     else res = await (await fetch("/api/setup", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})).json();
     // Trying a network takes a while: the gadget answers "pending" at once, and the page asks for the result. The
     // radio may change channel while it tries, so a missed answer is retried for up to 40 seconds.

@@ -45,6 +45,8 @@ static EventGroupHandle_t ev;
 #define TRY BIT4    // a network from the phone waits to be tried
 
 static network_t trying;  // the network the phone sent
+static QueueHandle_t setup_q;  // opens and closes the setup (setup_task)
+typedef enum { SETUP_OPEN, SETUP_CLOSE, SETUP_DONE } setup_cmd_t;
 static httpd_handle_t http;
 static int dns_sock = -1;
 static TaskHandle_t dns_task_h;
@@ -176,8 +178,8 @@ static void try_from_phone(void) {
   net.setup.phase = PK_SETUP_DONE, net.setup.ok = b & UP;
   if (b & UP) {
     snprintf(net.setup.message, sizeof net.setup.message, "Conectado");
-    snprintf(net.setup.detail, sizeof net.setup.detail, "%s foi salva. Pode fechar a página no celular.",
-             trying.ssid);
+    snprintf(net.setup.detail, sizeof net.setup.detail,
+             "%s foi salva. A rede do Pockon fecha e o celular volta para a dele.", trying.ssid);
     net.state = PK_WIFI_CONNECTED, net.why[0] = 0;
   } else {
     if (b & DOWN) reason_words(why, sizeof why, trying.ssid, net.reason);
@@ -192,6 +194,8 @@ static void try_from_phone(void) {
     remember(&trying);
     xSemaphoreGive(lock);
     printf("UI wifi: added %s\n", trying.ssid);
+    setup_cmd_t done = SETUP_DONE;
+    xQueueSend(setup_q, &done, 0);
   }
   memset(trying.pass, 0, sizeof trying.pass);
 }
@@ -433,26 +437,37 @@ static void setup_start(void) {
   printf("UI setup: network %s open\n", su.ap_ssid);
 }
 
-static void setup_stop(void) {
+// Closes the gadget's network. `keep_result`: the screen keeps showing how the try went (closing by itself after a
+// network was added); otherwise the setup is forgotten (the person left the screen).
+static void setup_stop(bool keep_result) {
   if (http) httpd_stop(http), http = NULL;
   if (dns_sock >= 0) shutdown(dns_sock, SHUT_RDWR), close(dns_sock), dns_sock = -1;
   esp_wifi_set_mode(WIFI_MODE_STA);
-  xSemaphoreTake(lock, portMAX_DELAY);
-  memset(&net.setup, 0, sizeof net.setup);
-  xSemaphoreGive(lock);
-  printf("UI setup: closed\n");
+  if (!keep_result) {
+    xSemaphoreTake(lock, portMAX_DELAY);
+    memset(&net.setup, 0, sizeof net.setup);
+    xSemaphoreGive(lock);
+  }
+  printf("UI setup: closed%s\n", keep_result ? " (network added)" : "");
 }
 
-static QueueHandle_t setup_q;
+#define CLOSE_AFTER_OK_MS 5000  // the page on the phone shows "Conectado" (it asks every second), then the network
+                                // closes and the phone goes back to its own
 
 // The setup opens and closes in its own task: starting the server and the access point takes a moment, and the
 // screen must not wait for it.
 static void setup_task(void *arg) {
-  bool on;
+  setup_cmd_t cmd;
   for (;;)
-    if (xQueueReceive(setup_q, &on, portMAX_DELAY)) {
-      if (on && !http) setup_start();
-      else if (!on && http) setup_stop();
+    if (xQueueReceive(setup_q, &cmd, portMAX_DELAY)) {
+      if (cmd == SETUP_OPEN && !http) setup_start();
+      else if (cmd == SETUP_CLOSE && http) setup_stop(false);
+      else if (cmd == SETUP_DONE && http) {
+        vTaskDelay(pdMS_TO_TICKS(CLOSE_AFTER_OK_MS));
+        setup_cmd_t next;  // left the screen meanwhile: forget it all; opened again: leave it open
+        if (xQueuePeek(setup_q, &next, 0) && next == SETUP_OPEN) continue;
+        if (http) setup_stop(true);
+      }
     }
 }
 
@@ -462,7 +477,8 @@ void net_setup(bool on) {
     net.setup.phase = PK_SETUP_STARTING;
     xSemaphoreGive(lock);
   }
-  xQueueSend(setup_q, &on, 0);
+  setup_cmd_t cmd = on ? SETUP_OPEN : SETUP_CLOSE;
+  xQueueSend(setup_q, &cmd, 0);
 }
 
 // ---------------------------------------------------------------- status and start
@@ -490,7 +506,7 @@ void net_init(const char *version, const char *board) {
   version_ = version, board_ = board;
   lock = xSemaphoreCreateMutex();
   ev = xEventGroupCreate();
-  setup_q = xQueueCreate(2, sizeof(bool));
+  setup_q = xQueueCreate(4, sizeof(setup_cmd_t));
   load();
   esp_netif_create_default_wifi_sta();
   ap_netif = esp_netif_create_default_wifi_ap();

@@ -16,7 +16,8 @@ looks like the gadget.
    gadget answers every address with it), or the person opens `http://192.168.4.1`.
 3. The person picks a network, types the password and taps **Connect**.
 4. The gadget tries the network and tells the result on the page and on its own screen. On success it closes its
-   network and goes back to Home. On failure it says why (wrong password, network out of reach, no internet) and
+   network 5 seconds later, once the page has shown "Conectado", and the phone goes back to its own Wi-Fi by
+   itself; the gadget's screen keeps the result until OK. On failure it says why (wrong password, network out of reach, no internet) and
    keeps the page open.
 
 ## What the core gives, and what a plugin adds

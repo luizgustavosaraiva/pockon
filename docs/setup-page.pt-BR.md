@@ -15,8 +15,9 @@ tem a cara do gadget.
 2. A câmera do celular lê o QR e entra nessa rede. O celular abre a página sozinho (o gadget responde qualquer
    endereço com ela), ou a pessoa abre `http://192.168.4.1`.
 3. A pessoa escolhe a rede, digita a senha e toca em **Conectar**.
-4. O gadget tenta a rede e mostra o resultado na página e na tela dele. Se der certo, fecha a rede própria e volta ao
-   Início. Se falhar, diz o motivo (senha errada, rede fora de alcance, sem internet) e mantém a página aberta.
+4. O gadget tenta a rede e mostra o resultado na página e na tela dele. Se der certo, fecha a rede própria 5 segundos
+   depois, quando a página já mostrou "Conectado", e o celular volta sozinho para o Wi-Fi dele; a tela do gadget
+   mostra o resultado até o OK. Se falhar, diz o motivo (senha errada, rede fora de alcance, sem internet) e mantém a página aberta.
 
 ## O que é do core e o que o plugin acrescenta
 
