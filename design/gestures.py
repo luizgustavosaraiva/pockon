@@ -26,7 +26,7 @@ def quick_square():
         s.pixels(icons.SYSTEM[icon if on or off is None else off], x + w // 2 - 13, y + h // 2 - 13, 3,
                  C["lead"] if on else C["paper"])
         s.text(label, x + w // 2, y + h + 17, 14, C["paper"], 600, "middle")
-    s.rect(102, 228, 36, 3, C["dim"])
+    s.grip = True
     return s
 
 
@@ -45,7 +45,7 @@ def quick_round():
         g, dot = icons.SYSTEM[icon if on or off is None else off], 6
         s.pixels(g, x - 27, y - 38, dot, color)
         s.text(label, x, y + 40, rnd.F(14), C["dim"] if on is False else C["paper"], 600, "middle")
-    s.rect(L.cx - 26, L.h - 24, 52, 4, C["dim"])
+    s.grip = True
     return s
 
 

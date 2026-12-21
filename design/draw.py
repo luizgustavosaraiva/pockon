@@ -10,6 +10,7 @@ LETTER = {"d": COLOR["dim"], "s": COLOR["silver"], "y": COLOR["yellow"], "o": CO
 class Svg:
     def __init__(self, w, h, bg=COLOR["black"], layout=REFERENCE):
         self.w, self.h, self.L, self.parts = w, h, layout, []
+        self.grip = False  # the mark at the bottom: drag up to the apps (drawn last, over a list)
         if bg:
             self.rect(0, 0, w, h, bg)
 
@@ -60,5 +61,12 @@ class Svg:
         self.parts.append(s)
 
     def svg(self):
+        if self.grip:
+            L, self.grip = self.L, False
+            w, h = L.px(36), L.px(3)
+            y = L.h - L.px(16 if L.round else 5)
+            over = h if L.round else L.px(2)
+            self.rect(L.w // 2 - w // 2 - h, y - over, w + 2 * h, L.h - y + h, COLOR["black"])
+            self.rect(L.w // 2 - w // 2, y, w, h, COLOR["dim"])
         return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
                 f'viewBox="0 0 {self.w} {self.h}" shape-rendering="crispEdges">' + "".join(self.parts) + "</svg>\n")

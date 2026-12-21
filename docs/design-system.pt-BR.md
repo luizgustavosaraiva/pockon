@@ -136,10 +136,13 @@ Tela apaga e Desligamento.
 
   A borda tem uns 2,8 mm (a do círculo, na tela redonda); um arrasto que começa mais para dentro rola a lista como
   antes. O Início e o acesso rápido não têm lista: neles esses arrastos começam em qualquer lugar.
-- **As telas andam com o dedo.** O acesso rápido desce, os apps sobem, as páginas vão para o lado juntas, e voltar puxa
-  a tela para a direita, de cima da anterior. Uma linha marca a borda que se move (preto sobre preto não apareceria).
-  Ao soltar, o movimento termina sozinho em até 0,2 s; voltar o dedo antes de soltar desiste. A tela só muda ao soltar.
-  Um toque ainda abre na hora, sem animação.
+- **As telas andam com o dedo, em profundidade.** A tela que sai vai para o fundo: diminui e escurece até sumir, e a
+  outra vem por cima. O acesso rápido desce, os apps sobem, voltar puxa a tela para a direita enquanto a anterior volta
+  para a frente, e as páginas de apps passam lado a lado. Não há linha entre duas telas: a borda é suave. Ao soltar, o
+  movimento termina sozinho em até 0,2 s; voltar o dedo antes de soltar desiste. A tela só muda ao soltar. Um toque
+  ainda abre na hora, sem animação.
+- **O tracinho embaixo** (36 × 3, cinza) diz "me arraste para cima". Fica em toda tela em que isso funciona, também
+  sobre uma lista, e não aparece no Início, nos apps, numa aprovação nem num timer tocando.
 - Uma aprovação que espera resposta e um timer tocando ficam: nenhum gesto fecha ou cobre os dois.
 - **Acesso rápido:** Wi-Fi, Som e Economia são interruptores, amarelos quando ligados; Brilho, Volume e Ajustes abrem a
   tela de cada um. Quadrada: blocos. Redonda: ícones em círculo em volta da hora e da bateria. Som desligado cala

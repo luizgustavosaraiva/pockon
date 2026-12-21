@@ -16,13 +16,53 @@ void pk_window(pk_fb_t *fb, int ox, int oy, int x, int y, int w, int h) {
   fb->ox = ox, fb->oy = oy;
   fb->wx0 = x < 0 ? 0 : x, fb->wy0 = y < fb->y0 ? fb->y0 : y;
   fb->wx1 = x + w > fb->w ? fb->w : x + w, fb->wy1 = y + h > fb->y1 ? fb->y1 : y + h;
+  fb->scale = fb->fade = 256, fb->feather = 0;
+  fb->fx0 = x, fb->fy0 = y, fb->fx1 = x + w, fb->fy1 = y + h;
   pk_unclip(fb);
+}
+
+void pk_depth(pk_fb_t *fb, int scale, int fade, int feather) {
+  fb->scale = scale, fb->fade = fade < 0 ? 0 : fade > 256 ? 256 : fade, fb->feather = feather;
+  fb->lx0 = fb->fx0 > 0 ? fb->fx0 + feather : 0, fb->lx1 = fb->fx1 < fb->w ? fb->fx1 - feather : fb->w;
+  if (fb->fade == 0) fb->wx1 = fb->wx0;  // nothing to see: nothing to draw
+  pk_unclip(fb);
+}
+
+// Where a point of the screen being drawn falls on the glass.
+static inline int at_x(const pk_fb_t *fb, int x) {
+  return fb->ox + (fb->scale == 256 ? x : fb->w / 2 + (((x - fb->w / 2) * fb->scale) >> 8));
+}
+static inline int at_y(const pk_fb_t *fb, int y) {
+  return fb->oy + (fb->scale == 256 ? y : fb->h / 2 + (((y - fb->h / 2) * fb->scale) >> 8));
+}
+static inline bool plain(const pk_fb_t *fb) { return fb->fade == 256 && !fb->feather; }
+
+// The light at `v`, 0..256, between two sides; a side on the glass's own edge is not softened.
+static int soft(int v, int lo, int hi, int size, int feather) {
+  int d = feather;
+  if (lo > 0 && v - lo < d) d = v - lo;
+  if (hi < size && hi - 1 - v < d) d = hi - 1 - v;
+  return d >= feather ? 256 : d <= 0 ? 0 : d * 256 / feather;
+}
+static inline int light_y(const pk_fb_t *fb, int y) {
+  return fb->feather ? fb->fade * soft(y, fb->fy0, fb->fy1, fb->h, fb->feather) >> 8 : fb->fade;
+}
+static inline int light_x(const pk_fb_t *fb, int x) {
+  return fb->feather && (x < fb->lx0 || x >= fb->lx1) ? soft(x, fb->fx0, fb->fx1, fb->w, fb->feather) : 256;
+}
+static inline uint16_t dim(uint16_t c, int light) {
+  if (light >= 256) return c;
+  // Rounded, not cut: cutting takes more from red and blue (5 bits) than from green (6), and grays turn green.
+  uint32_t l = (uint32_t)(light >> 3);
+  uint32_t rb = (((c & 0xF81Fu) * l + 0x8010u) >> 5) & 0xF81Fu, g = (((c & 0x07E0u) * l + 0x0200u) >> 5) & 0x07E0u;
+  return (uint16_t)(rb | g);
 }
 
 static inline uint16_t *row_px(pk_fb_t *fb, int y) { return fb->px + (y - fb->y0) * fb->w; }
 
 void pk_clip(pk_fb_t *fb, int x, int y, int w, int h) {
-  x += fb->ox, y += fb->oy;
+  int right = at_x(fb, x + w), bottom = at_y(fb, y + h);
+  x = at_x(fb, x), y = at_y(fb, y), w = right - x, h = bottom - y;
   fb->cx0 = x < fb->wx0 ? fb->wx0 : x, fb->cy0 = y < fb->wy0 ? fb->wy0 : y;
   fb->cx1 = x + w > fb->wx1 ? fb->wx1 : x + w, fb->cy1 = y + h > fb->wy1 ? fb->wy1 : y + h;
 }
@@ -37,12 +77,25 @@ void pk_fill(pk_fb_t *fb, uint16_t color) {
 }
 
 void pk_rect(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color) {
-  x += fb->ox, y += fb->oy;
+  int right = at_x(fb, x + w), bottom = at_y(fb, y + h);
+  x = at_x(fb, x), y = at_y(fb, y), w = right - x, h = bottom - y;
   int x0 = x < fb->cx0 ? fb->cx0 : x, y0 = y < fb->cy0 ? fb->cy0 : y;
   int x1 = x + w > fb->cx1 ? fb->cx1 : x + w, y1 = y + h > fb->cy1 ? fb->cy1 : y + h;
   for (int yy = y0; yy < y1; yy++) {
     uint16_t *p = row_px(fb, yy);
-    for (int xx = x0; xx < x1; xx++) p[xx] = color;
+    if (plain(fb)) {
+      for (int xx = x0; xx < x1; xx++) p[xx] = color;
+      continue;
+    }
+    uint16_t c = dim(color, light_y(fb, yy));
+    if (!c) {
+      memset(p + x0, 0, (size_t)(x1 > x0 ? x1 - x0 : 0) * 2);
+      continue;
+    }
+    int xx = x0, end = x1 < fb->lx1 ? x1 : fb->lx1;
+    for (; xx < x1 && xx < fb->lx0; xx++) p[xx] = dim(c, light_x(fb, xx));
+    for (; xx < end; xx++) p[xx] = c;
+    for (; xx < x1; xx++) p[xx] = dim(c, light_x(fb, xx));
   }
 }
 
@@ -83,7 +136,7 @@ static uint16_t letter_color(char ch, uint16_t base) {
 }
 
 static void rows_at(pk_fb_t *fb, const char *const *rows, int n, int x, int y, int dot, uint16_t color) {
-  if (y + fb->oy >= fb->cy1 || y + fb->oy + n * dot <= fb->cy0) return;
+  if (at_y(fb, y) >= fb->cy1 || at_y(fb, y + n * dot) <= fb->cy0) return;
   for (int r = 0; r < n; r++)
     for (int c = 0; rows[r][c]; c++)
       if (rows[r][c] != '.') pk_rect(fb, x + c * dot, y + r * dot, dot, dot, letter_color(rows[r][c], color));
@@ -183,8 +236,7 @@ int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16
   int w = pk_text_width(s, f);
   if (anchor == PK_CENTER) x -= w / 2;
   else if (anchor == PK_RIGHT) x -= w;
-  x += fb->ox, y += fb->oy;
-  if (y - 2 * f->size >= fb->cy1 || y + f->size <= fb->cy0) return w;  // nothing of it here
+  if (at_y(fb, y - 2 * f->size) >= fb->cy1 || at_y(fb, y + f->size) <= fb->cy0) return w;  // nothing of it here
   int pen16 = x * 16;
   uint32_t cp;
   while ((cp = pk_utf8_next(&s))) {
@@ -192,15 +244,18 @@ int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16
     if (!g) continue;
     int gx = (pen16 + 8) / 16 + g->x, gy = y + g->y;
     const uint8_t *bits = f->bits + g->off;
-    for (int r = 0; r < g->h; r++) {
-      int yy = gy + r;
-      if (yy < fb->cy0 || yy >= fb->cy1) continue;
+    // Smaller, some of the glyph's rows and columns fall on the same pixel: the last one stays.
+    int step = fb->scale == 256 ? 256 : 65536 / fb->scale;  // of the glyph, for a pixel of the glass, in 1/256
+    int x0 = at_x(fb, gx), y0 = at_y(fb, gy), x1 = at_x(fb, gx + g->w), y1 = at_y(fb, gy + g->h);
+    for (int yy = y0 < fb->cy0 ? fb->cy0 : y0; yy < y1 && yy < fb->cy1; yy++) {
+      int r = (yy - y0) * step >> 8;
+      if (r >= g->h) r = g->h - 1;
       uint16_t *row = row_px(fb, yy);
-      for (int c = 0; c < g->w; c++) {
-        int xx = gx + c, i = r * g->w + c;
-        if (xx < fb->cx0 || xx >= fb->cx1) continue;
+      uint16_t c = plain(fb) ? color : dim(color, light_y(fb, yy));
+      for (int xx = x0 < fb->cx0 ? fb->cx0 : x0; xx < x1 && xx < fb->cx1; xx++) {
+        int col = (xx - x0) * step >> 8, i = r * g->w + (col < g->w ? col : g->w - 1);
         int a = (i & 1) ? bits[i >> 1] & 15 : bits[i >> 1] >> 4;
-        if (a) row[xx] = blend(row[xx], color, a);
+        if (a) row[xx] = blend(row[xx], fb->feather ? dim(c, light_x(fb, xx)) : c, a);
       }
     }
     pen16 += g->adv16;

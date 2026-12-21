@@ -43,6 +43,18 @@ typedef struct { int x, y, w, h; action_t act; int arg; } target_t;
 typedef enum { INFO_ASSISTANT, INFO_ALARM, INFO_REMINDERS } info_t;
 
 static const pk_ui_host_t *host;
+// What the host says now. It is over a kilobyte: one copy for whoever asks, not one on the stack of each, and in the
+// slow memory where the board has it (the host's build defines PK_SLOW_RAM). The next call fills it again.
+#ifndef PK_SLOW_RAM
+#define PK_SLOW_RAM
+#endif
+static const pk_ui_status_t *status_now(void) {
+  static PK_SLOW_RAM pk_ui_status_t st;
+  st = (pk_ui_status_t){.battery = -1, .version = "", .board = ""};
+  if (host && host->status) host->status(&st);
+  return &st;
+}
+
 static screen_t screen = S_PAGER, stack[6];
 static int stack_scroll[6];  // where each list under this screen was
 static int depth, page;  // pager page: 0 Home, then the apps
@@ -701,7 +713,6 @@ static void scr_quick(pk_fb_t *fb, const pk_ui_status_t *st) {
       pk_text(fb, t, x + side + P(7), H / 2 + P(27), FONT(17_600), C(SILVER), PK_LEFT);
     }
   }
-  pk_rect(fb, W / 2 - P(18), H - ALT(P(12), P(20)), P(36), P(3), C(DIM));
 }
 
 // A row opens a screen, or is a switch (`toggle`: the action that flips it).
@@ -1499,10 +1510,9 @@ static void act(const target_t *t, uint32_t now) {
       if (host && host->save) host->save("saver", saver);
       break;
     case A_NET: {
-      pk_ui_status_t st = {0};
-      if (host && host->status) host->status(&st);
-      if (t->arg >= st.saved) break;
-      snprintf(net_pick, sizeof net_pick, "%s", st.saved_ssid[t->arg]);
+      const pk_ui_status_t *st = status_now();
+      if (t->arg >= st->saved) break;
+      snprintf(net_pick, sizeof net_pick, "%s", st->saved_ssid[t->arg]);
       go(S_WIFI_NET);
       break;
     }
@@ -1731,33 +1741,32 @@ bool pk_ui_tick(uint32_t now) {
   run_clocks(now);
   hold_step(now);
   if (slide.on && slide.settling && now - slide.t0 >= slide.ms) slide.on = false;
-  pk_ui_status_t st = {0};
-  if (host && host->status) host->status(&st);
+  const pk_ui_status_t *st = status_now();
   bool was_ringing = find.on;
-  find_check(&st.cloud, now);
+  find_check(&st->cloud, now);
   if (find.on && !was_ringing) pk_ui_wake(now);  // news from the service lights the screen
-  message_check(&st.cloud, now);
+  message_check(&st->cloud, now);
   // An install started (here or from the dashboard): its screen opens, so the person sees the progress.
   static pk_update_state_t was_update;
-  if (st.cloud.update == PK_UPDATE_DOWNLOADING && was_update != PK_UPDATE_DOWNLOADING && screen != S_UPDATE &&
+  if (st->cloud.update == PK_UPDATE_DOWNLOADING && was_update != PK_UPDATE_DOWNLOADING && screen != S_UPDATE &&
       screen != S_FIND)
     go(S_UPDATE);
-  if (st.cloud.update == PK_UPDATE_DOWNLOADING && was_update != PK_UPDATE_DOWNLOADING) pk_ui_wake(now);
-  was_update = st.cloud.update;
+  if (st->cloud.update == PK_UPDATE_DOWNLOADING && was_update != PK_UPDATE_DOWNLOADING) pk_ui_wake(now);
+  was_update = st->cloud.update;
   // What the current screen shows, folded into one number: draw again only when it changes.
   uint32_t k = hash(2166136261u, (uint32_t)screen);
   k = hash(k, (uint32_t)page), k = hash(k, (uint32_t)scroll), k = hash(k, (uint32_t)(pressed + 1));
-  k = hash(k, (uint32_t)(st.time_ok ? st.hour * 60 + st.min : -1));
-  k = hash(k, (uint32_t)st.battery), k = hash(k, st.charging), k = hash(k, st.wifi);
-  for (const char *p = st.ssid; *p; p++) k = hash(k, (uint8_t)*p);
-  for (const char *p = st.wifi_why; *p; p++) k = hash(k, (uint8_t)*p);
-  for (int i = 0; i < st.saved; i++)
-    for (const char *p = st.saved_ssid[i]; *p; p++) k = hash(k, (uint8_t)*p);
-  k = hash(k, (uint32_t)st.saved), k = hash(k, st.setup.phase), k = hash(k, st.setup.ok);
-  k = hash(k, st.cloud.state), k = hash(k, (uint32_t)st.cloud.code_left_min);
-  for (const char *p = st.cloud.code; *p; p++) k = hash(k, (uint8_t)*p);
-  for (const char *p = st.cloud.owner; *p; p++) k = hash(k, (uint8_t)*p);
-  for (const char *p = st.cloud.why; *p; p++) k = hash(k, (uint8_t)*p);
+  k = hash(k, (uint32_t)(st->time_ok ? st->hour * 60 + st->min : -1));
+  k = hash(k, (uint32_t)st->battery), k = hash(k, st->charging), k = hash(k, st->wifi);
+  for (const char *p = st->ssid; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st->wifi_why; *p; p++) k = hash(k, (uint8_t)*p);
+  for (int i = 0; i < st->saved; i++)
+    for (const char *p = st->saved_ssid[i]; *p; p++) k = hash(k, (uint8_t)*p);
+  k = hash(k, (uint32_t)st->saved), k = hash(k, st->setup.phase), k = hash(k, st->setup.ok);
+  k = hash(k, st->cloud.state), k = hash(k, (uint32_t)st->cloud.code_left_min);
+  for (const char *p = st->cloud.code; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st->cloud.owner; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st->cloud.why; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
   k = hash(k, wifi_on), k = hash(k, quiet);
   k = hash(k, slide.on ? (uint32_t)slide_pos(now) + 1 : 0);
@@ -1765,18 +1774,29 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, toast.text[0] && now < toast.until);
   k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
   for (const char *p = screen == S_MESSAGE ? shown.id : ""; *p; p++) k = hash(k, (uint8_t)*p);
-  k = hash(k, st.cloud.update), k = hash(k, (uint32_t)st.cloud.update_pct), k = hash(k, (uint32_t)st.cloud.update_size);
-  for (const char *p = st.cloud.update_version; *p; p++) k = hash(k, (uint8_t)*p);
-  for (const char *p = st.cloud.update_why; *p; p++) k = hash(k, (uint8_t)*p);
-  for (const char *p = st.cloud.rolled_back; *p; p++) k = hash(k, (uint8_t)*p);
+  k = hash(k, st->cloud.update), k = hash(k, (uint32_t)st->cloud.update_pct), k = hash(k, (uint32_t)st->cloud.update_size);
+  for (const char *p = st->cloud.update_version; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st->cloud.update_why; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st->cloud.rolled_back; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
   k = hash(k, timer_left(now) / 1000), k = hash(k, tm_.st), k = hash(k, (uint32_t)tm_.minutes);
   k = hash(k, pomo_left(now) / 1000), k = hash(k, pomo.running), k = hash(k, pomo.phase), k = hash(k, pomo.round);
-  bool relit = run_power(&st, now);
+  bool relit = run_power(st, now);
   bool changed = k != last_key;
   last_key = k;
   if (lit == PK_SCREEN_OFF) return false;  // nothing to draw: the board sends nothing to a sleeping panel
   return changed || relit;
+}
+
+// The mark at the bottom that says "drag me up": to the apps, or the quick access away. Everywhere the drag works but
+// on Home and the apps, with black around it to show over a list.
+static void grip(pk_fb_t *fb) {
+  if (screen == S_PAGER || screen == S_FIND || (screen == S_MESSAGE && shown.ask) ||
+      (screen == S_TIMER && tm_.st == T_DONE))
+    return;
+  int w = P(36), h = P(3), y = H - ALT(P(5), P(16));
+  pk_rect(fb, W / 2 - w / 2 - h, y - ALT(P(2), h), w + 2 * h, H - y + h, C(BLACK));
+  pk_rect(fb, W / 2 - w / 2, y, w, h, C(DIM));
 }
 
 static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
@@ -1809,14 +1829,17 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
     case S_NOTICES: scr_notices(fb); break;
     case S_INFO: scr_info(fb); break;
   }
+  grip(fb);
 }
 
-// One of the two screens of a slide: moved by ox, oy, inside its part of the glass. Only the screen the person is on
-// leaves its targets and its scroll.
-static void draw_view(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now, const view_t *v, int ox, int oy, int x, int y,
-                      int w, int h) {
+// One of the two screens of a slide: moved by ox, oy, inside its part of the glass, and `far` away (0 in front, 256
+// gone: smaller and darker, down to black). Only the screen the person is on leaves its targets and its scroll.
+static void draw_view(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now, const view_t *v, int far, int ox, int oy,
+                      int x, int y, int w, int h) {
   bool here = v->screen == screen && (screen != S_PAGER || v->page == page);
   pk_window(fb, ox, oy, x, y, w, h);
+  pk_fill(fb, C(BLACK));
+  pk_depth(fb, 256 - far * 80 / 256, 256 - far, P(24));
   if (!here && (fb->wx0 >= fb->wx1 || fb->wy0 >= fb->wy1)) return;  // nothing of it in this strip
   view_t was = {screen, page, scroll};
   int was_max = scroll_max, was_targets = ntargets;
@@ -1827,50 +1850,51 @@ static void draw_view(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now, const
   if (!here) scroll = was.scroll, scroll_max = was_max, ntargets = was_targets;
 }
 
+// The screen left goes to the back, smaller and darker until it is gone, and the other comes over it with the finger;
+// the other way round, the screen behind comes back to the front. No line between them: the edge is soft.
 static void draw_slide(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
-  int p = slide_pos(now), line = P(3);
+  int p = slide_pos(now), part = p * 256 / (vertical(slide.kind) ? H : W);
+  int gone = part * 5 / 4 > 256 ? 256 : part * 5 / 4, coming = 256 - part;  // `gone`: before the other covers it all
+  int back = 256 - part * 5 / 4 < 0 ? 0 : 256 - part * 5 / 4;
   const view_t *a = &slide.still, *b = &slide.moving;
   switch (slide.kind) {
     case SL_QUICK:
-    case SL_CLOSE: {
-      int edge = slide.kind == SL_QUICK ? p : H - p;
-      draw_view(fb, st, now, a, 0, 0, 0, edge, W, H - edge);
-      draw_view(fb, st, now, b, 0, edge - H, 0, 0, W, edge);
-      pk_rect(fb, 0, H - line, W, line, C(RAISED));  // its edge: black on black would not show it
+      draw_view(fb, st, now, a, gone, 0, 0, 0, p, W, H - p);
+      draw_view(fb, st, now, b, 0, 0, p - H, 0, 0, W, p);
       break;
-    }
+    case SL_CLOSE:
+      draw_view(fb, st, now, a, back, 0, 0, 0, H - p, W, p);
+      draw_view(fb, st, now, b, 0, 0, -p, 0, 0, W, H - p);
+      break;
     case SL_APPS:
-      draw_view(fb, st, now, a, 0, 0, 0, 0, W, H - p);
-      draw_view(fb, st, now, b, 0, H - p, 0, H - p, W, p);
-      pk_rect(fb, 0, 0, W, line, C(RAISED));
+      draw_view(fb, st, now, a, gone, 0, 0, 0, 0, W, H - p);
+      draw_view(fb, st, now, b, 0, 0, H - p, 0, H - p, W, p);
       break;
     case SL_NEXT:
-      draw_view(fb, st, now, a, -p, 0, 0, 0, W - p, H);
-      draw_view(fb, st, now, b, W - p, 0, W - p, 0, p, H);
+      draw_view(fb, st, now, a, part, -p, 0, 0, 0, W - p, H);
+      draw_view(fb, st, now, b, coming, W - p, 0, W - p, 0, p, H);
       break;
     case SL_PREV:
-      draw_view(fb, st, now, a, p, 0, p, 0, W - p, H);
-      draw_view(fb, st, now, b, p - W, 0, 0, 0, p, H);
+      draw_view(fb, st, now, a, part, p, 0, p, 0, W - p, H);
+      draw_view(fb, st, now, b, coming, p - W, 0, 0, 0, p, H);
       break;
     case SL_BACK:
-      draw_view(fb, st, now, a, 0, 0, 0, 0, p, H);
-      draw_view(fb, st, now, b, p, 0, p, 0, W - p, H);
-      pk_rect(fb, 0, 0, line, H, C(RAISED));
+      draw_view(fb, st, now, a, back, 0, 0, 0, 0, p, H);
+      draw_view(fb, st, now, b, 0, p, 0, p, 0, W - p, H);
       break;
   }
   pk_window(fb, 0, 0, 0, 0, W, H);
 }
 
 void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
-  pk_ui_status_t st = {.battery = -1, .version = "", .board = ""};
-  if (host && host->status) host->status(&st);
+  const pk_ui_status_t *st = status_now();
   int keep = pressed;  // targets are rebuilt below; the pressed one keeps its place
   target_t was = keep >= 0 ? targets[keep] : (target_t){0};
   ntargets = 0;
   fb->step = D(3);  // the corners' steps
   pk_window(fb, 0, 0, 0, 0, W, H);
-  if (slide.on && !(slide.settling && now - slide.t0 >= slide.ms)) draw_slide(fb, &st, now);
-  else draw_screen(fb, &st, now);
+  if (slide.on && !(slide.settling && now - slide.t0 >= slide.ms)) draw_slide(fb, st, now);
+  else draw_screen(fb, st, now);
   draw_toast(fb, now);
   pressed = -1;
   if (keep >= 0)

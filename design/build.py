@@ -43,6 +43,7 @@ def title_bar(s, title, back=True, right=None):
     """Inner screens: back on the left (a 40 px wide target down the first 40 px), the title in pixel type. On a round
     screen the corners are gone: back sits in the middle at the top, the title under it."""
     L = s.L
+    s.grip = title != "APROVAR?"
     if L.round:
         if back:
             back_mark(s, L.px(20))

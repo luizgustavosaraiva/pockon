@@ -15,3 +15,7 @@ idf_component_register(SRCS "main.c" "board_${board}.c" "net.c" "port.c" "../../
                                      esp_driver_ledc esp_driver_usb_serial_jtag esp_adc esp_timer esp_hw_support esp_wifi esp_netif esp_event
                                      nvs_flash lwip esp_psram esp_http_server esp_http_client mbedtls app_update
                        EMBED_TXTFILES "../../../gadget/web/setup.html")
+
+# The core's large state that needs no speed goes to PSRAM: internal RAM is for Wi-Fi, TLS and drawing.
+set_source_files_properties("../../../gadget/src/ui.c" PROPERTIES COMPILE_OPTIONS
+                            "-include;esp_attr.h;-DPK_SLOW_RAM=EXT_RAM_BSS_ATTR")

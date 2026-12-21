@@ -416,6 +416,7 @@ static bool debug_step(uint32_t now) {
       snprintf(out, sizeof out, "STATE %s %s %dx%d", pk_ui_screen_name(),
                l == PK_SCREEN_ON ? "on" : l == PK_SCREEN_DIM ? "dim" : "off", LCD_W, LCD_H);
       answer = out;
+      printf("UI stack: %u bytes never used\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));  // of the task that draws
       break;
     }
     case 'h':

@@ -32,3 +32,8 @@ CONFIG_RTC_CLK_SRC_INT_8MD256=y
 # more than what powering the CPU down in light sleep costs (8.6 KB, for about 650 uA less while dozing).
 CONFIG_ESP_WIFI_IRAM_OPT=n
 CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+
+# The screen and touch (app_main) run on the second core. Wi-Fi, TLS and the service's link are on the first: there a
+# handshake froze the screen for 1.4 s.
+CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y

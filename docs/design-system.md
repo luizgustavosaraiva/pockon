@@ -133,10 +133,13 @@ Turning off by itself.
 
   The edge is about 2.8 mm deep (the circle's, on a round screen); a drag that starts further in scrolls as before.
   Home and the quick access have no list to scroll: there these drags start anywhere.
-- **Screens move with the finger.** The quick access comes down, the apps come up, the pages go sideways side by side,
-  and back pulls the screen away to the right, off the one before it. A line marks the moving edge (black on black
-  would not show it). On letting go the move finishes by itself in up to 0.2 s; going back before letting go gives
-  up. The screen changes only on letting go. A tap still opens at once, with no animation.
+- **Screens move with the finger, in depth.** The screen left goes to the back: it gets smaller and darker until it is
+  gone, and the other comes over it. The quick access comes down, the apps come up, back pulls the screen away to the
+  right while the one before it returns to the front, and the pages of apps pass side by side. No line between two
+  screens: the edge is soft. On letting go the move finishes by itself in up to 0.2 s; going back before letting go
+  gives up. The screen changes only on letting go. A tap still opens at once, with no animation.
+- **The mark at the bottom** (36 × 3, gray) says "drag me up". It is on every screen where that works, over a list too,
+  and not on Home, the apps, an approval or a ringing timer.
 - An approval that waits for an answer and a ringing timer stay: no gesture closes or covers them.
 - **Quick access:** Wi-Fi, Som (sound) and Economia (saving) are switches, yellow when on; Brilho, Volume and Ajustes
   open their screen. Square: tiles. Round: icons in a circle around the time and the battery. Som off silences

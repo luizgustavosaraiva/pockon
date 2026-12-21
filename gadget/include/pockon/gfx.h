@@ -13,6 +13,9 @@ typedef struct {
   int ox, oy;    // where the drawing's 0,0 falls on the screen (pk_window)
   int wx0, wy0, wx1, wy1;  // the part of the screen that may be drawn, [x0, x1) x [y0, y1)
   int cx0, cy0, cx1, cy1;  // clip rectangle inside it
+  int scale, fade;         // of a screen on its way (pk_depth), 256 = as it is
+  int fx0, fy0, fx1, fy1;  // its soft edges: the light goes to 0 over `feather` px before these
+  int feather, lx0, lx1;   // between lx0 and lx1 no side softens it
   int step;  // one step of a pixel-stepped corner: a dot of the screen's pixel art, 3 px on the reference screen
 } pk_fb_t;
 
@@ -25,6 +28,9 @@ void pk_fb_strip(pk_fb_t *fb, uint16_t *px, int y0, int rows);
 // Draws a whole screen moved by ox, oy and only inside the rectangle x, y, w, h of the glass: two screens side by side
 // while one slides over the other. pk_fb_strip goes back to the whole screen.
 void pk_window(pk_fb_t *fb, int ox, int oy, int x, int y, int w, int h);
+// After pk_window: the screen smaller, about its middle, and darker (256 = as it is), and its window's sides that are
+// inside the glass softened over `feather` px. On black, darker is farther away.
+void pk_depth(pk_fb_t *fb, int scale, int fade, int feather);
 void pk_clip(pk_fb_t *fb, int x, int y, int w, int h);  // narrows drawing to this rectangle
 void pk_unclip(pk_fb_t *fb);
 
