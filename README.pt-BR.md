@@ -74,7 +74,8 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | Curioso sobre o projeto | esta página, depois [Conceitos](docs/concepts.pt-BR.md) |
 | Uma plataforma que quer o próprio plugin | [Criar um plugin](docs/creating-a-plugin.pt-BR.md), [Integrar um client](docs/integrating-a-client.pt-BR.md), [Publicar um plugin](docs/publishing-a-plugin.pt-BR.md) |
 | Alguém trazendo uma placa nova | [Placas](boards/README.pt-BR.md), [Acrescentar uma placa](docs/adding-a-board.pt-BR.md) |
-| Alguém contribuindo com código ou documentação | [Como contribuir](CONTRIBUTING.pt-BR.md) |
+| Alguém contribuindo com código ou documentação | [Como contribuir](CONTRIBUTING.pt-BR.md), [Mantenedores](MAINTAINERS.pt-BR.md) |
+| Alguém fazendo arte, telas ou a página de um plugin | [Marca](docs/brand.pt-BR.md) |
 
 ### Referência
 
@@ -112,6 +113,26 @@ Contribuições são bem-vindas: placas novas, plugins para plataformas abertas,
 [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md) antes; ele explica as regras que mantêm o gadget rápido para todos.
 Siga o [Código de Conduta](CODE_OF_CONDUCT.md) e informe problemas de segurança como descrito no
 [SECURITY.md](SECURITY.md).
+
+## Contribuidores
+
+Todo mundo que ajuda aparece aqui: código, documentação, placas, testes, design, ideias. Um mantenedor acrescenta
+você comentando `@all-contributors please add @seu-usuario for code` no seu pull request ou issue. Quem mantém o quê
+está em [MAINTAINERS.pt-BR.md](MAINTAINERS.pt-BR.md).
+
+<!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
+<!-- prettier-ignore-start -->
+<!-- markdownlint-disable -->
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/luizgustavosaraiva"><img src="https://avatars.githubusercontent.com/luizgustavosaraiva?s=80" width="80px;" alt="Luiz Gustavo Saraiva"/><br /><sub><b>Luiz Gustavo Saraiva</b></sub></a><br />💻 📖 🎨 🔌 🚧 📆</td>
+    </tr>
+  </tbody>
+</table>
+<!-- markdownlint-restore -->
+<!-- prettier-ignore-end -->
+<!-- ALL-CONTRIBUTORS-LIST:END -->
 
 ## Licença
 
