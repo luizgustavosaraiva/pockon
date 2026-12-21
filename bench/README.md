@@ -32,7 +32,8 @@ Run: `cd plugin-elf && idf.py build`, then `cd ../plugin && idf.py -p /dev/ttyAC
 
 The core's boot screen ([`gadget/src/boot.c`](../gadget/src/boot.c), see
 [Brand](../docs/brand.md#boot-screen-and-sound)) on the Waveshare ESP32-S3-LCD-1.54: the logo lights up and the three
-tones play, all computed on the gadget, nothing stored as video. Build and flash with `idf.py build flash` in
+tones play, all computed on the gadget, nothing stored as video. The logo then stays on screen: holding PWR for 2.5 s plays
+the power-off screen and puts the gadget to sleep, and a press on PWR turns it on again. Build and flash with `idf.py build flash` in
 `bench/boot`; the serial lines starting with `BOOT ` give the timing.
 
 Measured on the Waveshare (2026-12-20, `-O2`, SPI at 40 MHz):
