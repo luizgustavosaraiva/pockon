@@ -27,3 +27,22 @@ Run: `cd plugin-elf && idf.py build`, then `cd ../plugin && idf.py -p /dev/ttyAC
   The plugin is not in the firmware: it lives in the `plugin` partition (0xF00000, 1 MB). Pack and flash only the plugin:
   `tools/pack.py <plugin.app.elf> "<client>" plugin.bin` and
   `python -m esptool --chip esp32s3 -p /dev/ttyACM0 write-flash 0xF00000 plugin.bin`.
+
+## Boot screen (`bench/boot`)
+
+The core's boot screen ([`gadget/src/boot.c`](../gadget/src/boot.c), see
+[Brand](../docs/brand.md#boot-screen-and-sound)) on the Waveshare ESP32-S3-LCD-1.54: the logo lights up and the three
+tones play, all computed on the gadget, nothing stored as video. Build and flash with `idf.py build flash` in
+`bench/boot`; the serial lines starting with `BOOT ` give the timing.
+
+Measured on the Waveshare (2026-12-20, `-O2`, SPI at 40 MHz):
+
+| What | Time |
+|---|---|
+| Pixels of one update (one grid row, 240 × 12 px) | 33–57 µs |
+| Pixels plus sending them to the panel | 1.35–1.40 ms |
+| Each step against its planned moment | 7–15 µs late |
+| Synthesis of the 2 s of sound | 8.6 ms of CPU in total |
+
+Drawing on the gadget costs far less than playing a video would: no frames stored in flash, no decoding, and the
+pixels are always exact.

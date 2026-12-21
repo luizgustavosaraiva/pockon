@@ -60,6 +60,13 @@ jobs:
           idf.py -DSERVERS="$SERVERS" build
           test -s build/pockon_network.bin || { echo "::error::build/pockon_network.bin was not built"; exit 1; }
 
+      - name: Boot screen firmware (bench/boot)
+        working-directory: bench/boot
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py build
+          test -s build/pockon_boot.bin || { echo "::error::build/pockon_boot.bin was not built"; exit 1; }
+
       - name: Pack the client plugin
         run: |
           python3 bench/tools/pack.py bench/plugin-client/build/plugin_client.app.elf ci-client "$RUNNER_TEMP/plugin.bin"
@@ -140,6 +147,11 @@ jobs:
 
       - name: Unit tests for bench/tools
         run: python -m unittest discover -s bench/tools -v
+
+      - name: Core unit tests (C, on the host)
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -Igadget/include gadget/src/boot.c gadget/tests/test_boot.c -lm -o test_boot
+          ./test_boot
 
   docs:
     name: Docs and schemas
