@@ -624,49 +624,62 @@ static void size_words(char *out, size_t n, int bytes) {
   else snprintf(out, n, "%d KB", (bytes + 999) / 1000);
 }
 
+// The design system's screens 15 (Versão nova) and 16 (Atualizando): design/build.py scr_update_found and
+// scr_updating. A failure keeps screen 15's layout, with what happened in place of the version.
 static void scr_update(pk_fb_t *fb, const pk_ui_status_t *st) {
   const pk_cloud_t *cl = &st->cloud;
   char buf[160], size[16];
-  title_bar(fb, "ATUALIZAR", true, NULL);
   switch (cl->update) {
     case PK_UPDATE_AVAILABLE:
     case PK_UPDATE_FAILED: {
+      title_bar(fb, "ATUALIZAR", true, NULL);
       // Failed now, or this very version started before and did not work (the gadget went back).
       bool tried = !strcmp(cl->rolled_back, cl->update_version);
       bool failed = cl->update == PK_UPDATE_FAILED || tried;
-      if (tried) snprintf(buf, sizeof buf, "A %s não ligou", cl->update_version);
-      else if (failed) snprintf(buf, sizeof buf, "Não atualizou");
-      else snprintf(buf, sizeof buf, "Versão %s", cl->update_version);
-      pk_text(fb, buf, W / 2, 74, &pk_font_19_650, failed ? C(RED) : C(PAPER), PK_CENTER);
-      size_words(size, sizeof size, cl->update_size);
-      // About 100 KB a second over Wi-Fi, and the restart.
-      int secs = cl->update_size / 100000 + 15;
-      if (cl->update == PK_UPDATE_FAILED) snprintf(buf, sizeof buf, "%s", cl->update_why);
-      else if (tried) snprintf(buf, sizeof buf, "Voltei para a %s, que já funcionava. Nada se perdeu.", st->version);
-      else if (secs < 90) snprintf(buf, sizeof buf, "Você tem a %s. São %s, leva cerca de 1 minuto.", st->version, size);
-      else snprintf(buf, sizeof buf, "Você tem a %s. São %s, leva cerca de %d minutos.", st->version, size, (secs + 59) / 60);
-      wrapped(fb, buf, MARGIN, 100, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_CENTER);
-      button(fb, MARGIN, 167, W - 2 * MARGIN, failed ? "Tentar de novo" : "Atualizar agora",
-             st->cloud.state == PK_CLOUD_OFFLINE ? B_DISABLED : failed ? B_SECONDARY : B_PRIMARY, NULL, A_UPDATE, 0);
+      pk_art(fb, pk_icon(failed ? "error" : "update"), MARGIN, 50, 2, failed ? C(RED) : C(YELLOW));
+      pk_text(fb, tried ? "Não ligou" : failed ? "Não atualizou" : "Versão nova", MARGIN + 26, 64, &pk_font_14_500,
+              failed ? C(RED) : C(SILVER), PK_LEFT);
+      if (failed) {
+        if (tried) snprintf(buf, sizeof buf, "A %s não ligou e voltei para a %s. Nada se perdeu.", cl->update_version,
+                            st->version);
+        else snprintf(buf, sizeof buf, "%s", cl->update_why);
+        wrapped(fb, buf, MARGIN, 96, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_LEFT);
+      } else {
+        snprintf(buf, sizeof buf, "Pockon %s", cl->update_version);
+        pk_text(fb, buf, MARGIN, 96, &pk_font_19_650, C(PAPER), PK_LEFT);
+        size_words(size, sizeof size, cl->update_size);
+        int secs = cl->update_size / 100000 + 15;  // about 100 KB a second over Wi-Fi, and the restart
+        if (secs < 90) snprintf(buf, sizeof buf, "Você tem a %s. São %s, leva cerca de 1 minuto.", st->version, size);
+        else snprintf(buf, sizeof buf, "Você tem a %s. São %s, leva cerca de %d minutos.", st->version, size,
+                      (secs + 59) / 60);
+        wrapped(fb, buf, MARGIN, 122, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_LEFT);
+      }
+      button(fb, MARGIN, 167, 102, "Depois", B_SECONDARY, NULL, A_BACK, 0);
+      button(fb, W - MARGIN - 102, 167, 102, failed ? "Tentar" : "Atualizar",
+             cl->state == PK_CLOUD_OFFLINE ? B_DISABLED : B_PRIMARY, NULL, A_UPDATE, 0);
       break;
     }
-    case PK_UPDATE_DOWNLOADING: {
-      snprintf(buf, sizeof buf, "Baixando a %s", cl->update_version);
-      pk_text(fb, buf, W / 2, 84, &pk_font_19_650, C(PAPER), PK_CENTER);
-      int bw = W - 2 * MARGIN;
-      pk_notched(fb, MARGIN, 108, bw, 18, C(GRAPHITE), 3);
-      if (cl->update_pct > 0) pk_notched(fb, MARGIN, 108, bw * cl->update_pct / 100 < 6 ? 6 : bw * cl->update_pct / 100, 18, C(YELLOW), 3);
+    case PK_UPDATE_DOWNLOADING:
+      title_bar(fb, "ATUALIZANDO", false, NULL);
+      pk_art(fb, pk_icon("update"), W / 2 - 27, 48, 6, C(YELLOW));
       snprintf(buf, sizeof buf, "%d%%", cl->update_pct);
-      pk_text(fb, buf, W / 2, 152, &pk_font_16_600, C(YELLOW), PK_CENTER);
-      wrapped(fb, "Pode usar o Pockon. Ele reinicia sozinho no fim.", MARGIN, 182, W - 2 * MARGIN, &pk_font_15_500,
-              C(SILVER), 20, PK_CENTER);
+      pk_ptext(fb, buf, W / 2, 112, 4, C(PAPER), PK_CENTER);
+      segments(fb, MARGIN, 150, W - 2 * MARGIN, 25, cl->update_pct * 25 / 100, C(YELLOW), 12, 2);
+      snprintf(buf, sizeof buf, "Baixando %s", cl->update_version);
+      pk_text(fb, buf, W / 2, 188, &pk_font_15_600, C(PAPER), PK_CENTER);
+      pk_text(fb, "Não desligue o Pockon", W / 2, 210, &pk_font_14_500, C(DIM), PK_CENTER);
       break;
-    }
     case PK_UPDATE_RESTARTING:
-      snprintf(buf, sizeof buf, "A %s foi baixada e conferida.", cl->update_version);
-      message(fb, NULL, pk_icon("update"), 6, "Reiniciando…", buf);
+      title_bar(fb, "ATUALIZANDO", false, NULL);
+      pk_art(fb, pk_icon("update"), W / 2 - 27, 48, 6, C(YELLOW));
+      pk_ptext(fb, "100%", W / 2, 112, 4, C(PAPER), PK_CENTER);
+      segments(fb, MARGIN, 150, W - 2 * MARGIN, 25, 25, C(YELLOW), 12, 2);
+      pk_text(fb, "Reiniciando", W / 2, 188, &pk_font_15_600, C(PAPER), PK_CENTER);
+      snprintf(buf, sizeof buf, "A %s foi baixada e conferida", cl->update_version);
+      pk_text(fb, buf, W / 2, 210, &pk_font_14_500, C(DIM), PK_CENTER);
       break;
     case PK_UPDATE_NONE:
+      title_bar(fb, "ATUALIZAR", true, NULL);
       if (cl->rolled_back[0]) {
         snprintf(buf, sizeof buf, "Voltei para a %s, que já funcionava. Nada se perdeu.", st->version);
         char head[48];

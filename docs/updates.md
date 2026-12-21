@@ -20,8 +20,9 @@ A build made on a computer is version `0.0.0-dev`, so a gadget flashed by cable 
 ## What the person sees
 
 - **On the gadget:** a yellow icon on the status bar and the version in **Ajustes › Atualizar**, with the size and the
-  time it takes. **Atualizar agora** starts it; while it downloads the screen shows the progress, and the gadget can
-  be used. Nothing starts by itself.
+  time it takes. **Atualizar** starts it, **Depois** leaves it for later; while it downloads the screen shows the
+  progress. Nothing starts by itself. The screens are the design system's 15 and 16
+  ([screens](design-system.md#screens)).
 - **On the dashboard:** "0.2.0 disponível" beside the version and an **Atualizar para a 0.2.0** button. The gadget
   hears it at once (it is waiting at the service) and the card follows the progress: sent, downloading, done or
   failed, in words.

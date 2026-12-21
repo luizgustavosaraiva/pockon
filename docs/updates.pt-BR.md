@@ -21,8 +21,8 @@ release mais nova.
 ## O que a pessoa vê
 
 - **No gadget:** um ícone amarelo na barra de status e a versão em **Ajustes › Atualizar**, com o tamanho e o tempo
-  que leva. **Atualizar agora** começa. Durante o download a tela mostra o progresso e o gadget continua usável.
-  Nada começa sozinho.
+  que leva. **Atualizar** começa, **Depois** deixa para depois. Durante o download a tela mostra o progresso.
+  Nada começa sozinho. As telas são a 15 e a 16 do design system ([telas](design-system.pt-BR.md#telas)).
 - **No painel:** "0.2.0 disponível" ao lado da versão e um botão **Atualizar para a 0.2.0**. O gadget fica sabendo na
   hora (ele está esperando no serviço) e o card acompanha: enviado, baixando, pronto ou falhou, em palavras.
 

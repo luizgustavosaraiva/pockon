@@ -255,7 +255,7 @@ await step("um arquivo que não confere é recusado na tela do gadget, e nada mu
   });
   await until("o aviso", state, (s) => s.cloud.update.version === "0.3.0", 10000);
   await sim("/api/open", { screen: "update" });
-  await sim("/api/tap", { x: 120, y: 197 });  // Atualizar agora
+  await sim("/api/tap", { x: 169, y: 197 });  // Tentar (the right button, design system screen 15)
   const s = await until("a falha", state, (s) => s.cloud.update.state === "failed", 20000);
   expect(s.cloud.update.why.includes("não confere"), s.cloud.update.why);
   expect(s.version === "0.2.0", `versão ${s.version}`);

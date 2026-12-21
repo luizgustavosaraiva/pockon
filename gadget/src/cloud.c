@@ -132,7 +132,7 @@ static uint32_t send_status(void) {
   // With an owner, the request waits at the service for news. Not while ringing: then the gadget asks often, so a
   // touch here or a Stop in the dashboard reaches the other side within RINGING_EVERY_MS.
   bool wait = paired && !attentive && !found[0] && !ringing[0] && !updating[0] && !failed[0];
-  // While an update waits to be installed, shorter waits: a tap on "Atualizar agora" starts within seconds.
+  // While an update waits to be installed, shorter waits: a tap on "Atualizar" starts within seconds.
   int wait_s = cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED ? 5 : WAIT_S;
   if (wait) cJSON_AddNumberToObject(b, "wait", wait_s);
   char *body = cJSON_PrintUnformatted(b);
