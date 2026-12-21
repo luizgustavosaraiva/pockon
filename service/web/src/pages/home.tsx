@@ -1,7 +1,27 @@
-// The dashboard's start: the person's gadgets. Linking a gadget to the account comes in the next part of the service.
-import { LogOut } from "lucide-react";
+// The dashboard's start: the person's gadgets, adding one with the code its screen shows, renaming and removing.
+import { LogOut, MoreHorizontal, Pencil, Plus, Unlink } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Logo, PixelIcon, PixelText } from "@/components/pixel";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,9 +30,48 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 
+export type Device = {
+  id: string;
+  name: string;
+  board: string;
+  version: string;
+  battery: number | null;
+  charging: boolean | null;
+  wifi: { ssid: string; rssi: number | null } | null;
+  ip: string | null;
+  online: boolean;
+  lastSeenAt: string | null;
+};
+
 export function HomePage({ user, onSignOut }: { user: { name: string; email: string }; onSignOut: () => void }) {
+  const [devices, setDevices] = useState<Device[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<Device | null>(null);
+  const [removing, setRemoving] = useState<Device | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api<{ devices: Device[] }>("/api/devices");
+      setDevices(r.devices);
+      setFailed(null);
+    } catch (e) {
+      setFailed((e as Error).message);
+    }
+  }, []);
+
+  // The gadgets send their status every minute: the list follows.
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 20_000);
+    return () => clearInterval(t);
+  }, [load]);
+
   return (
     <div className="min-h-dvh">
       <header className="border-b border-graphite">
@@ -23,7 +82,7 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="gap-3 px-3">
+              <Button variant="ghost" className="gap-3 px-3" aria-label="Sua conta">
                 <span className="notch-sm grid size-7 place-items-center bg-yellow text-sm font-bold text-lead">
                   {user.name.trim().charAt(0).toUpperCase() || "?"}
                 </span>
@@ -50,16 +109,290 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <PixelText text="GADGETS" dot={3} className="text-silver" />
-        <section className="notch mt-5 flex flex-col items-center gap-4 bg-card px-6 py-12 text-center">
-          <PixelIcon name="wifi" dot={5} className="text-dim" />
-          <h2 className="text-lg font-semibold">Nenhum gadget ligado à sua conta</h2>
-          <p className="max-w-md text-sm text-silver">
-            Ligar um gadget ao painel chega na próxima versão: o gadget mostra um código na tela e você digita o código
-            aqui.
+        <div className="flex items-center justify-between gap-4">
+          <PixelText text="GADGETS" dot={3} className="text-silver" />
+          {!!devices?.length && (
+            <Button onClick={() => setAdding(true)}>
+              <Plus /> Adicionar gadget
+            </Button>
+          )}
+        </div>
+
+        {failed && (
+          <p role="alert" className="notch-sm mt-5 bg-raised px-4 py-3 text-sm">
+            <span className="mr-2 inline-block size-2 bg-red align-middle" aria-hidden />
+            {failed} A lista volta sozinha quando o servidor responder.
           </p>
-        </section>
+        )}
+
+        {devices && devices.length === 0 && (
+          <section className="notch mt-5 flex flex-col items-center gap-4 bg-card px-6 py-12 text-center">
+            <PixelIcon name="wifi" dot={5} className="text-dim" />
+            <h2 className="text-lg font-semibold">Nenhum gadget ligado à sua conta</h2>
+            <p className="max-w-md text-sm text-silver">
+              No gadget, abra <b className="text-paper">Ajustes › Painel</b>: ele mostra um código de 6 números. Digite o
+              código aqui.
+            </p>
+            <Button size="lg" onClick={() => setAdding(true)}>
+              <Plus /> Adicionar gadget
+            </Button>
+          </section>
+        )}
+
+        {!!devices?.length && (
+          <ul className="mt-5 grid gap-4 sm:grid-cols-2">
+            {devices.map((d) => (
+              <DeviceCard key={d.id} d={d} onRename={() => setRenaming(d)} onRemove={() => setRemoving(d)} />
+            ))}
+          </ul>
+        )}
       </main>
+
+      <AddDialog
+        open={adding}
+        onOpenChange={setAdding}
+        onAdded={(d) => {
+          setAdding(false);
+          toast.success(`${d.name} está ligado à sua conta.`);
+          load();
+        }}
+      />
+      <RenameDialog
+        device={renaming}
+        onClose={() => setRenaming(null)}
+        onDone={() => {
+          setRenaming(null);
+          load();
+        }}
+      />
+      <AlertDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover {removing?.name} da sua conta?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O gadget continua funcionando, mas sai do painel. Para ligar de novo, use o código que ele mostra em Ajustes ›
+              Painel.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-paper hover:bg-destructive/90"
+              onClick={async () => {
+                const d = removing!;
+                try {
+                  await api(`/api/devices/${d.id}`, { method: "DELETE" });
+                  toast.success(`${d.name} saiu da sua conta.`);
+                } catch (e) {
+                  toast.error((e as Error).message);
+                }
+                setRemoving(null);
+                load();
+              }}
+            >
+              Remover
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
+}
+
+function DeviceCard({ d, onRename, onRemove }: { d: Device; onRename: () => void; onRemove: () => void }) {
+  return (
+    <li className="notch flex flex-col gap-4 bg-card p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="truncate text-lg font-semibold">{d.name}</h3>
+          <p className="mt-1 flex items-center gap-2 text-sm">
+            <span className={`inline-block size-2 ${d.online ? "bg-yellow" : "bg-dim"}`} aria-hidden />
+            <span className={d.online ? "text-yellow" : "text-silver"}>
+              {d.online ? "Online" : d.lastSeenAt ? `Visto ${ago(d.lastSeenAt)}` : "Nunca conectou"}
+            </span>
+          </p>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label={`Opções de ${d.name}`}>
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onRename}>
+              <Pencil /> Renomear
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onRemove} className="text-red focus:text-red">
+              <Unlink /> Remover da conta
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
+        <dt className="text-silver">Bateria</dt>
+        <dd className="flex items-center gap-2">
+          {d.battery == null ? (
+            "—"
+          ) : (
+            <>
+              <PixelIcon name={batteryIcon(d.battery, d.charging)} dot={2} className={d.battery <= 15 ? "text-red" : "text-paper"} />
+              {d.battery}%{d.charging ? " · carregando" : ""}
+            </>
+          )}
+        </dd>
+        <dt className="text-silver">Wi-Fi</dt>
+        <dd className="min-w-0 truncate">
+          {d.wifi ? `${d.wifi.ssid}${d.wifi.rssi != null ? ` · ${signal(d.wifi.rssi)}` : ""}` : "—"}
+        </dd>
+        <dt className="text-silver">Versão</dt>
+        <dd>{d.version}</dd>
+        <dt className="text-silver">Placa</dt>
+        <dd className="truncate">{d.board}</dd>
+      </dl>
+    </li>
+  );
+}
+
+function AddDialog({
+  open,
+  onOpenChange,
+  onAdded,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onAdded: (d: Device) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) setCode(""), setName(""), setError(null);
+  }, [open]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ device: Device }>("/api/devices/pair", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code, name: name.trim() || undefined }),
+      });
+      onAdded(r.device);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setBusy(false);
+  }
+
+  const digits = code.replace(/\D/g, "").slice(0, 6);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={submit} className="flex flex-col gap-5">
+          <DialogHeader>
+            <DialogTitle>Adicionar gadget</DialogTitle>
+            <DialogDescription>
+              No gadget, abra Ajustes › Painel e digite o código de 6 números que aparece na tela.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="code" className="text-silver">
+              Código
+            </Label>
+            <Input
+              id="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              placeholder="000 000"
+              value={digits.length > 3 ? `${digits.slice(0, 3)} ${digits.slice(3)}` : digits}
+              onChange={(e) => setCode(e.target.value)}
+              className="h-14 text-center font-mono text-2xl tracking-[0.3em]"
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="devname" className="text-silver">
+              Nome (opcional)
+            </Label>
+            <Input id="devname" placeholder="Ex.: Mesa do escritório" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          {error && (
+            <p role="alert" className="notch-sm bg-raised px-3.5 py-3 text-sm">
+              <span className="mr-2 inline-block size-2 bg-red align-middle" aria-hidden />
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="submit" size="lg" className="w-full" disabled={busy || digits.length !== 6}>
+              {busy ? "Ligando…" : "Ligar à minha conta"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RenameDialog({ device, onClose, onDone }: { device: Device | null; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (device) setName(device.name), setError(null);
+  }, [device]);
+  return (
+    <Dialog open={!!device} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form
+          className="flex flex-col gap-5"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              await api(`/api/devices/${device!.id}`, {
+                method: "PATCH",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ name }),
+              });
+              onDone();
+            } catch (err) {
+              setError((err as Error).message);
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Renomear</DialogTitle>
+          </DialogHeader>
+          <Input aria-label="Nome" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          {error && <p className="text-sm text-red">{error}</p>}
+          <DialogFooter>
+            <Button type="submit" className="w-full sm:w-auto">
+              Salvar
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function batteryIcon(pct: number, charging: boolean | null): string {
+  if (charging) return "battery-charging";
+  return pct > 60 ? "battery-full" : pct > 20 ? "battery-half" : "battery-low";
+}
+
+function signal(rssi: number): string {
+  return rssi >= -60 ? "sinal forte" : rssi >= -72 ? "sinal bom" : "sinal fraco";
+}
+
+const rtf = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
+function ago(iso: string): string {
+  const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
+  if (s > -60) return "agora há pouco";
+  if (s > -3600) return rtf.format(Math.round(s / 60), "minute");
+  if (s > -86400) return rtf.format(Math.round(s / 3600), "hour");
+  return rtf.format(Math.round(s / 86400), "day");
 }

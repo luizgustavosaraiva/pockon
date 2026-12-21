@@ -29,6 +29,9 @@ Everything is drawn by `gadget/src/ui.c` from the same sources as the previews i
   to the gadget, and unknown addresses redirect to it), lists the networks around, and sends the one chosen; the
   gadget tries it and shows the result on both screens. Only a network that connected is saved. Leaving the screen
   closes the gadget's network.
+- **Painel:** Settings › Painel links the gadget to the dashboard ([service](../docs/service.md)): it registers itself,
+  shows a 6-digit code to type into the dashboard, then "Ligado ao painel" with the owner. Its status (battery, Wi-Fi,
+  version) goes to the service every minute over HTTPS, with the TLS buffers in PSRAM.
 - **Measured:** a new screen takes about 4.5 ms to draw and 25 ms to send; 85 KB of internal RAM stay free with Wi-Fi
   connected. (The 140 KB written here before was taken before Wi-Fi had started.)
 

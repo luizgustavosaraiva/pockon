@@ -476,6 +476,13 @@ void net_status(pk_ui_status_t *st) {
   xSemaphoreGive(lock);
 }
 
+bool net_online(void) {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  bool on = net.state == PK_WIFI_CONNECTED;
+  xSemaphoreGive(lock);
+  return on;
+}
+
 void net_init(const char *version, const char *board) {
   version_ = version, board_ = board;
   lock = xSemaphoreCreateMutex();

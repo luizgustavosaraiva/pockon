@@ -2,11 +2,15 @@
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { auth, hasOwner, type Session } from "./auth";
+import { dashboardApi, gadgetApi } from "./devices";
 import { env } from "./env";
 
 type Vars = { Variables: { user: Session["user"] | null; session: Session["session"] | null } };
 
 export const app = new Hono<Vars>();
+
+// The gadget's API comes first and has no login session: a gadget sends its own token.
+app.route("/api/device", gadgetApi);
 
 app.use("/api/*", async (c, next) => {
   const s = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -45,6 +49,8 @@ app.get("/api/me", (c) => {
   if (!user) return c.json({ error: "Entre para continuar." }, 401);
   return c.json({ id: user.id, name: user.name, email: user.email });
 });
+
+app.route("/api/devices", dashboardApi);
 
 app.all("/api/*", (c) => c.json({ error: "Esse caminho não existe." }, 404));
 

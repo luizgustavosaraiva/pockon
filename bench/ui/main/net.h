@@ -9,3 +9,4 @@ void net_init(const char *version, const char *board);  // after nvs_flash_init,
 void net_status(pk_ui_status_t *st);                    // fills the Wi-Fi and setup parts
 void net_setup(bool on);                                // opens or closes the gadget's own network
 void net_forget(const char *ssid);
+bool net_online(void);  // joined a network and has an address

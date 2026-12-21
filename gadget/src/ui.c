@@ -19,7 +19,7 @@
 
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
-  S_INFO, S_WIFI_NET, S_WIFI_ADD,
+  S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD,
 } screen_t;
 
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET } action_t;
@@ -56,13 +56,16 @@ static const int POMO_MIN[] = {25, 5, 15};
 
 // ---------------------------------------------------------------- navigation
 
-// Adding a network keeps the gadget's own network open only while its screen is on.
+// Adding a network keeps the gadget's own network open only while its screen is on; the Painel screen asks the
+// service for a pairing code, and for news often, only while it is on.
 static void entering(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(true);
+  if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(true);
 }
 
 static void leaving(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
+  if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(false);
 }
 
 static void go(screen_t s) {
@@ -378,7 +381,7 @@ static void scr_apps(pk_fb_t *fb, const pk_ui_status_t *st, int p) {
 typedef struct { const char *label, *icon; screen_t opens; } srow_t;
 static const srow_t SETTINGS[] = {{"Wi-Fi", "wifi", S_WIFI},        {"Brilho", "brightness", S_BRIGHT},
                                   {"Volume", "speaker", S_VOLUME},   {"Cliques", "bell", S_SETTINGS},
-                                  {"Sobre", "info", S_ABOUT},
+                                  {"Painel", "cloud", S_CLOUD},      {"Sobre", "info", S_ABOUT},
                                   {"Desligar", "power", S_POWER}};
 #define NSETTINGS (int)(sizeof SETTINGS / sizeof SETTINGS[0])
 
@@ -399,6 +402,12 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
     else if (SETTINGS[i].opens == S_BRIGHT) snprintf(v, sizeof v, "%d%%", brightness), value = v;
     else if (SETTINGS[i].opens == S_VOLUME) snprintf(v, sizeof v, "%d%%", volume), value = v;
     else if (SETTINGS[i].opens == S_ABOUT) value = st->version;
+    else if (SETTINGS[i].opens == S_CLOUD) {
+      pk_cloud_state_t c = st->cloud.state;
+      value = c == PK_CLOUD_PAIRED ? "Ligado" : c == PK_CLOUD_UNPAIRED ? "Não ligado" : c == PK_CLOUD_OFFLINE ? "Sem internet"
+              : c == PK_CLOUD_CONNECTING ? "Conectando" : "Sem resposta";
+      if (c == PK_CLOUD_PAIRED) vc = C(YELLOW);
+    }
     if (SETTINGS[i].opens == S_SETTINGS) row_toggle(fb, y, SETTINGS[i].label, SETTINGS[i].icon, sounds_on, A_SOUNDS);
     else row(fb, y, SETTINGS[i].label, SETTINGS[i].icon, value, vc, true, A_OPEN, SETTINGS[i].opens);
   }
@@ -553,6 +562,43 @@ static void level_screen(pk_fb_t *fb, const char *title, const char *icon, int v
   segments(fb, MARGIN, 150, W - 2 * MARGIN, 10, (value + 5) / 10, C(YELLOW), 12, 3);
   button(fb, MARGIN, 171, 102, NULL, B_SECONDARY, "minus", A_STEP, -10);
   button(fb, W - MARGIN - 102, 171, 102, NULL, B_SECONDARY, "plus", A_STEP, 10);
+}
+
+static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
+  const pk_cloud_t *cl = &st->cloud;
+  char buf[128];
+  title_bar(fb, "PAINEL", true, NULL);
+  switch (cl->state) {
+    case PK_CLOUD_OFFLINE:
+      message(fb, NULL, pk_icon("wifi-off"), 6, "Sem internet", "Conecte o Wi-Fi em Ajustes › Wi-Fi.");
+      break;
+    case PK_CLOUD_CONNECTING:
+      message(fb, NULL, pk_icon("wifi-searching"), 6, "Conectando…", cl->host);
+      break;
+    case PK_CLOUD_FAILED:
+      message(fb, NULL, pk_icon("error"), 6, "Sem resposta do painel", cl->why);
+      break;
+    case PK_CLOUD_PAIRED:
+      if (cl->name[0]) snprintf(buf, sizeof buf, "Conta de %s. No painel, este é %s.", cl->owner, cl->name);
+      else snprintf(buf, sizeof buf, "Conta de %s.", cl->owner);
+      message(fb, NULL, pk_icon("check"), 6, "Ligado ao painel", buf);
+      break;
+    case PK_CLOUD_UNPAIRED:
+      if (!cl->code[0]) {
+        message(fb, NULL, pk_icon("cloud"), 6, "Pedindo um código…", cl->host);
+        break;
+      }
+      // The code, big, in two groups of three; then where to type it.
+      snprintf(buf, sizeof buf, "%.3s %.3s", cl->code, cl->code + 3);
+      pk_ptext(fb, buf, W / 2, 62, 5, C(PAPER), PK_CENTER);
+      pk_text(fb, cl->host, W / 2, 132, &pk_font_15_600, C(YELLOW), PK_CENTER);
+      wrapped(fb, "Toque em Adicionar gadget e digite este código.", MARGIN, 156, W - 2 * MARGIN, &pk_font_15_500,
+              C(SILVER), 20, PK_CENTER);
+      snprintf(buf, sizeof buf, cl->code_left_min > 1 ? "Vale por %d minutos" : "Vale por mais 1 minuto",
+               cl->code_left_min);
+      pk_text(fb, buf, W / 2, 222, &pk_font_14_500, C(DIM), PK_CENTER);
+      break;
+  }
 }
 
 static void scr_about(pk_fb_t *fb, const pk_ui_status_t *st) {
@@ -841,6 +887,10 @@ bool pk_ui_tick(uint32_t now) {
   for (int i = 0; i < st.saved; i++)
     for (const char *p = st.saved_ssid[i]; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, (uint32_t)st.saved), k = hash(k, st.setup.phase), k = hash(k, st.setup.ok);
+  k = hash(k, st.cloud.state), k = hash(k, (uint32_t)st.cloud.code_left_min);
+  for (const char *p = st.cloud.code; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st.cloud.owner; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st.cloud.why; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
   k = hash(k, toast.text[0] && now < toast.until);
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
@@ -869,6 +919,7 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
     case S_WIFI: scr_wifi(fb, &st); break;
     case S_WIFI_NET: scr_wifi_net(fb, &st); break;
     case S_WIFI_ADD: scr_wifi_add(fb, &st); break;
+    case S_CLOUD: scr_cloud(fb, &st); break;
     case S_BRIGHT: level_screen(fb, "BRILHO", "brightness", brightness, C(YELLOW)); break;
     case S_VOLUME: level_screen(fb, "VOLUME", volume ? "speaker" : "mute", volume, C(PAPER)); break;
     case S_ABOUT: scr_about(fb, &st); break;
@@ -892,7 +943,8 @@ bool pk_ui_open(const char *name, uint32_t now) {
       {"settings", S_SETTINGS, 0},  {"wifi", S_WIFI, 0},          {"brightness", S_BRIGHT, 0},
       {"volume", S_VOLUME, 0},      {"about", S_ABOUT, 0},        {"power", S_POWER, 0},
       {"stopwatch", S_STOPWATCH, 0}, {"timer", S_TIMER, 0},       {"pomodoro", S_POMODORO, 0},
-      {"notices", S_NOTICES, 0},    {"assistant", S_INFO, 0},     {"wifi-add", S_WIFI_ADD, 0}};
+      {"notices", S_NOTICES, 0},    {"assistant", S_INFO, 0},     {"wifi-add", S_WIFI_ADD, 0},
+      {"cloud", S_CLOUD, 0}};
   (void)now;
   for (size_t i = 0; i < sizeof N / sizeof N[0]; i++)
     if (!strcmp(N[i].name, name)) {

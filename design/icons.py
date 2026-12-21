@@ -62,6 +62,9 @@ SYSTEM = {
              "........."],
     # Connections: on and connected, on and not connected (searching), off
     "wifi": WIFI,
+    # The dashboard on the internet (Settings › Painel)
+    "cloud": [".........", "....###..", "...#####.", ".##.#####", "#########", "#########", ".#######.", ".........",
+              "........."],
     "wifi-searching": [r.replace("#", "d") for r in WIFI[:7]] + ["....o....", "........."],
     "wifi-off": slash([r.replace("#", "d") for r in WIFI]),
     "bluetooth-connected": BT[:4] + ["y..##...y"] + BT[5:],

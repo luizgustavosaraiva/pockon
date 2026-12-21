@@ -39,6 +39,7 @@
 #include "nvs_flash.h"
 #include "pockon/boot.h"
 #include "pockon/ui.h"
+#include "cloud.h"
 #include "net.h"
 #include "qrcode.h"
 
@@ -424,6 +425,7 @@ static void ui_status(pk_ui_status_t *st) {
                          .battery = bat_mv > 1 ? percent_of((int)bat_mv) : -1,
                          .charging = gpio_get_level(CHG_STAT) == 0, .version = VERSION, .board = BOARD};
   net_status(st);
+  cloud_status(&st->cloud);
 }
 
 // A QR code with Espressif's encoder: it calls back with the finished code, copied out here as modules.
@@ -497,7 +499,8 @@ static void power_off(void) {
 
 static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume,
                                   .sound = ui_sound, .power_off = power_off, .save = save_setting,
-                                  .wifi_setup = net_setup, .wifi_forget = net_forget, .qr = ui_qr};
+                                  .wifi_setup = net_setup, .wifi_forget = net_forget, .qr = ui_qr,
+                                  .cloud_pairing = cloud_pairing};
 
 // ---------------------------------------------------------------- main loop
 
@@ -541,6 +544,7 @@ void app_main(void) {
   battery_init();
   battery_update();
   net_init(VERSION, BOARD);
+  cloud_init(VERSION, BOARD, ui_status);
 
   pk_ui_init(&HOST, brightness, volume, touch_sounds);
   pk_fb_t fb;

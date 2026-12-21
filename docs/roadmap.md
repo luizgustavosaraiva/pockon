@@ -18,8 +18,8 @@ plugins add. Done: up to 5 saved networks, added from a phone.
 ## 3. Service and dashboard
 
 The [service](service.md) on the internet (`pockon.cubo.company`), with the dashboard in the design system's look:
-login (done), then linking a gadget to the account with a code on its screen, and the gadget's status (version,
-battery, network, online). Updates come through it.
+login, linking a gadget to the account with a code on its screen, and the gadget's status (version, battery,
+network, online). Done. Updates come through it.
 
 ## 4. Updates over the internet (OTA)
 

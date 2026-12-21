@@ -30,6 +30,25 @@ typedef struct {
   char message[64], detail[160];  // the result, in words
 } pk_setup_t;
 
+// The link to the dashboard on the internet (docs/service.md): the gadget registers itself, then, while it belongs to
+// nobody, shows a code its owner types into the dashboard.
+typedef enum {
+  PK_CLOUD_OFFLINE,     // no Wi-Fi
+  PK_CLOUD_CONNECTING,  // reaching the service
+  PK_CLOUD_UNPAIRED,    // reached, no owner: `code` is set while the Painel screen asks for one
+  PK_CLOUD_PAIRED,      // reached, `owner` and `name` set
+  PK_CLOUD_FAILED,      // could not reach it: `why` says why
+} pk_cloud_state_t;
+
+typedef struct {
+  pk_cloud_state_t state;
+  char code[8];        // six digits, empty until the service sent one
+  int code_left_min;   // minutes the code still works
+  char owner[33], name[41];
+  char host[48];       // the service's address, as people type it
+  char why[96];
+} pk_cloud_t;
+
 typedef struct {
   bool time_ok;  // false until the clock was set from the network
   int hour, min, sec, wday, mday, mon;  // wday 0 = Sunday, mon 0 = January
@@ -42,6 +61,7 @@ typedef struct {
   int saved;                   // networks saved, up to PK_WIFI_MAX
   char saved_ssid[5][33];
   pk_setup_t setup;
+  pk_cloud_t cloud;
   const char *version, *board;
 } pk_ui_status_t;
 
@@ -62,6 +82,7 @@ typedef struct {
   void (*save)(const char *key, int value);  // remembers a setting across restarts
   void (*wifi_setup)(bool on);              // opens or closes the gadget's own network for adding one
   void (*wifi_forget)(const char *ssid);
+  void (*cloud_pairing)(bool on);           // the Painel screen is open: ask the service for a code, and often
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);
 } pk_ui_host_t;

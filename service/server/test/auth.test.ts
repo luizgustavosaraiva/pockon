@@ -1,33 +1,13 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { app } from "../src/app";
-import { migrateDb } from "../src/db";
+import { db, migrateDb } from "../src/db";
+import { user } from "../src/db/schema";
+import { call, cookieOf, OWNER } from "./helpers";
 
-const ORIGIN = "http://localhost:3000";
-
+// These tests start from a Pockon with no owner, whatever other test files did before.
 beforeAll(async () => {
   await migrateDb();
+  await db.delete(user);
 });
-
-function call(path: string, init: { method?: string; body?: unknown; cookie?: string } = {}) {
-  const headers: Record<string, string> = { origin: ORIGIN };
-  if (init.body) headers["content-type"] = "application/json";
-  if (init.cookie) headers.cookie = init.cookie;
-  return app.fetch(
-    new Request(ORIGIN + path, {
-      method: init.method ?? (init.body ? "POST" : "GET"),
-      headers,
-      body: init.body ? JSON.stringify(init.body) : undefined,
-    }),
-  );
-}
-
-const cookieOf = (res: Response) =>
-  res.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
-
-const OWNER = { name: "Dona", email: "dona@example.com", password: "uma-senha-longa-1" };
 
 describe("login", () => {
   test("a new Pockon has no owner", async () => {

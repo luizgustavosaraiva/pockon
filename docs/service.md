@@ -10,10 +10,34 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
 - **Login:** e-mail and password. On a new Pockon the first visit makes the **owner's account**, which asks for the
   **setup code** (`SETUP_CODE`), so whoever finds a new Pockon on the internet first can't take it. After it, nobody
   else can make an account (a self-hosted Pockon belongs to one person; inviting others comes later). Sessions last 30 days.
-- **Dashboard:** the start screen, where the person's gadgets will be listed.
+- **Gadgets:** the dashboard lists the owner's gadgets with battery, Wi-Fi, version and whether they are online, and
+  adds, renames and removes them.
 
-Next, in this order ([roadmap](roadmap.md)): linking a gadget to the account with a code shown on its screen, the
-gadget's status in the dashboard, then updates over the internet (OTA).
+Next ([roadmap](roadmap.md)): updates over the internet (OTA).
+
+## Linking a gadget
+
+1. The gadget **registers itself** the first time it is on the internet: `POST /api/device/register` gives it a
+   token, which it keeps (the service keeps only its hash).
+2. On the gadget, **Settings › Painel** shows a **6-digit code**. It works for 10 minutes; the gadget gets a new one
+   when less than a minute is left.
+3. In the dashboard, **Add gadget** takes the code (and a name). The gadget learns it has an owner within 5 seconds and
+   shows "Ligado ao painel" with the owner's name.
+
+A wrong code is refused in words; ten wrong codes in 10 minutes block more tries for a while, so a code can't be
+guessed. **Remove from account** frees the gadget: it keeps working and shows a new code when asked.
+
+### The gadget's API
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /api/device/register` | `{"board", "version"}` | `201 {"id", "token", "statusEvery"}` |
+| `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "battery", "charging", "ssid", "rssi", "ip", "wantCode"}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "statusEvery"}` |
+
+The gadget sends its status every `statusEvery` seconds (60), every 5 seconds while the Painel screen is open, and
+asks for a code (`wantCode`) only on that screen. A `401` means the service no longer knows it: it registers again.
+A gadget not heard from for 2.5 minutes shows offline. The service's address is built into the firmware
+(`SERVICE_URL`, today `https://pockon.cubo.company`); NVS `pockon`/`server` replaces it.
 
 ## How it is made
 
@@ -43,7 +67,8 @@ The dashboard looks like the gadget because it is made from the same sources ([d
 
 Change the tokens in `design/`, never these files: CI checks that they match. The shadcn components in
 `src/components/ui` were adjusted to the system: pixel corners, the focus drawn inside the shape (a ring outside
-would be cut by the corners), 40 px buttons and 44 px fields. Titles are in Pockon Pixel, text in Inter.
+would be cut by the corners), 40 px buttons and 44 px fields. Add new components with
+`bunx shadcn@latest add <name>` **without `--overwrite`**: it would undo these changes in the files already there. Titles are in Pockon Pixel, text in Inter.
 
 ## Running it on your computer
 

@@ -1,5 +1,5 @@
 // The database. The first four tables are the login's (better-auth's layout); Pockon's own tables follow.
-import { boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () =>
@@ -54,6 +54,30 @@ export const verification = pgTable("verification", {
   identifier: text("identifier").notNull(),
   value: text("value").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: created(),
+  updatedAt: updated(),
+});
+
+// A gadget. It registers itself the first time it reaches the service and keeps its token (only its hash is here).
+// It belongs to nobody until its owner types the code it shows into the dashboard.
+export const device = pgTable("device", {
+  id: text("id").primaryKey(),
+  tokenHash: text("token_hash").notNull().unique(),
+  ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+  name: text("name"),
+  board: text("board").notNull(),
+  version: text("version").notNull(),
+  // The pairing code on the gadget's screen, while it has no owner. Only its hash; it stops working at expiry.
+  pairCodeHash: text("pair_code_hash").unique(),
+  pairCodeExpiresAt: timestamp("pair_code_expires_at", { withTimezone: true }),
+  // The last status the gadget sent.
+  battery: integer("battery"),
+  charging: boolean("charging"),
+  wifiSsid: text("wifi_ssid"),
+  wifiRssi: integer("wifi_rssi"),
+  ip: text("ip"),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  pairedAt: timestamp("paired_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),
 });

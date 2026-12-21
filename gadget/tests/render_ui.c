@@ -7,6 +7,8 @@
 
 static pk_setup_phase_t phase = PK_SETUP_WAITING;
 static bool fail;
+static pk_cloud_t cloud = {.state = PK_CLOUD_UNPAIRED, .code = "820629", .code_left_min = 9,
+                          .host = "pockon.cubo.company"};
 
 static void status(pk_ui_status_t *st) {
   *st = (pk_ui_status_t){.time_ok = true, .hour = 9, .min = 41, .wday = 6, .mday = 20, .mon = 11, .battery = 80,
@@ -15,6 +17,7 @@ static void status(pk_ui_status_t *st) {
                          .saved_ssid = {"Desktop_F8211567", "Casa_Visitas", "Escritório"},
                          .setup = {.phase = phase, .ok = !fail, .ap_ssid = "Pockon-AFC4", .ap_pass = "k7m2p9qx",
                                    .ssid = "Casa_Visitas"}};
+  st->cloud = cloud;
   snprintf(st->setup.message, sizeof st->setup.message, "%s", fail ? "Não conectou" : "Conectado");
   snprintf(st->setup.detail, sizeof st->setup.detail, "%s",
            fail ? "A senha de Casa_Visitas não foi aceita. Tente de novo pela página no celular."
@@ -82,5 +85,13 @@ int main(int argc, char **argv) {
   fail = true, pk_ui_draw(&fb, 0), save(&fb, dir, "wifi-add-failed"), fail = false;
   pk_ui_open("wifi", 0), pk_ui_draw(&fb, 0), tap(120, 40 + 66 + 22 + 30, 0), pk_ui_draw(&fb, 0);
   save(&fb, dir, "wifi-net");
+  pk_ui_open("cloud", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-code");
+  cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .name = "Mesa do escritório",
+                       .host = "pockon.cubo.company"};
+  pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-paired");
+  cloud = (pk_cloud_t){.state = PK_CLOUD_FAILED, .host = "pockon.cubo.company",
+                       .why = "pockon.cubo.company não respondeu (tempo esgotado). Tento de novo em 1 minuto."};
+  pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-failed");
+  pk_ui_open("settings", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "settings-cloud");
   return 0;
 }
