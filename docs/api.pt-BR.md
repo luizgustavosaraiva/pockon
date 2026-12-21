@@ -4,14 +4,15 @@
 
 Qualquer sistema pode mandar um aviso ao Pockon de uma pessoa ou pedir que ela aprove algo, e receber a resposta: um
 agente (Claude Code, Codex), um script, um ERP ("um cliente novo fechou", "chegou uma nota de entrada no depósito"). O
-aviso abre no gadget na hora, aceso e com som, mesmo com a tela apagada e o chip cochilando. O MCP, para agentes que
-falam MCP, vem em seguida e usa as mesmas mensagens.
+aviso abre no gadget na hora, aceso e com som, mesmo com a tela apagada e o chip cochilando. Para agentes que falam
+MCP, e para as permissões do Claude Code, veja [MCP](mcp.pt-BR.md).
 
 ## Uma chave
 
 No painel, **Integrações › Nova chave da API**. O nome da chave aparece acima de cada aviso no gadget ("Claude Code",
 "ERP"), então crie uma por sistema. Ela aparece uma vez só; o painel guarda só o começo dela e quando foi usada pela
-última vez. Apagar a chave faz o que a usa parar na hora.
+última vez. Apagar a chave faz o que a usa parar na hora. Uma chave pode ser criada sem aprovações, para um
+sistema que só informa. Cada chave manda até 20 mensagens por minuto e tem até 5 aprovações esperando.
 
 Toda chamada envia a chave: `Authorization: Bearer pk_…`.
 
@@ -50,7 +51,7 @@ não têm são trazidos para elas: aspas e travessões tipográficos viram os si
 emojis são removidos.
 
 Erros vêm com uma frase dizendo o que corrigir: `401` sem chave válida, `400` com o campo errado, `404` para um
-gadget que não está na conta, `409` quando a conta não tem gadget.
+gadget que não está na conta, `403` para uma chave que não pode fazer isso, `429` acima dos limites, `409` quando a conta não tem gadget.
 
 ## Exemplos
 

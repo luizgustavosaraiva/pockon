@@ -5,6 +5,8 @@ import { auth, hasOwner, type Session } from "./auth";
 import { dashboardApi, gadgetApi } from "./devices";
 import { keysApi, publicApi } from "./messages";
 import { env } from "./env";
+import { hooks } from "./hooks";
+import { mcp } from "./mcp";
 import { releasesStatus } from "./releases";
 
 type Vars = { Variables: { user: Session["user"] | null; session: Session["session"] | null } };
@@ -14,7 +16,10 @@ export const app = new Hono<Vars>();
 // The gadget's API comes first and has no login session: a gadget sends its own token.
 app.route("/api/device", gadgetApi);
 // The public API (docs/api.md) has no login session either: an API key.
+publicApi.route("/hooks", hooks);
 app.route("/api/v1", publicApi);
+// The same for agents that speak MCP (docs/mcp.md), with the same keys.
+app.all("/mcp", (c) => mcp(c.req.raw));
 
 app.use("/api/*", async (c, next) => {
   const s = await auth.api.getSession({ headers: c.req.raw.headers });

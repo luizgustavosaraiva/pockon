@@ -369,6 +369,21 @@ int main(int argc, char **argv) {
     ON("timer");  // down, but not from the edge
     drag(120, 4, 23, g += 1000);
     ON("timer");  // too short
+    // The pomodoro can be ended at any point: skipping on and on was the only button there.
+    {
+      static uint16_t idle[466 * 466];
+      size_t bytes = sizeof *idle * (size_t)fb.w * fb.h;
+      pk_ui_open("pomodoro", g += 4000), pk_ui_tick(g), draw(&fb, g), tap(LEFT_BTN, g += 100);  // one left running
+      pk_ui_tick(g += 4000), draw(&fb, g), memcpy(idle, fb.px, bytes);
+      tap(OK_BTN, g += 100), pk_ui_tick(g), draw(&fb, g), tap(RIGHT_BTN, g += 100), pk_ui_tick(g), draw(&fb, g);
+      save(&fb, dir, "pomodoro-break");
+      EXPECT(memcmp(idle, fb.px, bytes), "the pomodoro did not start");
+      tap(LEFT_BTN, g += 100), pk_ui_tick(g += 4000), draw(&fb, g);
+      EXPECT(!memcmp(idle, fb.px, bytes), "the pomodoro was not ended");
+      pk_ui_tick(g += 60000), draw(&fb, g);
+      EXPECT(!memcmp(idle, fb.px, bytes), "the pomodoro still runs after it was ended");
+      ON("pomodoro");
+    }
     // - and + take a finger at the glass's corner, beside where they are drawn, and one that rolls a little.
     {
       bool o = panel->round;
@@ -507,9 +522,9 @@ int main(int argc, char **argv) {
   pk_ui_tick(t + 202000 + 400000);
   EXPECT(offs == 0, "turned off on a cable");
   usb = false, pk_ui_tick(t + 202000 + 401000);
-  EXPECT(offs == 0, "turned off with the pomodoro and the stopwatch running");
-  uint32_t u = t + 700000;  // pause both (their right button), then a full 5 min without use
-  pk_ui_open("pomodoro", u), pk_ui_tick(u), draw(&fb, u), tap(RIGHT_BTN, u);
+  EXPECT(offs == 0, "turned off with the stopwatch running");
+  uint32_t u = t + 700000;  // pause it, then a full 5 min without use
+  pk_ui_open("home", u), pk_ui_tick(u);
   pk_ui_open("stopwatch", u + 100), draw(&fb, u + 100), tap(RIGHT_BTN, u + 100);
   pk_ui_tick(u + 200 + 299000);
   EXPECT(offs == 0, "turned off before 5 min");

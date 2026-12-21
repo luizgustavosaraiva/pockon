@@ -152,7 +152,41 @@ export async function fromGadget(deviceId: string, seen: string[], answers: { id
 
 // ---------------------------------------------------------------- sending (the API and MCP)
 
-export type Sender = { userId: string; name: string };
+export const SCOPES = ["notify", "ask"] as const;
+export type Scope = (typeof SCOPES)[number];
+export type Sender = { userId: string; name: string; keyId: string; scopes: string[] };
+
+// What one key may send, so an agent in a loop, or a key that leaked, cannot flood a person's gadget.
+export const PER_MINUTE = 20;
+export const OPEN_ASKS_MAX = 5;
+const sentAt = new Map<string, number[]>();
+
+async function allow(by: Sender, scope: Scope) {
+  if (!by.scopes.includes(scope))
+    throw new SendError(
+      scope === "ask"
+        ? "Esta chave só manda avisos. Para pedir aprovações, crie outra no painel, em Integrações."
+        : "Esta chave não manda avisos. Crie outra no painel, em Integrações.",
+      "NOT_ALLOWED",
+      403,
+    );
+  const now = Date.now();
+  const recent = (sentAt.get(by.keyId) ?? []).filter((t) => now - t < 60_000);
+  sentAt.set(by.keyId, recent);
+  if (recent.length >= PER_MINUTE)
+    throw new SendError(`Muitos envios: até ${PER_MINUTE} por minuto por chave. Tente de novo em um minuto.`, "TOO_MANY", 429);
+  if (scope === "ask") {
+    const open = await db
+      .selectDistinct({ id: message.groupId })
+      .from(message)
+      .where(
+        and(eq(message.keyId, by.keyId), eq(message.kind, "ask"), eq(message.state, "open"), gt(message.expiresAt, new Date())),
+      );
+    if (open.length >= OPEN_ASKS_MAX)
+      throw new SendError(`Já há ${OPEN_ASKS_MAX} aprovações desta chave esperando resposta. Espere uma terminar.`, "TOO_MANY", 429);
+  }
+  recent.push(now);
+}
 
 const Text = (max: number) => z.string().transform(forGadget).pipe(z.string().max(max));
 const Common = {
@@ -174,7 +208,7 @@ export class SendError extends Error {
   constructor(
     message: string,
     readonly code: string,
-    readonly status: 404 | 409,
+    readonly status: 400 | 403 | 404 | 409 | 429,
   ) {
     super(message);
   }
@@ -203,6 +237,7 @@ async function targets(userId: string, gadget?: string) {
 
 async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partial<Ask>, ms: number) {
   const gadgets = await targets(by.userId, input.gadget);
+  await allow(by, kind === "ask" ? "ask" : "notify");
   const groupId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ms);
   await db.insert(message).values(
@@ -210,6 +245,7 @@ async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partia
       id: crypto.randomUUID(),
       groupId,
       userId: by.userId,
+      keyId: by.keyId,
       deviceId: g.id,
       kind,
       source: input.from || forGadget(by.name).slice(0, 24) || "API",
@@ -290,11 +326,11 @@ function randomKey(): string {
   return "pk_" + Buffer.from(crypto.getRandomValues(new Uint8Array(30))).toString("base64url");
 }
 
-export async function makeKey(userId: string, name: string) {
+export async function makeKey(userId: string, name: string, scopes: Scope[] = [...SCOPES]) {
   const key = randomKey();
-  const row = { id: crypto.randomUUID(), userId, name, prefix: key.slice(0, 10), tokenHash: sha256(key) };
+  const row = { id: crypto.randomUUID(), userId, name, prefix: key.slice(0, 10), tokenHash: sha256(key), scopes };
   await db.insert(apiToken).values(row);
-  return { key, id: row.id, name, prefix: row.prefix };
+  return { key, id: row.id, name, prefix: row.prefix, scopes };
 }
 
 // The account behind an API key, or null.
@@ -305,12 +341,12 @@ export async function keyOwner(key: string): Promise<Sender | null> {
   // At most once a minute, so a busy script doesn't write on every request.
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000)
     await db.update(apiToken).set({ lastUsedAt: new Date() }).where(eq(apiToken.id, row.id));
-  return { userId: row.userId, name: row.name };
+  return { userId: row.userId, name: row.name, keyId: row.id, scopes: row.scopes };
 }
 
 // ---------------------------------------------------------------- the public API, /api/v1
 
-type ApiVars = { Variables: { sender: Sender } };
+export type ApiVars = { Variables: { sender: Sender } };
 export const publicApi = new Hono<ApiVars>();
 
 publicApi.use("*", async (c, next) => {
@@ -398,19 +434,23 @@ keysApi.get("/", async (c) => {
       id: k.id,
       name: k.name,
       prefix: k.prefix,
+      scopes: k.scopes,
       createdAt: k.createdAt.toISOString(),
       lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
     })),
   });
 });
 
-const KeyName = z.object({ name: z.string().trim().min(1).max(24) });
+const KeyName = z.object({
+  name: z.string().trim().min(1).max(24),
+  scopes: z.array(z.enum(SCOPES)).min(1).optional(),
+});
 
 keysApi.post("/", async (c) => {
   const body = KeyName.safeParse(await c.req.json().catch(() => null));
   if (!body.success)
     return c.json(words("Dê um nome de 1 a 24 letras à chave: ele aparece no gadget acima de cada aviso."), 400);
-  return c.json(await makeKey(c.get("user")!.id, forGadget(body.data.name) || "API"), 201);
+  return c.json(await makeKey(c.get("user")!.id, forGadget(body.data.name) || "API", body.data.scopes), 201);
 });
 
 keysApi.delete("/:id", async (c) => {

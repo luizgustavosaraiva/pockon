@@ -27,7 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 
-type Key = { id: string; name: string; prefix: string; createdAt: string; lastUsedAt: string | null };
+type Key = { id: string; name: string; prefix: string; scopes: string[]; createdAt: string; lastUsedAt: string | null };
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "nunca";
@@ -69,8 +69,8 @@ export function Integrations() {
         </Button>
       </div>
       <p className="mt-3 max-w-2xl text-sm text-silver">
-        Com uma chave, agentes e sistemas (um ERP, um script) mandam avisos e pedem aprovações aos seus gadgets. O nome
-        da chave aparece no gadget acima de cada aviso.
+        Com uma chave, agentes (Claude Code, Gemini, Codex) e sistemas (um ERP, um script) mandam avisos e pedem
+        aprovações aos seus gadgets. Faça uma para cada: o nome dela aparece no gadget acima de cada aviso.
       </p>
 
       {keys && keys.length > 0 && (
@@ -81,7 +81,7 @@ export function Integrations() {
               <div className="min-w-0 flex-1">
                 <div className="font-semibold">{k.name}</div>
                 <div className="text-xs text-silver">
-                  <code>{k.prefix}…</code> · criada em {when(k.createdAt)} · último uso: {when(k.lastUsedAt)}
+                  <code>{k.prefix}…</code> · {k.scopes.includes("ask") ? "avisos e aprovações" : "só avisos"} · criada em {when(k.createdAt)} · último uso: {when(k.lastUsedAt)}
                 </div>
               </div>
               <Button variant="ghost" size="icon" aria-label={`Apagar a chave ${k.name}`} onClick={() => setRemoving(k)}>
@@ -131,11 +131,12 @@ function MakeDialog({
   onMade: (m: { key: string; name: string }) => void;
 }) {
   const [name, setName] = useState("");
+  const [asks, setAsks] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setName(""), setError(null);
+    if (open) setName(""), setAsks(true), setError(null);
   }, [open]);
 
   const submit = async (e: React.FormEvent) => {
@@ -145,7 +146,7 @@ function MakeDialog({
       const r = await api<{ key: string; name: string }>("/api/keys", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, scopes: asks ? ["notify", "ask"] : ["notify"] }),
       });
       onMade(r);
     } catch (e) {
@@ -168,6 +169,18 @@ function MakeDialog({
             <Input id="key-name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} autoFocus />
             {error && <p className="text-sm text-red">{error}</p>}
           </div>
+          <label className="mt-4 flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-5 shrink-0 accent-yellow"
+              checked={asks}
+              onChange={(e) => setAsks(e.target.checked)}
+            />
+            <span>
+              Pode pedir aprovações
+              <span className="block text-silver">Desmarque para um sistema que só informa.</span>
+            </span>
+          </label>
           <DialogFooter className="mt-6">
             <Button type="submit" disabled={busy || !name.trim()}>
               Criar chave
@@ -182,13 +195,58 @@ function MakeDialog({
 function MadeDialog({ made, onClose }: { made: { key: string; name: string } | null; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const base = window.location.origin;
-  const example = made
-    ? `curl -X POST ${base}/api/v1/notify \\\n  -H "Authorization: Bearer ${made.key}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"title": "Olá do ${made.name}", "text": "A integração funciona."}'`
-    : "";
+  const [use, setUse] = useState(0);
+  const key = made?.key ?? "";
+  const USES = [
+    {
+      name: "Claude Code",
+      how: "Rode no terminal. Depois, peça ao Claude: \"me avise no Pockon quando terminar\".",
+      code: `claude mcp add --scope user --transport http pockon ${base}/mcp \\\n  --header "Authorization: Bearer ${key}"`,
+    },
+    {
+      name: "Permissões do Claude Code",
+      how: "Junte ao ~/.claude/settings.json: o que ele pediria no terminal aparece no gadget, com Negar e Permitir. Sem resposta em 2 minutos, ele pergunta no computador.",
+      code: JSON.stringify(
+        {
+          hooks: {
+            PermissionRequest: [
+              {
+                hooks: [
+                  { type: "http", url: `${base}/api/v1/hooks/claude-code`, timeout: 130, headers: { Authorization: `Bearer ${key}` } },
+                ],
+              },
+            ],
+          },
+        },
+        null,
+        2,
+      ),
+    },
+    {
+      name: "Gemini CLI",
+      how: "Rode no terminal.",
+      code: `gemini mcp add --scope user --transport http pockon ${base}/mcp \\\n  --header "Authorization: Bearer ${key}"`,
+    },
+    {
+      name: "Outro agente",
+      how: "Em qualquer cliente MCP com servidores HTTP, no formato dele:",
+      code: JSON.stringify(
+        { mcpServers: { pockon: { type: "http", url: `${base}/mcp`, headers: { Authorization: `Bearer ${key}` } } } },
+        null,
+        2,
+      ),
+    },
+    {
+      name: "Script",
+      how: "Manda um aviso de teste para os seus gadgets:",
+      code: `curl -X POST ${base}/api/v1/notify \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"title": "Olá", "text": "A integração funciona."}'`,
+    },
+  ];
+  const shown = USES[use]!;
 
-  const copy = async () => {
-    if (!made) return;
-    await navigator.clipboard.writeText(made.key);
+  const copy = async (text: string) => {
+    await navigator.clipboard.writeText(text);
+    if (text !== key) return void toast.success("Copiado.");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -204,12 +262,30 @@ function MadeDialog({ made, onClose }: { made: { key: string; name: string } | n
         </DialogHeader>
         <div className="mt-4 flex items-center gap-2">
           <code className="notch-sm min-w-0 flex-1 truncate bg-raised px-3 py-2 text-sm">{made?.key}</code>
-          <Button variant="secondary" onClick={copy}>
+          <Button variant="secondary" onClick={() => copy(key)}>
             {copied ? <Check /> : <Copy />} {copied ? "Copiada" : "Copiar"}
           </Button>
         </div>
-        <p className="mt-4 text-sm text-silver">Teste mandando um aviso para os seus gadgets:</p>
-        <pre className="notch-sm mt-2 overflow-x-auto bg-raised p-3 text-xs">{example}</pre>
+        <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Onde usar a chave">
+          {USES.map((u, i) => (
+            <Button
+              key={u.name}
+              type="button"
+              role="tab"
+              aria-selected={i === use}
+              variant={i === use ? "default" : "secondary"}
+              size="sm"
+              onClick={() => setUse(i)}
+            >
+              {u.name}
+            </Button>
+          ))}
+        </div>
+        <p className="mt-3 text-sm text-silver">{shown.how}</p>
+        <pre className="notch-sm mt-2 overflow-x-auto bg-raised p-3 text-xs">{shown.code}</pre>
+        <Button variant="secondary" size="sm" className="mt-2 justify-self-start" onClick={() => copy(shown.code)}>
+          <Copy /> Copiar
+        </Button>
         <DialogFooter className="mt-4">
           <Button onClick={onClose}>Pronto</Button>
         </DialogFooter>

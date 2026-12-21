@@ -211,7 +211,10 @@ def scr_pomodoro():
     level(s, .27, C["orange"])
     s.ptext("FOCO · 2 DE 4", L.cx, p(90), D(2), C["orange"], "middle")
     big_time(s, "18:20", p(126), 11)
-    pair(s, "Pular", "Pausar", inset=p(14))
+    x, w = L.span(p(256), p(256) + L.touch, p(14))
+    button(s, x, p(256), L.touch, None, "secondary", icon="stop")
+    button(s, x + L.touch + p(6), p(256), w - 2 * (L.touch + p(6)), "Pausar", "primary")
+    button(s, x + w - L.touch, p(256), L.touch, None, "secondary", icon="skip")
     return s
 
 

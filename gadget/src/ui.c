@@ -363,6 +363,15 @@ static void pair_in(pk_fb_t *fb, btn_t left, btn_t right, int inset) {
 static void pair(pk_fb_t *fb, btn_t left, btn_t right) { pair_in(fb, left, right, P(4)); }
 
 static int one_width(void) { return ALT(W - 2 * MARGIN, P(190)); }
+// Something running: end it on the left, skip on the right, and what is done most in the middle.
+static void trio_in(pk_fb_t *fb, btn_t left, const char *left_icon, btn_t mid, btn_t right, const char *right_icon,
+                    int inset) {
+  int x, w, y = BUTTONS_Y, gap = P(6);
+  pk_span(&L, y, y + TOUCH, ALT(0, inset), &x, &w);
+  button(fb, x, y, TOUCH, NULL, left.kind, left_icon, left.act, left.arg);
+  button(fb, x + TOUCH + gap, y, w - 2 * (TOUCH + gap), mid.label, mid.kind, NULL, mid.act, mid.arg);
+  button(fb, x + w - TOUCH, y, TOUCH, NULL, right.kind, right_icon, right.act, right.arg);
+}
 static void one(pk_fb_t *fb, const char *label, bkind_t kind, action_t act, int arg) {
   button(fb, W / 2 - one_width() / 2, BUTTONS_Y, one_width(), label, kind, NULL, act, arg);
 }
@@ -1319,8 +1328,13 @@ static void scr_pomodoro(pk_fb_t *fb, uint32_t now) {
   big_time(fb, t, ALT(P(70), P(126)), ALT(D(6), P(9)), C(PAPER), NULL);
   int count = POMO_MIN[pomo.phase];
   progress(fb, P(128), (int)((total - left) * count / total), count, color, P(2));
-  pair_in(fb, (btn_t){pomo.started ? "Pular" : "Zerar", pomo.started ? B_SECONDARY : B_DISABLED, A_SKIP, 0},
-          (btn_t){pomo.running ? "Pausar" : pomo.started ? "Continuar" : "Iniciar", B_PRIMARY, A_TOGGLE, 0}, P(14));
+  if (!pomo.started) {
+    one(fb, "Iniciar", B_PRIMARY, A_TOGGLE, 0);
+    return;
+  }
+  trio_in(fb, (btn_t){NULL, B_SECONDARY, A_RESET, 0}, "stop",
+          (btn_t){pomo.running ? "Pausar" : "Continuar", B_PRIMARY, A_TOGGLE, 0},
+          (btn_t){NULL, B_SECONDARY, A_SKIP, 0}, "skip", P(14));
 }
 
 // An icon or picture (`dot`: its dot at the reference), a heading and a sentence or two. With a NULL title, the caller drew the title bar.
@@ -1537,6 +1551,11 @@ static void act(const target_t *t, uint32_t now) {
     case A_RESET:
       if (screen == S_STOPWATCH) memset(&sw, 0, sizeof sw);
       else if (screen == S_TIMER) tm_.st = T_IDLE;
+      else if (screen == S_POMODORO) {  // over: back to the first focus, stopped, and off Home
+        memset(&pomo, 0, sizeof pomo);
+        pomo.phase = P_FOCUS, pomo.round = 1;
+        show_toast("Pomodoro encerrado", "stop", now);
+      }
       break;
     case A_SKIP:
       if (pomo.started) pomo_next(now);

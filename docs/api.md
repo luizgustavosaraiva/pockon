@@ -4,14 +4,15 @@
 
 Any system can send a notice to a person's Pockon or ask them to approve something, and get the answer back: an
 agent (Claude Code, Codex), a script, an ERP ("a new client closed", "an invoice arrived at the warehouse"). The
-notice opens on the gadget at once, lit and with a sound, even with the screen off and the chip dozing. MCP, for
-agents that speak it, comes next and uses the same messages.
+notice opens on the gadget at once, lit and with a sound, even with the screen off and the chip dozing. For
+agents that speak MCP, and for Claude Code's permissions, see [MCP](mcp.md).
 
 ## A key
 
 In the dashboard, **Integrações › Nova chave da API**. The key's name is shown above each notice on the gadget
 ("Claude Code", "ERP"), so make one per system. It is shown once; the dashboard keeps only its start and when it was
-last used. Deleting it stops whatever uses it at once.
+last used. Deleting it stops whatever uses it at once. A key can be made without
+approvals, for a system that only informs. Each key sends up to 20 messages a minute and has up to 5 approvals waiting.
 
 Every request sends it: `Authorization: Bearer pk_…`.
 
@@ -49,7 +50,7 @@ Text is shown as sent, in the gadget's language (`GET /gadgets` gives it). Chara
 are brought to them: typographic quotes and dashes become plain ones, other accents go (`ñ` → `n`), emoji are dropped.
 
 Errors come with a sentence saying what to fix: `401` without a valid key, `400` with the field that is wrong, `404`
-for a gadget that is not in the account, `409` when the account has no gadget.
+for a gadget that is not in the account, `403` for a key that may not do it, `429` past its limits, `409` when the account has no gadget.
 
 ## Examples
 

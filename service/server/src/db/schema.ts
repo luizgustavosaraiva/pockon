@@ -105,6 +105,8 @@ export const apiToken = pgTable("api_token", {
   name: text("name").notNull(),
   prefix: text("prefix").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
+  // What it may do: "notify" (notices), "ask" (approvals). A system that only informs needs no approvals.
+  scopes: text("scopes").array().notNull().default(["notify", "ask"]),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   createdAt: created(),
 });
@@ -117,6 +119,7 @@ export const message = pgTable("message", {
   userId: text("user_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
+  keyId: text("key_id"), // the API key that sent it: its open approvals are counted (messages.ts)
   deviceId: text("device_id")
     .notNull()
     .references(() => device.id, { onDelete: "cascade" }),

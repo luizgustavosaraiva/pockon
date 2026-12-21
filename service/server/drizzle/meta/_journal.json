@@ -36,6 +36,13 @@
       "when": 1797879324643,
       "tag": "0004_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797896320504,
+      "tag": "0005_loud_firebrand",
+      "breakpoints": true
     }
   ]
 }

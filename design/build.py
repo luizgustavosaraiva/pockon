@@ -327,8 +327,9 @@ def scr_pomodoro():
     s.ptext("FOCO · 2 DE 4", W // 2, 46, 2, C["orange"], "middle")
     big_time(s, "18:20", 70, 6)
     segments(s, MARGIN, 128, W - 2 * MARGIN, 25, 7, C["orange"], h=12, gap=2)
-    button(s, MARGIN, 167, 102, "Pular", "secondary")
-    button(s, W - MARGIN - 102, 167, 102, "Pausar", "primary")
+    button(s, MARGIN, 167, 61, None, "secondary", icon="stop")
+    button(s, MARGIN + 67, 167, W - 2 * MARGIN - 134, "Pausar", "primary")
+    button(s, W - MARGIN - 61, 167, 61, None, "secondary", icon="skip")
     return s
 
 

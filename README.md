@@ -94,6 +94,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [Saving power](docs/power.md) | Screen time, dozing while reachable, the radio, turning off by itself |
 | [Debug and release builds](docs/debug.md) | Driving a gadget over USB (screenshots, taps, drags, buttons), and what releases leave out |
 | [API: notices and approvals](docs/api.md) | Sending notices and approvals from any system, with a key from the dashboard |
+| [MCP](docs/mcp.md) | Claude Code, Gemini CLI and other agents: notices, approvals and permissions on the gadget |
 | [Updates over the internet](docs/updates.md) | Releases from a tag, how a gadget downloads, checks and goes back by itself |
 | [Roadmap](docs/roadmap.md) | What comes next: core screens, Wi-Fi by QR, updates over the internet, AI limits |
 | [Decisions](docs/decisions.md) | What was decided, when and why |
