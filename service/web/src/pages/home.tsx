@@ -331,9 +331,10 @@ function UpdateRow({ d, onUpdate }: { d: Device; onUpdate: () => void }) {
       </div>
     );
   const note =
+    // Only about the version it runs: a gadget flashed by cable since then is past that note.
     u && recent && u.state === "failed" ? (
       <p className="text-sm text-red">{u.why ?? `A ${u.version} não foi instalada.`}</p>
-    ) : u && recent && u.state === "done" ? (
+    ) : u && recent && u.state === "done" && d.version === u.version ? (
       <p className="text-sm text-silver">Atualizado para a {u.version}.</p>
     ) : null;
   if (!d.update) return note;
