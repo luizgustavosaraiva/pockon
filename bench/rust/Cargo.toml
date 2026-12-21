@@ -1,0 +1,11 @@
+# The bench plugins in Rust: the same two plugins as in C (workload and client), to compare on the gadget.
+[workspace]
+members = ["workload", "client"]
+resolver = "2"
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+lto = true
+codegen-units = 1
+debug = false

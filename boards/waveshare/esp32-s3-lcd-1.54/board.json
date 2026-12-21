@@ -1,0 +1,94 @@
+{
+  "$schema": "../../../schemas/board.schema.json",
+  "id": "waveshare-154",
+  "maker": "waveshare",
+  "model": "esp32-s3-lcd-1.54",
+  "title": "Waveshare ESP32-S3-LCD-1.54",
+  "variant": "ESP32-S3-Touch-LCD-1.54 (with touch), with or without battery",
+  "chip": "esp32s3",
+  "flash_mb": 16,
+  "psram_mb": 8,
+  "screen": {
+    "controller": "ST7789",
+    "interface": "SPI, 4-wire",
+    "clock_hz": 40000000,
+    "width_px": 240,
+    "height_px": 240,
+    "diagonal_in": 1.54,
+    "active_width_mm": 27.72,
+    "px_per_mm": 8.66,
+    "round": false,
+    "oled": false,
+    "backlight_active_low": false,
+    "touch": { "controller": "CST816", "bus": "shared" }
+  },
+  "audio": {
+    "speaker_codec": "ES8311",
+    "mic_codec": "ES7210",
+    "mics": 2,
+    "amplifier": "NS4150B",
+    "echo_reference": false
+  },
+  "imu": {
+    "model": "QMI8658",
+    "i2c_address": "0x6B",
+    "axes": [1, 2, -3],
+    "used_for": ["shake", "pick up", "face down"]
+  },
+  "battery": {
+    "connector": "MX1.25, 2-pin, 3.7 V Li-ion",
+    "included": "1000 mAh in the variants without the -EN suffix",
+    "charger": "ETA6098",
+    "adc_divider": 3,
+    "charge_active_level": 0
+  },
+  "buttons": [
+    { "name": "BOOT", "gpio": 0, "core": "hold to talk; double press calls the agent; enter or confirm in menus" },
+    { "name": "PLUS", "gpio": 4, "core": "next agent or next item; hold opens Settings; cancels a recording" },
+    { "name": "PWR", "gpio": 5, "core": "press turns the screen off or on; hold 3 s powers off; back in menus" }
+  ],
+  "usb": "USB-C, the ESP32-S3's own USB Serial/JTAG (flashing and console)",
+  "pins": {
+    "lcd_sclk": 38,
+    "lcd_mosi": 39,
+    "lcd_cs": 21,
+    "lcd_dc": 45,
+    "lcd_rst": 40,
+    "lcd_bl": 46,
+    "pwr_latch": 2,
+    "bat_adc": 1,
+    "chg_stat": 3,
+    "btn_boot": 0,
+    "btn_plus": 4,
+    "btn_pwr": 5,
+    "i2c_sda": 42,
+    "i2c_scl": 41,
+    "i2s_mclk": 8,
+    "i2s_bclk": 9,
+    "i2s_ws": 10,
+    "i2s_dout": 12,
+    "i2s_din": 11,
+    "pa_en": 7,
+    "touch_sda": null,
+    "touch_scl": null,
+    "touch_rst": 47,
+    "touch_int": null
+  },
+  "links": {
+    "docs": "https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.54",
+    "store": "https://www.waveshare.com/esp32-s3-lcd-1.54.htm",
+    "schematic": ["https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.54/ESP32-S3-LCD-1.54-Schematic.pdf"],
+    "photo": "https://www.waveshare.com/media/catalog/product/cache/1/image/800x800/9df78eab33525d08d6e5fb8d27136e95/e/s/esp32-s3-lcd-1.54-1.jpg",
+    "demo_code": "https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.54",
+    "datasheets": {
+      "esp32s3": "https://documentation.espressif.com/esp32-s3_datasheet_en.pdf",
+      "st7789": "https://files.waveshare.com/wiki/common/ST7789V2.pdf",
+      "cst816": "https://files.waveshare.com/wiki/common/CST816S_Datasheet_EN.pdf",
+      "es8311": "https://files.waveshare.com/wiki/common/ES8311.DS.pdf",
+      "es7210": "https://files.waveshare.com/wiki/common/ES7210-datasheet.pdf",
+      "qmi8658": "https://files.waveshare.com/wiki/common/QMI8658C.pdf"
+    }
+  },
+  "status": "supported",
+  "to_confirm": []
+}

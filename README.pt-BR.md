@@ -1,0 +1,119 @@
+# Pockon
+
+[English](README.md) · **Português**
+
+[![CI](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml/badge.svg)](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml)
+[![Licença: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
+[![Estrelas no GitHub](https://img.shields.io/github/stars/luizgustavosaraiva/pockon?style=flat&logo=github)](https://github.com/luizgustavosaraiva/pockon/stargazers)
+[![ESP-IDF v6.1.1](https://img.shields.io/badge/ESP--IDF-v6.1.1-e7352c.svg)](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/)
+[![Chip: ESP32-S3](https://img.shields.io/badge/chip-ESP32--S3-informational.svg)](boards/README.pt-BR.md)
+[![Plugins: C | Rust](https://img.shields.io/badge/plugins-C%20%7C%20Rust-orange.svg)](docs/creating-a-plugin.pt-BR.md)
+[![Idiomas: en | pt-BR](https://img.shields.io/badge/idiomas-en%20%7C%20pt--BR-green.svg)](docs/languages.pt-BR.md)
+[![PRs bem-vindos](https://img.shields.io/badge/PRs-bem--vindos-brightgreen.svg)](CONTRIBUTING.pt-BR.md)
+
+O Pockon é um gadget de bolso aberto para agentes de IA, que funciona com qualquer plataforma. Um firmware faz o
+gadget funcionar, e um único arquivo de plugin liga o gadget à plataforma que você já usa: agentes.chat, tucano.sh,
+OpenBot, ou o seu próprio agente pela API e pelo MCP genéricos. É como um mod de jogo: você instala um pacote e o
+gadget ganha as telas, o visual e as funções daquela plataforma.
+
+Estado: início. A documentação abaixo é o contrato, em revisão. O core está sendo extraído do firmware do
+[Agentes Charm](https://github.com/luizgustavosaraiva/agentes-charm), que já roda nas placas suportadas; o carregador
+de plugins, o formato do pacote e o serviço foram medidos em hardware de verdade (veja
+[Benchmarks](docs/benchmarks.pt-BR.md)).
+
+## As peças
+
+| Nome | O que é |
+|---|---|
+| **Core** | O firmware do gadget: drivers, Wi-Fi, conexão com o serviço, voz, áudio, desenho da tela, idioma, modo seguro. Um build por placa. |
+| **Board** | A descrição de uma placa (pinos, tela, botões, sensores). O core é compilado uma vez para cada board. |
+| **Client** | Uma plataforma externa que quer usar o gadget: agentes.chat, OpenBot, tucano.sh. |
+| **Plugin** | Um arquivo de pacote que o core instala, separado do firmware. Cada client distribui um plugin. |
+| **Bridge** | A parte do plugin que liga o gadget ao client. Todo plugin de client tem uma. |
+| **Extension** | A parte do plugin que acrescenta uma funcionalidade que o core ainda não tem (por exemplo, ler uma pulseira). Um plugin pode ter quantas quiser, e pode existir um plugin só de extensions. |
+| **Capability** | O nome de uma funcionalidade, como `display.video` ou `band.heart_rate`. O core e as extensions *oferecem* capabilities; o manifest do plugin diz quais ele *oferece* e quais ele *exige*. |
+| **Assets** | A mídia dentro do plugin: imagens, animações, vídeos curtos em H.264, sons. |
+| **Translations** | Os textos do plugin em todos os idiomas que o core suporta (hoje inglês e português). |
+| **Service** | O servidor que a pessoa roda (self-host primeiro). Fica entre o gadget e os clients. |
+
+```
+               gadget                                     service                    clients
+ ┌─────────────────────────────────┐            ┌──────────────────────┐
+ │ plugin  agentes-chat.pockon     │            │ metade do client:    │       ┌──────────────┐
+ │  ├ bridge ─────────────────────────────┐     │  agentes-chat  ──────────────▶ agentes.chat │
+ │  ├ extensions                   │      │     │  tucano        ──────────────▶ tucano.sh    │
+ │  ├ assets, translations         │      │     │  api + mcp     ◀──────────────  qualquer    │
+ │  └ manifest                     │      │     │                      │       │  agente      │
+ ├─────────────────────────────────┤      │     │                      │       └──────────────┘
+ │ core  (um build por placa)      │◀─────┴────▶│ WebSocket: JSON para │
+ │  drivers, voz, tela, idiomas,   │  uma só    │ controle, binário    │
+ │  capabilities, carregador       │  conexão   │ para áudio e arquivos│
+ └─────────────────────────────────┘            └──────────────────────┘
+```
+
+Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
+
+## Regras que valem para todos
+
+- **O desempenho de hoje é o piso.** Nada entra se a tela, o áudio, o tempo de resposta ou a bateria piorarem,
+  medido no aparelho.
+- **Tudo na tela.** Nenhum estado preso nem bipe mudo: o gadget sempre diz o que aconteceu e como resolver,
+  inclusive quando um plugin falha.
+- **O gadget nunca fica preso.** O modo seguro e a atualização do core continuam alcançáveis, faça o plugin o que
+  fizer.
+- **Dois idiomas desde o primeiro dia.** O core escolhe o idioma (inglês ou português). Todo plugin traz seus
+  textos nos dois, e todo client manda texto no idioma do gadget.
+- **Código 100% em inglês.** Nomes, comentários, nomes de arquivo e registros.
+
+## Documentação
+
+### Comece por aqui
+
+| Você é... | Leia |
+|---|---|
+| Curioso sobre o projeto | esta página, depois [Conceitos](docs/concepts.pt-BR.md) |
+| Uma plataforma que quer o próprio plugin | [Criar um plugin](docs/creating-a-plugin.pt-BR.md), [Integrar um client](docs/integrating-a-client.pt-BR.md), [Publicar um plugin](docs/publishing-a-plugin.pt-BR.md) |
+| Alguém trazendo uma placa nova | [Placas](boards/README.pt-BR.md), [Acrescentar uma placa](docs/adding-a-board.pt-BR.md) |
+| Alguém contribuindo com código ou documentação | [Como contribuir](CONTRIBUTING.pt-BR.md) |
+
+### Referência
+
+| Documento | O que explica |
+|---|---|
+| [Conceitos](docs/concepts.pt-BR.md) | Cada peça em detalhe, como se encaixam e a vida de um plugin, da instalação à atualização |
+| [Pacote do plugin](docs/plugin-package.pt-BR.md) | O arquivo do pacote, o manifest, capabilities, traduções e como o core instala |
+| [API do core](docs/core-api.pt-BR.md) | O que o core oferece às bridges e extensions, e as regras que o código delas cumpre |
+| [Idiomas](docs/languages.pt-BR.md) | Como o core, os plugins e os clients lidam com inglês e português |
+| [Protocolo](docs/protocol.pt-BR.md) | As mensagens entre o gadget e o serviço |
+| [Integrar um client](docs/integrating-a-client.pt-BR.md) | Passo a passo para uma plataforma que quer o próprio plugin, e a API e o MCP genéricos |
+| [Decisões](docs/decisions.pt-BR.md) | O que foi decidido, quando e por quê |
+| [Benchmarks](docs/benchmarks.pt-BR.md) | As medidas no gadget de verdade e no serviço que sustentam as decisões |
+| [Esquemas](schemas/) | Os JSON Schemas dos manifests de plugin, dos arquivos de tradução e dos arquivos de placa |
+| [Plugin de exemplo](examples/hello-bridge) | Uma bridge completa e mínima, com traduções |
+
+O cabeçalho C para o código de plugin é [`gadget/include/pockon/plugin.h`](gadget/include/pockon/plugin.h).
+
+## Organização do repositório
+
+```
+boards/       uma pasta por fabricante e modelo: pinagem, esquema, especificações (board.json)
+docs/         a documentação, em inglês com a versão em português de cada arquivo
+examples/     plugins de exemplo
+gadget/       a API em C para o código de plugin (o core vem para cá a partir do firmware do Agentes Charm)
+schemas/      os JSON Schemas que todo manifest, arquivo de tradução e arquivo de placa seguem
+bench/        medidas no gadget de verdade (carregar plugin, C contra Rust, rede)
+prototypes/   protótipos do serviço usados para escolher a linguagem
+tools/        ferramentas do repositório (conferência da documentação)
+```
+
+## Como contribuir
+
+Contribuições são bem-vindas: placas novas, plugins para plataformas abertas, correções e documentação. Leia o
+[CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md) antes; ele explica as regras que mantêm o gadget rápido para todos.
+Siga o [Código de Conduta](CODE_OF_CONDUCT.md) e informe problemas de segurança como descrito no
+[SECURITY.md](SECURITY.md).
+
+## Licença
+
+[Apache License 2.0](LICENSE). Como o ESP-IDF, ela deixa qualquer pessoa usar, mudar e distribuir o Pockon, inclusive
+em produtos, e protege quem contribui e quem usa com uma concessão explícita de patentes.

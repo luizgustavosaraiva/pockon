@@ -1,0 +1,5 @@
+Pockon
+Copyright 2026 The Pockon contributors.
+
+This product includes no third-party code yet, besides what each build fetches (ESP-IDF, its managed components,
+Rust crates, Go modules and npm packages), which keeps its own license.

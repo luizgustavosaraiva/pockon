@@ -1,0 +1,63 @@
+# Decisões
+
+[English](decisions.md) · **Português**
+
+O que foi decidido, quando e por quê. Decisões novas substituem as antigas sobre o mesmo assunto; as antigas ficam
+riscadas no histórico, no fim, para o raciocínio não se perder.
+
+## Decisões em vigor
+
+| # | Assunto | Decisão | Data |
+|---|---|---|---|
+| 1 | Nome | Pockon. "Pockit" colidia com um computador de bolso e com uma fintech. pockon.com e pockon.io não tinham registro no whois; nada foi comprado. | 20/12/2026 |
+| 2 | Público | Quem usa o gadget com a plataforma que já tem. Plataformas são bem-vindas, mas não são o foco. | 19/12/2026 |
+| 3 | Como conseguir o gadget | Comprar a placa pronta (Waveshare, Spotpear) e instalar sozinho pelo site, pelo USB. | 19/12/2026 |
+| 4 | Peças e nomes | Core, Board, Client (a plataforma externa), Plugin (um pacote), Bridge, Extension, Capability, Assets, Translations, Service. Veja [Conceitos](concepts.pt-BR.md). | 20/12/2026 |
+| 5 | Builds | Um core por placa e um plugin por client, separados. Nunca um build por placa × client. | 20/12/2026 |
+| 6 | Pacote do plugin | Um arquivo por client, como um mod de jogo: manifest, bridge, extensions, assets, translations, assinatura. O core coloca cada parte no lugar. Um plugin também pode ser só de extensions. | 20/12/2026 |
+| 7 | Como o código do plugin roda | ELF nativo carregado na PSRAM pelo carregador de ELF da Espressif, a partir de um pacote separado do firmware. Testado no gadget: 6,4 ms para carregar, sem RAM interna. | 20/12/2026 |
+| 8 | Estender o core | Extensions acrescentam capabilities com nome sem mexer no core. Pull request no core só para hardware, tempo crítico, interrupções ou flash; decidimos juntos se pertence ao core. | 20/12/2026 |
+| 9 | Tamanho do plugin | Sem limite fixo: o limite é a flash livre da placa. Lentidão causada por um plugin é escolha de quem o fez. | 20/12/2026 |
+| 10 | Linguagem dos plugins | C ou Rust, à escolha do autor. Plugins oficiais em C. O custo por evento é 5,8 µs em C e 6,1 µs em Rust. | 20/12/2026 |
+| 11 | O que um plugin pode mudar | Tudo, respeitando o core: o modo seguro e a atualização não podem ser substituídos. | 19/12/2026 |
+| 12 | Vários clients | Vários instalados, um ativo; dois ao mesmo tempo só se o hardware aguentar. | 19/12/2026 |
+| 13 | Capabilities comuns | Gravação com ata, lembretes, timers, foco, lugares e resumo da manhã ficam no core. A bridge pode substituir as telas delas. | 19/12/2026 |
+| 14 | Idiomas do gadget | O core escolhe o idioma, começando com inglês e português. Arquivos de tradução por idioma; plugins e clients têm de seguir o idioma do core. Veja [Idiomas](languages.pt-BR.md). | 20/12/2026 |
+| 15 | Idioma do código | Código 100% em inglês: nomes, comentários, nomes de arquivo, registros. | 20/12/2026 |
+| 16 | Documentação | Escrita em inglês, com a versão em português ao lado de cada arquivo (`README.md` e `README.pt-BR.md`). | 20/12/2026 |
+| 17 | Linguagem do serviço | TypeScript com Bun, com o framework Hono para organizar rotas, login e validação. O Bun puro aguentou 10 mil gadgets simulados sem falhas, com 82 MB e 32% de um núcleo; o Hono soma uns 30% de processador e 40 MB, com o mesmo tempo de resposta. | 20/12/2026 |
+| 18 | Banco | Só Postgres. | 19/12/2026 |
+| 19 | Onde o serviço roda | Self-host primeiro; um servidor gerenciado nosso depois. | 19/12/2026 |
+| 20 | Como chegar ao serviço | HTTPS com qualquer domínio grátis; redes de casa (impressão digital do certificado) e túneis de terceiros são permitidos. | 19/12/2026 |
+| 21 | Protocolo | O de hoje, com versão; dados pesados em quadros binários. | 19/12/2026 |
+| 22 | Onde ficam os clients | No nosso repositório, uma pasta por client. | 19/12/2026 |
+| 23 | Quais clients | Só plataformas abertas. agentes.chat primeiro, depois a API e o MCP genéricos, depois tucano.sh, depois OpenBot se a licença permitir. | 19/12/2026 |
+| 24 | Client do agentes.chat | Funciona com o agentes.chat oficial como ele é; o que faltar vira um pull request pequeno. | 19/12/2026 |
+| 25 | Escolha do client | No site de instalação junto com o core, ou depois no gadget pelo Wi-Fi. O pacote vem do nosso repositório ou da plataforma, um servindo de reserva para o outro. | 19/12/2026 |
+| 26 | Voz no servidor gerenciado | Chaves de voz da própria pessoa; o servidor é grátis. | 19/12/2026 |
+| 27 | Tempo de resposta | A nossa parte (rede local, serviço, plugin) soma menos de 10 ms. O que vem de APIs externas (fala, agente, voz) não é controle nosso. | 20/12/2026 |
+| 28 | Transição | O lab do Agentes Charm só recebe correções; os pull requests abertos continuam abertos; os Charms de hoje passam para o Pockon pelo USB quando ele estiver pronto. | 19/12/2026 |
+| 29 | Área de plugins | Um sistema de arquivos na flash fora dos dois espaços do core: uma pasta por plugin, sem tamanho fixo por plugin, a versão anterior guardada até a nova ser confirmada. A medir no gadget antes de virar definitivo. | 20/12/2026 |
+| 30 | Licença | Apache-2.0: qualquer pessoa pode usar, mudar e distribuir o Pockon, inclusive em produtos, com concessão explícita de patentes. A mesma licença do ESP-IDF. O objetivo é um gadget de referência que qualquer sistema possa integrar. | 20/12/2026 |
+| 31 | Repositório | `luizgustavosaraiva/pockon` no GitHub, a conta pessoal do mantenedor. | 20/12/2026 |
+| 32 | Regras de contribuição | O desempenho de hoje é o piso (medidas de antes e depois), o CI tem de passar, o core só muda quando uma extension não resolve, testes junto com cada mudança, código em inglês com documentação nos dois idiomas, Conventional Commits com assinatura DCO. Veja [CONTRIBUTING.pt-BR.md](../CONTRIBUTING.pt-BR.md). | 20/12/2026 |
+| 33 | Placas | Uma pasta por fabricante e modelo em `boards/`, com pinagem, links do esquema, especificações e um `board.json` legível por máquina. | 20/12/2026 |
+
+## Para depois
+
+- **Vídeo** (`display.video`, H.264 como no gadget Muse): agora não. Quando alguém precisar, entra como pull request
+  no core.
+
+## Em aberto
+
+- Comprar os domínios.
+
+## Histórico
+
+- 19/12/2026: ~~Nome: Pockit~~. Substituído por Pockon (#1) depois da busca de conflitos.
+- 19/12/2026: ~~Linguagem do serviço decidida por teste de carga entre TypeScript e Go~~. O teste foi feito; o
+  TypeScript foi escolhido (#17).
+- 19/12/2026: ~~O código do plugin roda direto da flash, ligado num endereço fixo~~. O ELF na PSRAM mediu a mesma
+  velocidade sem precisar de endereço fixo (#7).
+- 19/12/2026: ~~Plugins oficiais em C, com um plugin de teste em Rust~~. O Rust foi medido e as duas linguagens são
+  aceitas (#10).

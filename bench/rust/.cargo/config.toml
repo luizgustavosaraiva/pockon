@@ -1,0 +1,11 @@
+[build]
+target = "xtensa-esp32s3-none-elf"
+# No relocation-model=pic: Xtensa LLVM doesn't generate PIC, and neither does GCC (on Xtensa, C's -fPIC doesn't
+# change the code). Addresses go in literals that the ELF loader fixes at load time, as in the C plugin.
+
+# No jump tables: LLVM puts them in .rodata with absolute addresses, and the Xtensa linker only accepts addresses
+# to fix inside the literal tables.
+rustflags = ["-C", "llvm-args=--min-jump-table-entries=1000000"]
+
+[unstable]
+build-std = ["core"]

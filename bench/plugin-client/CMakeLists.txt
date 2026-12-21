@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+set(COMPONENTS main)
+project(plugin_client)
+include(elf_loader)
+project_elf(plugin_client)

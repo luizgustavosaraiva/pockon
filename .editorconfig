@@ -1,0 +1,38 @@
+# https://editorconfig.org. Lines stay within 120 columns (not enforced by EditorConfig; see .clang-format for C).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{c,h,ts,js,json,yml,yaml,md,toml,sh,cmake}]
+indent_style = space
+indent_size = 2
+
+[CMakeLists.txt]
+indent_style = space
+indent_size = 2
+
+[*.py]
+indent_size = 4
+
+[*.rs]
+indent_size = 4
+
+[{*.go,go.mod,go.sum}]
+indent_style = tab
+indent_size = 4
+
+[Makefile]
+indent_style = tab
+
+[*.md]
+# Two trailing spaces are a line break in Markdown.
+trim_trailing_whitespace = false
+
+[*.csv]
+trim_trailing_whitespace = false

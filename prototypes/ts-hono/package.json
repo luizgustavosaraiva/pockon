@@ -1,0 +1,19 @@
+{
+  "name": "ts-hono",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@hono/bun": "^1.0.2",
+    "hono": "^5.0.3"
+  }
+}

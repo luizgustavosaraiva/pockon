@@ -1,0 +1,8 @@
+# Who reviews what. The last matching line wins. https://docs.github.com/articles/about-code-owners
+*                 @luizgustavosaraiva
+
+# Core-sensitive paths: the firmware, the measurements that guard performance, the contracts, and CI.
+/gadget/          @luizgustavosaraiva
+/bench/           @luizgustavosaraiva
+/schemas/         @luizgustavosaraiva
+/.github/         @luizgustavosaraiva

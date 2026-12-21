@@ -1,0 +1,105 @@
+{
+  "$schema": "../../../schemas/board.schema.json",
+  "id": "spotpear-154-muma",
+  "maker": "spotpear",
+  "model": "esp32-s3-ai-1.54-muma",
+  "title": "Spotpear ESP32-S3-AI-1.54-MUMA",
+  "variant": "sp-esp32-s3-1.54-muma-W-Touch or -B-Touch (with touch)",
+  "chip": "esp32s3",
+  "flash_mb": 16,
+  "psram_mb": 8,
+  "screen": {
+    "controller": "ST7789",
+    "interface": "SPI",
+    "clock_hz": 40000000,
+    "width_px": 240,
+    "height_px": 240,
+    "diagonal_in": 1.54,
+    "active_width_mm": 27.72,
+    "px_per_mm": 8.66,
+    "round": false,
+    "oled": false,
+    "backlight_active_low": true,
+    "touch": {
+      "controller": "CST816",
+      "bus": "own"
+    }
+  },
+  "audio": {
+    "speaker_codec": "ES8311",
+    "mic_codec": "ES8311",
+    "mics": "to confirm",
+    "amplifier": "NS4150B",
+    "echo_reference": true
+  },
+  "imu": null,
+  "battery": {
+    "connector": "to confirm",
+    "included": "no battery in the board variants; 400 mAh in the 1.54-PCBA-BIG-KIT",
+    "charger": "to confirm",
+    "adc_divider": 2,
+    "charge_active_level": 1
+  },
+  "buttons": [
+    {
+      "name": "BOOT",
+      "gpio": 0,
+      "core": "hold to talk; double press calls the agent; hold ends a call; wakes the board when it is off on USB"
+    },
+    {
+      "name": "PWR",
+      "gpio": null,
+      "core": "not read by the core: it switches the board's power in hardware"
+    }
+  ],
+  "usb": "USB (connector type to confirm), the ESP32-S3's own USB Serial/JTAG (flashing and console)",
+  "pins": {
+    "lcd_sclk": 4,
+    "lcd_mosi": 2,
+    "lcd_cs": 5,
+    "lcd_dc": 47,
+    "lcd_rst": 38,
+    "lcd_bl": 42,
+    "pwr_latch": 3,
+    "bat_adc": 1,
+    "chg_stat": 41,
+    "btn_boot": 0,
+    "btn_plus": null,
+    "btn_pwr": null,
+    "i2c_sda": 15,
+    "i2c_scl": 14,
+    "i2s_mclk": 16,
+    "i2s_bclk": 9,
+    "i2s_ws": 45,
+    "i2s_dout": 8,
+    "i2s_din": 10,
+    "pa_en": 46,
+    "touch_sda": 11,
+    "touch_scl": 7,
+    "touch_rst": 6,
+    "touch_int": 12
+  },
+  "links": {
+    "docs": "https://spotpear.com/wiki/ESP32-S3-AI-1.54-inch-LCD-Display-TouchScreen-N16R8-muma-DeepSeek.html",
+    "store": "https://spotpear.com/index.php/shop/ESP32-S3-AI-1.54-inch-LCD-Display-TouchScreen-N16R8-muma-DeepSeek.html",
+    "schematic": [
+      "https://cdn-static.spotpear.com/uploads/picture/learn/ESP32/esp32-s3-1.54-muma/ESP32-1.54inch-AI-V2.pdf",
+      "http://cdn.static.spotpear.cn/uploads/picture/learn/ESP32/sp-esp32-s3-1.54-muma-W/ESP32-1.54inch-AI.pdf"
+    ],
+    "photo": "https://cdn-static.spotpear.com/uploads/picture/product/esp32/ESP32-S3-AI-1.54-MUMA/0%E9%A6%96%E5%9B%BE1-ESP32-S3-AI-1.54-MUMA-01-1.jpg",
+    "datasheets": {
+      "st7789": "http://cdn.static.spotpear.cn/uploads/picture/learn/ESP32/sp-esp32-s3-1.54-muma-W/ST7789.pdf",
+      "cst816": "https://files.waveshare.com/wiki/common/CST816S_Datasheet_EN.pdf",
+      "es8311": "https://files.waveshare.com/wiki/common/ES8311.DS.pdf",
+      "mechanical_step": "https://cdn-static.spotpear.com/uploads/picture/learn/ESP32/sp-esp32-s3-1.54-muma-W/ESP32-1.54inch-AI.step"
+    }
+  },
+  "status": "supported",
+  "to_confirm": [
+    "number of microphones (the schematic shows MIC1 and MIC2; the core reads one channel from the ES8311)",
+    "battery connector and charger chip",
+    "USB connector type",
+    "panel active width: 27.72 mm is the value in the board header, not yet checked against a Spotpear panel datasheet",
+    "rollback of a broken update and plugin safe mode, not yet run on this board"
+  ]
+}

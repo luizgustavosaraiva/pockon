@@ -1,0 +1,61 @@
+name: Bug report
+description: Something doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Security problems go to the [security policy](https://github.com/luizgustavosaraiva/pockon/security/policy), not here.
+        Remove tokens, passwords, Wi-Fi names and local IP addresses from anything you paste.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - core
+        - board
+        - plugin
+        - service
+        - docs
+        - bench
+        - not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you see? What did the screen say?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      placeholder: Waveshare ESP32-S3-LCD-1.54
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Core version, plugin and version, service version, or the commit you built.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Serial output or service logs around the problem.
+      render: text

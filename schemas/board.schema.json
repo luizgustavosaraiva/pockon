@@ -1,0 +1,486 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pockon:schema:board",
+  "title": "Pockon board",
+  "description": "The board.json in boards/<maker>/<model>/: a machine-readable description of one supported board. See boards/README.md and docs/adding-a-board.md. Where a value could not be verified from the board header, the firmware or an official page, it is the string \"to confirm\".",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "maker",
+    "model",
+    "title",
+    "chip",
+    "flash_mb",
+    "psram_mb",
+    "screen",
+    "audio",
+    "imu",
+    "battery",
+    "buttons",
+    "usb",
+    "pins",
+    "links",
+    "status"
+  ],
+  "$defs": {
+    "toConfirm": {
+      "const": "to confirm"
+    },
+    "gpio": {
+      "description": "An ESP32-S3 GPIO number, or null when the board doesn't have this signal or the core doesn't use it.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 48
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https?://"
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "description": "The build id: the board's name inside the core build and in the firmware binary (AGBOARD=<id>). Updates refuse a binary built for another id.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 31
+    },
+    "maker": {
+      "description": "Folder name of the maker under boards/.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "model": {
+      "description": "Folder name of the model under boards/<maker>/, from the maker's product name.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$"
+    },
+    "title": {
+      "description": "Name shown to people.",
+      "$ref": "#/$defs/text"
+    },
+    "variant": {
+      "description": "Which of the maker's variants the core supports, when there are several.",
+      "$ref": "#/$defs/text"
+    },
+    "chip": {
+      "description": "The chip. Only the ESP32-S3 today.",
+      "enum": [
+        "esp32s3"
+      ]
+    },
+    "flash_mb": {
+      "description": "Flash size in MB.",
+      "type": "integer",
+      "minimum": 16
+    },
+    "psram_mb": {
+      "description": "PSRAM size in MB. Plugin code runs from PSRAM.",
+      "type": "integer",
+      "minimum": 8
+    },
+    "screen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "controller",
+        "interface",
+        "width_px",
+        "height_px",
+        "diagonal_in",
+        "active_width_mm",
+        "px_per_mm",
+        "round",
+        "oled",
+        "touch"
+      ],
+      "properties": {
+        "controller": {
+          "$ref": "#/$defs/text"
+        },
+        "interface": {
+          "$ref": "#/$defs/text"
+        },
+        "clock_hz": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "width_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "diagonal_in": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "active_width_mm": {
+          "description": "Width of the active area (not the glass), from the panel datasheet. Fonts and touch targets are sized from it.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "px_per_mm": {
+          "description": "width_px / active_width_mm.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "round": {
+          "type": "boolean"
+        },
+        "oled": {
+          "type": "boolean"
+        },
+        "backlight_active_low": {
+          "type": "boolean"
+        },
+        "touch": {
+          "description": "The touch panel. Required: every screen of the core has a way out by touch.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "controller",
+            "bus"
+          ],
+          "properties": {
+            "controller": {
+              "$ref": "#/$defs/text"
+            },
+            "bus": {
+              "description": "shared: on the same I2C bus as the codec; own: on its own I2C pins.",
+              "enum": [
+                "shared",
+                "own"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "speaker_codec",
+        "mic_codec",
+        "amplifier",
+        "echo_reference"
+      ],
+      "properties": {
+        "speaker_codec": {
+          "$ref": "#/$defs/text"
+        },
+        "mic_codec": {
+          "$ref": "#/$defs/text"
+        },
+        "mics": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "$ref": "#/$defs/toConfirm"
+            }
+          ]
+        },
+        "amplifier": {
+          "$ref": "#/$defs/text"
+        },
+        "echo_reference": {
+          "description": "Whether the codec returns the speaker signal to the chip, so echo cancellation can run during a call.",
+          "type": "boolean"
+        }
+      }
+    },
+    "imu": {
+      "description": "The motion sensor, or null when the board has none (no motion gestures).",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "i2c_address",
+            "used_for"
+          ],
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/text"
+            },
+            "i2c_address": {
+              "type": "string",
+              "pattern": "^0x[0-9A-Fa-f]{2}$"
+            },
+            "axes": {
+              "description": "Screen axes from the chip axes: 1 x, 2 y, 3 z; negative flips.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "enum": [
+                  -3,
+                  -2,
+                  -1,
+                  1,
+                  2,
+                  3
+                ]
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "used_for": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "battery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "connector",
+        "charger",
+        "adc_divider",
+        "charge_active_level"
+      ],
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/text"
+        },
+        "included": {
+          "$ref": "#/$defs/text"
+        },
+        "charger": {
+          "$ref": "#/$defs/text"
+        },
+        "adc_divider": {
+          "description": "The cell voltage is the ADC pin voltage times this.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "charge_active_level": {
+          "description": "Level of the charge status pin while charging.",
+          "enum": [
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "buttons": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "gpio",
+          "core"
+        ],
+        "properties": {
+          "name": {
+            "enum": [
+              "BOOT",
+              "PLUS",
+              "PWR",
+              "RESET"
+            ]
+          },
+          "gpio": {
+            "$ref": "#/$defs/gpio"
+          },
+          "core": {
+            "description": "What the button does in the core today.",
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "usb": {
+      "$ref": "#/$defs/text"
+    },
+    "pins": {
+      "description": "Every signal the core uses, as in the board header. null = the board doesn't have it or the core doesn't read it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lcd_sclk",
+        "lcd_mosi",
+        "lcd_cs",
+        "lcd_dc",
+        "lcd_rst",
+        "lcd_bl",
+        "pwr_latch",
+        "bat_adc",
+        "chg_stat",
+        "btn_boot",
+        "btn_plus",
+        "btn_pwr",
+        "i2c_sda",
+        "i2c_scl",
+        "i2s_mclk",
+        "i2s_bclk",
+        "i2s_ws",
+        "i2s_dout",
+        "i2s_din",
+        "pa_en",
+        "touch_sda",
+        "touch_scl",
+        "touch_rst",
+        "touch_int"
+      ],
+      "properties": {
+        "lcd_sclk": {
+          "$ref": "#/$defs/gpio"
+        },
+        "lcd_mosi": {
+          "$ref": "#/$defs/gpio"
+        },
+        "lcd_cs": {
+          "$ref": "#/$defs/gpio"
+        },
+        "lcd_dc": {
+          "$ref": "#/$defs/gpio"
+        },
+        "lcd_rst": {
+          "$ref": "#/$defs/gpio"
+        },
+        "lcd_bl": {
+          "$ref": "#/$defs/gpio"
+        },
+        "pwr_latch": {
+          "$ref": "#/$defs/gpio"
+        },
+        "bat_adc": {
+          "$ref": "#/$defs/gpio"
+        },
+        "chg_stat": {
+          "$ref": "#/$defs/gpio"
+        },
+        "btn_boot": {
+          "$ref": "#/$defs/gpio"
+        },
+        "btn_plus": {
+          "$ref": "#/$defs/gpio"
+        },
+        "btn_pwr": {
+          "$ref": "#/$defs/gpio"
+        },
+        "i2c_sda": {
+          "$ref": "#/$defs/gpio"
+        },
+        "i2c_scl": {
+          "$ref": "#/$defs/gpio"
+        },
+        "i2s_mclk": {
+          "$ref": "#/$defs/gpio"
+        },
+        "i2s_bclk": {
+          "$ref": "#/$defs/gpio"
+        },
+        "i2s_ws": {
+          "$ref": "#/$defs/gpio"
+        },
+        "i2s_dout": {
+          "$ref": "#/$defs/gpio"
+        },
+        "i2s_din": {
+          "$ref": "#/$defs/gpio"
+        },
+        "pa_en": {
+          "$ref": "#/$defs/gpio"
+        },
+        "touch_sda": {
+          "$ref": "#/$defs/gpio"
+        },
+        "touch_scl": {
+          "$ref": "#/$defs/gpio"
+        },
+        "touch_rst": {
+          "$ref": "#/$defs/gpio"
+        },
+        "touch_int": {
+          "$ref": "#/$defs/gpio"
+        }
+      }
+    },
+    "links": {
+      "description": "Official pages only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "docs",
+        "store",
+        "schematic",
+        "photo"
+      ],
+      "properties": {
+        "docs": {
+          "$ref": "#/$defs/url"
+        },
+        "store": {
+          "$ref": "#/$defs/url"
+        },
+        "schematic": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/url"
+          }
+        },
+        "photo": {
+          "$ref": "#/$defs/url"
+        },
+        "demo_code": {
+          "$ref": "#/$defs/url"
+        },
+        "datasheets": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/url"
+          }
+        }
+      }
+    },
+    "status": {
+      "description": "supported: passes the on-device checklist; experimental: builds and boots, checklist incomplete; planned: not built yet.",
+      "enum": [
+        "supported",
+        "experimental",
+        "planned"
+      ]
+    },
+    "to_confirm": {
+      "description": "What is still unverified on this board.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

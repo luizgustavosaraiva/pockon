@@ -1,0 +1,117 @@
+# Pockon
+
+**English** · [Português](README.pt-BR.md)
+
+[![CI](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml/badge.svg)](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/luizgustavosaraiva/pockon?style=flat&logo=github)](https://github.com/luizgustavosaraiva/pockon/stargazers)
+[![ESP-IDF v6.1.1](https://img.shields.io/badge/ESP--IDF-v6.1.1-e7352c.svg)](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/)
+[![Chip: ESP32-S3](https://img.shields.io/badge/chip-ESP32--S3-informational.svg)](boards/README.md)
+[![Plugins: C | Rust](https://img.shields.io/badge/plugins-C%20%7C%20Rust-orange.svg)](docs/creating-a-plugin.md)
+[![Languages: en | pt-BR](https://img.shields.io/badge/languages-en%20%7C%20pt--BR-green.svg)](docs/languages.md)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
+Pockon is an open pocket gadget for AI agents that works with any platform. One firmware runs the
+gadget, and a single plugin file connects it to the platform you already use: agentes.chat, tucano.sh, OpenBot,
+or your own agent through a generic API and MCP. Like a mod for a game: you drop one package in, and the gadget gains
+that platform's screens, look and features.
+
+Status: early. The documentation below is the contract, under review. The core is being extracted from the
+[Agentes Charm](https://github.com/luizgustavosaraiva/agentes-charm) firmware, which already runs on the supported
+boards; the plugin loader, package format and service were measured on real hardware (see
+[Benchmarks](docs/benchmarks.md)).
+
+## The pieces
+
+| Name | What it is |
+|---|---|
+| **Core** | The gadget's firmware: drivers, Wi-Fi, the connection to the service, voice, audio, screen rendering, language, safe mode. One build per board. |
+| **Board** | The description of one piece of hardware (pins, screen, buttons, sensors). The core is built once per board. |
+| **Client** | An external platform that wants to use the gadget: agentes.chat, OpenBot, tucano.sh. |
+| **Plugin** | One package file that the core installs, kept apart from the firmware. A client ships one plugin. |
+| **Bridge** | The part of a plugin that connects the gadget to its client. A client's plugin always has one. |
+| **Extension** | The part of a plugin that adds a feature the core doesn't have yet (for example, reading a fitness band). A plugin can carry any number of them, and a plugin can be extensions only. |
+| **Capability** | The name of one feature, like `display.video` or `band.heart_rate`. The core and extensions *provide* capabilities; a plugin's manifest says which ones it *provides* and which ones it *requires*. |
+| **Assets** | The media inside a plugin: images, animations, short H.264 videos, sounds. |
+| **Translations** | The plugin's text in every language the core supports (today English and Portuguese). |
+| **Service** | The server the person runs (self-hosted first). It sits between the gadget and the clients. |
+
+```
+               gadget                                     service                    clients
+ ┌─────────────────────────────────┐            ┌──────────────────────┐
+ │ plugin  agentes-chat.pockon     │            │ client half:         │       ┌──────────────┐
+ │  ├ bridge ─────────────────────────────┐     │  agentes-chat  ──────────────▶ agentes.chat │
+ │  ├ extensions                   │      │     │  tucano        ──────────────▶ tucano.sh    │
+ │  ├ assets, translations         │      │     │  api + mcp     ◀──────────────  any agent   │
+ │  └ manifest                     │      │     │                      │       └──────────────┘
+ ├─────────────────────────────────┤      │     │                      │
+ │ core  (one build per board)     │◀─────┴────▶│ WebSocket: JSON for  │
+ │  drivers, voice, screen, i18n,  │  one conn. │ control, binary for  │
+ │  capabilities, plugin loader    │            │ audio and files      │
+ └─────────────────────────────────┘            └──────────────────────┘
+```
+
+With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combinations.
+
+## Rules everyone follows
+
+- **Today's performance is the floor.** Nothing ships if the screen, audio, response time or battery get worse,
+  measured on the device.
+- **Everything shows on screen.** No stuck state and no silent beep: the gadget always says what happened and how
+  to fix it, including when a plugin fails.
+- **The gadget can never be locked out.** Safe mode and core updates stay reachable whatever a plugin does.
+- **Two languages from day one.** The core picks the language (English or Portuguese). Every plugin ships its text
+  in both, and every client sends text in the gadget's language.
+- **Code is 100% English.** Identifiers, comments, file names and logs.
+
+## Documentation
+
+### Start here
+
+| You are... | Read |
+|---|---|
+| Curious about the project | this page, then [Concepts](docs/concepts.md) |
+| A platform that wants its own plugin | [Creating a plugin](docs/creating-a-plugin.md), [Integrating a client](docs/integrating-a-client.md), [Publishing a plugin](docs/publishing-a-plugin.md) |
+| Bringing a new board | [Boards](boards/README.md), [Adding a board](docs/adding-a-board.md) |
+| Contributing code or docs | [Contributing](CONTRIBUTING.md) |
+
+### Reference
+
+| Document | What it covers |
+|---|---|
+| [Concepts](docs/concepts.md) | Every piece in depth, how they fit, and the lifecycle of a plugin from install to update |
+| [Plugin package](docs/plugin-package.md) | The package file, the manifest, capabilities, translations and how the core installs it |
+| [Core API](docs/core-api.md) | What the core offers to bridges and extensions, and the rules their code must follow |
+| [Languages](docs/languages.md) | How the core, plugins and clients handle English and Portuguese |
+| [Protocol](docs/protocol.md) | The messages between the gadget and the service |
+| [Integrating a client](docs/integrating-a-client.md) | Step by step for a platform that wants its own plugin, plus the generic API and MCP |
+| [Decisions](docs/decisions.md) | What was decided, when and why |
+| [Benchmarks](docs/benchmarks.md) | Measurements on the real gadget and on the service that back the decisions |
+| [Schemas](schemas/) | JSON Schemas for plugin manifests, translation files and board files |
+| [Example plugin](examples/hello-bridge) | A complete, minimal bridge with translations |
+
+The C header for plugin code is [`gadget/include/pockon/plugin.h`](gadget/include/pockon/plugin.h).
+
+## Repository layout
+
+```
+boards/       one folder per maker and model: pinout, schematic, specs (board.json)
+docs/         the documentation, in English with a Portuguese twin for each file
+examples/     example plugins
+gadget/       the C API for plugin code (the core itself moves here from the Agentes Charm firmware)
+schemas/      JSON Schemas that every manifest, translation file and board file must follow
+bench/        measurements on the real gadget (plugin loading, C vs Rust, network)
+prototypes/   service prototypes used to choose the service language
+tools/        repository tools (documentation checks)
+```
+
+## Contributing
+
+Contributions are welcome: new boards, plugins for open platforms, fixes and documentation. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) first; it explains the rules that keep the gadget fast for everyone. Please follow
+the [Code of Conduct](CODE_OF_CONDUCT.md), and report security problems as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[Apache License 2.0](LICENSE). Like ESP-IDF, it lets anyone use, change and ship Pockon, including in products, and
+protects contributors and users with an explicit patent grant.

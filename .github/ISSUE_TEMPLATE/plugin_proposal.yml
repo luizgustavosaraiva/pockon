@@ -1,0 +1,44 @@
+name: Plugin proposal
+description: Propose a plugin for a client platform, or an extension, and say what it needs from the core.
+labels: ["plugin"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A plugin connects the gadget to one platform, or adds a feature as an extension.
+        See [creating a plugin](https://github.com/luizgustavosaraiva/pockon/blob/main/docs/creating-a-plugin.md) and [integrating a client](https://github.com/luizgustavosaraiva/pockon/blob/main/docs/integrating-a-client.md).
+  - type: input
+    id: client
+    attributes:
+      label: Client or platform
+      description: The platform the plugin connects to, or "extension only".
+      placeholder: agentes.chat, tucano.sh, OpenBot, extension only
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What the plugin does
+      description: What the person sees and does on the gadget.
+    validations:
+      required: true
+  - type: textarea
+    id: core
+    attributes:
+      label: What it needs from the core
+      description: Anything the core doesn't offer today. Say if it would help other clients too.
+    validations:
+      required: true
+  - type: textarea
+    id: capabilities
+    attributes:
+      label: Capabilities
+      description: The capabilities it requires and the ones it provides.
+      placeholder: |
+        requires: display.video, audio.play
+        provides: band.heart_rate
+  - type: input
+    id: maintainer
+    attributes:
+      label: Who will maintain it
+      description: You, the platform, or someone else.

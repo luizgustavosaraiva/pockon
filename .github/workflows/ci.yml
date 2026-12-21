@@ -1,0 +1,160 @@
+# Runs on every pull request and every push to main. Every job must pass before a merge.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run still going for it. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  firmware:
+    name: Firmware (ESP-IDF)
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The network bench needs the service address at build time. 192.0.2.1 is a documentation address (RFC 5737).
+      SERVERS: '"192.0.2.1"'
+    steps:
+      - uses: actions/checkout@v7
+
+      # The plugin projects build only their "elf" target: a full "idf.py build" also compiles the elf_loader
+      # component for the app, which stops at a known, unrelated error (sys/socket.h in esp_elf_symbol.c) and makes
+      # the exit code useless. The "elf" target is the plugin itself, so its exit code is reliable, and we still
+      # check that the file is there.
+      - name: Plugin ELF (bench/plugin-elf)
+        working-directory: bench/plugin-elf
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py elf
+          test -s build/plugin_bench.app.elf || { echo "::error::build/plugin_bench.app.elf was not built"; exit 1; }
+
+      - name: Client plugin ELF (bench/plugin-client)
+        working-directory: bench/plugin-client
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py elf
+          test -s build/plugin_client.app.elf || { echo "::error::build/plugin_client.app.elf was not built"; exit 1; }
+
+      # Embeds bench/plugin-elf/build/plugin_bench.app.elf, so it runs after that step.
+      - name: Plugin bench firmware (bench/plugin)
+        working-directory: bench/plugin
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py build
+          test -s build/pockon_bench.bin || { echo "::error::build/pockon_bench.bin was not built"; exit 1; }
+
+      - name: Network bench firmware (bench/network)
+        working-directory: bench/network
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py -DSERVERS="$SERVERS" build
+          test -s build/pockon_network.bin || { echo "::error::build/pockon_network.bin was not built"; exit 1; }
+
+      - name: Pack the client plugin
+        run: |
+          python3 bench/tools/pack.py bench/plugin-client/build/plugin_client.app.elf ci-client "$RUNNER_TEMP/plugin.bin"
+
+  rust-plugins:
+    name: Rust plugins (Xtensa)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # espup through the official action: it installs the "esp" Rust toolchain (the one bench/rust/rust-toolchain
+      # names) and Espressif's Xtensa GCC binutils (xtensa-esp32s3-elf-as, xtensa-esp-elf-nm/ar), which is all
+      # build.sh needs, so this job doesn't need the ESP-IDF container. The version is pinned to the toolchain the
+      # benchmarks were measured with; bump it on purpose.
+      - uses: esp-rs/xtensa-toolchain@v1.7.0
+        with:
+          default: true
+          buildtargets: esp32s3
+          version: 1.100.0.0
+
+      - name: Build (bench/rust/build.sh)
+        run: |
+          bench/rust/build.sh
+          for name in workload client; do
+            test -s "bench/rust/out/libplugin_$name.a" || { echo "::error::libplugin_$name.a was not built"; exit 1; }
+          done
+
+  service:
+    name: Service prototypes (Bun, Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: prototypes/go/go.mod
+          cache-dependency-path: prototypes/go/go.sum
+
+      - name: Install (where there is a lockfile)
+        run: |
+          for lock in $(git ls-files 'prototypes/**/bun.lock' 'prototypes/**/bun.lockb'); do
+            echo "bun install in $(dirname "$lock")"
+            (cd "$(dirname "$lock")" && bun install --frozen-lockfile)
+          done
+
+      - name: Compile the TypeScript entry points
+        run: |
+          for entry in prototypes/ts/server.ts prototypes/ts-hono/server.ts prototypes/load/*.ts; do
+            echo "bun build $entry"
+            bun build "$entry" --target bun --outdir "$RUNNER_TEMP/bun/$(dirname "$entry")" > /dev/null
+          done
+
+      - name: go vet and go build
+        working-directory: prototypes/go
+        run: |
+          go vet ./...
+          go build -o "$RUNNER_TEMP/server" .
+
+  tools:
+    name: Tools (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Unit tests for bench/tools
+        run: python -m unittest discover -s bench/tools -v
+
+  docs:
+    name: Docs and schemas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install jsonschema
+        run: python -m pip install --disable-pip-version-check jsonschema
+
+      # Links, English and Portuguese twins, the language switch line, and JSON against schemas/.
+      - name: Check docs and JSON
+        run: python tools/check_docs.py --require-jsonschema

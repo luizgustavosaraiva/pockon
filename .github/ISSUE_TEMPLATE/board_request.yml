@@ -1,0 +1,71 @@
+name: Board request
+description: Ask for Pockon to support a new piece of hardware.
+labels: ["board"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One request per board. The more of this you fill in, the faster someone can write the board description.
+        See [adding a board](https://github.com/luizgustavosaraiva/pockon/blob/main/docs/adding-a-board.md).
+  - type: input
+    id: maker
+    attributes:
+      label: Maker
+      placeholder: Waveshare
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      placeholder: ESP32-S3-LCD-1.54
+    validations:
+      required: true
+  - type: textarea
+    id: links
+    attributes:
+      label: Links
+      description: Product page, wiki, schematic, example code.
+    validations:
+      required: true
+  - type: input
+    id: chip
+    attributes:
+      label: Chip
+      description: The chip, and how much PSRAM and flash it has.
+      placeholder: ESP32-S3, 8 MB PSRAM, 16 MB flash
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Screen
+      description: Size, resolution, shape, driver chip, interface.
+      placeholder: 1.54 in, 240x240, square, ST7789, SPI
+  - type: input
+    id: touch
+    attributes:
+      label: Touch
+      placeholder: CST816S over I2C, or none
+  - type: input
+    id: audio
+    attributes:
+      label: Audio
+      description: Microphone and speaker or amplifier.
+      placeholder: ES8311 codec + ES7210 mic ADC, or I2S MEMS mic + MAX98357
+  - type: input
+    id: imu
+    attributes:
+      label: Motion sensor (IMU)
+      placeholder: QMI8658, or none
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+      description: Buttons, battery, power switch, other sensors. Say if you own the board and can test.
+  - type: checkboxes
+    id: test
+    attributes:
+      label: Testing
+      options:
+        - label: I own this board and can test builds on it.
