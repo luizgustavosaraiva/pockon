@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Builds the Pockon Design System V1 sheets and reference screens for the 240 x 240 screen.
+
+Everything is drawn from design/tokens.py, design/icons.py and design/pixfont.py, the same sources the firmware will
+use, so a screen here is the screen on the gadget. Run: python3 design/build.py (needs rsvg-convert and ImageMagick).
+Output in design/out/: each screen at its real size and at 2x (each pixel doubled, no smoothing), and the sheets."""
+import pathlib, subprocess
+
+import icons, pixfont
+from draw import Svg
+from tokens import COLOR as C, MARGIN, GAP
+
+OUT = pathlib.Path(__file__).resolve().parent / "out"
+W = 240
+
+
+# ---------------------------------------------------------------- components (each draws onto an Svg)
+
+def status_bar(s, time="09:41", wifi="wifi", bt="bluetooth", battery="battery-full"):
+    s.ptext(time, MARGIN, 6, 2)
+    x = W - MARGIN - 18
+    for name in (battery, wifi, bt):
+        if name:
+            s.pixels(icons.SYSTEM[name], x, 3, 2)
+            x -= 22
+
+
+def title_bar(s, title, back=True, right=None):
+    """Inner screens: back on the left (a 40 px wide target down the first 40 px), the title in pixel type."""
+    if back:
+        s.pixels(icons.SYSTEM["back"], 6, 7, 3)
+    s.ptext(title, W // 2, 13, 2, C["paper"], "middle")
+    if right:
+        s.pixels(icons.SYSTEM[right], W - 6 - 27, 7, 3)
+
+
+def button(s, x, y, w, label, kind="primary", h=61, icon=None):
+    bg, fg = {"primary": (C["yellow"], C["lead"]), "secondary": (C["graphite"], C["paper"]),
+              "danger": (C["red"], C["paper"]), "disabled": (C["graphite"], C["dim"])}[kind]
+    s.notched(x, y, w, h, bg, 6)
+    if icon and not label:
+        s.pixels(icons.SYSTEM[icon], x + (w - 27) // 2, y + (h - 27) // 2, 3, fg)
+        return
+    size = 19 if kind == "danger" else 18
+    s.text(label, x + w // 2, y + h // 2 + 7, size, fg, 650, "middle")
+
+
+def toggle(s, x, y, on):
+    """44 x 24, inside a row that is the real touch target."""
+    s.notched(x, y, 44, 24, C["yellow"] if on else C["raised"], 3)
+    s.rect(x + (24 if on else 4), y + 4, 16, 16, C["lead"] if on else C["dim"])
+
+
+def row(s, y, label, icon=None, value=None, chevron=True, on=None, h=62, value_color=None):
+    s.notched(MARGIN, y, W - 2 * MARGIN, h, C["graphite"], 6)
+    x = MARGIN + 12
+    if icon:
+        s.pixels(icons.SYSTEM[icon], x, y + (h - 27) // 2, 3)
+        x += 27 + 12
+    s.text(label, x, y + h // 2 + 6, 17, C["paper"], 600)
+    right = W - MARGIN - 12
+    if on is not None:
+        toggle(s, right - 44, y + (h - 24) // 2, on)
+        return
+    if chevron:
+        s.pixels(icons.SYSTEM["next"], right - 18, y + (h - 18) // 2, 2, C["dim"])
+        right -= 24
+    if value:
+        s.text(value, right, y + h // 2 + 6, 15, value_color or C["silver"], 500, "end")
+
+
+def scrollbar(s, y, h, first, visible, total):
+    """A 3 px bar in the right margin: the track is the list's height, the thumb shows which part is on screen."""
+    x = W - 6
+    s.rect(x, y, 3, h, C["raised"])
+    th = max(12, h * visible // total)
+    ty = y + (h - th) * first // max(1, total - visible)
+    s.rect(x, ty, 3, th, C["silver"])
+
+
+def qr_modules(data):
+    """The QR code's modules from qrencode (error correction M), as rows of '#' and ' '."""
+    out = subprocess.run(["qrencode", "-t", "ASCII", "-m", "0", "-l", "M", "-o", "-", data], check=True,
+                         capture_output=True, text=True).stdout.splitlines()
+    return [r[::2] for r in out if r]
+
+
+def qr(s, rows, x, y, module):
+    """Draws QR modules as whole blocks of `module` px, on paper with a 2-module quiet zone. Returns the side."""
+    n, q = len(rows), 2 * module
+    s.rect(x, y, n * module + 2 * q, n * module + 2 * q, C["paper"])
+    for r, line in enumerate(rows):
+        for c, ch in enumerate(line):
+            if ch == "#":
+                s.rect(x + q + c * module, y + q + r * module, module, module, C["lead"])
+    return n * module + 2 * q
+
+
+def page_dots(s, n, active, y=228):
+    x = W // 2 - (n * 6 + (n - 1) * 6) // 2
+    for i in range(n):
+        s.rect(x + i * 12, y, 6, 6, C["paper"] if i == active else C["raised"])
+
+
+def segments(s, x, y, w, count, filled, color=None, h=12, gap=3):
+    seg = (w - gap * (count - 1)) / count
+    for i in range(count):
+        sx = round(x + i * (seg + gap))
+        ex = round(x + i * (seg + gap) + seg)
+        s.rect(sx, y, ex - sx, h, (color or C["yellow"]) if i < filled else C["raised"])
+
+
+def app_tile(s, x, y, w, h, name, label, badge=None):
+    s.notched(x, y, w, h, C["graphite"], 6)
+    if name == "assistant":
+        s.pixels(icons.LOGO, x + (w - 32) // 2, y + 8, 4)
+    else:
+        s.pixels(icons.APPS[name], x + (w - 48) // 2, y + 10, 3)
+    s.text(label, x + w // 2, y + h - 10, 14, C["paper"], 600, "middle")
+    if badge:
+        bw = pixfont.width(badge, 2) + 8
+        s.notched(x + w - bw - 6, y + 6, bw, 22, C["orange"], 3)
+        s.ptext(badge, x + w - bw // 2 - 6, y + 10, 2, C["lead"], "middle")
+
+
+def big_time(s, text, y, dot=6, color=None, small=None):
+    w = pixfont.width(text, dot) + (pixfont.width(small, dot // 2) + dot if small else 0)
+    x = (W - w) // 2
+    x += s.ptext(text, x, y, dot, color) + dot
+    if small:
+        s.ptext(small, x, y + 4 * dot, dot // 2, C["silver"])
+
+
+def card(s, x, y, w, h, color=None):
+    s.notched(x, y, w, h, color or C["graphite"], 6)
+
+
+def toast(s, text, icon="check", y=176):
+    card(s, MARGIN, y, W - 2 * MARGIN, 52, C["raised"])
+    s.pixels(icons.SYSTEM[icon], MARGIN + 12, y + 12, 3, C["yellow"])
+    s.text(text, MARGIN + 51, y + 32, 16, C["paper"], 600)
+
+
+# ---------------------------------------------------------------- screens
+
+def scr_face():
+    s = Svg(W, W)
+    status_bar(s)
+    big_time(s, "09:41", 52, 7)
+    s.text("Sáb, 20 de dezembro", W // 2, 126, 16, C["silver"], 500, "middle")
+    card(s, MARGIN, 150, W - 2 * MARGIN, 62)
+    s.pixels(icons.APPS["pomodoro"], MARGIN + 10, 157, 3)
+    s.text("Foco", MARGIN + 70, 176, 15, C["silver"], 500)
+    s.ptext("18:20", MARGIN + 70, 186, 2, C["orange"])
+    s.pixels(icons.SYSTEM["pause"], W - MARGIN - 39, 167, 3)
+    page_dots(s, 3, 0)
+    return s
+
+
+def scr_apps(page):
+    s = Svg(W, W)
+    status_bar(s)
+    tiles = [[("assistant", "Assistente", None), ("notices", "Avisos", "3"), ("pomodoro", "Pomodoro", None),
+              ("stopwatch", "Cronômetro", None)],
+             [("timer", "Timer", None), ("alarm", "Alarme", None), ("reminders", "Lembretes", None),
+              ("settings", "Ajustes", None)]][page]
+    tw, th = (W - 2 * MARGIN - GAP) // 2, 92
+    for i, (name, label, badge) in enumerate(tiles):
+        x = MARGIN + (i % 2) * (tw + GAP)
+        y = 30 + (i // 2) * (th + 6)
+        app_tile(s, x, y, tw, th, name, label, badge)
+    page_dots(s, 3, page + 1)
+    return s
+
+
+def scr_settings():
+    s = Svg(W, W)
+    title_bar(s, "AJUSTES")
+    row(s, 40, "Wi-Fi", "wifi", "Casa")
+    row(s, 106, "Bluetooth", "bluetooth", on=True)
+    row(s, 172, "Brilho", "brightness", "70%")
+    scrollbar(s, 40, 194, 0, 3, 7)  # 3 of 7 rows on screen
+    return s
+
+
+def scr_settings_2():
+    s = Svg(W, W)
+    title_bar(s, "AJUSTES")
+    row(s, 40, "Volume", "speaker", "60%")
+    row(s, 106, "Idioma", "language", "PT-BR")
+    row(s, 172, "Atualizar", "update", "1.0.0")
+    scrollbar(s, 40, 194, 3, 3, 7)
+    return s
+
+
+def scr_wifi():
+    s = Svg(W, W)
+    title_bar(s, "WI-FI")
+    row(s, 40, "Wi-Fi", None, on=True)
+    row(s, 106, "Casa", "wifi", "Conectado", chevron=False, value_color=C["yellow"])
+    row(s, 172, "Escritório", "wifi-searching", None)
+    return s
+
+
+def scr_brightness():
+    s = Svg(W, W)
+    title_bar(s, "BRILHO")
+    s.pixels(icons.SYSTEM["brightness"], W // 2 - 27, 50, 6, C["yellow"])
+    s.ptext("70%", W // 2, 108, 4, C["paper"], "middle")
+    segments(s, MARGIN, 150, W - 2 * MARGIN, 10, 7)
+    button(s, MARGIN, 171, 102, None, "secondary", icon="minus")
+    button(s, W - MARGIN - 102, 171, 102, None, "secondary", icon="plus")
+    return s
+
+
+def scr_volume():
+    s = Svg(W, W)
+    title_bar(s, "VOLUME")
+    s.pixels(icons.SYSTEM["speaker"], W // 2 - 27, 50, 6, C["paper"])
+    s.ptext("60%", W // 2, 108, 4, C["paper"], "middle")
+    segments(s, MARGIN, 150, W - 2 * MARGIN, 10, 6)
+    button(s, MARGIN, 171, 102, None, "secondary", icon="minus")
+    button(s, W - MARGIN - 102, 171, 102, None, "secondary", icon="plus")
+    return s
+
+
+def scr_wifi_setup():
+    s = Svg(W, W)
+    title_bar(s, "CONECTAR")
+    # The gadget opens its own network; the QR joins the phone to it, and the phone then opens the setup page.
+    rows = qr_modules("WIFI:T:WPA;S:Pockon-4F2A;P:k7m2p9qx;;")
+    module = 4
+    side = (len(rows) + 4) * module
+    qr(s, rows, (W - side) // 2, 42, module)
+    s.text("Aponte a câmera do celular", W // 2, 42 + side + 22, 15, C["paper"], 600, "middle")
+    s.text("Rede Pockon-4F2A", W // 2, 42 + side + 42, 14, C["silver"], 500, "middle")
+    return s
+
+
+def scr_stopwatch():
+    s = Svg(W, W)
+    title_bar(s, "CRONÔMETRO")
+    big_time(s, "02:14", 62, 6, small="37")
+    s.text("Volta 3 · 00:41,20", W // 2, 138, 15, C["silver"], 500, "middle")
+    button(s, MARGIN, 167, 102, "Volta", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Pausar", "primary")
+    return s
+
+
+def scr_timer():
+    s = Svg(W, W)
+    title_bar(s, "TIMER")
+    big_time(s, "05:00", 62, 6)
+    s.text("minutos", W // 2, 136, 15, C["silver"], 500, "middle")
+    button(s, MARGIN, 167, 61, None, "secondary", icon="minus")
+    button(s, MARGIN + 61 + 6, 167, W - 2 * MARGIN - 2 * 67, "Iniciar", "primary")
+    button(s, W - MARGIN - 61, 167, 61, None, "secondary", icon="plus")
+    return s
+
+
+def scr_pomodoro():
+    s = Svg(W, W)
+    title_bar(s, "POMODORO")
+    s.ptext("FOCO · 2 DE 4", W // 2, 46, 2, C["orange"], "middle")
+    big_time(s, "18:20", 70, 6)
+    segments(s, MARGIN, 128, W - 2 * MARGIN, 25, 7, C["orange"], h=12, gap=2)
+    button(s, MARGIN, 167, 102, "Pular", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Pausar", "primary")
+    return s
+
+
+def scr_notice():
+    s = Svg(W, W)
+    title_bar(s, "AVISO", right="close")
+    s.pixels(icons.SYSTEM["bell"], MARGIN, 50, 2, C["orange"])
+    s.text("Claude Code", MARGIN + 26, 64, 14, C["silver"], 500)
+    s.text("Testes terminaram", MARGIN, 96, 19, C["paper"], 650)
+    s.text("142 passaram, nenhum falhou,", MARGIN, 122, 15, C["silver"], 500)
+    s.text("em 2 min 10 s.", MARGIN, 142, 15, C["silver"], 500)
+    button(s, MARGIN, 167, W - 2 * MARGIN, "OK", "primary")
+    return s
+
+
+def scr_approval():
+    s = Svg(W, W)
+    title_bar(s, "APROVAR?", back=False)
+    s.pixels(icons.SYSTEM["lock"], MARGIN, 50, 2, C["yellow"])
+    s.text("Claude Code", MARGIN + 26, 64, 14, C["silver"], 500)
+    s.text("Rodar npm publish?", MARGIN, 96, 19, C["paper"], 650)
+    s.text("Publica a versão 1.4.0 do", MARGIN, 122, 15, C["silver"], 500)
+    s.text("pacote no registro.", MARGIN, 142, 15, C["silver"], 500)
+    button(s, MARGIN, 167, 102, "Negar", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Aprovar", "primary")
+    return s
+
+
+def scr_listening():
+    s = Svg(W, W)
+    title_bar(s, "ASSISTENTE", right="close")
+    s.pixels(icons.SYSTEM["mic"], W // 2 - 27, 48, 6, C["yellow"])
+    heights = [6, 12, 21, 30, 18, 27, 36, 24, 15, 30, 21, 12, 6]
+    x = W // 2 - (len(heights) * 9 - 3) // 2
+    for i, h in enumerate(heights):
+        s.rect(x + i * 9, 132 - h // 2, 6, h - h % 3, C["orange"])
+    s.text("Ouvindo…", W // 2, 182, 18, C["paper"], 650, "middle")
+    s.text("Solte o botão para enviar", W // 2, 206, 14, C["dim"], 500, "middle")
+    return s
+
+
+def scr_power():
+    s = Svg(W, W)
+    title_bar(s, "DESLIGAR?", back=False)
+    s.pixels(icons.SYSTEM["power"], W // 2 - 27, 52, 6, C["red"])
+    s.text("O Pockon vai desligar.", W // 2, 140, 15, C["silver"], 500, "middle")
+    button(s, MARGIN, 167, 102, "Cancelar", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Desligar", "danger")
+    return s
+
+
+def scr_toast():
+    s = scr_settings()
+    toast(s, "Wi-Fi conectado")
+    return s
+
+
+SCREENS = [
+    ("01-face", "Início", scr_face), ("02-apps-1", "Apps 1", lambda: scr_apps(0)),
+    ("03-apps-2", "Apps 2", lambda: scr_apps(1)), ("04-settings", "Ajustes", scr_settings),
+    ("04b-settings-2", "Ajustes, rolado", scr_settings_2), ("05-wifi", "Wi-Fi", scr_wifi), ("06-brightness", "Brilho", scr_brightness),
+    ("06b-volume", "Volume", scr_volume), ("05b-wifi-setup", "Conectar Wi-Fi", scr_wifi_setup),
+    ("07-stopwatch", "Cronômetro", scr_stopwatch), ("08-timer", "Timer", scr_timer),
+    ("09-pomodoro", "Pomodoro", scr_pomodoro), ("10-notice", "Aviso", scr_notice),
+    ("11-approval", "Aprovação", scr_approval), ("12-listening", "Ouvindo", scr_listening),
+    ("13-power", "Desligar", scr_power), ("14-toast", "Toast", scr_toast),
+]
+
+
+# ---------------------------------------------------------------- sheets
+
+def sheet_icons():
+    cols, cell = 8, 78
+    names = list(icons.SYSTEM)
+    rows = (len(names) + cols - 1) // cols
+    s = Svg(cols * cell, rows * cell + 110)
+    for i, n in enumerate(names):
+        x, y = (i % cols) * cell, (i // cols) * cell
+        s.pixels(icons.SYSTEM[n], x + (cell - 27) // 2, y + 10, 3)
+        s.text(n, x + cell // 2, y + 62, 10, C["silver"], 400, "middle")
+    y0 = rows * cell + 6
+    apps = list(icons.APPS) + ["assistant"]
+    for i, n in enumerate(apps):
+        x = i * 62 + 4
+        s.notched(x, y0, 58, 58, C["graphite"], 6)
+        if n == "assistant":
+            s.pixels(icons.LOGO, x + 13, y0 + 9, 4)
+        else:
+            s.pixels(icons.APPS[n], x + 5, y0 + 5, 3)
+        s.text(n, x + 29, y0 + 76, 10, C["silver"], 400, "middle")
+    return s
+
+
+def sheet_type():
+    s = Svg(720, 470)
+    glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    s.ptext(glyphs, 20, 24, 3)
+    s.ptext("0123456789 .,:!?-+%/'()·", 20, 66, 3)
+    s.ptext("ÁÀÂÃÉÊÍÓÔÕÚÇ", 20, 114, 3)
+    s.text("Pockon Pixel · 5 × 7 dots · labels 2 px, titles 2–3 px, numbers 4–7 px", 20, 160, 13, C["silver"], 400)
+    y = 182
+    s.ptext("AJUSTES", 20, y, 2, C["paper"]); s.text("title · 2 px", 260, y + 12, 13, C["dim"], 400)
+    s.ptext("FOCO · 2 DE 4", 20, y + 30, 2, C["orange"]); s.text("label · 2 px", 260, y + 42, 13, C["dim"], 400)
+    s.ptext("09:41", 20, y + 64, 7); s.text("number · 7 px", 260, y + 100, 13, C["dim"], 400)
+    s.ptext("70%", 450, y + 64, 4); s.text("value · 4 px", 450, y + 124, 13, C["dim"], 400)
+    y = 330
+    for size, weight, name, sample in [(19, 650, "heading 19/650", "Testes terminaram"),
+                                       (17, 600, "row 17/600", "Bluetooth"), (18, 650, "button 18/650", "Aprovar"),
+                                       (15, 500, "body 15/500", "142 passaram, nenhum falhou."),
+                                       (14, 600, "tile 14/600", "Cronômetro")]:
+        s.text(sample, 20, y, size, C["paper"], weight)
+        s.text("Inter " + name, 360, y, 13, C["dim"], 400)
+        y += 28
+    return s
+
+
+def sheet_components():
+    s = Svg(760, 560)
+    lab = lambda t, x, y: s.text(t, x, y, 12, C["dim"], 400)
+    lab("buttons · 61 px tall", 20, 22)
+    button(s, 20, 30, 150, "Aprovar", "primary")
+    button(s, 180, 30, 150, "Negar", "secondary")
+    button(s, 340, 30, 150, "Desligar", "danger")
+    button(s, 500, 30, 150, "Enviar", "disabled")
+    button(s, 660, 30, 48, None, "secondary", icon="plus")
+    lab("toggle on / off", 20, 118)
+    toggle(s, 20, 126, True)
+    toggle(s, 80, 126, False)
+    lab("segments: level, progress", 160, 118)
+    segments(s, 160, 130, 200, 10, 7)
+    segments(s, 380, 130, 320, 25, 7, C["orange"], gap=2)
+    lab("list rows · 62 px", 20, 180)
+    # rows are 216 wide (the screen minus margins); draw two side by side
+    for (ox, oy, kw) in [(8, 188, dict(label="Wi-Fi", icon="wifi", value="Casa")),
+                         (368, 188, dict(label="Bluetooth", icon="bluetooth", on=True)),
+                         (8, 258, dict(label="Escritório", icon="wifi-searching", value=None)),
+                         (368, 258, dict(label="Brilho", icon="brightness", value="70%"))]:
+        sub = Svg(W, 62, None)
+        row(sub, 0, **kw)
+        s.raw(f'<g transform="translate({ox},{oy})">' + "".join(sub.parts) + "</g>")
+    lab("app tiles · 108 × 92, with a count badge", 20, 344)
+    for i, (n, l, b) in enumerate([("assistant", "Assistente", None), ("notices", "Avisos", "3"),
+                                   ("pomodoro", "Pomodoro", None), ("stopwatch", "Cronômetro", None)]):
+        sub = Svg(108, 92, None)
+        app_tile(sub, 0, 0, 108, 92, n, l, b)
+        s.raw(f'<g transform="translate({20 + i * 120},352)">' + "".join(sub.parts) + "</g>")
+    lab("status bar", 508, 344)
+    sub = Svg(W, 24, C["lead"])
+    status_bar(sub, wifi="wifi-searching", bt="bluetooth-connected", battery="battery-charging")
+    s.raw('<g transform="translate(508,352)">' + "".join(sub.parts) + "</g>")
+    lab("page dots", 508, 400)
+    sub = Svg(W, 10, None)
+    page_dots(sub, 3, 1, 0)
+    s.raw('<g transform="translate(508,408)">' + "".join(sub.parts) + "</g>")
+    lab("toast", 20, 468)
+    sub = Svg(W, 56, None)
+    toast(sub, "Wi-Fi conectado", y=0)
+    s.raw('<g transform="translate(8,476)">' + "".join(sub.parts) + "</g>")
+    lab("scrollbar", 280, 468)
+    sub = Svg(W, 70, None)
+    scrollbar(sub, 0, 70, 2, 3, 7)
+    s.raw('<g transform="translate(60,476)">' + "".join(sub.parts) + "</g>")
+    lab("corners: 3 px and 6 px steps", 470, 468)
+    s.notched(470, 480, 60, 40, C["graphite"], 3)
+    s.notched(545, 480, 60, 40, C["graphite"], 6)
+    return s
+
+
+def sheet_colors():
+    s = Svg(720, 150)
+    for i, (name, hexv) in enumerate(C.items()):
+        x = 12 + i * 78
+        s.rect(x, 14, 66, 66, hexv)
+        s.raw(f'<rect x="{x}.5" y="14.5" width="65" height="65" fill="none" stroke="{C["raised"]}"/>')
+        s.text(name, x, 100, 13, C["paper"], 600)
+        s.text(hexv, x, 118, 12, C["silver"], 400)
+    return s
+
+
+# ---------------------------------------------------------------- output
+
+def render(name, s, scale=2):
+    svg = OUT / f"{name}.svg"
+    svg.write_text(s.svg())
+    one = OUT / f"{name}.png"
+    subprocess.run(["rsvg-convert", str(svg), "-o", str(one)], check=True)
+    if scale > 1:
+        subprocess.run(["magick", str(one), "-filter", "point", "-resize", f"{scale * 100}%",
+                        str(OUT / f"{name}@{scale}x.png")], check=True)
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    for name, _, fn in SCREENS:
+        render("screen-" + name, fn())
+    for name, fn in [("icons", sheet_icons), ("type", sheet_type), ("components", sheet_components),
+                     ("colors", sheet_colors)]:
+        render("sheet-" + name, fn(), scale=1)
+    # all screens on one board, at 2x
+    tiles = [str(OUT / f"screen-{n}@2x.png") for n, _, _ in SCREENS]
+    subprocess.run(["magick", "montage", *tiles, "-tile", "5x", "-geometry", "+16+16", "-background", C["lead"],
+                    str(OUT / "board-screens.png")], check=True)
+
+
+if __name__ == "__main__":
+    main()
