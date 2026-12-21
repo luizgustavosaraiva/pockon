@@ -33,7 +33,7 @@ describe("login", () => {
   test("a new Pockon has no owner", async () => {
     const res = await call("/api/state");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ hasOwner: false });
+    expect(await res.json()).toEqual({ hasOwner: false, needsSetupCode: true });
   });
 
   test("the dashboard API asks for a login", async () => {
@@ -43,15 +43,26 @@ describe("login", () => {
   });
 
   test("a short password is refused", async () => {
-    const res = await call("/api/auth/sign-up/email", { body: { ...OWNER, password: "curta" } });
+    const res = await call("/api/auth/sign-up/email", {
+      body: { ...OWNER, password: "curta", setupCode: "codigo-de-teste" },
+    });
     expect(res.status).toBe(400);
+    expect((await call("/api/state").then((r) => r.json())).hasOwner).toBe(false);
+  });
+
+  test("the owner's account needs the setup code", async () => {
+    for (const setupCode of [undefined, "", "codigo-errado"]) {
+      const res = await call("/api/auth/sign-up/email", { body: { ...OWNER, setupCode } });
+      expect(res.status).toBe(403);
+      expect((await res.json()).code).toBe("BAD_SETUP_CODE");
+    }
     expect((await call("/api/state").then((r) => r.json())).hasOwner).toBe(false);
   });
 
   let cookie = "";
 
   test("the first account is the owner's and is signed in", async () => {
-    const res = await call("/api/auth/sign-up/email", { body: OWNER });
+    const res = await call("/api/auth/sign-up/email", { body: { ...OWNER, setupCode: "codigo-de-teste" } });
     expect(res.status).toBe(200);
     cookie = cookieOf(res);
     expect(cookie).toContain("session_token");
@@ -63,7 +74,7 @@ describe("login", () => {
 
   test("nobody else can make an account", async () => {
     const res = await call("/api/auth/sign-up/email", {
-      body: { name: "Outra", email: "outra@example.com", password: "outra-senha-longa" },
+      body: { name: "Outra", email: "outra@example.com", password: "outra-senha-longa", setupCode: "codigo-de-teste" },
     });
     expect(res.status).toBe(403);
     expect((await res.json()).message).toBe("Este Pockon já tem dono. Entre com a sua conta.");

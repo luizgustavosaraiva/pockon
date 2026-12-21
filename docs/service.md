@@ -7,8 +7,9 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
 
 ## What it does today
 
-- **Login:** e-mail and password. On a new Pockon the first visit makes the **owner's account**; after it, nobody else
-  can make one (a self-hosted Pockon belongs to one person; inviting others comes later). Sessions last 30 days.
+- **Login:** e-mail and password. On a new Pockon the first visit makes the **owner's account**, which asks for the
+  **setup code** (`SETUP_CODE`), so whoever finds a new Pockon on the internet first can't take it. After it, nobody
+  else can make an account (a self-hosted Pockon belongs to one person; inviting others comes later). Sessions last 30 days.
 - **Dashboard:** the start screen, where the person's gadgets will be listed.
 
 Next, in this order ([roadmap](roadmap.md)): linking a gadget to the account with a code shown on its screen, the
@@ -61,7 +62,7 @@ dashboard; then `bun run start` serves it from http://localhost:3000.
 
 **Tests:** `cd service/server && bun test`. They run against a real Postgres, in a database `pockon_test` made again
 from nothing on every run (`TEST_DATABASE_URL` picks the server). They cover the owner's first account, the refusal of
-a second one, a short and a wrong password, signing out and in again, and the routes. CI also checks the types, that
+a second one, the setup code, a short and a wrong password, signing out and in again, and the routes. CI also checks the types, that
 the migrations match the schema, that the design files are current, and builds the container.
 
 **Changing the database:** edit `server/src/db/schema.ts`, run `bun run db:generate` in `service/server` and commit
@@ -74,6 +75,7 @@ the new file in `server/drizzle/`. The server applies pending migrations when it
 | `PUBLIC_URL` | in production | Where people open the dashboard, e.g. `https://pockon.cubo.company`. Login cookies are made for it. |
 | `DATABASE_URL` | in production | `postgres://user:password@host:5432/database` |
 | `BETTER_AUTH_SECRET` | in production | Signs sessions. Make one with `openssl rand -base64 32`; keep it secret. |
+| `SETUP_CODE` | in production | Asked for when the owner's account is made. Any text, e.g. `openssl rand -hex 6`. Unused once the owner exists. |
 | `PORT` | no | Default 3000. |
 
 See [`service/.env.example`](../service/.env.example).
@@ -85,7 +87,7 @@ file, so the image carries no `node_modules`. On Dokploy:
 
 1. An application from this GitHub repository, branch `main`, build type Dockerfile, build path `/service`.
 2. A Postgres database in the same project; its internal address goes into `DATABASE_URL`.
-3. The three settings above, and the domain with HTTPS, container port 3000.
+3. The four settings above, and the domain with HTTPS, container port 3000.
 4. Automatic deploy on: every push to `main` rebuilds and restarts the service. A failed migration stops the start,
    so the old version keeps running.
 

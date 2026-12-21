@@ -7,8 +7,9 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
 
 ## O que já faz
 
-- **Login:** e-mail e senha. Num Pockon novo, a primeira visita cria a **conta do dono**; depois dela, ninguém mais
-  cria conta (um Pockon self-hosted é de uma pessoa; convidar outras vem depois). A sessão dura 30 dias.
+- **Login:** e-mail e senha. Num Pockon novo, a primeira visita cria a **conta do dono**, que pede o **código de
+  instalação** (`SETUP_CODE`), para que quem achar um Pockon novo na internet antes não fique com ele. Depois dela,
+  ninguém mais cria conta (um Pockon self-hosted é de uma pessoa; convidar outras vem depois). A sessão dura 30 dias.
 - **Painel:** a tela inicial, onde os gadgets da pessoa vão aparecer.
 
 A seguir, nesta ordem ([roadmap](roadmap.pt-BR.md)): ligar um gadget à conta com um código mostrado na tela dele, o
@@ -60,8 +61,8 @@ Sem configuração, o servidor usa o banco acima e um segredo só de desenvolvim
 depois `bun run start` o serve em http://localhost:3000.
 
 **Testes:** `cd service/server && bun test`. Rodam num Postgres de verdade, num banco `pockon_test` recriado do zero a
-cada vez (`TEST_DATABASE_URL` escolhe o servidor). Cobrem a primeira conta do dono, a recusa de uma segunda, senha
-curta e errada, sair e entrar de novo, e as rotas. O CI também confere os tipos, se as migrações batem com o esquema,
+cada vez (`TEST_DATABASE_URL` escolhe o servidor). Cobrem a primeira conta do dono, a recusa de uma segunda, o código de
+instalação, senha curta e errada, sair e entrar de novo, e as rotas. O CI também confere os tipos, se as migrações batem com o esquema,
 se os arquivos do design estão em dia, e constrói o container.
 
 **Mudando o banco:** edite `server/src/db/schema.ts`, rode `bun run db:generate` em `service/server` e faça commit do
@@ -74,6 +75,7 @@ arquivo novo em `server/drizzle/`. O servidor aplica as migrações pendentes ao
 | `PUBLIC_URL` | em produção | Onde as pessoas abrem o painel, ex.: `https://pockon.cubo.company`. Os cookies do login são feitos para ele. |
 | `DATABASE_URL` | em produção | `postgres://usuario:senha@host:5432/banco` |
 | `BETTER_AUTH_SECRET` | em produção | Assina as sessões. Gere com `openssl rand -base64 32`; guarde em segredo. |
+| `SETUP_CODE` | em produção | Pedido na criação da conta do dono. Qualquer texto, ex.: `openssl rand -hex 6`. Sem uso depois que o dono existe. |
 | `PORT` | não | Padrão 3000. |
 
 Veja [`service/.env.example`](../service/.env.example).
@@ -85,7 +87,7 @@ arquivo só, então a imagem não leva `node_modules`. No Dokploy:
 
 1. Uma aplicação deste repositório do GitHub, branch `main`, tipo Dockerfile, caminho `/service`.
 2. Um banco Postgres no mesmo projeto; o endereço interno dele vai no `DATABASE_URL`.
-3. As três configurações acima, e o domínio com HTTPS, porta 3000 do container.
+3. As quatro configurações acima, e o domínio com HTTPS, porta 3000 do container.
 4. Deploy automático ligado: cada push no `main` reconstrói e reinicia o serviço. Uma migração que falha impede o
    início, e a versão antiga continua rodando.
 

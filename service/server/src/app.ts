@@ -1,4 +1,5 @@
 // The HTTP routes: the login's, the dashboard's API and the built dashboard itself.
+import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { auth, hasOwner, type Session } from "./auth";
 import { env } from "./env";
@@ -14,12 +15,30 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
+// The owner's account needs the setup code (SETUP_CODE). It goes in the sign-up's body as "setupCode".
+app.post("/api/auth/sign-up/email", async (c, next) => {
+  if (!env.setupCode || (await hasOwner())) return next();
+  const body = (await c.req.raw
+    .clone()
+    .json()
+    .catch(() => ({}))) as { setupCode?: unknown };
+  if (!sameText(String(body.setupCode ?? ""), env.setupCode))
+    return c.json(
+      { code: "BAD_SETUP_CODE", message: "Código de instalação errado. Ele está na configuração do servidor (SETUP_CODE)." },
+      403,
+    );
+  return next();
+});
+
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
 app.get("/api/health", (c) => c.json({ ok: true }));
 
 // What the login screen needs before anyone is in: whether to ask for an account or for the owner's first one.
-app.get("/api/state", async (c) => c.json({ hasOwner: await hasOwner() }));
+app.get("/api/state", async (c) => {
+  const owner = await hasOwner();
+  return c.json({ hasOwner: owner, needsSetupCode: !owner && !!env.setupCode });
+});
 
 app.get("/api/me", (c) => {
   const user = c.get("user");
@@ -43,3 +62,8 @@ app.get("*", async (c) => {
   if (!(await index.exists())) return c.text("O painel ainda não foi construído: rode `bun run build` em service/.", 503);
   return new Response(index, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } });
 });
+
+function sameText(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}

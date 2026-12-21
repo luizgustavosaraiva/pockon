@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth";
 
-export function LoginPage({ firstRun, onDone }: { firstRun: boolean; onDone: () => void }) {
+export function LoginPage({ firstRun, needsCode, onDone }: { firstRun: boolean; needsCode: boolean; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,7 +18,12 @@ export function LoginPage({ firstRun, onDone }: { firstRun: boolean; onDone: () 
     setBusy(true);
     setError(null);
     const res = firstRun
-      ? await authClient.signUp.email({ name: String(f.get("name")).trim(), email, password })
+      ? await authClient.signUp.email({
+          name: String(f.get("name")).trim(),
+          email,
+          password,
+          ...(needsCode ? { setupCode: String(f.get("setupCode")).trim() } : {}),
+        } as Parameters<typeof authClient.signUp.email>[0])
       : await authClient.signIn.email({ email, password });
     setBusy(false);
     if (res.error) setError(words(res.error));
@@ -44,6 +49,11 @@ export function LoginPage({ firstRun, onDone }: { firstRun: boolean; onDone: () 
             </p>
           )}
         </div>
+        {firstRun && needsCode && (
+          <Field id="setupCode" label="Código de instalação" hint="Está na configuração do servidor, em SETUP_CODE.">
+            <Input id="setupCode" name="setupCode" autoComplete="off" spellCheck={false} required />
+          </Field>
+        )}
         {firstRun && (
           <Field id="name" label="Seu nome">
             <Input id="name" name="name" autoComplete="name" required />
@@ -98,6 +108,8 @@ function words(e: { code?: string; message?: string; status?: number }): string 
     case "USER_ALREADY_EXISTS":
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
       return "Já existe uma conta com esse e-mail. Entre com ela.";
+    case "BAD_SETUP_CODE":
+      return "Código de instalação errado. Confira o SETUP_CODE na configuração do servidor.";
     case "INVALID_EMAIL":
       return "Esse e-mail não parece certo. Confira.";
   }

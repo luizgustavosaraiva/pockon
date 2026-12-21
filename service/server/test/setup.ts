@@ -13,3 +13,4 @@ base.pathname = `/${name}`;
 process.env.DATABASE_URL = base.toString();
 process.env.PUBLIC_URL = "http://localhost:3000";
 process.env.NODE_ENV = "test";
+process.env.SETUP_CODE = "codigo-de-teste";
