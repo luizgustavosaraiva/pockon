@@ -109,6 +109,32 @@ int main(int argc, char **argv) {
   cloud = (pk_cloud_t){.state = PK_CLOUD_CONNECTING, .host = "pockon.cubo.company"};
   pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-connecting");
   pk_ui_open("settings", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "settings-cloud");
+  // Updates: offered (icon on Home, row in Settings), downloading, restarting, failed, rolled back, up to date.
+  cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .update = PK_UPDATE_AVAILABLE,
+                       .update_version = "0.2.0", .update_size = 1234567};
+  pk_ui_open("home", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "home-update");
+  // The Atualizar row, scrolled into view as a finger does.
+  pk_ui_open("settings", 0), pk_ui_draw(&fb, 0);
+  pk_ui_touch(true, 120, 230, 0), pk_ui_touch(true, 120, 130, 50), pk_ui_touch(true, 120, 45, 100);
+  pk_ui_touch(false, 0, 0, 150);
+  pk_ui_touch(true, 120, 230, 200), pk_ui_touch(true, 120, 130, 250), pk_ui_touch(true, 120, 45, 300);
+  pk_ui_draw(&fb, 300), save(&fb, dir, "settings-update"), pk_ui_touch(false, 0, 0, 350);
+  pk_ui_open("update", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "update-available");
+  cloud.update = PK_UPDATE_DOWNLOADING, cloud.update_pct = 42;
+  pk_ui_draw(&fb, 0), save(&fb, dir, "update-downloading");
+  cloud.update = PK_UPDATE_RESTARTING;
+  pk_ui_draw(&fb, 0), save(&fb, dir, "update-restarting");
+  cloud.update = PK_UPDATE_FAILED;
+  snprintf(cloud.update_why, sizeof cloud.update_why, "O arquivo baixado não confere com a versão publicada. Nada foi trocado.");
+  pk_ui_draw(&fb, 0), save(&fb, dir, "update-failed");
+  cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .rolled_back = "0.2.0"};
+  pk_ui_draw(&fb, 0), save(&fb, dir, "update-rolled-back");
+  // Still offered after going back: it says so, and offers to try again quietly.
+  cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .rolled_back = "0.2.0", .update = PK_UPDATE_AVAILABLE,
+                       .update_version = "0.2.0", .update_size = 1234567};
+  pk_ui_draw(&fb, 0), save(&fb, dir, "update-rolled-back-offered");
+  cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED};
+  pk_ui_draw(&fb, 0), save(&fb, dir, "update-none");
   // Find the gadget: the dashboard asks, the screen opens over anything and rings; a touch stops it and reports.
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .find_id = "f1", .find_by = "Luiz"};
   pk_ui_open("home", 0), pk_ui_tick(1000), pk_ui_draw(&fb, 1000), save(&fb, dir, "find");

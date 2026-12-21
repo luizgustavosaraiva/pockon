@@ -77,7 +77,7 @@ describe("login", () => {
 
 describe("routes", () => {
   test("health", async () => {
-    expect(await (await call("/api/health")).json()).toEqual({ ok: true });
+    expect(await (await call("/api/health")).json()).toMatchObject({ ok: true, releases: expect.any(Object) });
   });
 
   test("an unknown API path is a 404 in words", async () => {

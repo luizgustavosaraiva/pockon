@@ -15,7 +15,8 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
 - **Find the gadget:** a button in the dashboard makes the gadget ring at full volume until someone finds it
   (see below).
 
-Next ([roadmap](roadmap.md)): updates over the internet (OTA).
+- **Updates:** the service reads the project's latest release on GitHub and offers it to each gadget; the dashboard
+  shows the new version with an **Update** button. See [Updates over the internet](updates.md).
 
 ## Linking a gadget
 
@@ -137,6 +138,8 @@ the new file in `server/drizzle/`. The server applies pending migrations when it
 | `BETTER_AUTH_SECRET` | in production | Signs sessions. Make one with `openssl rand -base64 32`; keep it secret. |
 | `SETUP_CODE` | in production | Asked for when the owner's account is made. Any text, e.g. `openssl rand -hex 6`. Unused once the owner exists. |
 | `PORT` | no | Default 3000. |
+| `RELEASES_API` | no | Where releases are read: a GitHub repository's API address. Default this project's. |
+| `RELEASES_EVERY_S` | no | How often, in seconds. Default 600. |
 
 See [`service/.env.example`](../service/.env.example).
 

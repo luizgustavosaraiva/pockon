@@ -2,4 +2,4 @@
 #pragma once
 #include "pockon/ui.h"
 
-void port_cloud_start(const char *version, const char *board, void (*fill)(pk_ui_status_t *st));
+void port_cloud_start(const char *version, const char *board, const char *model, void (*fill)(pk_ui_status_t *st));

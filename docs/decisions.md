@@ -46,6 +46,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 35 | Who logs in | E-mail and password. The first account is the owner's; after it, no more sign-ups. Inviting others later. | 2026-12-21 |
 | 36 | Addresses | `pockon.cubo.company` on VPS3 (Dokploy) for now; later `app.pockon.io` for the app and `pockon.io` for the landing page. | 2026-12-21 |
 | 37 | Versions | The latest release of every tool and library (Bun, Hono, Vite, Tailwind, shadcn, React…), kept current. | 2026-12-21 |
+| 38 | Firmware updates | The service keeps no firmware: a tag makes a GitHub Release (one file per board and a manifest with SHA-256), the service reads the latest every 10 minutes and tells gadgets, which download from GitHub. Nothing installs by itself: from the gadget or the dashboard. A new version runs on trial and goes back by itself if it does not start. See [Updates](updates.md). | 2026-12-21 |
 
 ## Later
 

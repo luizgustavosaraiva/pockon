@@ -14,3 +14,6 @@ process.env.DATABASE_URL = base.toString();
 process.env.PUBLIC_URL = "http://localhost:3000";
 process.env.NODE_ENV = "test";
 process.env.SETUP_CODE = "codigo-de-teste";
+// Releases come from a fake GitHub the tests control (test/fake-github.ts).
+const { fakeGithub } = await import("./fake-github");
+process.env.RELEASES_API = `http://127.0.0.1:${fakeGithub.port}`;

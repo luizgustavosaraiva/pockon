@@ -22,19 +22,12 @@ ligar um gadget à conta com um código na tela dele, e o estado do gadget (vers
 
 ## 4. Atualização pela internet (OTA)
 
-Para o código que sobe no repositório chegar ao gadget sem cabo.
+Para o código que sobe no repositório chegar ao gadget sem cabo. Pronto: uma tag gera a release, o serviço avisa o
+gadget, o gadget baixa do GitHub, confere o SHA-256, reinicia em teste e volta sozinho se a versão nova não ligar.
+Começa pelo gadget (**Ajustes › Atualizar**) ou pelo painel. Veja [Atualização pela internet](updates.pt-BR.md).
 
-- **Quando procura:** a cada 10 minutos enquanto está no Wi-Fi, e na hora em **Ajustes › Atualizar**. Procurar é
-  uma requisição pequena ao serviço; nada é baixado antes de a pessoa aceitar. Uma versão nova põe um ícone na tela
-  inicial.
-- **O que mostra:** "Versão nova", com a versão, o tamanho e o tempo que leva, e **Depois** ou **Atualizar**
-  ([telas](design-system.pt-BR.md#telas)). A atualização nunca começa sozinha: pelo gadget, ou pelo botão
-  **Atualizar** do painel.
-- **De onde:** o serviço, que o CI alimenta a cada push: um arquivo por placa, com a soma de verificação. Dois canais nos Ajustes:
-  **estável** (releases, o padrão) e **desenvolvimento** (um build do `main` feito pelo CI a cada push), para quem
-  testa.
-- **Segurança:** as duas partições de app do ESP32. A versão nova precisa iniciar e se confirmar; se não, o gadget
-  volta para a anterior e avisa na tela. Imagens assinadas antes da primeira release pública.
+Próximo: um canal de desenvolvimento (um build do `main` a cada push) e imagens assinadas antes da primeira release
+pública.
 
 ## 5. Limites da IA
 

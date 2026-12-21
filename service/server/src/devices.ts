@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { Session } from "./auth";
 import { db } from "./db";
 import { device, user } from "./db/schema";
+import { onReleaseChange, updateFor } from "./releases";
 
 // How often the gadget sends its status, and how long without it before the dashboard shows it offline.
 export const STATUS_EVERY_S = 60;
@@ -33,6 +34,11 @@ const waiting = new Map<string, Set<() => void>>();
 function wake(id: string) {
   for (const go of waiting.get(id) ?? []) go();
 }
+
+// A new release: every waiting gadget answers now, with the update it is offered.
+onReleaseChange(() => {
+  for (const id of [...waiting.keys()]) wake(id);
+});
 
 function waitForNews(id: string, seconds: number, signal: AbortSignal): Promise<void> {
   return new Promise((done) => {
@@ -73,7 +79,8 @@ const words = (message: string, code?: string) => ({ error: message, ...(code ? 
 
 // ---------------------------------------------------------------- the gadget's API
 
-const Register = z.object({ board: z.string().min(1).max(80), version: z.string().min(1).max(40) });
+const Model = z.string().regex(/^[a-z0-9-]{1,48}$/);
+const Register = z.object({ board: z.string().min(1).max(80), version: z.string().min(1).max(40), model: Model.optional() });
 const Status = z.object({
   version: z.string().min(1).max(40),
   battery: z.number().int().min(0).max(100).nullish(),
@@ -89,6 +96,10 @@ const Status = z.object({
   ringing: z.string().max(64).optional(),
   // A "find the gadget" that someone stopped on the gadget.
   found: z.object({ id: z.string().max(64), how: z.enum(FOUND_HOW) }).optional(),
+  // The board's id, for updates; the version it started installing; an update that failed (or went back).
+  model: Model.optional(),
+  updating: z.string().max(40).optional(),
+  updateFailed: z.object({ version: z.string().max(40), why: z.string().max(200) }).optional(),
 });
 
 export const gadgetApi = new Hono();
@@ -118,7 +129,14 @@ gadgetApi.post("/status", async (c) => {
     wifiRssi: s.rssi ?? null,
     ip: s.ip ?? null,
     lastSeenAt: now,
+    ...(s.model ? { model: s.model } : {}),
   };
+  // Updates: started here or from the dashboard, done when the gadget comes back with the new version.
+  if (s.updating) Object.assign(update, { updateTo: s.updating, updateState: "downloading", updateWhy: null, updateAt: now });
+  else if (s.updateFailed)
+    Object.assign(update, { updateTo: s.updateFailed.version, updateState: "failed", updateWhy: s.updateFailed.why, updateAt: now });
+  else if (d.updateTo && d.updateState !== "done" && d.updateTo === s.version)
+    Object.assign(update, { updateState: "done", updateWhy: null, updateAt: now });
   let code: string | null = null;
   let codeExpiresIn = 0;
   if (!d.ownerId && s.wantCode) {
@@ -149,7 +167,8 @@ gadgetApi.post("/status", async (c) => {
   await db.update(device).set(update).where(eq(device.id, d.id));
   let fresh = { ...d, ...update } as typeof device.$inferSelect;
   // Nothing new for the gadget: wait for news (a find request, or its end) up to the time asked.
-  const news = (r: typeof fresh) => (findOpen(r) ? r.findId : "") !== (s.ringing ?? "");
+  const asked = (r: typeof fresh) => r.updateState === "requested" && !s.updating;
+  const news = (r: typeof fresh) => (findOpen(r) ? r.findId : "") !== (s.ringing ?? "") || asked(r);
   if (fresh.ownerId && s.wait && !code && !news(fresh)) {
     await waitForNews(d.id, s.wait, c.req.raw.signal);
     const [again] = await db.select().from(device).where(eq(device.id, d.id));
@@ -164,9 +183,18 @@ gadgetApi.post("/status", async (c) => {
     ...(owner ? { owner, name: fresh.name } : {}),
     ...(code ? { code, codeExpiresIn } : {}),
     ...(fresh.ownerId && findOpen(fresh) ? { find: { id: fresh.findId, by: fresh.findBy } } : {}),
+    ...offer(fresh, s.version, asked(fresh)),
     statusEvery: STATUS_EVERY_S,
   });
 });
+
+// The update for this gadget, if any; `install` when the dashboard asked for that very version.
+function offer(d: typeof device.$inferSelect, running: string, asked: boolean) {
+  const fw = updateFor(d.model, running);
+  if (!fw) return {};
+  const { version, url, size, sha256 } = fw;
+  return { update: { version, url, size, sha256 }, ...(asked && d.updateTo === version ? { install: true } : {}) };
+}
 
 // ---------------------------------------------------------------- the dashboard's API
 
@@ -190,6 +218,13 @@ const view = (d: typeof device.$inferSelect, now = Date.now()) => ({
   online: !!d.lastSeenAt && now - d.lastSeenAt.getTime() < ONLINE_FOR_MS,
   lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
   pairedAt: d.pairedAt?.toISOString() ?? null,
+  update: (() => {
+    const fw = updateFor(d.model, d.version);
+    return fw ? { version: fw.version, size: fw.size } : null;
+  })(),
+  updating: d.updateState
+    ? { state: d.updateState, version: d.updateTo, why: d.updateWhy, at: d.updateAt?.toISOString() ?? null }
+    : null,
   find: findOpen(d, now)
     ? { ringing: true, since: d.findAt!.toISOString() }
     : d.findEndedHow
@@ -273,6 +308,26 @@ dashboardApi.post("/:id/find", async (c) => {
     .returning();
   wake(d.id);
   return c.json({ device: view(ringing!) });
+});
+
+// Install the update the gadget is offered: it hears it at once and shows the progress on its screen.
+dashboardApi.post("/:id/update", async (c) => {
+  const [d] = await db
+    .select()
+    .from(device)
+    .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, c.get("user")!.id)));
+  if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  const fw = updateFor(d.model, d.version);
+  if (!fw) return c.json(words("Este gadget já está na versão mais nova.", "UP_TO_DATE"), 409);
+  if (!view(d).online)
+    return c.json(words("O gadget está offline: ele atualiza quando estiver ligado e com internet.", "OFFLINE"), 409);
+  const [asked] = await db
+    .update(device)
+    .set({ updateTo: fw.version, updateState: "requested", updateWhy: null, updateAt: new Date() })
+    .where(eq(device.id, d.id))
+    .returning();
+  wake(d.id);
+  return c.json({ device: view(asked!) });
 });
 
 dashboardApi.delete("/:id/find", async (c) => {

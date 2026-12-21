@@ -7,10 +7,16 @@
 #include "pockon/ui.h"
 
 // `fill` gives the status to send (battery, Wi-Fi); it is called from the link's task.
-void pk_cloud_init(const char *default_url, const char *version, const char *board, void (*fill)(pk_ui_status_t *st));
+// `board` is the board's name for people, `model` its id (boards/*/board.json): updates are per model.
+void pk_cloud_init(const char *default_url, const char *version, const char *board, const char *model,
+                   void (*fill)(pk_ui_status_t *st));
 // One exchange with the service; returns how many ms to wait before the next (pk_port_cloud_wake() ends the wait).
 uint32_t pk_cloud_step(void);
 void pk_cloud_status(pk_cloud_t *out);
 void pk_cloud_pairing(bool on);
 // The person stopped "find the gadget" on the gadget (`how`: "touch", "button" or "timeout"): the service is told.
 void pk_cloud_found(const char *find_id, const char *how);
+// Install the update the service offered (pk_cloud_t.update_version): download, check, write, restart.
+void pk_cloud_update_start(void);
+// A screen is waiting on the service (Atualizar): ask every few seconds instead of waiting at it.
+void pk_cloud_attentive(bool on);

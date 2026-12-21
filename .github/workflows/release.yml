@@ -1,0 +1,85 @@
+# A release of the firmware (docs/updates.md). Pushing a tag like v0.2.0 builds the firmware of each board with that
+# version inside, and publishes a GitHub Release with the files and a manifest.json. The service reads the latest
+# release and tells gadgets; they download the file for their board from the release and check its SHA-256.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write  # to create the release
+
+jobs:
+  firmware:
+    name: Firmware release
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version from the tag
+        id: version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::tag $GITHUB_REF_NAME is not vX.Y.Z"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      # One firmware per board. Each line: the board's id (boards/*/*/board.json) and the project that builds it.
+      - name: Build
+        env:
+          POCKON_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          mkdir -p "$RUNNER_TEMP/out"
+          while read -r model project bin; do
+            (cd "$project" && idf.py build)
+            cp "$project/build/$bin" "$RUNNER_TEMP/out/pockon-$model-$POCKON_VERSION.bin"
+          done <<'BOARDS'
+          waveshare-154 bench/ui pockon_ui.bin
+          BOARDS
+
+      - name: Manifest
+        env:
+          POCKON_VERSION: ${{ steps.version.outputs.version }}
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          v = os.environ["POCKON_VERSION"]
+          boards = {}
+          for f in sorted(pathlib.Path(".").glob(f"pockon-*-{v}.bin")):
+              model = f.name[len("pockon-"):-len(f"-{v}.bin")]
+              data = f.read_bytes()
+              boards[model] = {"file": f.name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+          pathlib.Path("manifest.json").write_text(json.dumps({"version": v, "boards": boards}, indent=2) + "\n")
+          print(json.dumps(boards, indent=2))
+          PY
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          path: ${{ runner.temp }}/out/
+
+  # Outside the ESP-IDF container: the runner has gh.
+  publish:
+    name: Publish the release
+    needs: firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: firmware
+          path: out
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: out
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Pockon $GITHUB_REF_NAME" \
+            --notes "Firmware $GITHUB_REF_NAME. Gadgets paired to a Pockon service see it in Ajustes › Atualizar." \
+            ./*.bin manifest.json

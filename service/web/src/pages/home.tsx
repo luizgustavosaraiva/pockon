@@ -1,6 +1,6 @@
 // The dashboard's start: the person's gadgets, adding one with the code its screen shows, finding one (it rings),
 // renaming and removing.
-import { BellRing, LogOut, MoreHorizontal, Pencil, Plus, Square, Unlink } from "lucide-react";
+import { BellRing, Download, LogOut, MoreHorizontal, Pencil, Plus, Square, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Logo, PixelIcon, PixelText } from "@/components/pixel";
@@ -47,6 +47,8 @@ export type Device = {
   ip: string | null;
   online: boolean;
   lastSeenAt: string | null;
+  update: { version: string; size: number } | null;
+  updating: { state: "requested" | "downloading" | "failed" | "done"; version: string; why: string | null; at: string | null } | null;
   find:
     | { ringing: true; since: string }
     | { ringing: false; endedHow: "touch" | "button" | "timeout" | "dashboard"; endedAt: string | null }
@@ -80,12 +82,24 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
   }, []);
 
   // The gadgets send their status every minute: the list follows, every 2 seconds while one rings.
-  const ringing = devices?.some((d) => d.find?.ringing) ?? false;
+  // Every 2 seconds too while a gadget is updating, so its progress shows.
+  const ringing =
+    devices?.some((d) => d.find?.ringing || d.updating?.state === "requested" || d.updating?.state === "downloading") ??
+    false;
   useEffect(() => {
     load();
     const t = setInterval(load, ringing ? 2_000 : 20_000);
     return () => clearInterval(t);
   }, [load, ringing]);
+
+  const install = async (d: Device) => {
+    try {
+      const r = await api<{ device: Device }>(`/api/devices/${d.id}/update`, { method: "POST" });
+      setDevices((list) => list?.map((x) => (x.id === d.id ? r.device : x)) ?? null);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const ring = async (d: Device, on: boolean) => {
     try {
@@ -170,6 +184,7 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
                 key={d.id}
                 d={d}
                 onRing={(on) => ring(d, on)}
+                onUpdate={() => install(d)}
                 onRename={() => setRenaming(d)}
                 onRemove={() => setRemoving(d)}
               />
@@ -232,11 +247,13 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
 function DeviceCard({
   d,
   onRing,
+  onUpdate,
   onRename,
   onRemove,
 }: {
   d: Device;
   onRing: (on: boolean) => void;
+  onUpdate: () => void;
   onRename: () => void;
   onRemove: () => void;
 }) {
@@ -285,12 +302,53 @@ function DeviceCard({
           {d.wifi ? `${d.wifi.ssid}${d.wifi.rssi != null ? ` · ${signal(d.wifi.rssi)}` : ""}` : "—"}
         </dd>
         <dt className="text-silver">Versão</dt>
-        <dd>{d.version}</dd>
+        <dd>
+          {d.version}
+          {d.update ? <span className="text-yellow"> · {d.update.version} disponível</span> : null}
+        </dd>
         <dt className="text-silver">Placa</dt>
         <dd className="truncate">{d.board}</dd>
       </dl>
+      <UpdateRow d={d} onUpdate={onUpdate} />
       <FindRow d={d} onRing={onRing} />
     </li>
+  );
+}
+
+const megabytes = (bytes: number) =>
+  bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB` : `${Math.ceil(bytes / 1000)} KB`;
+const RECENT_MS = 10 * 60 * 1000;
+
+// Updates: the gadget downloads the new version from the project's release, checks it and restarts into it.
+function UpdateRow({ d, onUpdate }: { d: Device; onUpdate: () => void }) {
+  const u = d.updating;
+  const recent = u?.at && Date.now() - new Date(u.at).getTime() < RECENT_MS;
+  if (u && (u.state === "requested" || u.state === "downloading") && recent)
+    return (
+      <div className="notch-sm flex items-center gap-2 bg-yellow/10 px-4 py-3 text-sm font-semibold text-yellow" role="status">
+        <Download className="size-4 animate-pulse" aria-hidden />
+        {u.state === "requested" ? `Pedido enviado: o gadget vai baixar a ${u.version}` : `Baixando e instalando a ${u.version}`}
+      </div>
+    );
+  const note =
+    u && recent && u.state === "failed" ? (
+      <p className="text-sm text-red">{u.why ?? `A ${u.version} não foi instalada.`}</p>
+    ) : u && recent && u.state === "done" ? (
+      <p className="text-sm text-silver">Atualizado para a {u.version}.</p>
+    ) : null;
+  if (!d.update) return note;
+  return (
+    <div className="flex flex-col gap-2">
+      <Button disabled={!d.online} onClick={onUpdate} className="self-start">
+        <Download /> Atualizar para a {d.update.version}
+        <span className="font-normal opacity-80">· {megabytes(d.update.size)}</span>
+      </Button>
+      {!d.online ? (
+        <p className="text-sm text-silver">O gadget está offline: ele atualiza quando estiver ligado e com internet.</p>
+      ) : (
+        note
+      )}
+    </div>
   );
 }
 

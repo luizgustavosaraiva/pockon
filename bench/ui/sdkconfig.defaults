@@ -15,3 +15,7 @@ CONFIG_LWIP_SNTP_MAX_SERVERS=2
 # HTTPS to the Pockon service: the TLS buffers go to PSRAM, so internal RAM stays for the screen and Wi-Fi.
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+
+# Updates over the internet: a new firmware is on trial and the bootloader goes back to the one before if it
+# restarts before being kept (docs/updates.md).
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

@@ -21,5 +21,9 @@ export const env = {
   // The built dashboard (service/web/dist), served by this same process, and the database migrations. Set in the
   // container, where the server is one bundled file and these folders sit beside it.
   webDir: process.env.WEB_DIR ?? new URL("../../web/dist", import.meta.url).pathname,
+  // Where firmware releases come from (docs/updates.md): a GitHub repository's API address. The service reads the
+  // latest release every `releasesEverySeconds`; gadgets download its files straight from GitHub.
+  releasesApi: process.env.RELEASES_API ?? "https://api.github.com/repos/luizgustavosaraiva/pockon",
+  releasesEverySeconds: Number(process.env.RELEASES_EVERY_S ?? 600),
   migrationsDir: process.env.MIGRATIONS_DIR ?? new URL("../drizzle", import.meta.url).pathname,
 };

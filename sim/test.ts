@@ -39,6 +39,10 @@ await admin.unsafe(`create database ${dbName}`);
 await admin.close();
 base.pathname = `/${dbName}`;
 
+// Releases come from a fake GitHub (the service's test one): the gadget downloads its files from it.
+const { fakeGithub, setRelease } = await import("../service/server/test/fake-github");
+const image = (text: string) => new TextEncoder().encode(text.padEnd(64 * 1024, "."));
+
 const servicePort = freePort();
 const service = `http://127.0.0.1:${servicePort}`;
 const children: Bun.Subprocess[] = [];
@@ -60,6 +64,8 @@ children.push(
       BETTER_AUTH_SECRET: "sim-test-secret-sim-test-secret-1234",
       SETUP_CODE: "sim-setup",
       NODE_ENV: "test",
+      RELEASES_API: `http://127.0.0.1:${fakeGithub.port}`,
+      RELEASES_EVERY_S: "1",
     },
     stdout: "ignore",
     stderr: "inherit",
@@ -220,6 +226,55 @@ await step("sem Wi-Fi a tela diz por quê, e volta sozinha", async () => {
   await shot("cloud-offline");
   await sim("/api/wifi", { on: true });
   await until("voltar", state, (s) => s.cloud.state === "paired", 10000);
+});
+
+await step("uma versão nova aparece no gadget e no painel", async () => {
+  setRelease("0.2.0", { [board]: { file: `pockon-${board}-0.2.0.bin`, bytes: image("PKSIM-IMAGE 0.2.0") } });
+  await until("o aviso no gadget", state, (s) => s.cloud.update.state === "available" && s.cloud.update.version === "0.2.0");
+  await until("o aviso no painel", card, (d) => d.update?.version === "0.2.0");
+  await sim("/api/open", { screen: "home" });
+  await Bun.sleep(100);
+  await shot("home-update");
+  await sim("/api/open", { screen: "update" });
+  await Bun.sleep(100);
+  await shot("update-available");
+});
+
+await step("o painel manda atualizar: o gadget baixa, confere e reinicia na versão nova", async () => {
+  await sim("/api/button", { name: "BOOT" });
+  const r = await api(`/api/devices/${(await card()).id}/update`, { method: "POST" });
+  expect(r.status === 200, `pedido ${r.status}`);
+  await until("a 0.2.0 rodando", state, (s) => s.version === "0.2.0" && s.ready, 30000);
+  await until("o painel", card, (d) => d.version === "0.2.0" && d.updating?.state === "done", 10000);
+  expect((await card()).update === null, "ainda oferece atualização");
+});
+
+await step("um arquivo que não confere é recusado na tela do gadget, e nada muda", async () => {
+  setRelease("0.3.0", {
+    [board]: { file: `pockon-${board}-0.3.0.bin`, bytes: image("PKSIM-IMAGE 0.3.0"), served: image("PKSIM-IMAGE outro") },
+  });
+  await until("o aviso", state, (s) => s.cloud.update.version === "0.3.0", 10000);
+  await sim("/api/open", { screen: "update" });
+  await sim("/api/tap", { x: 120, y: 197 });  // Atualizar agora
+  const s = await until("a falha", state, (s) => s.cloud.update.state === "failed", 20000);
+  expect(s.cloud.update.why.includes("não confere"), s.cloud.update.why);
+  expect(s.version === "0.2.0", `versão ${s.version}`);
+  await Bun.sleep(100);
+  await shot("update-failed");
+  await until("o painel", card, (d) => d.updating?.state === "failed", 10000);
+});
+
+await step("uma versão que não liga volta sozinha para a anterior, e os dois lados dizem", async () => {
+  setRelease("0.4.0", { [board]: { file: `pockon-${board}-0.4.0.bin`, bytes: image("PKSIM-BROKEN 0.4.0") } });
+  await until("o aviso", state, (s) => s.cloud.update.version === "0.4.0", 10000);
+  await api(`/api/devices/${(await card()).id}/update`, { method: "POST" });
+  const s = await until("a volta", state, (s) => s.cloud.update.rolledBack === "0.4.0" && s.ready, 30000);
+  expect(s.version === "0.2.0", `versão ${s.version}`);
+  await sim("/api/open", { screen: "update" });
+  await Bun.sleep(100);
+  await shot("update-rolled-back");
+  await until("o painel", card, (d) => d.updating?.state === "failed" && /não ligou/.test(d.updating.why), 10000);
+  setRelease(null);
 });
 
 await step("removido da conta, o gadget fica sem dono na hora", async () => {

@@ -84,6 +84,13 @@ export const device = pgTable("device", {
   findAt: timestamp("find_at", { withTimezone: true }),
   findEndedHow: text("find_ended_how"),
   findEndedAt: timestamp("find_ended_at", { withTimezone: true }),
+  // The board's id (boards/*/board.json): which file of a release fits it.
+  model: text("model"),
+  // Updates: the version being installed and how it is going (requested, downloading, failed, done).
+  updateTo: text("update_to"),
+  updateState: text("update_state"),
+  updateWhy: text("update_why"),
+  updateAt: timestamp("update_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),
 });

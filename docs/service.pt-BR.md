@@ -14,7 +14,8 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
   remove.
 - **Encontrar o gadget:** um botão no painel faz o gadget tocar no volume máximo até alguém achar (veja abaixo).
 
-A seguir ([roadmap](roadmap.pt-BR.md)): as atualizações pela internet (OTA).
+- **Atualizações:** o serviço lê a release mais nova do projeto no GitHub e oferece a cada gadget. O painel mostra a
+  versão nova com um botão **Atualizar**. Veja [Atualização pela internet](updates.pt-BR.md).
 
 ## Ligando um gadget
 
@@ -137,6 +138,8 @@ arquivo novo em `server/drizzle/`. O servidor aplica as migrações pendentes ao
 | `BETTER_AUTH_SECRET` | em produção | Assina as sessões. Gere com `openssl rand -base64 32`; guarde em segredo. |
 | `SETUP_CODE` | em produção | Pedido na criação da conta do dono. Qualquer texto, ex.: `openssl rand -hex 6`. Sem uso depois que o dono existe. |
 | `PORT` | não | Padrão 3000. |
+| `RELEASES_API` | não | De onde as releases são lidas: o endereço da API de um repositório no GitHub. Padrão: o deste projeto. |
+| `RELEASES_EVERY_S` | não | De quanto em quanto tempo, em segundos. Padrão 600. |
 
 Veja [`service/.env.example`](../service/.env.example).
 

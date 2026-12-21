@@ -39,14 +39,18 @@
 #include "nvs_flash.h"
 #include "pockon/boot.h"
 #include "pockon/ui.h"
+#include "esp_app_desc.h"
 #include "net.h"
 #include "pockon/cloud.h"
 #include "pockon/sound.h"
 #include "port.h"
 #include "qrcode.h"
 
-#define VERSION "0.1.0"
+// The version is the release's (CMakeLists.txt: POCKON_VERSION at build time); the model is the board's id in
+// boards/*/board.json, which picks its file in each release.
+#define VERSION (esp_app_get_description()->version)
 #define BOARD "Waveshare ESP32-S3-Touch-LCD-1.54"
+#define MODEL "waveshare-154"
 
 // Pins: boards/waveshare/esp32-s3-lcd-1.54/board.json.
 #define LCD_W 240
@@ -487,7 +491,8 @@ static void power_off(void) {
 static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume,
                                   .sound = ui_sound, .power_off = power_off, .save = save_setting,
                                   .wifi_setup = net_setup, .wifi_forget = net_forget, .qr = ui_qr,
-                                  .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found};
+                                  .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found,
+                                  .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};
 
 // ---------------------------------------------------------------- main loop
 
@@ -531,7 +536,7 @@ void app_main(void) {
   battery_init();
   battery_update();
   net_init(VERSION, BOARD);
-  port_cloud_start(VERSION, BOARD, ui_status);
+  port_cloud_start(VERSION, BOARD, MODEL, ui_status);
 
   pk_ui_init(&HOST, brightness, volume, touch_sounds);
   pk_fb_t fb;

@@ -46,6 +46,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 35 | Quem entra | E-mail e senha. A primeira conta é a do dono; depois dela, sem novos cadastros. Convidar outras pessoas depois. | 21/12/2026 |
 | 36 | Endereços | `pockon.cubo.company` na VPS3 (Dokploy) por enquanto; depois `app.pockon.io` para o app e `pockon.io` para a landing page. | 21/12/2026 |
 | 37 | Versões | A versão mais recente de cada ferramenta e biblioteca (Bun, Hono, Vite, Tailwind, shadcn, React…), mantidas em dia. | 21/12/2026 |
+| 38 | Atualizações do firmware | O serviço não guarda firmware: uma tag gera uma Release no GitHub (um arquivo por placa e um manifesto com SHA-256), o serviço lê a mais nova a cada 10 minutos e avisa os gadgets, que baixam do GitHub. Nada instala sozinho: pelo gadget ou pelo painel. A versão nova roda em teste e volta sozinha se não ligar. Veja [Atualizações](updates.pt-BR.md). | 2026-12-21 |
 
 ## Para depois
 

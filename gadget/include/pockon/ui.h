@@ -40,6 +40,14 @@ typedef enum {
   PK_CLOUD_FAILED,      // could not reach it: `why` says why
 } pk_cloud_state_t;
 
+typedef enum {
+  PK_UPDATE_NONE,         // up to date, or nothing known yet
+  PK_UPDATE_AVAILABLE,    // update_version can be installed
+  PK_UPDATE_DOWNLOADING,  // update_pct done
+  PK_UPDATE_RESTARTING,   // written and checked: the gadget restarts into it
+  PK_UPDATE_FAILED,       // update_why says why; it can be tried again
+} pk_update_state_t;
+
 typedef struct {
   pk_cloud_state_t state;
   char code[8];        // six digits, empty until the service sent one
@@ -50,6 +58,14 @@ typedef struct {
   // "Find the gadget" from the dashboard: while `find_id` is set the gadget rings until someone stops it.
   char find_id[40];
   char find_by[33];    // who asked, for the screen
+  // A newer firmware for this board (docs/updates.md). The gadget installs it only when asked: on its screen
+  // (host->update_start) or from the dashboard.
+  pk_update_state_t update;
+  char update_version[24];
+  int update_size;      // bytes
+  int update_pct;       // while downloading
+  char update_why[128]; // why it failed, in words
+  char rolled_back[24]; // a version that did not start well, so the gadget went back to this one
 } pk_cloud_t;
 
 typedef struct {
@@ -88,6 +104,8 @@ typedef struct {
   void (*wifi_forget)(const char *ssid);
   void (*cloud_pairing)(bool on);           // the Painel screen is open: ask the service for a code, and often
   void (*cloud_found)(const char *find_id, const char *how);  // someone stopped "find the gadget" here
+  void (*update_start)(void);               // the person asked to install the update now
+  void (*cloud_attentive)(bool on);         // the Atualizar screen is open: news from the service often
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);
 } pk_ui_host_t;

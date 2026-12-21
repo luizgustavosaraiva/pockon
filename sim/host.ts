@@ -17,6 +17,26 @@ import { deflateSync } from "node:zlib";
 
 const here = import.meta.dir;
 
+// A restart (after an update) is a new process, as on the board: this one only watches the gadget's process and
+// starts it again when it asks (exit code 75).
+const RESTART = 75;
+if (!process.env.PKSIM_CHILD) {
+  let child: Bun.Subprocess;
+  const run = () => {
+    child = Bun.spawn([process.execPath, ...process.argv.slice(1)], {
+      env: { ...process.env, PKSIM_CHILD: "1" },
+      stdio: ["inherit", "inherit", "inherit"],
+      onExit(_p, code) {
+        if (code === RESTART) run();
+        else process.exit(code ?? 1);
+      },
+    });
+  };
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => (child.kill(sig), process.exit(0)));
+  run();
+  await new Promise(() => {});
+}
+
 function arg(name: string, fallback: string): string {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1]! : fallback;
@@ -72,7 +92,9 @@ if (!existsSync(libPath)) {
   process.exit(2);
 }
 const { symbols: sim } = dlopen(libPath, {
-  pksim_start: { args: [FFIType.cstring, FFIType.cstring, FFIType.cstring, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  pksim_start: { args: [FFIType.cstring, FFIType.cstring, FFIType.cstring, FFIType.cstring, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  pksim_restart_asked: { args: [], returns: FFIType.i32 },
+  pksim_version: { args: [], returns: FFIType.cstring },
   pksim_frame: { args: [FFIType.ptr], returns: FFIType.i32 },
   pksim_touch: { args: [FFIType.i32, FFIType.i32, FFIType.i32], returns: FFIType.void },
   pksim_button: { args: [FFIType.i32], returns: FFIType.void },
@@ -93,13 +115,13 @@ const { symbols: sim } = dlopen(libPath, {
 
 const cstr = (s: string) => Buffer.from(`${s}\0`, "utf8");
 mkdirSync(stateDir, { recursive: true });
-if (sim.pksim_start(cstr(stateDir), cstr(server), cstr(board.title), W, H) !== 0) {
+if (sim.pksim_start(cstr(stateDir), cstr(server), cstr(board.title), cstr(board.id), W, H) !== 0) {
   console.error("O núcleo não iniciou (sem memória?).");
   process.exit(1);
 }
 
 const frame = new Uint16Array(W * H);
-const cloudBuf = Buffer.alloc(1024);
+const cloudBuf = Buffer.alloc(2048);
 const RATE = 16000;
 const pcm = new Int16Array(RATE * 2);
 const SOUND_NAMES = ["click", "tick", "done", "alarm", "find"];
@@ -252,6 +274,7 @@ const http = Bun.serve<undefined>({
 function state() {
   return {
     board: board!.id,
+    version: String(sim.pksim_version()),
     powered: !!sim.pksim_powered(),
     ready: !!sim.pksim_ready(),
     brightness: sim.pksim_brightness(),
@@ -268,6 +291,10 @@ function state() {
 
 let lastState = "";
 setInterval(() => {
+  if (sim.pksim_restart_asked()) {
+    http.stop(true);
+    process.exit(RESTART);
+  }
   if (sim.pksim_frame(frame)) broadcast(new Uint8Array(frame.buffer.slice(0)));
   for (let s = sim.pksim_sound(); s >= 0; s = sim.pksim_sound()) {
     const name = SOUND_NAMES[s] ?? String(s);

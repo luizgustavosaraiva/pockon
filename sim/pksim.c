@@ -29,7 +29,8 @@
 #define PKSIM_VERSION "0.1.0"
 #endif
 
-static char state_dir[512], board_title[96];
+static char state_dir[512], board_title[96], model[48];
+static char version[24] = PKSIM_VERSION;  // after an update, the version it installed (see "the bootloader" below)
 static int W, H;
 static uint16_t *frame;
 static pk_fb_t fb;
@@ -150,6 +151,134 @@ int pk_port_http_post(const char *url, const char *bearer, const char *body, int
   return (int)status;
 }
 
+// ---------------------------------------------------------------- updates
+
+typedef struct {
+  pk_port_chunk_fn chunk;
+  void *arg;
+  bool stopped;
+} get_t;
+
+static size_t give(char *data, size_t size, size_t n, void *arg) {
+  get_t *g = arg;
+  if (g->stopped || !g->chunk((const uint8_t *)data, size * n, g->arg)) {
+    g->stopped = true;
+    return 0;  // stops the transfer
+  }
+  return size * n;
+}
+
+int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length, char *why,
+                     size_t why_len) {
+  CURL *c = curl_easy_init();
+  if (!c) return snprintf(why, why_len, "Sem memória para baixar a atualização."), -1;
+  get_t g = {chunk, arg, false};
+  curl_easy_setopt(c, CURLOPT_URL, url);
+  curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+  curl_easy_setopt(c, CURLOPT_MAXREDIRS, 5L);
+  curl_easy_setopt(c, CURLOPT_FAILONERROR, 0L);
+  curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)timeout_ms * 10);
+  curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+  curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, give);
+  curl_easy_setopt(c, CURLOPT_WRITEDATA, &g);
+  CURLcode e = curl_easy_perform(c);
+  long status = 0;
+  curl_off_t len = -1;
+  curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+  curl_easy_getinfo(c, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &len);
+  curl_easy_cleanup(c);
+  if (length) *length = len;
+  if (g.stopped) return (int)status;
+  if (e != CURLE_OK) {
+    snprintf(why, why_len, "O download falhou (%.30s). Confira o Wi-Fi e tente de novo.", curl_easy_strerror(e));
+    return -1;
+  }
+  return (int)status;
+}
+
+// The other slot is a file; the "bootloader" is pksim_start below. The image's first bytes stand for what a real
+// image would do when it starts: "PKSIM-BROKEN" never gets to confirm, like a firmware that crashes at start.
+static FILE *slot;
+static char slot_version[24];
+static size_t slot_size, slot_got;
+static bool restart_asked;
+
+static void slot_path(char *out, size_t len) { snprintf(out, len, "%s/ota.bin", state_dir); }
+
+bool pk_port_ota_begin(size_t size, const char *v, char *why, size_t why_len) {
+  char p[640];
+  slot_path(p, sizeof p);
+  slot = fopen(p, "wb");
+  if (!slot) return snprintf(why, why_len, "Não deu para preparar a memória."), false;
+  snprintf(slot_version, sizeof slot_version, "%s", v);
+  slot_size = size, slot_got = 0;
+  return true;
+}
+
+bool pk_port_ota_write(const uint8_t *data, size_t len, char *why, size_t why_len) {
+  if (fwrite(data, 1, len, slot) != len) return snprintf(why, why_len, "Não deu para gravar na memória."), false;
+  slot_got += len;
+  return true;
+}
+
+bool pk_port_ota_end(char *why, size_t why_len) {
+  fclose(slot), slot = NULL;
+  if (slot_got != slot_size) return snprintf(why, why_len, "O firmware baixado está incompleto."), false;
+  pk_port_kv_set("sim.next", slot_version);  // starts next, on trial
+  return true;
+}
+
+void pk_port_ota_abort(void) {
+  if (slot) fclose(slot), slot = NULL;
+}
+
+void pk_port_restart(void) { restart_asked = true; }  // host.ts starts the process again
+
+void pk_port_sleep_ms(uint32_t ms) {
+  struct timespec t = {ms / 1000, (long)(ms % 1000) * 1000000};
+  nanosleep(&t, NULL);
+}
+
+static bool pending;
+bool pk_port_ota_pending(void) { return pending; }
+
+void pk_port_ota_confirm(void) {
+  pending = false;
+  pk_port_kv_set("sim.trial", "");
+}
+
+bool pk_port_ota_rolled_back(char *v, size_t len) { return pk_port_kv_get("sim.failed", v, len) && v[0]; }
+
+// What the bootloader does at start: a new image starts on trial; an image on trial that restarted without being
+// kept, or that cannot start, is dropped for the one before.
+static void boot(void) {
+  char v[24], trial[24];
+  if (pk_port_kv_get("sim.version", v, sizeof v) && v[0]) snprintf(version, sizeof version, "%s", v);
+  if (pk_port_kv_get("sim.trial", trial, sizeof trial) && trial[0]) {  // restarted on trial: go back
+    pk_port_kv_set("sim.failed", version);
+    pk_port_kv_set("sim.version", trial);
+    pk_port_kv_set("sim.trial", "");
+    snprintf(version, sizeof version, "%s", trial);
+  }
+  char next[24];
+  if (pk_port_kv_get("sim.next", next, sizeof next) && next[0]) {
+    pk_port_kv_set("sim.next", "");
+    char p[640], head[16] = "";
+    slot_path(p, sizeof p);
+    FILE *f = fopen(p, "rb");
+    if (f) head[fread(head, 1, sizeof head - 1, f)] = 0, fclose(f);
+    if (!strncmp(head, "PKSIM-BROKEN", 12)) {  // crashes before it can confirm: back to the one before
+      pk_port_kv_set("sim.failed", next);
+      return;
+    }
+    pk_port_kv_set("sim.trial", version);  // the one to go back to
+    pk_port_kv_set("sim.version", next);
+    pk_port_kv_set("sim.failed", "");
+    snprintf(version, sizeof version, "%s", next);
+    pending = true;
+  }
+}
+
 // ---------------------------------------------------------------- the link's thread
 
 static pthread_mutex_t cloud_mu = PTHREAD_MUTEX_INITIALIZER, wake_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -195,7 +324,7 @@ static void ui_status(pk_ui_status_t *st) {
   localtime_r(&t, &lt);
   *st = (pk_ui_status_t){.time_ok = true, .hour = lt.tm_hour, .min = lt.tm_min, .sec = lt.tm_sec, .wday = lt.tm_wday,
                          .mday = lt.tm_mday, .mon = lt.tm_mon, .battery = battery, .charging = charging,
-                         .version = PKSIM_VERSION, .board = board_title};
+                         .version = version, .board = board_title};
   if (wifi_saved) {
     st->saved = 1;
     snprintf(st->saved_ssid[0], sizeof st->saved_ssid[0], "%s", SIM_SSID);
@@ -251,15 +380,17 @@ static void ui_wifi_forget(const char *ssid) {
 static const pk_ui_host_t HOST = {
     .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound,
     .power_off = power_off, .save = save_setting, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget,
-    .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr};
+    .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
+    .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};
 
 // ---------------------------------------------------------------- the API for host.ts
 
 static void fill_status(pk_ui_status_t *st) { ui_status(st); }
 
-int pksim_start(const char *state, const char *server, const char *title, int w, int h) {
+int pksim_start(const char *state, const char *server, const char *title, const char *id, int w, int h) {
   snprintf(state_dir, sizeof state_dir, "%s", state);
   snprintf(board_title, sizeof board_title, "%s", title);
+  snprintf(model, sizeof model, "%s", id);
   char kv[600];
   snprintf(kv, sizeof kv, "%s/kv", state_dir);
   mkdir(state_dir, 0755), mkdir(kv, 0755);
@@ -268,10 +399,11 @@ int pksim_start(const char *state, const char *server, const char *title, int w,
   if (!frame) return -1;
   pk_fb_init(&fb, frame, w, h);
   started_us = mono_us();
+  boot();
   curl_global_init(CURL_GLOBAL_DEFAULT);
   brightness_pct = setting("bright", 70), volume_pct = setting("volume", 60);
   pk_ui_init(&HOST, brightness_pct, volume_pct, setting("sounds", 1));
-  pk_cloud_init(server, PKSIM_VERSION, board_title, fill_status);  // the core keeps the pointer: our copy
+  pk_cloud_init(server, version, board_title, model, fill_status);  // the core keeps the pointers: our copies
   pthread_t t;
   if (pthread_create(&t, NULL, cloud_thread, NULL)) return -1;
   pthread_detach(t);
@@ -346,6 +478,8 @@ void pksim_advance(int ms) { __atomic_add_fetch(&advanced_us, (int64_t)ms * 1000
 int pksim_brightness(void) { return power == OFF ? 0 : brightness_pct; }
 int pksim_volume(void) { return volume_pct; }
 int pksim_powered(void) { return power != OFF; }
+int pksim_restart_asked(void) { return restart_asked; }
+const char *pksim_version(void) { return version; }
 int pksim_ready(void) { return power == RUNNING; }  // booted: touch, buttons and screens work
 
 // The next sound the core played, or -1.
@@ -379,6 +513,14 @@ int pksim_cloud(char *out, int len) {
   cJSON_AddStringToObject(j, "host", c.host);
   cJSON_AddStringToObject(j, "why", c.why);
   cJSON_AddStringToObject(j, "find", c.find_id);
+  static const char *UPDATES[] = {"none", "available", "downloading", "restarting", "failed"};
+  cJSON *u = cJSON_AddObjectToObject(j, "update");
+  cJSON_AddStringToObject(u, "state", UPDATES[c.update]);
+  cJSON_AddStringToObject(u, "version", c.update_version);
+  cJSON_AddNumberToObject(u, "size", c.update_size);
+  cJSON_AddNumberToObject(u, "percent", c.update_pct);
+  cJSON_AddStringToObject(u, "why", c.update_why);
+  cJSON_AddStringToObject(u, "rolledBack", c.rolled_back);
   int n = cJSON_PrintPreallocated(j, out, len, false) ? (int)strlen(out) : -1;
   cJSON_Delete(j);
   return n;

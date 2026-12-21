@@ -60,8 +60,9 @@ Run one simulator at a time per board: two on the same `--state` would share one
 
 [`test.ts`](test.ts) runs the simulator against the **real service** on a database made for the run, and goes through
 every step a person does: the gadget registers, shows a code, the dashboard pairs it, finds it, and it stops by a
-touch, a button, the dashboard's Stop and its 2-minute limit; without Wi-Fi the screen says why; removed from the
-account it has no owner at once. CI runs it on every push.
+touch, a button, the dashboard's Stop and its 2-minute limit; without Wi-Fi the screen says why; it updates from a fake GitHub release,
+refuses a file whose hash does not match and goes back by itself from a version that does not start
+([updates](../docs/updates.md)); removed from the account it has no owner at once. CI runs it on every push.
 
 ```sh
 sim/build.sh && bun sim/test.ts [--board spotpear-154-muma]
@@ -69,6 +70,13 @@ sim/build.sh && bun sim/test.ts [--board spotpear-154-muma]
 
 It needs a Postgres, like the service's tests (`TEST_DATABASE_URL`, default the local one in the
 [service docs](../docs/service.md)). Screenshots go to `sim/out/<board>/`.
+
+## Restarting and updating
+
+A restart is a new process, as on the board: `host.ts` watches the gadget's process and starts it again when it asks
+(after an update). The new version is a file in the state folder, and `pksim.c` does the bootloader's part: a new
+image starts on trial, and one that restarts before confirming, or starts with `PKSIM-BROKEN`, is dropped for the one
+before.
 
 ## What it does not cover
 

@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { auth, hasOwner, type Session } from "./auth";
 import { dashboardApi, gadgetApi } from "./devices";
 import { env } from "./env";
+import { releasesStatus } from "./releases";
 
 type Vars = { Variables: { user: Session["user"] | null; session: Session["session"] | null } };
 
@@ -36,7 +37,7 @@ app.post("/api/auth/sign-up/email", async (c, next) => {
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
-app.get("/api/health", (c) => c.json({ ok: true }));
+app.get("/api/health", (c) => c.json({ ok: true, releases: releasesStatus() }));
 
 // What the login screen needs before anyone is in: whether to ask for an account or for the owner's first one.
 app.get("/api/state", async (c) => {

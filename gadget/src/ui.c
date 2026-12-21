@@ -19,10 +19,10 @@
 
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
-  S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND,
+  S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE,
 } screen_t;
 
-typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET } action_t;
+typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET, A_UPDATE } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; } target_t;
 
@@ -61,11 +61,13 @@ static const int POMO_MIN[] = {25, 5, 15};
 static void entering(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(true);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(true);
+  if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(true);
 }
 
 static void leaving(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(false);
+  if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(false);
 }
 
 static void go(screen_t s) {
@@ -163,6 +165,11 @@ static void status_bar(pk_fb_t *fb, const pk_ui_status_t *st) {
   const char *wifi = st->wifi == PK_WIFI_CONNECTED ? "wifi" : st->wifi == PK_WIFI_CONNECTING ? "wifi-searching"
                                                                                             : "wifi-off";
   pk_art(fb, pk_icon(wifi), x, 3, 2, C(PAPER));
+  // A newer version is out: the update icon, in yellow, until it is installed (Ajustes › Atualizar).
+  // Not for a version that already failed to start here: Ajustes › Atualizar says so and offers to try again.
+  bool tried = !strcmp(st->cloud.rolled_back, st->cloud.update_version);
+  if ((st->cloud.update == PK_UPDATE_AVAILABLE && !tried) || st->cloud.update == PK_UPDATE_DOWNLOADING)
+    pk_art(fb, pk_icon("update"), x - 22, 3, 2, C(YELLOW));
 }
 
 static void title_bar(pk_fb_t *fb, const char *title, bool with_back, const char *right) {
@@ -381,7 +388,8 @@ static void scr_apps(pk_fb_t *fb, const pk_ui_status_t *st, int p) {
 typedef struct { const char *label, *icon; screen_t opens; } srow_t;
 static const srow_t SETTINGS[] = {{"Wi-Fi", "wifi", S_WIFI},        {"Brilho", "brightness", S_BRIGHT},
                                   {"Volume", "speaker", S_VOLUME},   {"Cliques", "bell", S_SETTINGS},
-                                  {"Painel", "cloud", S_CLOUD},      {"Sobre", "info", S_ABOUT},
+                                  {"Painel", "cloud", S_CLOUD},      {"Atualizar", "update", S_UPDATE},
+                                  {"Sobre", "info", S_ABOUT},
                                   {"Desligar", "power", S_POWER}};
 #define NSETTINGS (int)(sizeof SETTINGS / sizeof SETTINGS[0])
 
@@ -407,6 +415,13 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
       value = c == PK_CLOUD_PAIRED ? "Ligado" : c == PK_CLOUD_UNPAIRED ? "Não ligado" : c == PK_CLOUD_OFFLINE ? "Sem internet"
               : c == PK_CLOUD_CONNECTING ? "Conectando" : "Sem resposta";
       if (c == PK_CLOUD_PAIRED) vc = C(YELLOW);
+    } else if (SETTINGS[i].opens == S_UPDATE) {
+      pk_update_state_t u = st->cloud.update;
+      bool tried = !strcmp(st->cloud.rolled_back, st->cloud.update_version);
+      if (u == PK_UPDATE_AVAILABLE && tried) value = "Falhou";
+      else if (u == PK_UPDATE_AVAILABLE) snprintf(v, sizeof v, "%s", st->cloud.update_version), value = v, vc = C(YELLOW);
+      else value = u == PK_UPDATE_DOWNLOADING ? "Baixando" : u == PK_UPDATE_RESTARTING ? "Reiniciando"
+                   : u == PK_UPDATE_FAILED ? "Falhou" : "Em dia";
     }
     if (SETTINGS[i].opens == S_SETTINGS) row_toggle(fb, y, SETTINGS[i].label, SETTINGS[i].icon, sounds_on, A_SOUNDS);
     else row(fb, y, SETTINGS[i].label, SETTINGS[i].icon, value, vc, true, A_OPEN, SETTINGS[i].opens);
@@ -597,6 +612,72 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
       snprintf(buf, sizeof buf, cl->code_left_min > 1 ? "Vale por %d minutos" : "Vale por mais 1 minuto",
                cl->code_left_min);
       pk_text(fb, buf, W / 2, 222, &pk_font_14_500, C(DIM), PK_CENTER);
+      break;
+  }
+}
+
+// ---------------------------------------------------------------- updates
+
+// "1,2 MB" / "850 KB"
+static void size_words(char *out, size_t n, int bytes) {
+  if (bytes >= 1000 * 1000) snprintf(out, n, "%d,%d MB", bytes / 1000000, bytes / 100000 % 10);
+  else snprintf(out, n, "%d KB", (bytes + 999) / 1000);
+}
+
+static void scr_update(pk_fb_t *fb, const pk_ui_status_t *st) {
+  const pk_cloud_t *cl = &st->cloud;
+  char buf[160], size[16];
+  title_bar(fb, "ATUALIZAR", true, NULL);
+  switch (cl->update) {
+    case PK_UPDATE_AVAILABLE:
+    case PK_UPDATE_FAILED: {
+      // Failed now, or this very version started before and did not work (the gadget went back).
+      bool tried = !strcmp(cl->rolled_back, cl->update_version);
+      bool failed = cl->update == PK_UPDATE_FAILED || tried;
+      if (tried) snprintf(buf, sizeof buf, "A %s não ligou", cl->update_version);
+      else if (failed) snprintf(buf, sizeof buf, "Não atualizou");
+      else snprintf(buf, sizeof buf, "Versão %s", cl->update_version);
+      pk_text(fb, buf, W / 2, 74, &pk_font_19_650, failed ? C(RED) : C(PAPER), PK_CENTER);
+      size_words(size, sizeof size, cl->update_size);
+      // About 100 KB a second over Wi-Fi, and the restart.
+      int secs = cl->update_size / 100000 + 15;
+      if (cl->update == PK_UPDATE_FAILED) snprintf(buf, sizeof buf, "%s", cl->update_why);
+      else if (tried) snprintf(buf, sizeof buf, "Voltei para a %s, que já funcionava. Nada se perdeu.", st->version);
+      else if (secs < 90) snprintf(buf, sizeof buf, "Você tem a %s. São %s, leva cerca de 1 minuto.", st->version, size);
+      else snprintf(buf, sizeof buf, "Você tem a %s. São %s, leva cerca de %d minutos.", st->version, size, (secs + 59) / 60);
+      wrapped(fb, buf, MARGIN, 100, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_CENTER);
+      button(fb, MARGIN, 167, W - 2 * MARGIN, failed ? "Tentar de novo" : "Atualizar agora",
+             st->cloud.state == PK_CLOUD_OFFLINE ? B_DISABLED : failed ? B_SECONDARY : B_PRIMARY, NULL, A_UPDATE, 0);
+      break;
+    }
+    case PK_UPDATE_DOWNLOADING: {
+      snprintf(buf, sizeof buf, "Baixando a %s", cl->update_version);
+      pk_text(fb, buf, W / 2, 84, &pk_font_19_650, C(PAPER), PK_CENTER);
+      int bw = W - 2 * MARGIN;
+      pk_notched(fb, MARGIN, 108, bw, 18, C(GRAPHITE), 3);
+      if (cl->update_pct > 0) pk_notched(fb, MARGIN, 108, bw * cl->update_pct / 100 < 6 ? 6 : bw * cl->update_pct / 100, 18, C(YELLOW), 3);
+      snprintf(buf, sizeof buf, "%d%%", cl->update_pct);
+      pk_text(fb, buf, W / 2, 152, &pk_font_16_600, C(YELLOW), PK_CENTER);
+      wrapped(fb, "Pode usar o Pockon. Ele reinicia sozinho no fim.", MARGIN, 182, W - 2 * MARGIN, &pk_font_15_500,
+              C(SILVER), 20, PK_CENTER);
+      break;
+    }
+    case PK_UPDATE_RESTARTING:
+      snprintf(buf, sizeof buf, "A %s foi baixada e conferida.", cl->update_version);
+      message(fb, NULL, pk_icon("update"), 6, "Reiniciando…", buf);
+      break;
+    case PK_UPDATE_NONE:
+      if (cl->rolled_back[0]) {
+        snprintf(buf, sizeof buf, "Voltei para a %s, que já funcionava. Nada se perdeu.", st->version);
+        char head[48];
+        snprintf(head, sizeof head, "A %s não ligou", cl->rolled_back);
+        message(fb, NULL, pk_icon("error"), 6, head, buf);
+      } else if (cl->state == PK_CLOUD_OFFLINE) {
+        message(fb, NULL, pk_icon("wifi-off"), 6, "Sem internet", "O Pockon procura versões novas quando tem internet.");
+      } else {
+        snprintf(buf, sizeof buf, "Versão %s. O Pockon procura versões novas sozinho.", st->version);
+        message(fb, NULL, pk_icon("check"), 6, "Em dia", buf);
+      }
       break;
   }
 }
@@ -811,6 +892,9 @@ static void act(const target_t *t, uint32_t now) {
       go(S_WIFI_NET);
       break;
     }
+    case A_UPDATE:
+      if (host && host->update_start) host->update_start();
+      break;
     case A_FORGET:
       if (host && host->wifi_forget) host->wifi_forget(net_pick);
       show_toast("Rede esquecida", "check", now);
@@ -936,6 +1020,12 @@ bool pk_ui_tick(uint32_t now) {
   pk_ui_status_t st = {0};
   if (host && host->status) host->status(&st);
   find_check(&st.cloud, now);
+  // An install started (here or from the dashboard): its screen opens, so the person sees the progress.
+  static pk_update_state_t was_update;
+  if (st.cloud.update == PK_UPDATE_DOWNLOADING && was_update != PK_UPDATE_DOWNLOADING && screen != S_UPDATE &&
+      screen != S_FIND)
+    go(S_UPDATE);
+  was_update = st.cloud.update;
   // What the current screen shows, folded into one number: draw again only when it changes.
   uint32_t k = hash(2166136261u, (uint32_t)screen);
   k = hash(k, (uint32_t)page), k = hash(k, (uint32_t)scroll), k = hash(k, (uint32_t)(pressed + 1));
@@ -953,6 +1043,10 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
   k = hash(k, toast.text[0] && now < toast.until);
   k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
+  k = hash(k, st.cloud.update), k = hash(k, (uint32_t)st.cloud.update_pct), k = hash(k, (uint32_t)st.cloud.update_size);
+  for (const char *p = st.cloud.update_version; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st.cloud.update_why; *p; p++) k = hash(k, (uint8_t)*p);
+  for (const char *p = st.cloud.rolled_back; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
   k = hash(k, timer_left(now) / 1000), k = hash(k, tm_.st), k = hash(k, (uint32_t)tm_.minutes);
   k = hash(k, pomo_left(now) / 1000), k = hash(k, pomo.running), k = hash(k, pomo.phase), k = hash(k, pomo.round);
@@ -981,6 +1075,7 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
     case S_WIFI_ADD: scr_wifi_add(fb, &st); break;
     case S_CLOUD: scr_cloud(fb, &st); break;
     case S_FIND: scr_find(fb, now); break;
+    case S_UPDATE: scr_update(fb, &st); break;
     case S_BRIGHT: level_screen(fb, "BRILHO", "brightness", brightness, C(YELLOW)); break;
     case S_VOLUME: level_screen(fb, "VOLUME", volume ? "speaker" : "mute", volume, C(PAPER)); break;
     case S_ABOUT: scr_about(fb, &st); break;
@@ -1005,7 +1100,7 @@ bool pk_ui_open(const char *name, uint32_t now) {
       {"volume", S_VOLUME, 0},      {"about", S_ABOUT, 0},        {"power", S_POWER, 0},
       {"stopwatch", S_STOPWATCH, 0}, {"timer", S_TIMER, 0},       {"pomodoro", S_POMODORO, 0},
       {"notices", S_NOTICES, 0},    {"assistant", S_INFO, 0},     {"wifi-add", S_WIFI_ADD, 0},
-      {"cloud", S_CLOUD, 0}};
+      {"cloud", S_CLOUD, 0}, {"update", S_UPDATE, 0}};
   (void)now;
   for (size_t i = 0; i < sizeof N / sizeof N[0]; i++)
     if (!strcmp(N[i].name, name)) {

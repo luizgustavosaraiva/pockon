@@ -91,6 +91,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [Design system](docs/design-system.md) | Colors, the pixel font, icons, components and the reference screens, and how they are generated |
 | [Setup page](docs/setup-page.md) | Wi-Fi by QR code, the page the gadget serves, and the fields plugins add |
 | [Service and dashboard](docs/service.md) | The server and dashboard: login, how they carry the design system, running, testing and deploying |
+| [Updates over the internet](docs/updates.md) | Releases from a tag, how a gadget downloads, checks and goes back by itself |
 | [Roadmap](docs/roadmap.md) | What comes next: core screens, Wi-Fi by QR, updates over the internet, AI limits |
 | [Decisions](docs/decisions.md) | What was decided, when and why |
 | [Benchmarks](docs/benchmarks.md) | Measurements on the real gadget and on the service that back the decisions |

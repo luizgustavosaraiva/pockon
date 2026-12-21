@@ -23,18 +23,12 @@ network, online). Done. Updates come through it.
 
 ## 4. Updates over the internet (OTA)
 
-So code pushed to the repository reaches a gadget without a cable.
+So code pushed to the repository reaches a gadget without a cable. Done: a tag makes a release, the service tells the
+gadget, the gadget downloads from GitHub, checks the SHA-256, restarts on trial and goes back by itself if the new
+version does not start. Started from the gadget (**Ajustes › Atualizar**) or the dashboard. See
+[Updates over the internet](updates.md).
 
-- **When it looks:** every 10 minutes while on Wi-Fi, and right away from **Settings › Update**. Looking is one
-  small request to the service; nothing is downloaded until the person agrees. A new version puts an icon on Home.
-- **What it shows:** "New version" with the version, the size and the time it takes, and **Later** or **Update**
-  ([screens](design-system.md#screens)). The update never starts by itself: from the gadget, or from the dashboard's
-  **Update** button.
-- **Where from:** the service, which CI feeds on every push: one file per board, with its checksum. Two channels in Settings:
-  **stable** (releases, the default) and **development** (a build of `main` made by CI on every push), for whoever
-  tests.
-- **Safety:** the ESP32's two app slots. The new version must start and confirm itself; if it does not, the gadget
-  goes back to the old one and says so on screen. Signed images before the first public release.
+Next: a development channel (a build of `main` on every push) and signed images before the first public release.
 
 ## 5. AI limits
 

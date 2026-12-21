@@ -92,6 +92,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | [Design system](docs/design-system.pt-BR.md) | Cores, a fonte pixel, ícones, componentes e as telas de referência, e como são gerados |
 | [Página de configuração](docs/setup-page.pt-BR.md) | Wi-Fi por QR Code, a página que o gadget serve e os campos que os plugins acrescentam |
 | [Serviço e painel](docs/service.pt-BR.md) | O servidor e o painel: login, como levam o design system, rodar, testar e subir |
+| [Atualização pela internet](docs/updates.pt-BR.md) | Releases por tag, como o gadget baixa, confere e volta sozinho |
 | [Roadmap](docs/roadmap.pt-BR.md) | O que vem a seguir: telas do core, Wi-Fi por QR, atualização pela internet, limites da IA |
 | [Decisões](docs/decisions.pt-BR.md) | O que foi decidido, quando e por quê |
 | [Benchmarks](docs/benchmarks.pt-BR.md) | As medidas no gadget de verdade e no serviço que sustentam as decisões |

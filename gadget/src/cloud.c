@@ -4,6 +4,12 @@
 // While the gadget has no owner it asks every minute, and every 5 seconds with the Painel screen open, so the pairing
 // shows up at once. Once it has an owner, each request waits at the service for up to WAIT_S seconds: a request from
 // the dashboard (find the gadget) is answered as soon as it is made.
+//
+// Updates (docs/updates.md): the service says when a newer firmware for this board is out and where it is (the
+// project's release on GitHub). The gadget installs it only when asked, on its screen or from the dashboard: it
+// downloads straight from the release, checks its SHA-256, writes it into the other slot and restarts. The new
+// firmware is on trial until it reaches the service or runs a minute; if it restarts before, the gadget goes back
+// to the one before and says so.
 #include "pockon/cloud.h"
 
 #include <stdio.h>
@@ -11,20 +17,28 @@
 
 #include "cJSON.h"
 #include "pockon/port.h"
+#include "pockon/sha256.h"
 
 #define PAIRING_EVERY_MS 5000
 #define RETRY_MS 60000
 #define WAIT_S 20
 #define RINGING_EVERY_MS 2000  // while ringing: short requests, so a stop on either side shows on the other at once
+#define TRIAL_US (60 * 1000000LL)  // a new firmware that runs this long without restarting is kept
 
-static const char *version_, *board_;
+static const char *version_, *board_, *model_;
 static void (*fill_)(pk_ui_status_t *st);
 static char base[96], token[64];
-static volatile bool pairing;
+static volatile bool pairing, attentive;  // a screen waits on the service: no long waits
 
 static pk_cloud_t cloud;       // what the screen shows, under the port's lock
 static int64_t code_until_us;  // when the code on screen stops working
 static char found_id[40], found_how[12];  // a stop to report
+
+// The update the service offers: where it is and what it must hash to.
+static char update_url[512], update_sha[65];
+static volatile bool install;  // asked to install (screen or dashboard)
+static bool on_trial;          // this firmware is new and not yet kept
+static char report_failed[24], report_why[128];  // an update that failed, to tell the service once
 
 static const char *host_of(const char *url) {
   return url + (strncmp(url, "https://", 8) ? (strncmp(url, "http://", 7) ? 0 : 7) : 8);
@@ -57,8 +71,8 @@ static const char *str(cJSON *o, const char *k) {
 }
 
 static bool do_register(char *why, size_t why_len) {
-  char body[160], out[256];
-  snprintf(body, sizeof body, "{\"board\":\"%s\",\"version\":\"%s\"}", board_, version_);
+  char body[224], out[256];
+  snprintf(body, sizeof body, "{\"board\":\"%s\",\"model\":\"%s\",\"version\":\"%s\"}", board_, model_, version_);
   int st = post("/api/device/register", body, 15000, out, sizeof out, why, why_len);
   if (st != 201) {
     if (st > 0) snprintf(why, why_len, "O painel recusou o registro (erro %d).", st);
@@ -88,10 +102,21 @@ static uint32_t send_status(void) {
   char found[40], how[12];
   snprintf(found, sizeof found, "%s", found_id);
   snprintf(how, sizeof how, "%s", found_how);
+  char updating[24] = "", failed[24], failed_why[128];
+  if (install && cloud.update == PK_UPDATE_AVAILABLE) snprintf(updating, sizeof updating, "%s", cloud.update_version);
+  snprintf(failed, sizeof failed, "%s", report_failed);
+  snprintf(failed_why, sizeof failed_why, "%s", report_why);
   pk_port_cloud_unlock();
 
   cJSON *b = cJSON_CreateObject();
   cJSON_AddStringToObject(b, "version", version_);
+  cJSON_AddStringToObject(b, "model", model_);
+  if (updating[0]) cJSON_AddStringToObject(b, "updating", updating);
+  if (failed[0]) {
+    cJSON *f = cJSON_AddObjectToObject(b, "updateFailed");
+    cJSON_AddStringToObject(f, "version", failed);
+    cJSON_AddStringToObject(f, "why", failed_why);
+  }
   if (st.battery >= 0) cJSON_AddNumberToObject(b, "battery", st.battery);
   cJSON_AddBoolToObject(b, "charging", st.charging);
   cJSON_AddStringToObject(b, "ssid", st.ssid);
@@ -106,13 +131,15 @@ static uint32_t send_status(void) {
   }
   // With an owner, the request waits at the service for news. Not while ringing: then the gadget asks often, so a
   // touch here or a Stop in the dashboard reaches the other side within RINGING_EVERY_MS.
-  bool wait = paired && !found[0] && !ringing[0];
-  if (wait) cJSON_AddNumberToObject(b, "wait", WAIT_S);
+  bool wait = paired && !attentive && !found[0] && !ringing[0] && !updating[0] && !failed[0];
+  // While an update waits to be installed, shorter waits: a tap on "Atualizar agora" starts within seconds.
+  int wait_s = cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED ? 5 : WAIT_S;
+  if (wait) cJSON_AddNumberToObject(b, "wait", wait_s);
   char *body = cJSON_PrintUnformatted(b);
   cJSON_Delete(b);
   char out[640], why[96] = "";
   int64_t sent = pk_port_now_us();
-  int code = body ? post("/api/device/status", body, (wait ? WAIT_S + 15 : 15) * 1000, out, sizeof out, why, sizeof why)
+  int code = body ? post("/api/device/status", body, (wait ? wait_s + 15 : 15) * 1000, out, sizeof out, why, sizeof why)
                   : -1;
   cJSON_free(body);
   if (code == 401) {  // the service no longer knows this gadget: register again
@@ -130,6 +157,26 @@ static uint32_t send_status(void) {
   uint32_t next = cJSON_IsNumber(every) ? (uint32_t)every->valueint * 1000 : 60000;
   pk_port_cloud_lock();
   if (found[0] && !strcmp(found, found_id)) found_id[0] = 0;  // reported
+  bool told = failed[0] && !strcmp(failed, report_failed);
+  if (told) report_failed[0] = 0;
+  // An update for this board: offered until installed. The dashboard's "install" starts it here.
+  cJSON *up = cJSON_GetObjectItem(j, "update");
+  const char *uv = str(up, "version"), *uu = str(up, "url"), *us = str(up, "sha256");
+  cJSON *usize = cJSON_GetObjectItem(up, "size");
+  bool busy = cloud.update == PK_UPDATE_DOWNLOADING || cloud.update == PK_UPDATE_RESTARTING;
+  if (!busy) {
+    if (uv[0] && uu[0] && strlen(us) == 64 && strlen(uu) < sizeof update_url && cJSON_IsNumber(usize)) {
+      bool same = !strcmp(uv, cloud.update_version);
+      if (!same || cloud.update == PK_UPDATE_NONE) cloud.update = PK_UPDATE_AVAILABLE, cloud.update_why[0] = 0;
+      snprintf(cloud.update_version, sizeof cloud.update_version, "%s", uv);
+      snprintf(update_url, sizeof update_url, "%s", uu);
+      snprintf(update_sha, sizeof update_sha, "%s", us);
+      cloud.update_size = usize->valueint;
+      if (cJSON_IsTrue(cJSON_GetObjectItem(j, "install")) && cloud.update == PK_UPDATE_AVAILABLE) install = true;
+    } else {
+      cloud.update = PK_UPDATE_NONE, cloud.update_version[0] = 0;
+    }
+  }
   cloud.why[0] = 0;
   if (cJSON_IsTrue(cJSON_GetObjectItem(j, "paired"))) {
     cloud.state = PK_CLOUD_PAIRED, cloud.code[0] = 0;
@@ -149,16 +196,94 @@ static uint32_t send_status(void) {
     if (!want) cloud.code[0] = 0;
   }
   bool now_paired = cloud.state == PK_CLOUD_PAIRED, now_ringing = cloud.find_id[0] != 0;
+  bool now_install = install;
+  bool told_rollback = told && !strcmp(failed, cloud.rolled_back);
   pk_port_cloud_unlock();
   cJSON_Delete(j);
   // The next request waits at the service. A service that answered at once without waiting (an older one) gets a
   // pause instead, so the gadget never asks in a tight loop.
+  if (told_rollback) pk_port_kv_set("ota_told", failed);  // the service knows: never told again
+  if (on_trial) pk_port_ota_confirm(), on_trial = false;  // reached the service: this firmware is good
+  if (now_install) return 0;
   if (now_ringing) return RINGING_EVERY_MS;
+  if (now_paired && attentive) return PAIRING_EVERY_MS;
   if (now_paired) return wait && pk_port_now_us() - sent < 1000000 ? 5000 : 0;
-  return want ? PAIRING_EVERY_MS : next;
+  return want || attentive ? PAIRING_EVERY_MS : next;
+}
+
+// ---------------------------------------------------------------- installing an update
+
+typedef struct {
+  pk_sha256_t sha;
+  size_t got, size;
+  char why[128];
+} download_t;
+
+static bool take_piece(const uint8_t *data, size_t len, void *arg) {
+  download_t *d = arg;
+  if (d->got + len > d->size) {
+    snprintf(d->why, sizeof d->why, "O arquivo é maior do que a versão anunciou.");
+    return false;
+  }
+  if (!pk_port_ota_write(data, len, d->why, sizeof d->why)) return false;
+  pk_sha256_update(&d->sha, data, len);
+  d->got += len;
+  pk_port_cloud_lock();
+  cloud.update_pct = (int)(d->got * 100 / d->size);
+  pk_port_cloud_unlock();
+  return true;
+}
+
+static void update_failed(const char *version, const char *why) {
+  printf("UI update: %s failed: %s\n", version, why);
+  pk_port_cloud_lock();
+  cloud.update = PK_UPDATE_FAILED;
+  snprintf(cloud.update_why, sizeof cloud.update_why, "%s", why);
+  snprintf(report_failed, sizeof report_failed, "%s", version);
+  snprintf(report_why, sizeof report_why, "%s", why);
+  pk_port_cloud_unlock();
+}
+
+static void do_update(void) {
+  static download_t d;  // the hash state and messages: kept off the task's stack
+  char version[24], url[512], want[65];
+  pk_port_cloud_lock();
+  install = false;
+  snprintf(version, sizeof version, "%s", cloud.update_version);
+  snprintf(url, sizeof url, "%s", update_url);
+  snprintf(want, sizeof want, "%s", update_sha);
+  d = (download_t){.size = (size_t)cloud.update_size};
+  cloud.update = PK_UPDATE_DOWNLOADING, cloud.update_pct = 0, cloud.update_why[0] = 0;
+  pk_port_cloud_unlock();
+  printf("UI update: downloading %s (%u bytes)\n", version, (unsigned)d.size);
+  pk_sha256_init(&d.sha);
+  if (!pk_port_ota_begin(d.size, version, d.why, sizeof d.why)) return update_failed(version, d.why);
+  int64_t length = -1;
+  int st = pk_port_http_get(url, 30000, take_piece, &d, &length, d.why, sizeof d.why);
+  if (st != 200 || d.got != d.size) {
+    pk_port_ota_abort();
+    if (st > 0 && st != 200) snprintf(d.why, sizeof d.why, "O GitHub respondeu erro %d ao baixar a versão %s.", st, version);
+    else if (!d.why[0]) snprintf(d.why, sizeof d.why, "O download parou no meio (%u de %u KB). Tente de novo.",
+                                 (unsigned)(d.got / 1024), (unsigned)(d.size / 1024));
+    return update_failed(version, d.why);
+  }
+  char got[65];
+  pk_sha256_hex(&d.sha, got);
+  if (strcmp(got, want)) {
+    pk_port_ota_abort();
+    return update_failed(version, "O arquivo baixado não confere com a versão publicada. Nada foi trocado.");
+  }
+  if (!pk_port_ota_end(d.why, sizeof d.why)) return update_failed(version, d.why);
+  printf("UI update: %s written and checked, restarting\n", version);
+  pk_port_cloud_lock();
+  cloud.update = PK_UPDATE_RESTARTING;
+  pk_port_cloud_unlock();
+  pk_port_sleep_ms(1500);  // the screen shows "Reiniciando" first
+  pk_port_restart();
 }
 
 uint32_t pk_cloud_step(void) {
+  if (on_trial && pk_port_now_us() > TRIAL_US) pk_port_ota_confirm(), on_trial = false;  // ran a minute: kept
   if (!pk_port_online()) {
     set(PK_CLOUD_OFFLINE, NULL);
     return 2000;
@@ -171,7 +296,12 @@ uint32_t pk_cloud_step(void) {
     set(PK_CLOUD_FAILED, why);
     return RETRY_MS;
   }
-  return send_status();
+  uint32_t next = send_status();
+  if (install) {
+    do_update();  // returns only when it failed
+    return 0;     // tell the service at once
+  }
+  return next;
 }
 
 void pk_cloud_status(pk_cloud_t *out) {
@@ -198,8 +328,33 @@ void pk_cloud_found(const char *find_id, const char *how) {
   pk_port_cloud_wake();
 }
 
-void pk_cloud_init(const char *default_url, const char *version, const char *board, void (*fill)(pk_ui_status_t *st)) {
-  version_ = version, board_ = board, fill_ = fill;
+void pk_cloud_attentive(bool on) {
+  attentive = on;
+  pk_port_cloud_wake();
+}
+
+void pk_cloud_update_start(void) {
+  pk_port_cloud_lock();
+  if (cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED)
+    install = true, cloud.update = PK_UPDATE_AVAILABLE, cloud.update_why[0] = 0;
+  pk_port_cloud_unlock();
+  pk_port_cloud_wake();
+}
+
+void pk_cloud_init(const char *default_url, const char *version, const char *board, const char *model,
+                   void (*fill)(pk_ui_status_t *st)) {
+  version_ = version, board_ = board, model_ = model, fill_ = fill;
+  on_trial = pk_port_ota_pending();
+  // An update that did not start well: shown on screen, and told to the service once.
+  char rb[24], told[24] = "";
+  if (pk_port_ota_rolled_back(rb, sizeof rb)) {
+    snprintf(cloud.rolled_back, sizeof cloud.rolled_back, "%s", rb);
+    pk_port_kv_get("ota_told", told, sizeof told);
+    if (strcmp(told, rb)) {
+      snprintf(report_failed, sizeof report_failed, "%s", rb);
+      snprintf(report_why, sizeof report_why, "A versão %s não ligou direito e o gadget voltou para a %s.", rb, version);
+    }
+  }
   if (!pk_port_kv_get("server", base, sizeof base) || !base[0]) snprintf(base, sizeof base, "%s", default_url);
   if (!pk_port_kv_get("dev_token", token, sizeof token)) token[0] = 0;
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
