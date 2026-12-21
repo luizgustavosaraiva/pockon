@@ -240,7 +240,8 @@ static void audio_init(void) {
 }
 
 // The codec takes 0..100 on a decibel scale; the setting maps onto its useful part, and 0 is silence.
-static int codec_volume(int pct) { return pct ? 40 + pct * 50 / 100 : 0; }
+// The setting (0..100) as the codec's volume: 100 is the codec at full, as "find the gadget" needs.
+static int codec_volume(int pct) { return pct ? 40 + pct * 60 / 100 : 0; }
 
 // The codec and its amplifier stay on while sounds come close together and turn off 3 s after the last one. Turning
 // them on takes a moment: 80 ms of silence go first, or the start of a short click is lost.

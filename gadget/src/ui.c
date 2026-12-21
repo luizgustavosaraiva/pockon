@@ -606,7 +606,7 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
 // The dashboard asked to find this gadget: it rings at full volume until a touch, a button, the dashboard's Stop or
 // two minutes. The screen says who asked and how to stop.
 #define FIND_FOR_MS 120000
-#define FIND_RING_MS 1500
+#define FIND_RING_MS 1000
 static struct {
   bool on;
   char id[40], by[33], done[40];  // `done`: the last request stopped here, never started again
