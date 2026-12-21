@@ -125,7 +125,7 @@ Turning off by itself.
 
 ## Responsive
 
-> The rules are approved (2026-12-21). The round screens below are a proposal: once approved, the firmware follows.
+> The rules and the round screens below were approved on 2026-12-21.
 
 One set of components draws every board, each at its own resolution. A component reads the screen's layout
 ([`layout.py`](../design/layout.py)), made from the `screen` in the board's `board.json`; no size is typed per board.
@@ -147,7 +147,8 @@ What a round screen changes:
   blocks stay upright, on whole pixels.
 - **Minus and plus** stand beside the value, where the circle is widest.
 - **List rows** are as wide as the circle allows at their height, and the scrollbar is a short arc on the right.
-- **All the apps fit on one page.**
+- **All the apps fit on one page**, in a circle around the Assistant: icons straight on black, no tiles.
+- **AI limits stay as bars**, all of one width so they compare at a glance: rings side by side were hard to read.
 
 ![The screens on a round panel](../design/preview/board-round.png)
 

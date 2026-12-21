@@ -127,8 +127,7 @@ Tela apaga e Desligamento.
 
 ## Responsivo
 
-> As regras estão aprovadas (2026-12-21). As telas redondas abaixo são uma proposta: depois de aprovadas, o firmware
-> segue.
+> As regras e as telas redondas abaixo foram aprovadas em 2026-12-21.
 
 Um só conjunto de componentes desenha todas as placas, cada uma na sua própria resolução. O componente lê o layout da
 tela ([`layout.py`](../design/layout.py)), feito a partir do `screen` no `board.json` da placa; nenhum tamanho é
@@ -151,7 +150,9 @@ O que muda na tela redonda:
 - **Menos e mais** ficam ao lado do valor, onde o círculo é mais largo.
 - **As linhas de lista** têm a largura que o círculo permite na altura delas, e a barra de rolagem é um arco curto à
   direita.
-- **Todos os apps cabem numa página.**
+- **Todos os apps cabem numa página**, em círculo em volta do Assistente: ícones direto no preto, sem blocos.
+- **Os limites de IA continuam em barras**, todas da mesma largura para comparar de relance: anéis lado a lado eram
+  difíceis de ler.
 
 ![As telas num painel redondo](../design/preview/board-round.png)
 

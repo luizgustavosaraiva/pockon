@@ -8,8 +8,8 @@ Run: python3 design/round.py. Output in design/out/round/, design/export/round/ 
 import math, pathlib, shutil, subprocess
 
 import icons, pixfont
-from build import (C, EXPORT, OUT, PREVIEW, app_tile, back_mark, big_time, button, card, page_dots, qr, qr_modules, ring, row,
-                   scrollbar, title_bar, toast)
+from build import (C, EXPORT, OUT, PREVIEW, back_mark, big_time, button, card, page_dots, qr, qr_modules, ring, row,
+                   scrollbar, segments, title_bar, toast)
 from draw import Svg
 from layout import board
 
@@ -91,26 +91,8 @@ def scr_face():
 
 
 def scr_apps():
-    """Eight apps on one page: three, two wide ones in the middle, three."""
-    s = screen()
-    tw, th, g = 108, 104, 8
-    y0 = L.cy - (3 * th + 2 * g) // 2
-    three = lambda y, items: [app_tile(s, L.cx - (3 * tw + 2 * g) // 2 + i * (tw + g), y, tw, th, *it)
-                              for i, it in enumerate(items)]
-    three(y0, [("pomodoro", "Pomodoro"), ("stopwatch", "Cronômetro"), ("timer", "Timer")])
-    y = y0 + th + g
-    x, w = L.span(y, y + th, -p(4))
-    bw = (w - g) // 2
-    app_tile(s, x, y, bw, th, "assistant", "Assistente")
-    app_tile(s, x + bw + g, y, bw, th, "notices", "Avisos", "3")
-    three(y + th + g, [("alarm", "Alarme"), ("reminders", "Lembretes"), ("settings", "Ajustes")])
-    page_dots(s, 2, 1, p(342))
-    return s
-
-
-def scr_apps_round():
-    """The other proposal: no tiles, the icons straight on black (fewer lit pixels), in a circle around the
-    assistant."""
+    """Every app on one page: no tiles, the icons straight on black (fewer lit pixels), in a circle around the
+    Assistant."""
     s = screen()
     logo, d = icons.LOGO, 8
     s.pixels(logo, L.cx - len(logo[0]) * d // 2, L.cy - 48, d)
@@ -302,23 +284,19 @@ def scr_power():
 
 
 def scr_limits():
-    """One ring per service, the busiest outside; the names and numbers in the middle."""
+    """A row per service, as on the square screen: the name and the number, a bar, when it renews."""
     s = screen()
-    items = [("Gemini", 92, C["red"]), ("Claude Code", 72, C["orange"]), ("Codex", 35, C["yellow"])]
-    b = D(3) * 3
-    for i, (_, used, color) in enumerate(items):
-        n = BLOCKS - 5 * i
-        ring(s, n, [color if j < round(n * used / 100) else C["raised"] for j in range(n)], START, SWEEP,
-             edge=p(6) + i * (b + p(5)))
-    back_mark(s, p(60))
-    s.ptext("LIMITES", L.cx, p(86), D(2), C["paper"], "middle")
-    for i, (name, used, color) in enumerate(items):
-        y = p(136) + i * p(32)
-        s.rect(L.cx - p(82), y - p(10), p(10), p(10), color)
-        s.text(name, L.cx - p(64), y, F(16), C["paper"], 600)
-        s.text(f"{used}%", L.cx + p(82), y, F(16), C["paper"], 650, "end")
-    mid(s, "Gemini renova", p(244), 14, C["silver"])
-    mid(s, "em 40 min", p(262), 14, C["silver"])
+    title_bar(s, "LIMITES")
+    items = [("Claude Code", 72, "Renova às 14:00", C["orange"]), ("Codex", 35, "Renova amanhã às 09:00", C["yellow"]),
+             ("Gemini", 92, "Renova em 40 min", C["red"])]
+    y, h = p(80), p(72)
+    x, w = L.span(y, y + 3 * h, p(10))  # one width for all, so the bars compare
+    for name, used, note, color in items:
+        s.text(name, x, y + p(18), F(17), C["paper"], 600)
+        s.ptext(f"{used}%", x + w, y + p(4), D(2), C["paper"], "end")
+        segments(s, x, y + p(28), w, 20, round(used / 5), color, p(12), D(2))
+        s.text(note, x, y + p(58), F(14), C["silver"], 500)
+        y += h + p(6)
     return s
 
 
@@ -328,7 +306,7 @@ def scr_toast():
     return s
 
 
-SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("02b-apps-circle", scr_apps_round), ("04-settings", scr_settings), ("05-wifi", scr_wifi),
+SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("04-settings", scr_settings), ("05-wifi", scr_wifi),
            ("05b-wifi-setup", scr_wifi_setup), ("06-brightness", scr_brightness), ("06b-volume", scr_volume),
            ("07-stopwatch", scr_stopwatch), ("08-timer", scr_timer), ("09-pomodoro", scr_pomodoro),
            ("10-notice", scr_notice), ("11-approval", scr_approval), ("12-listening", scr_listening),
