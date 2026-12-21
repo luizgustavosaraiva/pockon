@@ -49,20 +49,45 @@ Keep the important content of the social preview inside the central 1200 × 600:
 Written in English because image models follow English best. Generate several, pick one, then redraw the logo as a
 vector (SVG): a generated image is a starting point, not the final logo.
 
-**Logo**
+The logo plays with the name: **Pock**et + **on** (switched on), and the letter **P**. Four directions to try:
 
-> Minimal flat vector logo for an open-source pocket gadget for AI agents called "Pockon". The mark is a small
-> rounded-square device seen from the front, with a thick bezel and a screen that shows a single bright dot, like an
-> eye or a status light, slightly off center. Colors: rally yellow #FFC20E for the device, near-black lead #1A1B1E for
-> the screen, a tiny signal orange #FF5A1F dot. Bold geometric shapes, even stroke weight, no gradients, no shadows, no
-> text, centered on a plain #1A1B1E background, readable at 16 pixels, icon style like a car badge or a tool brand.
+**Logo A: the P is the power button**
 
-**Logo with the name**
+> Premium logo mark for "Pockon", an open-source pocket gadget for AI agents. A bold, geometric capital letter P
+> whose round bowl is drawn as a power symbol: an open ring with a short vertical bar cutting into its top, and the
+> bar continues straight down to become the stem of the P. So the mark reads as both "P" and "on". Rally yellow
+> #FFC20E letter with a thin silver #C3C7CC inner bevel line, a small signal orange #FF5A1F notch where the bar meets
+> the ring, like a lit indicator. Thick confident strokes, squared-off rounded terminals, perfectly balanced negative
+> space, flat vector with crisp edges, centered on near-black #1A1B1E. Feels like a motorsport team badge or a premium
+> power tool brand. Readable at 16 px. No gradients, no 3D, no extra text, no generic square.
 
-> Horizontal logotype for "Pockon": the same rounded-square device mark on the left, the word "Pockon" on the right in
-> a bold geometric sans-serif with slightly squared rounded corners, letters in paper white #F4F4F2 with the "on"
-> in rally yellow #FFC20E. Flat vector, solid colors, no gradients, on a near-black #1A1B1E background, lots of empty
-> space around it.
+**Logo B: the P is the gadget**
+
+> Logo mark: the capital letter P formed by a tiny handheld gadget. The bowl of the P is the device's square screen,
+> with rounded corners and a near-black #1A1B1E display; on the screen, two small rounded rectangles as friendly
+> eyes, one of them a bright rally yellow #FFC20E and the other signal orange #FF5A1F, giving the device a face. The
+> stem of the P is the device's grip, in rally yellow, with three tiny silver #C3C7CC grip lines and a small red
+> #E5241B button on its side. Clean industrial design language, flat vector with one subtle highlight line, bold
+> silhouette, centered on #1A1B1E, works as an app icon. No gradients, no extra text.
+
+**Logo C: switched on in your pocket**
+
+> Logo mark: a stylized jeans back pocket shape (a shield with a pointed bottom) in graphite #2A2C31 with dashed
+> silver #C3C7CC stitching along its edge. A small square gadget peeks out of the pocket's top, its screen glowing
+> rally yellow #FFC20E with a minimal power symbol cut out in near-black. A tiny signal orange #FF5A1F dot on the
+> pocket like a rivet. Bold, simple shapes, flat vector, sporty and playful, centered on #1A1B1E, recognizable as a
+> small icon. No gradients, no realistic fabric texture, no extra text.
+
+**Logo D: the wordmark**
+
+> Wordmark "pockon" in lowercase, a custom bold geometric sans-serif with squared-off rounded corners, paper white
+> #F4F4F2. The first "o" is a tiny square screen with rounded corners, like the gadget seen from the front. The
+> second "o", in "on", is a power symbol in rally yellow #FFC20E, as if the word is switching on. The dot of light on
+> the power symbol in signal orange #FF5A1F. Tight, even letter spacing, strong horizontal rhythm, flat vector on
+> near-black #1A1B1E, lots of empty space. Spell the word exactly: p-o-c-k-o-n.
+
+Tips: generate each direction several times and ask for "logo sheet, 4 variations" to see options side by side. Ask
+for the mark alone first; image models often misspell words, so the wordmark is usually redrawn by hand.
 
 **Social preview (cover), 1280 × 640**
 
