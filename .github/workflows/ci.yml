@@ -28,22 +28,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The plugin projects build only their "elf" target: a full "idf.py build" also compiles the elf_loader
-      # component for the app, which stops at a known, unrelated error (sys/socket.h in esp_elf_symbol.c) and makes
-      # the exit code useless. The "elf" target is the plugin itself, so its exit code is reliable, and we still
+      # The plugin projects turn CONFIG_ELF_LOADER off (sdkconfig.defaults): they only use elf_loader's project_elf()
+      # to build the ELF, so the loader's own sources, which need the network headers, are not compiled. We still
       # check that the file is there.
       - name: Plugin ELF (bench/plugin-elf)
         working-directory: bench/plugin-elf
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
-          idf.py elf
+          idf.py build
           test -s build/plugin_bench.app.elf || { echo "::error::build/plugin_bench.app.elf was not built"; exit 1; }
 
       - name: Client plugin ELF (bench/plugin-client)
         working-directory: bench/plugin-client
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
-          idf.py elf
+          idf.py build
           test -s build/plugin_client.app.elf || { echo "::error::build/plugin_client.app.elf was not built"; exit 1; }
 
       # Embeds bench/plugin-elf/build/plugin_bench.app.elf, so it runs after that step.

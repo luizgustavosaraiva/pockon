@@ -142,7 +142,7 @@ python3 tools/check_docs.py
 python3 -m unittest discover -s bench/tools
 
 # Firmware (after installing ESP-IDF v6.1.1 and sourcing its export.sh)
-cd bench/plugin-client && idf.py elf
+cd bench/plugin-client && idf.py build
 ```
 
 Each folder's README says how to build and test what's inside it.

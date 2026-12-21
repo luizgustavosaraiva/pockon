@@ -1,1 +1,3 @@
 CONFIG_IDF_TARGET="esp32s3"
+# A plugin project only uses elf_loader's project_elf() to build the ELF; the loader itself runs in the firmware.
+# CONFIG_ELF_LOADER is not set

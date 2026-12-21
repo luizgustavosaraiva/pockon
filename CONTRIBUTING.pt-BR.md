@@ -144,7 +144,7 @@ python3 tools/check_docs.py
 python3 -m unittest discover -s bench/tools
 
 # Firmware (depois de instalar o ESP-IDF v6.1.1 e carregar o export.sh dele)
-cd bench/plugin-client && idf.py elf
+cd bench/plugin-client && idf.py build
 ```
 
 O README de cada pasta diz como compilar e testar o que está nela.
