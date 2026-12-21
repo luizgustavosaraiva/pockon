@@ -1,0 +1,4 @@
+dependencies:
+  idf: ">=6.0"
+  # Espressif's driver for the ES8311 codec that feeds the speaker.
+  espressif/esp_codec_dev: "^1.3"

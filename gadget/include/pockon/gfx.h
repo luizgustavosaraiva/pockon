@@ -1,0 +1,39 @@
+// Drawing on a 16-bit framebuffer with the design system's pieces: rectangles, pixel-stepped corners, pixel art,
+// Pockon Pixel text and Inter text. The same primitives as design/draw.py, so screens match the previews.
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "pockon/ui_assets.h"
+
+typedef struct {
+  uint16_t *px;  // RGB565 in the CPU's byte order; the display port swaps bytes when it sends
+  int w, h;
+  int cx0, cy0, cx1, cy1;  // clip rectangle, [x0, x1) x [y0, y1)
+} pk_fb_t;
+
+typedef enum { PK_LEFT, PK_CENTER, PK_RIGHT } pk_anchor_t;
+
+void pk_fb_init(pk_fb_t *fb, uint16_t *px, int w, int h);
+void pk_clip(pk_fb_t *fb, int x, int y, int w, int h);  // narrows drawing to this rectangle
+void pk_unclip(pk_fb_t *fb);
+
+void pk_fill(pk_fb_t *fb, uint16_t color);
+void pk_rect(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color);
+// A rectangle with pixel-stepped corners: notch 3 (one step) or 6 (two steps of 3).
+void pk_notched(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color, int notch);
+
+const pk_art_t *pk_icon(const char *name);  // a 9 x 9 system icon by name, NULL if unknown
+const pk_art_t *pk_app(const char *name);   // a 16 x 16 app icon by name
+// Pixel art at `dot` px a dot; '#' takes `color`, letters take their palette color.
+void pk_art(pk_fb_t *fb, const pk_art_t *art, int x, int y, int dot, uint16_t color);
+
+// Pockon Pixel text with its cap top at y. Returns the width drawn.
+int pk_ptext(pk_fb_t *fb, const char *utf8, int x, int y, int dot, uint16_t color, pk_anchor_t anchor);
+int pk_ptext_width(const char *utf8, int dot);
+
+// Inter text; y is the baseline. Returns the width drawn.
+int pk_text(pk_fb_t *fb, const char *utf8, int x, int y, const pk_font_t *font, uint16_t color, pk_anchor_t anchor);
+int pk_text_width(const char *utf8, const pk_font_t *font);
+
+uint32_t pk_utf8_next(const char **s);  // the next code point, 0 at the end

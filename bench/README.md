@@ -12,6 +12,22 @@ memory traffic on the other core, simulating screen and audio. The checksums mus
 Run: `cd plugin-elf && idf.py build`, then `cd ../plugin && idf.py -p /dev/ttyACM0 flash` and read the
 `BENCH` lines on serial. This replaces the Charm firmware; to go back, flash the Charm again (the NVS stays).
 
+## Screens (bench/ui)
+
+The design system's screens running on the gadget: the boot, Home with the clock, two app pages, Settings with
+scrolling, Wi-Fi, Brightness, Volume, About, Power off, Stopwatch, Timer, Pomodoro, Notices and the apps still to come.
+Everything is drawn by `gadget/src/ui.c` from the same sources as the previews in `design/` (the C assets come from
+`python3 design/c_export.py`). Only the rows that changed are sent to the panel.
+
+- **Buttons:** PWR goes back, held 2.5 s turns off; BOOT goes Home.
+- **Touch:** tap, swipe sideways between Home and the app pages, swipe right to go back, drag to scroll.
+- **Wi-Fi:** joins the networks saved in NVS (a gadget that ran the Charm brings its networks once) and sets the clock
+  from the internet, in Brasília time. Setting up a network by QR comes next.
+- **Measured:** a new screen takes about 4.5 ms to draw and 25 ms to send; 140 KB of internal RAM stay free with Wi-Fi.
+
+Run: `cd ui && idf.py -p /dev/ttyACM0 flash`. On the computer, `gadget/tests/render_ui.c` draws the same screens to
+PPM files.
+
 ## Other benches
 
 - `rust/`: the same plugins in Rust (`./build.sh`), packed into an ELF by `plugin-rust/`
