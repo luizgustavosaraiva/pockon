@@ -4,13 +4,14 @@
 Everything is drawn from design/tokens.py, design/icons.py and design/pixfont.py, the same sources the firmware will
 use, so a screen here is the screen on the gadget. Run: python3 design/build.py (needs rsvg-convert and ImageMagick).
 Output in design/out/: each screen at its real size and at 2x (each pixel doubled, no smoothing), and the sheets."""
-import pathlib, subprocess
+import pathlib, shutil, subprocess
 
 import icons, pixfont
 from draw import Svg
 from tokens import COLOR as C, MARGIN, GAP
 
 OUT = pathlib.Path(__file__).resolve().parent / "out"
+PREVIEW = pathlib.Path(__file__).resolve().parent / "preview"
 W = 240
 
 
@@ -317,6 +318,47 @@ def scr_power():
     return s
 
 
+def scr_update_found():
+    s = Svg(W, W)
+    title_bar(s, "ATUALIZAR")
+    s.pixels(icons.SYSTEM["update"], MARGIN, 50, 2, C["yellow"])
+    s.text("Versão nova", MARGIN + 26, 64, 14, C["silver"], 500)
+    s.text("Pockon 1.1.0", MARGIN, 96, 19, C["paper"], 650)
+    s.text("Você tem a 1.0.0. São 1,2 MB,", MARGIN, 122, 15, C["silver"], 500)
+    s.text("leva cerca de 1 minuto.", MARGIN, 142, 15, C["silver"], 500)
+    button(s, MARGIN, 167, 102, "Depois", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Atualizar", "primary")
+    return s
+
+
+def scr_updating():
+    s = Svg(W, W)
+    title_bar(s, "ATUALIZANDO", back=False)
+    s.pixels(icons.SYSTEM["update"], W // 2 - 27, 48, 6, C["yellow"])
+    s.ptext("64%", W // 2, 112, 4, C["paper"], "middle")
+    segments(s, MARGIN, 150, W - 2 * MARGIN, 25, 16, C["yellow"], gap=2)
+    s.text("Baixando 1.1.0", W // 2, 188, 15, C["paper"], 600, "middle")
+    s.text("Não desligue o Pockon", W // 2, 210, 14, C["dim"], 500, "middle")
+    return s
+
+
+def limit_row(s, y, name, used, reset, color):
+    s.text(name, MARGIN, y + 14, 15, C["paper"], 600)
+    s.text(f"{used}%", W - MARGIN, y + 14, 15, C["paper"], 650, "end")  # the colour lives in the bar
+    segments(s, MARGIN, y + 22, W - 2 * MARGIN, 20, used // 5, color, h=9, gap=2)
+    s.text(reset, MARGIN, y + 50, 12, C["dim"], 500)
+
+
+def scr_limits():
+    s = Svg(W, W)
+    title_bar(s, "LIMITES")
+    # The level colours step with the use: yellow up to 69 %, orange to 89 %, red from 90 %.
+    limit_row(s, 42, "Claude Code", 72, "Renova às 14:00 · janela de 5 h", C["orange"])
+    limit_row(s, 104, "Codex", 35, "Renova amanhã às 09:00", C["yellow"])
+    limit_row(s, 166, "Gemini", 92, "Renova em 40 min", C["red"])
+    return s
+
+
 def scr_toast():
     s = scr_settings()
     toast(s, "Wi-Fi conectado")
@@ -332,6 +374,8 @@ SCREENS = [
     ("09-pomodoro", "Pomodoro", scr_pomodoro), ("10-notice", "Aviso", scr_notice),
     ("11-approval", "Aprovação", scr_approval), ("12-listening", "Ouvindo", scr_listening),
     ("13-power", "Desligar", scr_power), ("14-toast", "Toast", scr_toast),
+    ("15-update-found", "Versão nova", scr_update_found), ("16-updating", "Atualizando", scr_updating),
+    ("17-limits", "Limites da IA", scr_limits),
 ]
 
 
@@ -464,10 +508,13 @@ def main():
     for name, fn in [("icons", sheet_icons), ("type", sheet_type), ("components", sheet_components),
                      ("colors", sheet_colors)]:
         render("sheet-" + name, fn(), scale=1)
-    # all screens on one board, at 2x
+    # all screens on one board, at 2x; the board and the sheets are also kept in design/preview/ for the docs
     tiles = [str(OUT / f"screen-{n}@2x.png") for n, _, _ in SCREENS]
     subprocess.run(["magick", "montage", *tiles, "-tile", "5x", "-geometry", "+16+16", "-background", C["lead"],
                     str(OUT / "board-screens.png")], check=True)
+    PREVIEW.mkdir(exist_ok=True)
+    for name in ["board-screens", "sheet-icons", "sheet-type", "sheet-components", "sheet-colors"]:
+        shutil.copyfile(OUT / f"{name}.png", PREVIEW / f"{name}.png")
 
 
 if __name__ == "__main__":

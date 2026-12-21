@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pockon · Configurar</title>
+<style>
+:root{/*TOKENS*/--m:16px;--notch:6px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--lead);color:var(--paper);font:500 16px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:440px;margin:0 auto;padding:24px var(--m) 40px}
+svg{display:block;image-rendering:pixelated}
+/* pixel-stepped corners, the same 6 px two-step notch as on the gadget */
+.notch{clip-path:polygon(6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px),0 6px,3px 6px,3px 3px,6px 3px)}
+header{display:flex;align-items:center;gap:16px;margin-bottom:28px}
+header .who{display:flex;flex-direction:column;gap:8px}
+header .dev{color:var(--silver);font-size:14px}
+h2{margin:28px 0 12px;font-size:13px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--silver)}
+.list{display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:61px;padding:0 14px;border:0;background:var(--graphite);color:var(--paper);font:inherit;font-size:17px;font-weight:600;text-align:left;cursor:pointer}
+.row .name{flex:1;overflow-wrap:anywhere}
+.row .meta{display:flex;gap:8px;align-items:center;color:var(--silver);font-size:14px;font-weight:500}
+.row[aria-pressed="true"]{background:var(--raised);box-shadow:inset 3px 0 0 var(--yellow)}
+.row:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.weak .sig{opacity:.4}
+label{display:block;margin:16px 0 6px;font-size:14px;font-weight:600;color:var(--silver)}
+.field{display:flex;align-items:center;background:var(--graphite)}
+input{flex:1;min-width:0;height:56px;padding:0 14px;border:0;background:transparent;color:var(--paper);font:inherit;font-size:17px}
+input::placeholder{color:var(--dim)}
+.field .show{height:56px;padding:0 14px;border:0;background:transparent;color:var(--silver);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.hint{margin:6px 0 0;font-size:13px;color:var(--dim)}
+.btn{display:block;width:100%;height:61px;margin-top:28px;border:0;background:var(--yellow);color:var(--lead);font:inherit;font-size:18px;font-weight:650;cursor:pointer}
+.btn[disabled]{background:var(--graphite);color:var(--dim);cursor:default}
+.status{display:none;align-items:flex-start;gap:12px;margin-top:16px;padding:14px;background:var(--raised)}
+.status.on{display:flex}
+.status p{margin:0}
+.status .why{margin-top:4px;color:var(--silver);font-size:14px}
+.empty{padding:16px 14px;background:var(--graphite);color:var(--silver);font-size:15px}
+footer{margin-top:36px;color:var(--dim);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <!--LOGO-->
+    <div class="who"><!--WORDMARK--><span class="dev" id="dev">Procurando o gadget…</span></div>
+  </header>
+
+  <form id="form" novalidate>
+    <h2>Rede Wi-Fi</h2>
+    <div class="list" id="nets" role="list"></div>
+    <div id="manual" hidden>
+      <label for="ssid">Nome da rede</label>
+      <div class="field notch"><input id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+    </div>
+    <label for="pass">Senha</label>
+    <div class="field notch">
+      <input id="pass" type="password" autocomplete="current-password" placeholder="Senha do Wi-Fi">
+      <button class="show" type="button" id="show">Mostrar</button>
+    </div>
+    <p class="hint">Use a rede de 2,4&nbsp;GHz: o Pockon não enxerga redes de 5&nbsp;GHz.</p>
+
+    <div id="sections"></div>
+
+    <button class="btn notch" id="go" type="submit" disabled>Conectar</button>
+    <div class="status notch" id="status" role="status" aria-live="polite"><span id="sicon"></span><div><p id="smsg"></p><p class="why" id="swhy"></p></div></div>
+  </form>
+  <footer id="foot">Pockon</footer>
+</main>
+<script>
+const ICONS = /*ICONS*/;
+const $ = id => document.getElementById(id);
+const DEMO = new URLSearchParams(location.search).has("demo");
+const DEMO_DATA = {
+  device: {name: "Pockon-4F2A", version: "1.0.0", board: "Waveshare ESP32-S3-Touch-LCD-1.54"},
+  networks: [{ssid: "Casa", rssi: -48, secure: true}, {ssid: "Casa_Visitas", rssi: -61, secure: true},
+             {ssid: "Escritório", rssi: -79, secure: true}, {ssid: "Café Aberto", rssi: -83, secure: false}],
+  sections: [{id: "agentes", title: "agentes.chat", fields: [
+    {id: "base_url", label: "Endereço do servidor", type: "url", placeholder: "https://agentes.chat", required: true,
+     hint: "O endereço que você abre no navegador para usar o agentes.chat."}]}]
+};
+let chosen = null, data = null;
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "html" ? e.innerHTML = v : e.setAttribute(k, v);
+  for (const k of kids) e.append(k);
+  return e;
+}
+
+function show(kind, msg, why) {
+  $("status").classList.add("on");
+  $("sicon").innerHTML = ICONS[kind === "ok" ? "check" : kind === "warn" ? "warning" : "error"];
+  $("smsg").textContent = msg;
+  $("swhy").textContent = why || "";
+}
+
+function pick(row, net) {
+  for (const r of $("nets").children) r.setAttribute("aria-pressed", "false");
+  row.setAttribute("aria-pressed", "true");
+  chosen = net;
+  $("manual").hidden = net !== null;
+  $("pass").disabled = net !== null && !net.secure;
+  $("pass").placeholder = net && !net.secure ? "Rede aberta, sem senha" : "Senha do Wi-Fi";
+  ready();
+  (net === null ? $("ssid") : $("pass")).focus();
+}
+
+function render() {
+  $("dev").textContent = `${data.device.name} · versão ${data.device.version}`;
+  $("foot").textContent = data.device.board || "Pockon";
+  const nets = $("nets");
+  nets.replaceChildren();
+  if (!data.networks.length) nets.append(el("div", {class: "empty notch"}, "Nenhuma rede encontrada. Aproxime o Pockon do roteador e recarregue a página."));
+  for (const n of data.networks) {
+    const weak = n.rssi < -75;
+    const row = el("button", {type: "button", class: "row notch" + (weak ? " weak" : ""), role: "listitem", "aria-pressed": "false"},
+      el("span", {class: "sig", html: ICONS.wifi}), el("span", {class: "name"}, n.ssid),
+      el("span", {class: "meta", html: (weak ? "Sinal fraco " : "") + (n.secure ? ICONS.lock : "")}));
+    row.onclick = () => pick(row, n);
+    nets.append(row);
+  }
+  const other = el("button", {type: "button", class: "row notch", role: "listitem", "aria-pressed": "false"},
+    el("span", {html: ICONS.plus}), el("span", {class: "name"}, "Outra rede"), el("span", {class: "meta", html: ICONS.next}));
+  other.onclick = () => pick(other, null);
+  nets.append(other);
+
+  const box = $("sections");
+  box.replaceChildren();
+  for (const s of data.sections || []) {  // each plugin's own fields
+    box.append(el("h2", {}, s.title));
+    for (const f of s.fields) {
+      const id = `${s.id}.${f.id}`;
+      box.append(el("label", {for: id}, f.label));
+      const input = el("input", {id, name: id, type: f.type || "text", placeholder: f.placeholder || "",
+        autocapitalize: "none", spellcheck: "false"});
+      if (f.value) input.value = f.value;
+      if (f.required) input.dataset.required = "1";
+      input.oninput = ready;
+      box.append(el("div", {class: "field notch"}, input));
+      if (f.hint) box.append(el("p", {class: "hint"}, f.hint));
+    }
+  }
+  ready();
+}
+
+function ready() {
+  const ssid = chosen ? chosen.ssid : $("ssid").value.trim();
+  const needsPass = !chosen || chosen.secure;
+  const missing = [...document.querySelectorAll("[data-required]")].some(i => !i.value.trim());
+  $("go").disabled = !ssid || (needsPass && $("pass").value.length < 8) || missing;
+}
+
+$("ssid").oninput = ready;
+$("pass").oninput = ready;
+$("show").onclick = () => {
+  const p = $("pass"), hidden = p.type === "password";
+  p.type = hidden ? "text" : "password";
+  $("show").textContent = hidden ? "Esconder" : "Mostrar";
+};
+
+$("form").onsubmit = async ev => {
+  ev.preventDefault();
+  const values = {};
+  for (const i of $("sections").querySelectorAll("input")) values[i.name] = i.value.trim();
+  const body = {wifi: {ssid: chosen ? chosen.ssid : $("ssid").value.trim(), password: $("pass").value}, values};
+  $("go").disabled = true;
+  show("warn", `Conectando em ${body.wifi.ssid}…`, "Isto leva até 20 segundos. O Pockon mostra o resultado na tela dele também.");
+  try {
+    let res;
+    if (DEMO) res = await new Promise(r => setTimeout(() => r({ok: true, message: "Conectado. Pode fechar esta página.", detail: "O Pockon voltou para a tela inicial."}), 900));
+    else res = await (await fetch("/api/setup", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})).json();
+    show(res.ok ? "ok" : "error", res.message, res.detail);
+  } catch (e) {
+    show("error", "O Pockon não respondeu.", "Confira se o celular ainda está na rede do Pockon e tente de novo.");
+  }
+  ready();
+};
+
+(async () => {
+  try {
+    data = DEMO ? DEMO_DATA : await (await fetch("/api/setup")).json();
+    render();
+  } catch (e) {
+    $("dev").textContent = "Sem resposta do gadget";
+    show("error", "Não consegui falar com o Pockon.", "Entre na rede Wi-Fi do Pockon (o nome está na tela dele) e abra esta página de novo.");
+  }
+})();
+</script>
+</body>
+</html>

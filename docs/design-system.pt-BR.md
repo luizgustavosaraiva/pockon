@@ -1,0 +1,122 @@
+# Design system
+
+[English](design-system.md) · **Português**
+
+As telas do Pockon têm uma cara própria, desenhada em pixel art como o logo. Esta página registra como essa cara é
+feita, para ninguém precisar adivinhar de novo: as regras, as fontes e como acrescentar um ícone, um componente ou
+uma tela. Versão 1, aprovada em 21/12/2026, para a tela de 240 × 240 (1,54", 8,66 px por mm).
+
+![Todas as telas de referência](../design/preview/board-screens.png)
+
+## Onde fica
+
+Tudo sai de poucos arquivos Python em [`design/`](../design). O firmware vai ler as mesmas fontes, então uma tela da
+prévia é a tela do gadget, pixel por pixel.
+
+| Arquivo | O que guarda |
+|---|---|
+| [`tokens.py`](../design/tokens.py) | cores, o ponto de 3 px, os espaçamentos, o toque mínimo de 61 px, os degraus dos cantos |
+| [`pixfont.py`](../design/pixfont.py) | a Pockon Pixel, fonte de 5 × 7: maiúsculas, números, pontuação e acentos do português |
+| [`icons.py`](../design/icons.py) | 46 ícones do sistema (9 × 9) e 9 de apps (16 × 16), e o logo como ícone do Assistente |
+| [`draw.py`](../design/draw.py) | as funções de desenho: grades de pixel, texto pixel, cantos em degrau, texto em Inter |
+| [`build.py`](../design/build.py) | os componentes, as telas de referência e as folhas |
+| [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | a página de configuração que o gadget serve ([página de configuração](setup-page.pt-BR.md)) |
+
+Gerar: `python3 design/build.py` (precisa de `rsvg-convert` e ImageMagick) grava cada tela em `design/out/` no
+tamanho real e em 2× (cada pixel dobrado, nunca suavizado), e as folhas. `python3 design/web.py` grava
+`gadget/web/setup.html`. As imagens em [`design/preview/`](../design/preview) são cópias guardadas para esta
+documentação.
+
+## As regras
+
+1. **Pixel de verdade.** Ícones, a fonte pixel, cantos e barras ficam numa grade de pontos de 3 px. Cada ponto é um
+   bloco inteiro de pixels: só se amplia por números inteiros, nunca se suaviza.
+2. **Escuro, com uma cor só para olhar.** O fundo é Chumbo. Amarelo é a única ação principal da tela, e o "ligado".
+   Laranja marca contagem, seleção, "procurando" e o modo foco. Vermelho é gravando, erro e a ação destrutiva, como
+   forma: texto vermelho só a partir de 19 px semibold.
+3. **Grande para o dedo.** Nenhum toque menor que 7 mm, 61 px. Por isso a grade de apps tem 4 por página (2 × 2) e
+   as listas mostram 3 linhas por vez, com barra de rolagem.
+4. **Pouco texto.** Um título, uma frase, os botões. Texto corrido em Inter; títulos, rótulos e números na Pockon
+   Pixel.
+5. **Tudo na tela.** Quando algo falha, a tela diz o que houve e como resolver.
+
+## Cores
+
+| Token | Hex | Uso | Contraste no Chumbo |
+|---|---|---|---|
+| `lead` | `#1A1B1E` | fundo de todas as telas | |
+| `graphite` | `#2A2C31` | superfícies: blocos de app, linhas, cartões, botão secundário | |
+| `raised` | `#3A3D44` | pressionado, trilho do interruptor e das barras, toast | |
+| `dim` | `#858A93` | ícone desligado, texto desativado, dicas | 5,0:1 (4,0:1 no grafite) |
+| `silver` | `#C3C7CC` | texto secundário e valores | 10,1:1 |
+| `paper` | `#F4F4F2` | texto e ícones | 15,6:1 |
+| `yellow` | `#FFC20E` | a ação principal, o "ligado", o foco; texto Chumbo sobre ele a 10,6:1 | |
+| `orange` | `#FF5A1F` | contagem, seleção, procurando, modo foco | 5,5:1 |
+| `red` | `#E5241B` | gravando, erro, destrutivo; texto Papel sobre ele a 4,1:1, então 19 px semibold ou maior | |
+
+![Cores](../design/preview/sheet-colors.png)
+
+## Tipografia
+
+- **Pockon Pixel**, 5 × 7 pontos, a mesma ideia de grade das células do logo. Sempre maiúsculas. Desenhada com um
+  número inteiro de pixels por ponto: 2 para rótulos e títulos, 4 para valores, 5 a 7 para números grandes (relógio,
+  cronômetro). O zero não tem risco, para os relógios ficarem limpos. Os acentos ficam duas linhas acima da
+  maiúscula; o Ç ganha uma linha embaixo.
+- **Inter** (OFL) para o que se lê: linhas 17/600, botões 18/650, títulos de aviso 19/650, texto 15/500, legendas 14.
+
+![Tipografia](../design/preview/sheet-type.png)
+
+## Ícones
+
+Pixel art, como o logo, escrita como linhas de caracteres em `icons.py`: `.` é vazio, `#` pega a cor do ícone, e as
+letras escolhem um token (`d` dim, `s` prata, `y` amarelo, `o` laranja, `r` vermelho, `k` chumbo, `g` grafite).
+
+- **Ícones do sistema:** 9 × 9 pontos, desenhados a 2 px na barra de status e 3 px em linhas e botões.
+- **Ícones de app:** 16 × 16 pontos a 3 px, ou seja, 48 px na grade inicial. No máximo uma ou duas cores de destaque.
+- **O Assistente** usa o próprio logo, na grade de 8 × 10, a 4 px.
+- **Os estados usam o mesmo desenho:** ligado e conectado em papel; ligado sem conexão com as ondas apagadas e um
+  ponto laranja; desligado apagado e com um risco. Wi-Fi e Bluetooth seguem isso.
+- **Nada de contagem dentro do ícone.** A contagem é o selo laranja do bloco, fora do desenho (o sino não tem ponto).
+
+Como acrescentar um: desenhe primeiro em papel quadriculado, escreva as linhas em `icons.py`, rode `build.py` e olhe
+`design/out/sheet-icons.png` em 1× e 2×. Centralizado, um ponto de folga nas bordas e linhas de um ponto de
+espessura. O script recusa ícone que não seja quadrado.
+
+![Ícones](../design/preview/sheet-icons.png)
+
+## Componentes
+
+![Componentes](../design/preview/sheet-components.png)
+
+| Componente | Medidas | Regra |
+|---|---|---|
+| Botão | 61 px de altura, cantos em degrau de 6 px | primário amarelo (um por tela), secundário grafite, destrutivo vermelho, desativado grafite com texto dim |
+| Botão de ícone | 61 × 61 ou maior | ícone de 9 × 9 a 3 px |
+| Linha de lista | 216 × 62 | ícone, rótulo, valor em prata, e `>` quando abre outra tela; ou um interruptor |
+| Interruptor | 44 × 24 dentro da linha | ligado: trilho amarelo, botão Chumbo à direita |
+| Barra em segmentos | 9 a 12 px | nível (brilho, volume) em amarelo, progresso (pomodoro) em laranja, uso colorido pelo quanto está cheio |
+| Barra de rolagem | 3 px na margem direita | aparece sempre que a lista tem mais do que cabe; o polegar é o trecho na tela |
+| Bloco de app | 108 × 92 | ícone de 48 px e o nome; selo laranja de contagem |
+| Barra de status | 24 px, só no Início | hora em pixel, depois bateria, Wi-Fi e Bluetooth |
+| Barra de título | 40 px | voltar à esquerda, título pixel no meio, uma ação à direita |
+| Pontos de página | 6 × 6 | a página atual em papel |
+| Toast | 216 × 52 em raised | ícone amarelo e uma frase; some sozinho |
+| QR Code | módulos de 4 px sobre papel | zona livre de 2 módulos |
+
+Os cantos são em degrau de pixel, não arredondados: 3 px (selo, interruptor, toast) ou 6 px (o resto).
+
+## Telas
+
+Início (relógio), duas páginas de apps, Ajustes (duas posições de rolagem), Wi-Fi, Conectar por QR, Brilho, Volume,
+Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Versão nova, Atualizando e Limites da IA.
+
+- **Navegação:** deslizar para os lados passa entre o Início e as páginas de apps; tocar abre; `<` ou deslizar da
+  borda esquerda volta. No máximo uma ação amarela por tela.
+- **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Lembretes, Ajustes, Lanterna, Relógio.
+- **Conectar por QR:** o gadget abre uma rede própria e mostra um QR; o celular entra nela e abre a
+  [página de configuração](setup-page.pt-BR.md).
+
+## Para quem faz plugin
+
+Um plugin pode desenhar as próprias telas, dentro destas regras: cores pelos tokens, toque mínimo de 61 px, a fonte
+pixel em pixels inteiros, uma ação amarela por tela e todo texto vindo das traduções.

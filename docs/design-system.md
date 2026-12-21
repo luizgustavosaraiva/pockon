@@ -1,0 +1,120 @@
+# Design system
+
+**English** · [Português](design-system.pt-BR.md)
+
+Pockon's screens have their own look, drawn in pixel art like the logo. This page records how that look is made, so
+nobody has to guess it again: the rules, the sources, and how to add an icon, a component or a screen. Version 1,
+approved on 2026-12-21, for the 240 × 240 screen (1.54", 8.66 px per mm).
+
+![All the reference screens](../design/preview/board-screens.png)
+
+## Where it lives
+
+Everything is generated from four small Python files in [`design/`](../design). The firmware will read the same
+sources, so a screen in a preview is the screen on the gadget, pixel for pixel.
+
+| File | What it holds |
+|---|---|
+| [`tokens.py`](../design/tokens.py) | colors, the 3 px dot, spacing steps, the 61 px touch minimum, corner steps |
+| [`pixfont.py`](../design/pixfont.py) | Pockon Pixel, the 5 × 7 font: capitals, digits, punctuation and Portuguese accents |
+| [`icons.py`](../design/icons.py) | 46 system icons (9 × 9) and 9 app icons (16 × 16), plus the logo as the assistant's icon |
+| [`draw.py`](../design/draw.py) | the drawing helpers: pixel grids, pixel text, stepped corners, Inter text |
+| [`build.py`](../design/build.py) | the components and the reference screens, and the sheets |
+| [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | the setup page the gadget serves ([setup page](setup-page.md)) |
+
+Build: `python3 design/build.py` (needs `rsvg-convert` and ImageMagick) writes every screen to `design/out/` at its real
+size and at 2× (each pixel doubled, never smoothed), and the sheets. `python3 design/web.py` writes
+`gadget/web/setup.html`. The images in [`design/preview/`](../design/preview) are copies kept for these docs.
+
+## The rules
+
+1. **Real pixels.** Icons, the pixel font, corners and bars sit on a grid of 3 px dots. Each dot is a whole block of
+   pixels: scale by whole numbers only, never smooth.
+2. **Dark, with one color to look at.** The ground is Lead. Yellow is the one main action of a screen, and "on".
+   Orange marks counts, selection, "searching" and focus mode. Red is recording, error and the destructive action,
+   as a shape: red text only from 19 px semibold.
+3. **Big for a finger.** No touch target under 7 mm, 61 px. So the app grid holds 4 per page (2 × 2) and lists show
+   3 rows at a time, with a scrollbar.
+4. **Little text.** A title, one sentence, the buttons. Running text in Inter; titles, labels and numbers in Pockon
+   Pixel.
+5. **Everything on screen.** When something fails, the screen says what happened and how to fix it.
+
+## Colors
+
+| Token | Hex | Use | Contrast on Lead |
+|---|---|---|---|
+| `lead` | `#1A1B1E` | the ground of every screen | |
+| `graphite` | `#2A2C31` | surfaces: app tiles, rows, cards, secondary button | |
+| `raised` | `#3A3D44` | pressed, the toggle's and bars' tracks, toast | |
+| `dim` | `#858A93` | an icon that is off, disabled text, hints | 5.0:1 (4.0:1 on graphite) |
+| `silver` | `#C3C7CC` | secondary text and values | 10.1:1 |
+| `paper` | `#F4F4F2` | text and icons | 15.6:1 |
+| `yellow` | `#FFC20E` | the main action, "on", focus; Lead text on it at 10.6:1 | |
+| `orange` | `#FF5A1F` | counts, selection, searching, focus mode | 5.5:1 |
+| `red` | `#E5241B` | recording, error, destructive; Paper text on it at 4.1:1, so 19 px semibold or larger | |
+
+![Colors](../design/preview/sheet-colors.png)
+
+## Type
+
+- **Pockon Pixel**, 5 × 7 dots, the same grid idea as the logo's cells. Always capitals. Drawn at a whole number of
+  pixels per dot: 2 for labels and titles, 4 for values, 5 to 7 for big numbers (clock, stopwatch). The zero has no
+  slash, so clocks stay clean. Accents sit two rows above the capital; Ç takes a row below.
+- **Inter** (OFL) for what is read: rows 17/600, buttons 18/650, notice titles 19/650, body 15/500, captions 14.
+
+![Type](../design/preview/sheet-type.png)
+
+## Icons
+
+Pixel art, like the logo, written as rows of characters in `icons.py`: `.` is empty, `#` takes the icon's color, and
+letters pick a token (`d` dim, `s` silver, `y` yellow, `o` orange, `r` red, `k` lead, `g` graphite).
+
+- **System icons:** 9 × 9 dots, drawn at 2 px in the status bar and 3 px in rows and buttons.
+- **App icons:** 16 × 16 dots at 3 px, so 48 px on the home grid. One or two accent colors at most.
+- **The assistant** uses the logo itself on its 8 × 10 grid, at 4 px.
+- **States share one drawing:** on and connected in paper; on but not connected with the arcs dimmed and an orange
+  dot; off dimmed with a slash. Wi-Fi and Bluetooth both follow it.
+- **No count inside an icon.** A count is the tile's orange badge, outside the drawing (the bell has no dot).
+
+How to add one: draw it on squared paper first, write the rows in `icons.py`, run `build.py`, and look at
+`design/out/sheet-icons.png` at 1× and 2×. Keep it centered, one dot of air at the edges, and lines one dot thick.
+The script refuses an icon that is not square.
+
+![Icons](../design/preview/sheet-icons.png)
+
+## Components
+
+![Components](../design/preview/sheet-components.png)
+
+| Component | Size | Rule |
+|---|---|---|
+| Button | 61 px tall, 6 px stepped corners | primary yellow (one per screen), secondary graphite, destructive red, disabled graphite with dim text |
+| Icon button | 61 × 61 or larger | a 9 × 9 icon at 3 px |
+| List row | 216 × 62 | icon, label, value in silver, and `>` when it opens another screen; or a toggle |
+| Toggle | 44 × 24 inside the row | on: yellow track, Lead knob on the right |
+| Segment bar | 9 to 12 px tall | a level (brightness, volume) in yellow, progress (pomodoro) in orange, a usage level colored by how full it is |
+| Scrollbar | 3 px in the right margin | shown whenever a list holds more than fits; the thumb is the part on screen |
+| App tile | 108 × 92 | a 48 px icon and the name; an orange count badge |
+| Status bar | 24 px, home only | time in pixel type, then battery, Wi-Fi and Bluetooth |
+| Title bar | 40 px | back on the left, the pixel title in the middle, one action on the right |
+| Page dots | 6 × 6 | the current page in paper |
+| Toast | 216 × 52 in raised | a yellow icon and one sentence; leaves by itself |
+| QR code | 4 px modules on paper | a quiet zone of 2 modules |
+
+Corners are stepped like pixels instead of rounded: 3 px (badge, toggle, toast) or 6 px (everything else).
+
+## Screens
+
+Home (clock), two app pages, Settings (two scroll positions), Wi-Fi, Connect by QR, Brightness, Volume, Stopwatch,
+Timer, Pomodoro, Notice, Approval, Listening, Power off, Toast, New version, Updating and AI limits.
+
+- **Navigation:** swipe sideways between Home and the app pages; tap opens; `<` or a swipe from the left edge goes
+  back. At most one yellow action per screen.
+- **Default apps:** Assistant, Notices, Pomodoro, Stopwatch, Timer, Alarm, Reminders, Settings, Flashlight, Clock.
+- **Connect by QR:** the gadget opens its own network and shows a QR; the phone joins it and opens the
+  [setup page](setup-page.md).
+
+## For plugin authors
+
+A plugin can draw its own screens, inside these rules: colors from the tokens, the 61 px touch minimum, the pixel
+font at whole pixels, one yellow action per screen, and every text from the translations.

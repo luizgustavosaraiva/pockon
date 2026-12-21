@@ -1,0 +1,58 @@
+# Página de configuração
+
+[English](setup-page.md) · **Português**
+
+Como um Pockon entra no Wi-Fi sem teclado. O gadget abre uma rede própria e mostra um QR Code; o celular entra nela e
+abre uma página que o próprio gadget serve. A página é feita com o [design system](design-system.pt-BR.md), então
+tem a cara do gadget.
+
+![A página de configuração num celular](../design/preview/setup-page.png)
+
+## Os passos
+
+1. Sem Wi-Fi salvo, ou em **Ajustes › Wi-Fi › Conectar**, o gadget abre uma rede chamada `Pockon-XXXX` (os últimos
+   dígitos do endereço dele) e mostra o QR Code na tela.
+2. A câmera do celular lê o QR e entra nessa rede. O celular abre a página sozinho (o gadget responde qualquer
+   endereço com ela), ou a pessoa abre `http://192.168.4.1`.
+3. A pessoa escolhe a rede, digita a senha e toca em **Conectar**.
+4. O gadget tenta a rede e mostra o resultado na página e na tela dele. Se der certo, fecha a rede própria e volta ao
+   Início. Se falhar, diz o motivo (senha errada, rede fora de alcance, sem internet) e mantém a página aberta.
+
+## O que é do core e o que o plugin acrescenta
+
+A parte do Wi-Fi é do core. Tudo o que é de um client (onde fica o servidor, uma conta, um token) vem do plugin
+desse client: o plugin acrescenta uma **seção** com os próprios campos, e a página desenha. O plugin do
+agentes.chat, por exemplo, acrescenta o endereço do servidor.
+
+## A API
+
+A página é um arquivo só, `gadget/web/setup.html`, sem fontes nem scripts da internet. Ela fala com o gadget por
+duas chamadas:
+
+`GET /api/setup`
+
+```json
+{
+  "device": {"name": "Pockon-4F2A", "version": "1.0.0", "board": "Waveshare ESP32-S3-Touch-LCD-1.54"},
+  "networks": [{"ssid": "Casa", "rssi": -48, "secure": true}],
+  "sections": [{"id": "agentes", "title": "agentes.chat", "fields": [
+    {"id": "base_url", "label": "Endereço do servidor", "type": "url", "placeholder": "https://agentes.chat",
+     "required": true, "hint": "O endereço que você abre no navegador para usar o agentes.chat."}]}]
+}
+```
+
+`POST /api/setup`
+
+```json
+{"wifi": {"ssid": "Casa", "password": "…"}, "values": {"agentes.base_url": "https://agentes.chat"}}
+```
+
+A resposta é `{"ok": true|false, "message": "…", "detail": "…"}`: uma frase do que houve e uma de como resolver. O
+`type` de um campo é `text`, `url`, `password` ou `number`; rótulos e dicas vêm no idioma do gadget. Uma senha nunca
+volta no `GET`.
+
+## Mudar a página
+
+Edite [`design/setup.template.html`](../design/setup.template.html) e rode `python3 design/web.py`: ele coloca na
+página os tokens, o logo e os ícones em pixel. Abra `gadget/web/setup.html?demo` no navegador para ver com dados de
+exemplo, sem gadget.

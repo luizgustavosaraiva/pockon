@@ -81,7 +81,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | A platform that wants its own plugin | [Creating a plugin](docs/creating-a-plugin.md), [Integrating a client](docs/integrating-a-client.md), [Publishing a plugin](docs/publishing-a-plugin.md) |
 | Bringing a new board | [Boards](boards/README.md), [Adding a board](docs/adding-a-board.md) |
 | Contributing code or docs | [Contributing](CONTRIBUTING.md), [Maintainers](MAINTAINERS.md) |
-| Making art, screens or a plugin store page | [Brand](docs/brand.md) |
+| Making art, screens or a plugin store page | [Brand](docs/brand.md), [Design system](docs/design-system.md) |
 
 ### Reference
 
@@ -93,6 +93,9 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [Languages](docs/languages.md) | How the core, plugins and clients handle English and Portuguese |
 | [Protocol](docs/protocol.md) | The messages between the gadget and the service |
 | [Integrating a client](docs/integrating-a-client.md) | Step by step for a platform that wants its own plugin, plus the generic API and MCP |
+| [Design system](docs/design-system.md) | Colors, the pixel font, icons, components and the reference screens, and how they are generated |
+| [Setup page](docs/setup-page.md) | Wi-Fi by QR code, the page the gadget serves, and the fields plugins add |
+| [Roadmap](docs/roadmap.md) | What comes next: core screens, Wi-Fi by QR, updates over the internet, AI limits |
 | [Decisions](docs/decisions.md) | What was decided, when and why |
 | [Benchmarks](docs/benchmarks.md) | Measurements on the real gadget and on the service that back the decisions |
 | [Schemas](schemas/) | JSON Schemas for plugin manifests, translation files and board files |
