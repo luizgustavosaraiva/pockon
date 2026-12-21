@@ -266,11 +266,17 @@ static void codec_off(void) {
   if (codec_open) esp_codec_dev_close(speaker), codec_open = false;
 }
 
-// A short tone that fades out: the click (12 ms, high and soft) and the volume tick (70 ms).
-static void tone(int16_t *out, uint64_t f, float hz, float len, float amp) {
+// A short, soft tone: it rises in `attack` seconds (no click at the start) and fades away exponentially, so it
+// rings instead of beeping. The volume tick is G5, a note of the boot sound; the touch click is short and quiet.
+static void tone(int16_t *out, uint64_t f, float hz, float len, float attack, float amp) {
   for (int i = 0; i < CHUNK; i++) {
     float t = (float)(f + i) / RATE;
-    out[i] = t < len ? (int16_t)(amp * sinf(2 * (float)M_PI * hz * t) * (1 - t / len)) : 0;
+    if (t >= len) {
+      out[i] = 0;
+      continue;
+    }
+    float env = (t < attack ? t / attack : 1) * expf(-5 * t / len) * (1 - t / len);
+    out[i] = (int16_t)(amp * env * sinf(2 * (float)M_PI * hz * t));
   }
 }
 
@@ -281,8 +287,8 @@ static void play_sound(pk_sound_t s, int vol) {
   if (codec_on(vol)) {
     uint64_t f = 0;
     for (bool more = true; more; f += CHUNK) {
-      if (s == PK_SOUND_CLICK) tone(mono, f, 2400, 0.012f, 6000), more = f + CHUNK < RATE * 12 / 1000;
-      else if (s == PK_SOUND_TICK) tone(mono, f, 1568, 0.07f, 9000), more = f + CHUNK < RATE * 70 / 1000;
+      if (s == PK_SOUND_CLICK) tone(mono, f, 1760, 0.018f, 0.002f, 4500), more = f + CHUNK < RATE * 18 / 1000;
+      else if (s == PK_SOUND_TICK) tone(mono, f, 784, 0.18f, 0.008f, 7000), more = f + CHUNK < RATE * 180 / 1000;
       else more = pk_boot_audio(PK_BOOT_ON, mono, CHUNK, RATE, f);
       write_mono(mono);
     }
