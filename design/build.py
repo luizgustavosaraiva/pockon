@@ -4,7 +4,7 @@
 Everything is drawn from design/tokens.py, design/icons.py and design/pixfont.py, the same sources the firmware will
 use, so a screen here is the screen on the gadget. Run: python3 design/build.py (needs rsvg-convert and ImageMagick).
 Output in design/out/: each screen at its real size and at 2x (each pixel doubled, no smoothing), and the sheets."""
-import pathlib, shutil, subprocess
+import json, pathlib, shutil, subprocess
 
 import icons, pixfont
 from draw import Svg
@@ -489,6 +489,55 @@ def sheet_colors():
     return s
 
 
+# ---------------------------------------------------------------- export pack (committed, for design tools)
+
+EXPORT = pathlib.Path(__file__).resolve().parent / "export"
+
+
+def export_pack():
+    """design/export/: every icon, screen and sheet as SVG (opens editable in Figma, Penpot or Paper, one square per
+    pixel), plus a sprite sheet of all icons as PNG with its map. Generated: edit the sources, never these files."""
+    for sub in ("icons/system", "icons/apps", "screens", "sheets"):
+        (EXPORT / sub).mkdir(parents=True, exist_ok=True)
+    for name, rows in icons.SYSTEM.items():
+        s = Svg(27, 27, None)
+        s.pixels(rows, 0, 0, 3)
+        (EXPORT / "icons/system" / f"{name}.svg").write_text(s.svg())
+    for name, rows in icons.APPS.items():
+        s = Svg(48, 48, None)
+        s.pixels(rows, 0, 0, 3)
+        (EXPORT / "icons/apps" / f"{name}.svg").write_text(s.svg())
+    s = Svg(32, 40, None)
+    s.pixels(icons.LOGO, 0, 0, 4)
+    (EXPORT / "icons/apps" / "assistant.svg").write_text(s.svg())
+    for name, _, fn in SCREENS:
+        (EXPORT / "screens" / f"{name}.svg").write_text(fn().svg())
+    for name, fn in [("icons", sheet_icons), ("type", sheet_type), ("components", sheet_components),
+                     ("colors", sheet_colors)]:
+        (EXPORT / "sheets" / f"{name}.svg").write_text(fn().svg())
+
+    # Sprite sheet: system icons at 3 px on a 27 px grid, then the app icons at 3 px on a 48 px grid, transparent.
+    cols = 12
+    sys_names, app_names = list(icons.SYSTEM), list(icons.APPS)
+    sys_rows = -(-len(sys_names) // cols)
+    app_cols = cols * 27 // 48
+    app_rows = -(-len(app_names) // app_cols)
+    w, h = cols * 27, sys_rows * 27 + app_rows * 48
+    sheet, sprite_map = Svg(w, h, None), {"system": {}, "apps": {}}
+    for i, n in enumerate(sys_names):
+        x, y = (i % cols) * 27, (i // cols) * 27
+        sheet.pixels(icons.SYSTEM[n], x, y, 3)
+        sprite_map["system"][n] = {"x": x, "y": y, "w": 27, "h": 27}
+    for i, n in enumerate(app_names):
+        x, y = (i % app_cols) * 48, sys_rows * 27 + (i // app_cols) * 48
+        sheet.pixels(icons.APPS[n], x, y, 3)
+        sprite_map["apps"][n] = {"x": x, "y": y, "w": 48, "h": 48}
+    svg = EXPORT / "sprite.svg"
+    svg.write_text(sheet.svg())
+    subprocess.run(["rsvg-convert", str(svg), "-o", str(EXPORT / "sprite.png")], check=True)
+    (EXPORT / "sprite.json").write_text(json.dumps(sprite_map, indent=1) + "\n")
+
+
 # ---------------------------------------------------------------- output
 
 def render(name, s, scale=2):
@@ -515,6 +564,7 @@ def main():
     PREVIEW.mkdir(exist_ok=True)
     for name in ["board-screens", "sheet-icons", "sheet-type", "sheet-components", "sheet-colors"]:
         shutil.copyfile(OUT / f"{name}.png", PREVIEW / f"{name}.png")
+    export_pack()
 
 
 if __name__ == "__main__":

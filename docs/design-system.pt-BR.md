@@ -24,7 +24,9 @@ prévia é a tela do gadget, pixel por pixel.
 
 Gerar: `python3 design/build.py` (precisa de `rsvg-convert` e ImageMagick) grava cada tela em `design/out/` no
 tamanho real e em 2× (cada pixel dobrado, nunca suavizado), e as folhas. `python3 design/web.py` grava
-`gadget/web/setup.html`. As imagens em [`design/preview/`](../design/preview) são cópias guardadas para esta
+`gadget/web/setup.html`. [`design/export/`](../design/export) guarda cada ícone, tela e folha em SVG (um quadrado
+por pixel, então abre editável no Figma, Penpot ou Paper) e uma folha única de ícones; é gerado, nunca editado.
+As imagens em [`design/preview/`](../design/preview) são cópias guardadas para esta
 documentação.
 
 ## As regras

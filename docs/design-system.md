@@ -24,7 +24,9 @@ sources, so a screen in a preview is the screen on the gadget, pixel for pixel.
 
 Build: `python3 design/build.py` (needs `rsvg-convert` and ImageMagick) writes every screen to `design/out/` at its real
 size and at 2× (each pixel doubled, never smoothed), and the sheets. `python3 design/web.py` writes
-`gadget/web/setup.html`. The images in [`design/preview/`](../design/preview) are copies kept for these docs.
+`gadget/web/setup.html`. [`design/export/`](../design/export) holds every icon, screen and sheet as SVG (one square
+per pixel, so it opens editable in Figma, Penpot or Paper) and an icon sprite sheet; it is generated, never edited.
+The images in [`design/preview/`](../design/preview) are copies kept for these docs.
 
 ## The rules
 
