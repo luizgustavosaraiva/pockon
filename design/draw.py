@@ -7,7 +7,7 @@ LETTER = {"d": COLOR["dim"], "s": COLOR["silver"], "y": COLOR["yellow"], "o": CO
 
 
 class Svg:
-    def __init__(self, w, h, bg=COLOR["lead"]):
+    def __init__(self, w, h, bg=COLOR["black"]):
         self.w, self.h, self.parts = w, h, []
         if bg:
             self.rect(0, 0, w, h, bg)

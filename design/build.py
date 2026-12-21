@@ -478,7 +478,7 @@ def sheet_components():
         app_tile(sub, 0, 0, 108, 92, n, l, b)
         s.raw(f'<g transform="translate({20 + i * 120},352)">' + "".join(sub.parts) + "</g>")
     lab("status bar", 508, 344)
-    sub = Svg(W, 24, C["lead"])
+    sub = Svg(W, 24, C["black"])
     status_bar(sub, wifi="wifi-searching", bt="bluetooth-connected", battery="battery-charging")
     s.raw('<g transform="translate(508,352)">' + "".join(sub.parts) + "</g>")
     lab("page dots", 508, 400)

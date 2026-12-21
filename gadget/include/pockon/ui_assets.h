@@ -13,6 +13,7 @@ enum {
   PK_YELLOW,
   PK_ORANGE,
   PK_RED,
+  PK_BLACK,
   PK_COLORS
 };
 extern const uint16_t pk_palette[PK_COLORS];

@@ -43,16 +43,17 @@ The images in [`design/preview/`](../design/preview) are copies kept for these d
 
 ## Colors
 
-| Token | Hex | Use | Contrast on Lead |
+| Token | Hex | Use | Contrast on Black |
 |---|---|---|---|
-| `lead` | `#1A1B1E` | the ground of every screen | |
+| `black` | `#000000` | the ground of every screen: on an AMOLED that pixel is off and spends nothing ([decision #41](decisions.md)) | |
+| `lead` | `#1A1B1E` | the brand's dark: text on yellow, the switch's knob, QR modules | |
 | `graphite` | `#2A2C31` | surfaces: app tiles, rows, cards, secondary button | |
 | `raised` | `#3A3D44` | pressed, the toggle's and bars' tracks, toast | |
-| `dim` | `#858A93` | an icon that is off, disabled text, hints | 5.0:1 (4.0:1 on graphite) |
-| `silver` | `#C3C7CC` | secondary text and values | 10.1:1 |
-| `paper` | `#F4F4F2` | text and icons | 15.6:1 |
+| `dim` | `#858A93` | an icon that is off, disabled text, hints | 6.1:1 (4.0:1 on graphite) |
+| `silver` | `#C3C7CC` | secondary text and values | 12.4:1 |
+| `paper` | `#F4F4F2` | text and icons | 19.1:1 |
 | `yellow` | `#FFC20E` | the main action, "on", focus; Lead text on it at 10.6:1 | |
-| `orange` | `#FF5A1F` | counts, selection, searching, focus mode | 5.5:1 |
+| `orange` | `#FF5A1F` | counts, selection, searching, focus mode | 6.7:1 |
 | `red` | `#E5241B` | recording, error, destructive; Paper text on it at 4.1:1, so 19 px semibold or larger | |
 
 ![Colors](../design/preview/sheet-colors.png)

@@ -201,7 +201,7 @@ static void status_bar(pk_fb_t *fb, const pk_ui_status_t *st) {
 }
 
 static void title_bar(pk_fb_t *fb, const char *title, bool with_back, const char *right) {
-  pk_rect(fb, 0, 0, W, LIST_Y, C(LEAD));
+  pk_rect(fb, 0, 0, W, LIST_Y, C(BLACK));
   if (with_back) {
     pk_art(fb, pk_icon("back"), 6, 7, 3, C(PAPER));
     target(0, 0, 61, 40, A_BACK, 0);
@@ -1328,7 +1328,7 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
   target_t was = keep >= 0 ? targets[keep] : (target_t){0};
   ntargets = 0;
   pk_unclip(fb);
-  pk_fill(fb, C(LEAD));
+  pk_fill(fb, C(BLACK));  // black is off on an AMOLED (decision #41)
   switch (screen) {
     case S_PAGER:
       if (page == 0) scr_home(fb, &st, now);

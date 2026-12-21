@@ -44,16 +44,17 @@ documentação.
 
 ## Cores
 
-| Token | Hex | Uso | Contraste no Chumbo |
+| Token | Hex | Uso | Contraste no Preto |
 |---|---|---|---|
-| `lead` | `#1A1B1E` | fundo de todas as telas | |
+| `black` | `#000000` | fundo de todas as telas: no AMOLED esse pixel fica apagado e não gasta nada ([decisão #41](decisions.pt-BR.md)) | |
+| `lead` | `#1A1B1E` | o escuro da marca: texto sobre o amarelo, o botão do interruptor, módulos do QR | |
 | `graphite` | `#2A2C31` | superfícies: blocos de app, linhas, cartões, botão secundário | |
 | `raised` | `#3A3D44` | pressionado, trilho do interruptor e das barras, toast | |
-| `dim` | `#858A93` | ícone desligado, texto desativado, dicas | 5,0:1 (4,0:1 no grafite) |
-| `silver` | `#C3C7CC` | texto secundário e valores | 10,1:1 |
-| `paper` | `#F4F4F2` | texto e ícones | 15,6:1 |
+| `dim` | `#858A93` | ícone desligado, texto desativado, dicas | 6,1:1 (4,0:1 no grafite) |
+| `silver` | `#C3C7CC` | texto secundário e valores | 12,4:1 |
+| `paper` | `#F4F4F2` | texto e ícones | 19,1:1 |
 | `yellow` | `#FFC20E` | a ação principal, o "ligado", o foco; texto Chumbo sobre ele a 10,6:1 | |
-| `orange` | `#FF5A1F` | contagem, seleção, procurando, modo foco | 5,5:1 |
+| `orange` | `#FF5A1F` | contagem, seleção, procurando, modo foco | 6,7:1 |
 | `red` | `#E5241B` | gravando, erro, destrutivo; texto Papel sobre ele a 4,1:1, então 19 px semibold ou maior | |
 
 ![Cores](../design/preview/sheet-colors.png)
