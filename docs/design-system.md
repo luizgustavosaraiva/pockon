@@ -25,6 +25,7 @@ sources, so a screen in a preview is the screen on the gadget, pixel for pixel.
 | [`round.py`](../design/round.py) | the reference screens on a round panel, from the same components |
 | [`firmware.py`](../design/firmware.py) | every screen as the firmware itself draws it, on both shapes ([below](#what-the-firmware-draws)) |
 | [`pages/round/`](../design/pages/round) | the page the round screens were approved on |
+| [`gestures.py`](../design/gestures.py) | the quick access and the edge gestures, on both shapes |
 | [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | the setup page the gadget serves ([setup page](setup-page.md)) |
 
 Build: `python3 design/build.py` (needs `rsvg-convert` and ImageMagick) writes every screen to `design/out/` at its real
@@ -121,8 +122,25 @@ Turning off by itself.
 - **Picking a time** (Screen time, Turning off by itself): the Brightness layout, the time in pixel type, one
   segment per choice, minus and plus. See [Saving power](power.md).
 
-- **Navigation:** swipe sideways between Home and the app pages; tap opens; `<` or a swipe from the left edge goes
-  back. At most one yellow action per screen.
+- **Navigation:** swipe sideways between Home and the app pages; tap opens; `<` or a swipe to the right goes back. At
+  most one yellow action per screen. The edge gestures, on every screen and board:
+
+  | Drag | What it does |
+  |---|---|
+  | up from the bottom edge | goes to the apps |
+  | down from the top edge | opens the quick access |
+  | up from the bottom edge, on the quick access | closes it: back to the screen it was opened on |
+
+  The edge is about 2.8 mm deep (the circle's, on a round screen); a drag that starts further in scrolls as before.
+  An approval that waits for an answer and a ringing timer stay: no gesture closes or covers them.
+- **Quick access:** Wi-Fi, Som (sound) and Economia (saving) are switches, yellow when on; Brilho, Volume and Ajustes
+  open their screen. Square: tiles. Round: icons in a circle around the time and the battery. Som off silences
+  clicks, notices and approvals; the timer, the pomodoro and finding the gadget still ring. With Wi-Fi off, notices
+  and approvals do not arrive: the Wi-Fi screen says so, and adding a network turns it on. Bluetooth gets its switch
+  when the firmware has Bluetooth.
+
+![The edge gestures and the quick access](../design/preview/gestures.png)
+
 - **Default apps:** Assistant, Notices, Pomodoro, Stopwatch, Timer, Alarm, Reminders, Settings, Flashlight, Clock.
 - **Connect by QR:** the gadget opens its own network and shows a QR; the phone joins it and opens the
   [setup page](setup-page.md).

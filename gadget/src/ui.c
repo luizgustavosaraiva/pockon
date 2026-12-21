@@ -3,6 +3,7 @@
 // (pockon/layout.h), so one code draws every board at its own resolution; ALT() picks between the two shapes.
 #include "pockon/ui.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -32,9 +33,10 @@ static pk_panel_t L;  // the board's screen
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
   S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF, S_MESSAGE,
+  S_QUICK,
 } screen_t;
 
-typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET, A_UPDATE, A_SAVER, A_MSG } action_t;
+typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; } target_t;
 
@@ -47,6 +49,8 @@ static info_t info;
 static char net_pick[33];  // the saved network a Wi-Fi row opened
 static int brightness = 70, volume = 60;
 static bool sounds_on = true;  // a click on every tap
+static bool quiet;             // Som off in the quick access (see play)
+static bool wifi_on = true;
 // Saving power (docs/power.md): the screen's time without use, turning off by itself on the battery (0 = never), and
 // the battery saving of the chip and the radio. The defaults are the Charm's.
 static int screen_s = 30, off_s = 0;
@@ -62,7 +66,8 @@ static void opt_words(char *out, size_t n, int secs);
 static target_t targets[24];
 static int ntargets, pressed = -1;
 
-static struct { bool down, moved, scrolling, held; int x0, y0, x, y, scroll0; uint32_t t0; } touch;
+// `edge`: the drag started at the top (1) or bottom (2) edge and may still become its gesture.
+static struct { bool down, moved, scrolling, held; int edge, x0, y0, x, y, scroll0; uint32_t t0; } touch;
 // Holding - or + repeats it, faster and faster: the next repeat, and how many so far (see hold_step).
 static struct { uint32_t next; int count; } hold;
 static int scroll, scroll_max;  // Settings list offset, px
@@ -85,9 +90,24 @@ static const int POMO_MIN[] = {25, 5, 15};
 
 // ---------------------------------------------------------------- navigation
 
+// With Som off nothing calls: no clicks, notices or approvals. What the person set to ring still does: the timer, the
+// pomodoro, the volume while changing it, and finding the gadget.
+static void play(pk_sound_t s) {
+  if (quiet && (s == PK_SOUND_CLICK || s == PK_SOUND_NOTICE || s == PK_SOUND_ASK)) return;
+  if (host && host->sound) host->sound(s);
+}
+
+static void set_wifi(bool on) {
+  if (wifi_on == on) return;
+  wifi_on = on;
+  if (host && host->save) host->save("wifi_on", on);
+  if (host && host->wifi_power) host->wifi_power(on);
+}
+
 // Adding a network keeps the gadget's own network open only while its screen is on; the Painel screen asks the
 // service for a pairing code, and for news often, only while it is on.
 static void entering(screen_t s) {
+  if (s == S_WIFI_ADD) set_wifi(true);  // it needs the radio
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(true);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(true);
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(true);
@@ -126,12 +146,15 @@ static void back(void) {
   else if (page) page = 0;
 }
 
-static void home(void) {
+// To Home (page 0) or an app page, closing every screen on the way.
+static void to_page(int p) {
   hold_save();
   if (message_holds()) return;
-  leaving(screen);
-  depth = 0, screen = S_PAGER, page = 0, pressed = -1;
+  for (leaving(screen); depth; depth--) leaving(stack[depth - 1]);
+  screen = S_PAGER, page = p, pressed = -1;
 }
+
+static void home(void) { to_page(0); }
 
 static void show_toast(const char *text, const char *icon, uint32_t now) {
   snprintf(toast.text, sizeof toast.text, "%s", text);
@@ -173,12 +196,12 @@ static void run_clocks(uint32_t now) {
   }
   if (tm_.st == T_DONE && (tm_.rang == 0 || now - tm_.rang >= 3000)) {
     tm_.rang = now;
-    if (host && host->sound) host->sound(PK_SOUND_ALARM);
+    play(PK_SOUND_ALARM);
   }
   if (pomo.running && now >= pomo.end) {
     pomo_next(now);
     pk_ui_wake(now);
-    if (host && host->sound) host->sound(PK_SOUND_DONE);
+    play(PK_SOUND_DONE);
     show_toast(pomo.phase == P_FOCUS ? "Hora de focar" : "Hora da pausa", "timer", now);
   }
 }
@@ -611,6 +634,54 @@ static void scr_apps(pk_fb_t *fb, const pk_ui_status_t *st, int p) {
   }
 }
 
+// The quick access: a drag down from the top edge, over any screen; the grip at the bottom drags it away. A switch is
+// yellow when on; the others open their screen. Square: tiles, as the apps. Round: icons in a circle, as the apps,
+// around the time and the battery.
+static void scr_quick(pk_fb_t *fb, const pk_ui_status_t *st) {
+  const struct { const char *label, *icon; bool toggle, on; action_t act; int arg; } Q[] = {
+      {"Wi-Fi", wifi_on ? "wifi" : "wifi-off", true, wifi_on, A_WIFI, 0},
+      {"Som", quiet ? "bell-off" : "bell", true, !quiet, A_QUIET, 0},
+      {"Economia", "battery-half", true, saver, A_SAVER, 0},
+      {"Brilho", "brightness", false, false, A_OPEN, S_BRIGHT},
+      {"Volume", volume ? "speaker" : "mute", false, false, A_OPEN, S_VOLUME},
+      {"Ajustes", "settings", false, false, A_OPEN, S_SETTINGS}};
+  if (!L.round) status_bar(fb, st);
+  for (int i = 0; i < 6; i++) {
+    if (L.round) {
+      float a = (-120 + i * 60) * 0.017453293f;
+      int cx = W / 2 + (int)lroundf(P(130) * cosf(a)), cy = H / 2 + (int)lroundf(P(124) * sinf(a));
+      int w = P(92), h = P(84), x = cx - w / 2, y = cy - P(42);
+      if (is_pressed(x, y)) pk_notched(fb, x, y, w, h, C(GRAPHITE), 6);
+      const pk_art_t *art = pk_icon(Q[i].icon);
+      pk_art(fb, art, cx - art->w * D(5) / 2, cy - P(31), D(5), !Q[i].toggle ? C(PAPER) : Q[i].on ? C(YELLOW) : C(DIM));
+      pk_text(fb, Q[i].label, cx, cy + P(33), FONT(14_600), Q[i].toggle && !Q[i].on ? C(DIM) : C(PAPER), PK_CENTER);
+      target(x, y, w, h, Q[i].act, Q[i].arg);
+    } else {
+      int w = P(66), h = P(61), x = MARGIN + i % 3 * (w + P(9)), y = P(34) + i / 3 * P(92);
+      pk_notched(fb, x, y, w, h, is_pressed(x, y) ? C(RAISED) : Q[i].on ? C(YELLOW) : C(GRAPHITE), 6);
+      pk_art(fb, pk_icon(Q[i].icon), x + (w - ICON * D(3)) / 2, y + (h - ICON * D(3)) / 2, D(3),
+             Q[i].on && !is_pressed(x, y) ? C(LEAD) : C(PAPER));
+      pk_text(fb, Q[i].label, x + w / 2, y + h + P(17), FONT(14_600), C(PAPER), PK_CENTER);
+      target(x, y, w, h + P(22), Q[i].act, Q[i].arg);
+    }
+  }
+  if (L.round) {
+    char t[16];
+    if (st->time_ok) snprintf(t, sizeof t, "%02d:%02d", st->hour, st->min);
+    else snprintf(t, sizeof t, "--:--");
+    pk_ptext(fb, t, W / 2, H / 2 - P(28), D(4), C(PAPER), PK_CENTER);
+    const char *bat = battery_icon(st);
+    if (bat) {
+      t[0] = 0;
+      if (st->battery >= 0) snprintf(t, sizeof t, "%d%%", st->battery);
+      int side = ICON * D(2), tw = t[0] ? P(7) + pk_text_width(t, FONT(17_600)) : 0, x = (W - side - tw) / 2;
+      pk_art(fb, pk_icon(bat), x, H / 2 + P(12), D(2), C(PAPER));
+      pk_text(fb, t, x + side + P(7), H / 2 + P(27), FONT(17_600), C(SILVER), PK_LEFT);
+    }
+  }
+  pk_rect(fb, W / 2 - P(18), H - ALT(P(12), P(20)), P(36), P(3), C(DIM));
+}
+
 // A row opens a screen, or is a switch (`toggle`: the action that flips it).
 typedef struct { const char *label, *icon; screen_t opens; action_t toggle; } srow_t;
 static const srow_t SETTINGS[] = {{"Wi-Fi", "wifi", S_WIFI, A_NONE},
@@ -653,7 +724,8 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
     const char *value = NULL;
     uint16_t vc = C(SILVER);
     if (SETTINGS[i].opens == S_WIFI)
-      value = st->wifi == PK_WIFI_CONNECTED ? st->ssid : st->wifi == PK_WIFI_CONNECTING ? "Conectando" : "Sem rede";
+      value = st->wifi == PK_WIFI_CONNECTED ? st->ssid : st->wifi == PK_WIFI_CONNECTING ? "Conectando"
+              : st->wifi == PK_WIFI_OFF ? "Desligado" : "Sem rede";
     else if (SETTINGS[i].opens == S_BRIGHT) snprintf(v, sizeof v, "%d%%", brightness), value = v;
     else if (SETTINGS[i].opens == S_VOLUME) snprintf(v, sizeof v, "%d%%", volume), value = v;
     else if (SETTINGS[i].opens == S_ABOUT) value = st->version;
@@ -685,17 +757,20 @@ static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
   uint16_t sc = C(PAPER);
   if (st->wifi == PK_WIFI_CONNECTED) state = "Conectado", icon = "wifi", sc = C(YELLOW);
   else if (st->wifi == PK_WIFI_CONNECTING) state = "Conectando…", icon = "wifi-searching";
+  else if (st->wifi == PK_WIFI_OFF) state = "Wi-Fi desligado";
   else if (!st->saved) state = "Nenhuma rede";
   char buf[96];
   const char *why = NULL;
   if (st->wifi == PK_WIFI_FAILED && st->wifi_why[0]) why = st->wifi_why;
+  else if (st->wifi == PK_WIFI_OFF) why = "Avisos e aprovações não chegam. Toque acima para ligar.";
   else if (!st->saved) why = "Toque em Adicionar rede e siga os passos no celular.";
   int why_h = why ? P(20) * 3 + P(8) : 0;  // up to three lines
   int content = ROW_STEP + P(22) + (st->saved + 1) * ROW_STEP + why_h + LIST_END;
   list_begin(fb, content);
   int y = LIST_Y - scroll;
   // The state in a card of its own; names never share a line with another text.
-  row_in(fb, y, state, sc, icon, C(PAPER), NULL, 0, false, A_NONE, 0);
+  if (st->wifi == PK_WIFI_OFF) row_toggle(fb, y, state, icon, false, A_WIFI);
+  else row_in(fb, y, state, sc, icon, C(PAPER), NULL, 0, false, A_NONE, 0);
   y += ROW_STEP;
   if (why) {
     int x, w;
@@ -1019,7 +1094,7 @@ static void find_check(const pk_cloud_t *cl, uint32_t now) {
   if (now - find.since >= FIND_FOR_MS) return find_stop("timeout");
   if (now - find.rung >= FIND_RING_MS) {
     find.rung = now;
-    if (host && host->sound) host->sound(PK_SOUND_FIND);
+    play(PK_SOUND_FIND);
   }
 }
 
@@ -1056,7 +1131,7 @@ static void message_check(const pk_cloud_t *cl, uint32_t now) {
   if (screen == S_MESSAGE && shown.id[0]) {
     if (shown.urgent && announced.rings < URGENT_RINGS && now - announced.rang >= URGENT_EVERY_MS) {
       announced.rings++, announced.rang = now;
-      if (host && host->sound) host->sound(PK_SOUND_NOTICE);
+      play(PK_SOUND_NOTICE);
     }
     return;
   }
@@ -1067,7 +1142,7 @@ static void message_check(const pk_cloud_t *cl, uint32_t now) {
   if (strcmp(announced.id, shown.id)) {
     snprintf(announced.id, sizeof announced.id, "%s", shown.id);
     announced.rings = 1, announced.rang = now;
-    if (host->sound) host->sound(shown.ask ? PK_SOUND_ASK : PK_SOUND_NOTICE);
+    play(shown.ask ? PK_SOUND_ASK : PK_SOUND_NOTICE);
   }
 }
 
@@ -1310,7 +1385,7 @@ static void step(int by) {
     if (volume < 0) volume = 0;
     if (volume > 100) volume = 100;
     if (host && host->set_volume) host->set_volume(volume);
-    if (host && host->sound) host->sound(PK_SOUND_TICK);
+    play(PK_SOUND_TICK);
   } else if (screen == S_SCREEN_TIME || screen == S_AUTO_OFF) {
     bool scr = screen == S_SCREEN_TIME;
     const int *opts = scr ? SCREEN_OPTS : OFF_OPTS;
@@ -1352,7 +1427,7 @@ static void hold_step(uint32_t now) {
     by = by > 0 ? (m / size + 1) * size - m : (m - 1) / size * size - m;
   }
   step(by);
-  if (screen != S_VOLUME && sounds_on && host && host->sound) host->sound(PK_SOUND_CLICK);  // Volume plays its own
+  if (screen != S_VOLUME && sounds_on) play(PK_SOUND_CLICK);  // Volume plays its own
   touch.held = true, hold.count++;
   hold.next = now + (screen == S_SCREEN_TIME || screen == S_AUTO_OFF ? 450 : screen == S_TIMER ? 150 : 200);
 }
@@ -1376,6 +1451,18 @@ static void act(const target_t *t, uint32_t now) {
     case A_SOUNDS:
       sounds_on = !sounds_on;
       if (host && host->save) host->save("sounds", sounds_on);
+      break;
+    case A_WIFI:
+      set_wifi(!wifi_on);
+      if (!wifi_on)  // adding a network under this one ended with the radio
+        for (int i = 0; i < depth; i++)
+          if (stack[i] == S_WIFI_ADD) leaving(S_WIFI_ADD), stack[i] = S_WIFI;
+      show_toast(wifi_on ? "Wi-Fi ligado" : "Wi-Fi desligado", wifi_on ? "wifi" : "wifi-off", now);
+      break;
+    case A_QUIET:
+      quiet = !quiet;
+      if (host && host->save) host->save("quiet", quiet);
+      show_toast(quiet ? "Só timer e pomodoro tocam" : "Som ligado", quiet ? "bell-off" : "bell", now);
       break;
     case A_MSG: {
       bool ask = shown.ask;
@@ -1442,6 +1529,27 @@ toggle_pomo:
   }
 }
 
+// The edge a finger came down on: 1 the top, 2 the bottom, 0 none. On a round screen the edge is the circle's.
+#define EDGE P(24)  // about 2.8 mm
+static int edge_at(int x, int y) {
+  int in = 0;
+  if (L.round) {
+    int dx = x - W / 2, d = W * W / 4 - dx * dx;
+    in = H / 2 - (d > 0 ? (int)sqrtf((float)d) : 0);
+  }
+  return y < in + EDGE ? 1 : y >= H - in - EDGE ? 2 : 0;
+}
+
+// Down from the top edge: the quick access, over any screen. Up from the bottom edge: the apps, or, on the quick
+// access, back to where it was opened. An approval waits for its answer, and a ringing timer for its button.
+static void edge_gesture(int edge) {
+  pressed = -1;
+  if ((screen == S_MESSAGE && shown.ask) || (screen == S_TIMER && tm_.st == T_DONE)) return;
+  if (edge == 1 && screen != S_QUICK) go(S_QUICK);
+  else if (edge == 2 && screen == S_QUICK) back();
+  else if (edge == 2) to_page(1);
+}
+
 static int hit(int x, int y) {
   for (int i = ntargets - 1; i >= 0; i--)  // the last drawn is on top
     if (x >= targets[i].x && x < targets[i].x + targets[i].w && y >= targets[i].y && y < targets[i].y + targets[i].h)
@@ -1461,7 +1569,8 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     return;
   }
   if (down && !touch.down) {
-    touch = (typeof(touch)){.down = true, .x0 = x, .y0 = y, .x = x, .y = y, .t0 = now, .scroll0 = scroll};
+    touch = (typeof(touch)){.down = true, .x0 = x, .y0 = y, .x = x, .y = y, .t0 = now, .scroll0 = scroll,
+                              .edge = edge_at(x, y)};
     pressed = hit(x, y);
     hold.next = now + HOLD_FIRST_MS, hold.count = 0;
     return;
@@ -1471,9 +1580,15 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     int dx = x - touch.x0, dy = y - touch.y0;
     if (!touch.moved && (dx * dx + dy * dy > TOUCH_SLOP * TOUCH_SLOP)) {
       touch.moved = true, pressed = -1;
-      touch.scrolling = (screen == S_SETTINGS || screen == S_WIFI || screen == S_MESSAGE) && (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
+      int along = touch.edge == 1 ? dy : -dy;
+      if (along <= (dx < 0 ? -dx : dx)) touch.edge = 0;  // not into the screen: a common drag
+      touch.scrolling = !touch.edge && (screen == S_SETTINGS || screen == S_WIFI || screen == S_MESSAGE) && (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
     }
     if (touch.scrolling) scroll = touch.scroll0 - dy;
+    if (touch.moved && touch.edge && !touch.held && (touch.edge == 1 ? dy : -dy) > SWIPE_MIN) {
+      edge_gesture(touch.edge);
+      touch.down = false, swallow = true;  // the rest of this drag does nothing
+    }
     return;
   }
   if (!touch.down) return;
@@ -1490,7 +1605,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
       // A click for every tap that does something; Volume's steps play their own tone at the new volume instead.
       bool own_tone = t.act == A_STEP && screen == S_VOLUME;
       act(&t, now);
-      if (sounds_on && !own_tone && t.act != A_NONE && host && host->sound) host->sound(PK_SOUND_CLICK);
+      if (sounds_on && !own_tone && t.act != A_NONE) play(PK_SOUND_CLICK);
     }
   } else if (!touch.scrolling && adx > SWIPE_MIN && adx > ady) {
     if (screen == S_PAGER) {
@@ -1530,6 +1645,9 @@ void pk_ui_init(const pk_ui_host_t *h, const pk_panel_t *panel, int bright, int 
     if (opt_index(SCREEN_OPTS, NOPTS(SCREEN_OPTS), sc) >= 0) screen_s = sc;  // else not a choice: the default
     if (opt_index(OFF_OPTS, NOPTS(OFF_OPTS), off) >= 0) off_s = off;
     saver = host->load("saver", saver);
+    quiet = host->load("quiet", quiet);
+    wifi_on = host->load("wifi_on", wifi_on);
+    if (!wifi_on && host->wifi_power) host->wifi_power(false);
   }
 }
 
@@ -1566,6 +1684,7 @@ bool pk_ui_tick(uint32_t now) {
   for (const char *p = st.cloud.owner; *p; p++) k = hash(k, (uint8_t)*p);
   for (const char *p = st.cloud.why; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
+  k = hash(k, wifi_on), k = hash(k, quiet);
   k = hash(k, (uint32_t)screen_s), k = hash(k, (uint32_t)off_s), k = hash(k, saver);
   k = hash(k, toast.text[0] && now < toast.until);
   k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
@@ -1600,6 +1719,7 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
       else scr_apps(fb, &st, page - 1);
       if (!L.round || page == 0) page_dots(fb, PAGES, page, ALT(P(228), P(312)));
       break;
+    case S_QUICK: scr_quick(fb, &st); break;
     case S_SETTINGS: scr_settings(fb, &st); break;
     case S_WIFI: scr_wifi(fb, &st); break;
     case S_WIFI_NET: scr_wifi_net(fb, &st); break;
@@ -1636,7 +1756,8 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"stopwatch", S_STOPWATCH, 0, true}, {"timer", S_TIMER, 0, true},          {"pomodoro", S_POMODORO, 0, true},
     {"notices", S_NOTICES, 0, true},     {"assistant", S_INFO, 0, true},       {"wifi-add", S_WIFI_ADD, 0, true},
     {"cloud", S_CLOUD, 0, true},         {"update", S_UPDATE, 0, true},        {"screen-time", S_SCREEN_TIME, 0, true},
-    {"auto-off", S_AUTO_OFF, 0, true},   {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
+    {"auto-off", S_AUTO_OFF, 0, true},   {"quick", S_QUICK, 0, true},
+    {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
     {"message", S_MESSAGE, 0, false}};
 
 bool pk_ui_open(const char *name, uint32_t now) {

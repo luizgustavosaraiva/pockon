@@ -45,7 +45,9 @@ static int fake_qr(const char *text, uint8_t *m, int max) {
 
 static int rings, notice_sounds, ask_sounds;
 static char found_how[12];
+static int clicks;
 static void sound(pk_sound_t s) {
+  clicks += s == PK_SOUND_CLICK;
   rings += s == PK_SOUND_FIND, notice_sounds += s == PK_SOUND_NOTICE, ask_sounds += s == PK_SOUND_ASK;
 }
 
@@ -76,11 +78,13 @@ static pk_power_t power;
 static int offs;  // times the core asked to turn off
 static void on_power(const pk_power_t *p) { power = *p; }
 static void power_off(void) { offs++; }
+static int radio = 1;
+static void wifi_power(bool on) { radio = on; }
 static int saves, saved_bright;
 static void save_setting(const char *key, int v) {
   if (!strcmp(key, "bright")) saves++, saved_bright = v;
 }
-static const pk_ui_host_t HOST = {.save = save_setting, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
+static const pk_ui_host_t HOST = {.save = save_setting, .wifi_power = wifi_power, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
                                   .message_done = message_done};
 
@@ -154,6 +158,13 @@ static void tap(spot_t s, uint32_t t) {
   pk_ui_touch(true, panel->round ? SPOT[s].rx : SPOT[s].x, panel->round ? SPOT[s].ry : SPOT[s].y, t);
   pk_ui_touch(false, 0, 0, t + 50);
 }
+// A drag straight up or down, in small moves as a finger makes; `x` and the heights in parts of 240.
+static void drag(int x, int y0, int y1, uint32_t t) {
+  for (int k = 0; k <= 10; k++)
+    pk_ui_touch(true, x * panel->w / 240, (y0 + (y1 - y0) * k / 10) * panel->h / 240, t + k * 15);
+  pk_ui_touch(false, 0, 0, t + 170);
+}
+#define ON(name) EXPECT(!strcmp(pk_ui_screen_name(), name), "line %d: on %s, not %s", __LINE__, pk_ui_screen_name(), name)
 // A finger down the middle of the screen, at a height of the square panel.
 static void slide(int y, uint32_t t) { pk_ui_touch(true, panel->w / 2, y * panel->h / 240, t); }
 
@@ -203,9 +214,9 @@ int main(int argc, char **argv) {
   pk_ui_open("home", 0), draw(&fb, 0), save(&fb, dir, "home-update");
   // The Atualizar row, scrolled into view as a finger does.
   pk_ui_open("settings", 0), draw(&fb, 0);
-  slide(230, 0), slide(130, 50), slide(45, 100);
+  slide(210, 0), slide(130, 50), slide(45, 100);
   pk_ui_touch(false, 0, 0, 150);
-  slide(230, 200), slide(130, 250), slide(45, 300);
+  slide(210, 200), slide(130, 250), slide(45, 300);
   draw(&fb, 300), save(&fb, dir, "settings-update"), pk_ui_touch(false, 0, 0, 350);
   pk_ui_open("update", 0), draw(&fb, 0), save(&fb, dir, "update-available");
   cloud.update = PK_UPDATE_DOWNLOADING, cloud.update_pct = 42;
@@ -261,6 +272,8 @@ int main(int argc, char **argv) {
     EXPECT(ask_sounds == 1, "an approval has its own sound");
     pk_ui_button(PK_BTN_BACK, m + 1100), pk_ui_button(PK_BTN_HOME, m + 1200);
     EXPECT(!strcmp(pk_ui_screen_name(), "message"), "an approval waits for a choice");
+    drag(120, 4, 100, m + 1100), drag(120, 236, 150, m + 1150);
+    EXPECT(!strcmp(pk_ui_screen_name(), "message") && inbox_n == 1, "no gesture closes or covers an approval");
     draw(&fb, m + 1300), tap(RIGHT_BTN, m + 1300);
     EXPECT(!strcmp(done_id, "a1") && done_choice == 1, "Aprovar answers 1");
     pk_ui_tick(m + 1400), draw(&fb, m + 1400), save(&fb, dir, "approval-answered");
@@ -325,6 +338,50 @@ int main(int argc, char **argv) {
       }
       EXPECT(pk_ui_timer_minutes() == 5, "taps still go one by one: %d", pk_ui_timer_minutes());
     }
+  }
+  // The edge gestures, on every kind of screen, and the quick access.
+  {
+    uint32_t g = 65000;
+    pk_ui_open("home", g), draw(&fb, g);
+    drag(120, 4, 100, g), draw(&fb, g + 200), save(&fb, dir, "quick-open");
+    ON("quick");
+    drag(120, 4, 100, g += 1000);  // again: it is already there
+    drag(120, 236, 150, g += 1000);
+    ON("home");  // closed, back to where it was opened
+    drag(120, 236, 150, g += 1000);
+    ON("apps1");
+    pk_ui_open("settings", g += 1000), draw(&fb, g), drag(120, 200, 90, g), draw(&fb, g);
+    ON("settings");  // a scroll that starts away from the edge stays a scroll
+    drag(120, 4, 100, g += 1000);
+    ON("quick");
+    pk_ui_button(PK_BTN_BACK, g += 1000);
+    ON("settings");
+    drag(120, 236, 150, g += 1000);
+    ON("apps1");
+    pk_ui_open("timer", g += 1000), draw(&fb, g), drag(120, 70, 160, g);
+    ON("timer");  // down, but not from the edge
+    drag(120, 4, 23, g += 1000);
+    ON("timer");  // too short
+    // Its switches: Wi-Fi off and on, Som. The places are the design's: the first and second of the first row.
+    int wx = panel->round ? 154 : 45, wy = panel->round ? 103 : 64, sx = panel->round ? 312 : 120;
+    pk_ui_open("quick", g += 1000), draw(&fb, g);
+    pk_ui_touch(true, wx, wy, g), pk_ui_touch(false, 0, 0, g + 50);
+    EXPECT(!radio, "Wi-Fi did not turn off");
+    draw(&fb, g + 100);
+    int before = clicks;
+    pk_ui_touch(true, sx, wy, g + 200), pk_ui_touch(false, 0, 0, g + 250);
+    EXPECT(clicks == before, "Som off still clicks");
+    draw(&fb, g + 6000), save(&fb, dir, "quick-off");
+    pk_ui_touch(true, sx, wy, g + 6100), pk_ui_touch(false, 0, 0, g + 6150);
+    EXPECT(clicks == before + 1, "Som on again does not click");
+    pk_ui_touch(true, wx, wy, g + 6200), pk_ui_touch(false, 0, 0, g + 6250);
+    EXPECT(radio, "Wi-Fi did not turn on");
+    // Adding a network turns the radio on by itself.
+    draw(&fb, g + 7000), pk_ui_touch(true, wx, wy, g + 7000), pk_ui_touch(false, 0, 0, g + 7050);
+    EXPECT(!radio, "Wi-Fi did not turn off again");
+    pk_ui_open("wifi-add", g + 8000);
+    EXPECT(radio, "adding a network left the radio off");
+    pk_ui_open("home", g + 9000);
   }
   // A hold is saved once at its end, also when a button takes the screen away in the middle of it.
   for (int button = 0; button < 2; button++) {

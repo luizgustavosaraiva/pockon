@@ -26,6 +26,7 @@ prévia é a tela do gadget, pixel por pixel.
 | [`round.py`](../design/round.py) | as telas de referência num painel redondo, com os mesmos componentes |
 | [`firmware.py`](../design/firmware.py) | todas as telas como o próprio firmware desenha, nos dois formatos ([abaixo](#o-que-o-firmware-desenha)) |
 | [`pages/round/`](../design/pages/round) | a página em que as telas redondas foram aprovadas |
+| [`gestures.py`](../design/gestures.py) | o acesso rápido e os gestos das bordas, nos dois formatos |
 | [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | a página de configuração que o gadget serve ([página de configuração](setup-page.pt-BR.md)) |
 
 Gerar: `python3 design/build.py` (precisa de `rsvg-convert` e ImageMagick) grava cada tela em `design/out/` no
@@ -124,8 +125,25 @@ Tela apaga e Desligamento.
 - **Escolher um tempo** (Tela apaga, Desligamento): o layout do Brilho, o tempo em fonte de pixel, um segmento por
   opção, menos e mais. Veja [Economia de energia](power.pt-BR.md).
 
-- **Navegação:** deslizar para os lados passa entre o Início e as páginas de apps; tocar abre; `<` ou deslizar da
-  borda esquerda volta. No máximo uma ação amarela por tela.
+- **Navegação:** deslizar para os lados passa entre o Início e as páginas de apps; tocar abre; `<` ou deslizar para a
+  direita volta. No máximo uma ação amarela por tela. Os gestos das bordas, em todas as telas e placas:
+
+  | Arrastar | O que faz |
+  |---|---|
+  | da borda de baixo para cima | vai para os apps |
+  | da borda de cima para baixo | abre o acesso rápido |
+  | da borda de baixo para cima, no acesso rápido | fecha: volta para a tela em que ele foi aberto |
+
+  A borda tem uns 2,8 mm (a do círculo, na tela redonda); um arrasto que começa mais para dentro rola a lista como
+  antes. Uma aprovação que espera resposta e um timer tocando ficam: nenhum gesto fecha ou cobre os dois.
+- **Acesso rápido:** Wi-Fi, Som e Economia são interruptores, amarelos quando ligados; Brilho, Volume e Ajustes abrem a
+  tela de cada um. Quadrada: blocos. Redonda: ícones em círculo em volta da hora e da bateria. Som desligado cala
+  cliques, avisos e aprovações; o timer, o pomodoro e encontrar o gadget ainda tocam. Com o Wi-Fi desligado, avisos e
+  aprovações não chegam: a tela de Wi-Fi diz isso, e adicionar uma rede liga de novo. O Bluetooth ganha o interruptor
+  dele quando o firmware tiver Bluetooth.
+
+![Os gestos das bordas e o acesso rápido](../design/preview/gestures.png)
+
 - **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Lembretes, Ajustes, Lanterna, Relógio.
 - **Conectar por QR:** o gadget abre uma rede própria e mostra um QR; o celular entra nela e abre a
   [página de configuração](setup-page.pt-BR.md).

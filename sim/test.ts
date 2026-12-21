@@ -32,6 +32,7 @@ const SPOT = {
   ok: spot([120, 197], [233, 345]),
   minus: spot([60, 200], [70, 232]),
   plus: spot([180, 200], [396, 232]),
+  quickWifi: spot([45, 64], [154, 103]),
   secondRow: spot([120, 137], [233, 210]),
 };
 const out = resolve(arg("out", join(here, "out", board)));
@@ -243,6 +244,22 @@ await step("sem Wi-Fi a tela diz por quê, e volta sozinha", async () => {
   await shot("cloud-offline");
   await sim("/api/wifi", { on: true });
   await until("voltar", state, (s) => s.cloud.state === "paired", 10000);
+});
+
+await step("o acesso rápido desliga o Wi-Fi do gadget, a tela diz por quê, e liga de novo", async () => {
+  await sim("/api/open", { screen: "quick" });
+  await Bun.sleep(100);
+  await sim("/api/tap", SPOT.quickWifi);
+  await until("offline", state, (s) => s.cloud.state === "offline", 5000);
+  await shot("quick-wifi-off");
+  await sim("/api/open", { screen: "wifi" });
+  await Bun.sleep(100);
+  await shot("wifi-off");
+  await sim("/api/open", { screen: "quick" });
+  await Bun.sleep(100);
+  await sim("/api/tap", SPOT.quickWifi);
+  await until("voltar", state, (s) => s.cloud.state === "paired", 10000);
+  await sim("/api/open", { screen: "home" });
 });
 
 await step("uma versão nova aparece no gadget e no painel", async () => {

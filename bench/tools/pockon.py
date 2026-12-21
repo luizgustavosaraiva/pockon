@@ -24,6 +24,8 @@ from screenshot import rgb565_to_ppm, shot_on, write_image  # noqa: E402
 DRAGS = {  # in parts of the screen's width and height
     "scroll down": (.5, .8, .5, .25),  # the finger goes up: the list shows what is below
     "scroll up": (.5, .25, .5, .8),
+    "edge down": (.5, .02, .5, .5),  # the quick access
+    "edge up": (.5, .98, .5, .5),  # the apps
     "swipe left": (.83, .5, .17, .5),  # the next Home page
     "swipe right": (.17, .5, .83, .5),
 }

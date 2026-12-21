@@ -44,6 +44,8 @@ static EventGroupHandle_t ev;
 #define PAUSE BIT3  // the setup is trying a network: leave the station alone
 #define TRY BIT4    // a network from the phone waits to be tried
 
+static volatile bool radio_off;  // asked by net_power; station_task turns the radio off and on
+
 static network_t trying;  // the network the phone sent
 static QueueHandle_t setup_q;  // opens and closes the setup (setup_task)
 typedef enum { SETUP_OPEN, SETUP_CLOSE, SETUP_DONE } setup_cmd_t;
@@ -110,6 +112,11 @@ void net_forget(const char *ssid) {
     }
   store();
   xSemaphoreGive(lock);
+  xEventGroupSetBits(ev, KICK | DOWN);
+}
+
+void net_power(bool on) {
+  radio_off = !on;
   xEventGroupSetBits(ev, KICK | DOWN);
 }
 
@@ -213,6 +220,19 @@ static void station_task(void *arg) {
       continue;
     }
     xEventGroupClearBits(ev, KICK);
+    if (radio_off) {
+      wifi_ps_type_t ps;
+      esp_wifi_get_ps(&ps);
+      esp_wifi_disconnect();
+      esp_wifi_stop();
+      set_state(PK_WIFI_OFF, "", NULL);
+      printf("UI wifi: off\n");
+      while (radio_off) xEventGroupWaitBits(ev, KICK, true, false, portMAX_DELAY);
+      esp_wifi_start();
+      esp_wifi_set_ps(ps);
+      printf("UI wifi: on\n");
+      i = 0;
+    }
     xSemaphoreTake(lock, portMAX_DELAY);
     int n = saved_n;
     network_t one = n ? saved[i % n] : (network_t){0};

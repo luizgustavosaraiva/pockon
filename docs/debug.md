@@ -57,7 +57,7 @@ python3 bench/tools/pockon.py "open settings; scroll down; shot settings.png 2; 
 ```
 
 Besides the console's commands it has `shot <file> [scale]` (PNG, scale 2 doubles the pixels), `scroll up|down`,
-`swipe left|right` and `wait <ms>`. `--port` picks another port (default `/dev/ttyACM0`). `bench/tools/screenshot.py`
+`swipe left|right`, `edge up|down` and `wait <ms>`. `--port` picks another port (default `/dev/ttyACM0`). `bench/tools/screenshot.py`
 takes only a screenshot.
 
 The positions to tap are in the design system's screens (`design/export/screens/`, 240×240; `design/export/round/`, 466×466) and in the simulator

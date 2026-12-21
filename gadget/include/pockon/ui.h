@@ -8,7 +8,7 @@
 #include "pockon/gfx.h"
 #include "pockon/layout.h"
 
-typedef enum { PK_WIFI_NONE, PK_WIFI_CONNECTING, PK_WIFI_CONNECTED, PK_WIFI_FAILED } pk_wifi_state_t;
+typedef enum { PK_WIFI_NONE, PK_WIFI_CONNECTING, PK_WIFI_CONNECTED, PK_WIFI_FAILED, PK_WIFI_OFF } pk_wifi_state_t;
 
 #define PK_WIFI_MAX 5  // networks the gadget remembers
 
@@ -138,6 +138,7 @@ typedef struct {
   void (*save)(const char *key, int value);  // remembers a setting across restarts
   int (*load)(const char *key, int fallback);  // a setting saved with `save`, or `fallback`
   void (*power)(const pk_power_t *p);         // what the screen, the chip and the radio may do now (see above)
+  void (*wifi_power)(bool on);              // the radio on (it is at start) or off; the core remembers the choice
   void (*wifi_setup)(bool on);              // opens or closes the gadget's own network for adding one
   void (*wifi_forget)(const char *ssid);
   void (*cloud_pairing)(bool on);           // the Painel screen is open: ask the service for a code, and often

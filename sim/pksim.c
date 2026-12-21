@@ -92,9 +92,9 @@ static void save_setting(const char *key, int value) {
 // ---------------------------------------------------------------- the network: a Wi-Fi switch on the page
 
 #define SIM_SSID "Rede do simulador"
-static volatile bool wifi_on = true, wifi_saved = true;
+static volatile bool wifi_on = true, wifi_saved = true, radio_on = true;  // the page's switch, a network, the gadget's own
 
-bool pk_port_online(void) { return wifi_on && wifi_saved; }
+bool pk_port_online(void) { return wifi_on && wifi_saved && radio_on; }
 void *pk_port_big(size_t size) { return calloc(1, size); }
 int pk_port_wifi_rssi(void) { return pk_port_online() ? -48 : 0; }
 
@@ -334,6 +334,8 @@ static void ui_status(pk_ui_status_t *st) {
     st->wifi = PK_WIFI_CONNECTED;
     snprintf(st->ssid, sizeof st->ssid, "%s", SIM_SSID);
     snprintf(st->ip, sizeof st->ip, "127.0.0.1");
+  } else if (!radio_on) {
+    st->wifi = PK_WIFI_OFF;
   } else if (wifi_saved) {
     st->wifi = PK_WIFI_FAILED;
     snprintf(st->wifi_why, sizeof st->wifi_why, "O Wi-Fi do simulador está desligado na página. Ligue para conectar.");
@@ -378,6 +380,7 @@ static void power_off(void) {
   sounds_n = 0;
 }
 
+static void ui_wifi_power(bool on) { radio_on = on; }
 static void ui_wifi_setup(bool on) { (void)on; }
 static void ui_wifi_forget(const char *ssid) {
   if (!strcmp(ssid, SIM_SSID)) wifi_saved = false;
@@ -385,7 +388,7 @@ static void ui_wifi_forget(const char *ssid) {
 
 static const pk_ui_host_t HOST = {
     .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound,
-    .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget,
+    .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_power = ui_wifi_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget,
     .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
     .message = pk_cloud_message, .message_done = pk_cloud_message_done,
     .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};

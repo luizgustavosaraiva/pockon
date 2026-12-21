@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""PROPOSAL, not approved yet: the quick access screen (a drag down from the top edge) and the edge gestures, on both
-shapes. Nothing in the firmware follows this until it is approved. Run: python3 design/gestures.py (writes
+"""The quick access screen (a drag down from the top edge) and the edge gestures, on both
+shapes (approved on 2026-12-21). Run: python3 design/gestures.py (writes
 design/preview/gestures.png)."""
 import math, pathlib, subprocess, tempfile
 
@@ -11,7 +11,7 @@ from tokens import COLOR as C
 
 # name, icon, its icon when off, on or None (None: opens a screen)
 ITEMS = [("Wi-Fi", "wifi", "wifi-off", True), ("Som", "bell", "bell-off", True),
-         ("Economia", "battery-half", "battery-half", False), ("Brilho", "brightness", None, None),
+         ("Economia", "battery-half", "battery-half", True), ("Brilho", "brightness", None, None),
          ("Volume", "speaker", None, None), ("Ajustes", "settings", None, None)]
 
 

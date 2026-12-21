@@ -58,7 +58,7 @@ python3 bench/tools/pockon.py "open settings; scroll down; shot ajustes.png 2; t
 ```
 
 Além dos comandos do console, ela tem `shot <arquivo> [escala]` (PNG, escala 2 dobra os pixels), `scroll up|down`,
-`swipe left|right` e `wait <ms>`. `--port` escolhe outra porta (padrão `/dev/ttyACM0`). `bench/tools/screenshot.py`
+`swipe left|right`, `edge up|down` e `wait <ms>`. `--port` escolhe outra porta (padrão `/dev/ttyACM0`). `bench/tools/screenshot.py`
 só tira o print.
 
 As posições para tocar estão nas telas do design system (`design/export/screens/`, 240×240; `design/export/round/`, 466×466) e no simulador (`sim/`),
