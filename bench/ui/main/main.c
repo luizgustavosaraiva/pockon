@@ -28,6 +28,7 @@
 #include "esp_lcd_panel_st7789.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
+#include "esp_pm.h"
 #include "esp_sleep.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -92,6 +93,7 @@ static esp_codec_dev_handle_t speaker;
 static int volume = 60, brightness = 70;
 
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+static void fast(bool on);  // the processor at full speed while on (see "saving power")
 
 // ---------------------------------------------------------------- settings
 
@@ -184,13 +186,16 @@ static void backlight_init(void) {
   ESP_ERROR_CHECK(ledc_channel_config(&c));
 }
 
-// The eye sees light about as the square of the duty: 10 % reads dim but readable, 100 % is full.
-static void set_brightness(int pct) {
+// The eye sees light about as the square of the duty: 10 % reads dim but readable, 100 % is full. 0 is dark (the
+// screen off); anything else keeps a little light.
+static void backlight(int pct) {
   uint32_t duty = (uint32_t)(1023 * pct * pct / 10000);
-  if (duty < 12) duty = 12;
+  if (pct > 0 && duty < 12) duty = 12;
   ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
   ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 }
+
+static void set_brightness(int pct) { backlight(pct); }
 
 // ---------------------------------------------------------------- touch (CST816 on the codec's I2C)
 
@@ -280,6 +285,7 @@ static void play_sound(pk_sound_t s, int vol) {
   static int16_t mono[CHUNK];
   if (!vol) return;
   xSemaphoreTake(audio_lock, portMAX_DELAY);
+  fast(true);
   if (codec_on(vol)) {
     uint64_t f = 0;
     for (bool more = true; more; f += CHUNK) {
@@ -287,6 +293,7 @@ static void play_sound(pk_sound_t s, int vol) {
       write_mono(mono);
     }
   }
+  fast(false);
   xSemaphoreGive(audio_lock);
 }
 
@@ -405,6 +412,70 @@ static void console_init(void) {
   xTaskCreatePinnedToCore(console_task, "console", 3072, NULL, 3, NULL, 0);
 }
 
+// ---------------------------------------------------------------- saving power (docs/power.md)
+
+// The core decides (gadget/src/ui.c), this applies. The processor runs between 80 and 240 MHz and goes fast only to
+// draw and play. With the screen off on the battery the chip dozes (light sleep): the Wi-Fi wakes every few beacons to
+// hear the service, so a request from the dashboard still arrives, and a button wakes it at once. The pins that must
+// not change during sleep (the battery latch, the panel, the amplifier, the I2C bus, the touch reset) are held.
+static esp_pm_lock_handle_t awake_lock, fast_lock;
+static volatile bool screen_dark;  // the panel sleeps: nothing is drawn or sent, touch is not read
+static int light_after_push = -1;  // the backlight to turn on once the first frame after waking is on the panel
+
+static void pm_init(void) {
+  esp_pm_config_t pm = {.max_freq_mhz = 240, .min_freq_mhz = 80, .light_sleep_enable = true};
+  if (esp_pm_configure(&pm) != ESP_OK) {
+    printf("UI power: no power management, the processor stays at 240 MHz\n");
+    return;
+  }
+  esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "awake", &awake_lock);
+  esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "fast", &fast_lock);
+  esp_pm_lock_acquire(awake_lock);  // released only to doze
+  static const int keep[] = {PWR_LATCH, LCD_CS, LCD_DC, LCD_RST, LCD_BL, PA_EN, I2C_SDA, I2C_SCL, TOUCH_RST,
+                             BTN_BOOT, BTN_PWR, CHG_STAT};  // the buttons and the charger keep their pull-ups
+  for (int i = 0; i < (int)(sizeof keep / sizeof keep[0]); i++) gpio_sleep_sel_dis(keep[i]);
+  gpio_wakeup_enable(BTN_BOOT, GPIO_INTR_LOW_LEVEL);
+  gpio_wakeup_enable(BTN_PWR, GPIO_INTR_LOW_LEVEL);
+  esp_sleep_enable_gpio_wakeup();
+  printf("UI power: 80-240 MHz, dozing on the battery with the screen off\n");
+}
+
+static void fast(bool on) {
+  if (!fast_lock) return;
+  if (on) esp_pm_lock_acquire(fast_lock);
+  else esp_pm_lock_release(fast_lock);
+}
+
+static void ui_power(const pk_power_t *p) {
+  static pk_power_t was = {.screen = PK_SCREEN_ON, .radio = PK_RADIO_SAVE};
+  static bool dozing;
+  if (p->screen == PK_SCREEN_OFF && !screen_dark) {
+    backlight(0);
+    esp_lcd_panel_disp_sleep(panel, true);
+    screen_dark = true;
+  } else if (p->screen != PK_SCREEN_OFF && screen_dark) {
+    esp_lcd_panel_disp_sleep(panel, false);  // the panel keeps its picture; light comes after the new frame
+    screen_dark = false;
+    light_after_push = p->backlight;
+  } else if (p->screen != PK_SCREEN_OFF) {
+    if (light_after_push >= 0) light_after_push = p->backlight;
+    else backlight(p->backlight);
+  }
+  if (p->doze != dozing && awake_lock) {
+    dozing = p->doze;
+    if (dozing) esp_pm_lock_release(awake_lock);
+    else esp_pm_lock_acquire(awake_lock);
+  }
+  if (p->radio != was.radio || p->screen != was.screen || p->doze != was.doze) {
+    static const wifi_ps_type_t PS[] = {WIFI_PS_NONE, WIFI_PS_MIN_MODEM, WIFI_PS_MAX_MODEM};
+    esp_wifi_set_ps(PS[p->radio]);
+    static const char *const SCREEN[] = {"on", "dim", "off"}, *const RADIO[] = {"awake", "save", "deep"};
+    printf("UI power: screen %s, %s, radio %s, free internal RAM %u bytes\n", SCREEN[p->screen],
+           p->doze ? "dozing" : "awake", RADIO[p->radio], (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  }
+  was = *p;
+}
+
 // ---------------------------------------------------------------- the UI's services
 
 static void ui_status(pk_ui_status_t *st) {
@@ -415,6 +486,7 @@ static void ui_status(pk_ui_status_t *st) {
                          .wday = lt.tm_wday, .mday = lt.tm_mday, .mon = lt.tm_mon,
                          .battery = bat_mv > 1 ? percent_of((int)bat_mv) : -1,
                          .charging = gpio_get_level(CHG_STAT) == 0, .version = VERSION, .board = BOARD};
+  st->usb = st->charging || usb_serial_jtag_is_connected();  // full on a cable: not charging, still on the cable
   net_status(st);
   pk_cloud_status(&st->cloud);
 }
@@ -453,6 +525,12 @@ static void play_boot(pk_boot_mode_t mode) {
 // Turns off like the Charm: the off animation with its sound, then deep sleep with the battery latch held, woken by
 // a press on PWR.
 static void power_off(void) {
+  fast(true);
+  if (screen_dark) {  // turning off by itself after a long time without use: the panel was asleep
+    esp_lcd_panel_disp_sleep(panel, false);
+    screen_dark = false;
+  }
+  backlight(brightness);
   pk_boot_layout_t l = pk_boot_layout(LCD_W, LCD_H);
   pk_boot_render_rows(PK_BOOT_OFF, frame, LCD_W, 0, LCD_H, &l, 0, false);  // the whole logo first
   push_frame(false);
@@ -490,6 +568,7 @@ static void power_off(void) {
 
 static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume,
                                   .sound = ui_sound, .power_off = power_off, .save = save_setting,
+                                  .load = setting, .power = ui_power,
                                   .wifi_setup = net_setup, .wifi_forget = net_forget, .qr = ui_qr,
                                   .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found,
                                   .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};
@@ -524,13 +603,16 @@ void app_main(void) {
   frame_lock = xSemaphoreCreateMutex();
   opens = xQueueCreate(2, 32);
   console_init();
+  pm_init();
   xTaskCreatePinnedToCore(sound_task, "sound", 4096, NULL, 5, NULL, 1);
 
   memset(frame, 0, LCD_W * LCD_H * sizeof(uint16_t));
   push_frame(true);
   ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
   set_brightness(brightness);
+  fast(true);
   play_boot(PK_BOOT_ON);
+  fast(false);
 
   touch_init();
   battery_init();
@@ -546,11 +628,15 @@ void app_main(void) {
 
   uint32_t pwr_down = 0, last_bat = 0;
   bool boot_was = false, held = false;
+  uint32_t last_tick = 0;
   for (bool first = true;; first = false) {
     uint32_t now = now_ms();
-    int x = 0, y = 0;
-    bool down = touch_read(&x, &y);
-    pk_ui_touch(down, x, y, now);
+    // With the screen off the touch is not read (this board has no touch interrupt): a button lights it.
+    if (!screen_dark) {
+      int x = 0, y = 0;
+      bool down = touch_read(&x, &y);
+      pk_ui_touch(down, x, y, now);
+    }
 
     // PWR: a short press goes back; held 2.5 s, the gadget turns off.
     if (gpio_get_level(BTN_PWR) == 0) {
@@ -567,16 +653,22 @@ void app_main(void) {
     char name[32];
     if (xQueueReceive(opens, name, 0) && !pk_ui_open(name, now)) printf("UI open: no screen \"%s\"\n", name);
     if (now - last_bat >= 5000) battery_update(), last_bat = now;
-    if (pk_ui_tick(now) || first) {
+    // Dark, the core is asked once a second (its clocks, news from the service); a button is seen within 50 ms.
+    bool tick = !screen_dark || now - last_tick >= 1000 || pwr_down || boot;
+    if (tick) last_tick = now;
+    if (tick && (pk_ui_tick(now) || first) && !screen_dark) {
+      fast(true);
       int64_t t0 = esp_timer_get_time();
       pk_ui_draw(&fb, now);
       int64_t t1 = esp_timer_get_time();
       xSemaphoreTake(frame_lock, portMAX_DELAY);
       int rows = push_frame(false);
       xSemaphoreGive(frame_lock);
+      fast(false);
+      if (light_after_push >= 0) backlight(light_after_push), light_after_push = -1;
       if (rows > 120)  // big changes only: a new screen
         printf("UI frame: draw %lld us, %d rows sent in %lld us\n", t1 - t0, rows, esp_timer_get_time() - t1);
     }
-    vTaskDelay(pdMS_TO_TICKS(15));
+    vTaskDelay(pdMS_TO_TICKS(screen_dark ? 50 : 15));
   }
 }

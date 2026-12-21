@@ -19,3 +19,11 @@ CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 # Updates over the internet: a new firmware is on trial and the bootloader goes back to the one before if it
 # restarts before being kept (docs/updates.md).
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Saving power (docs/power.md), as on the Charm: the processor drops to 80 MHz when idle and the chip dozes (light
+# sleep) on the battery with the screen off; never with a computer's USB connected (the console would stop).
+CONFIG_PM_ENABLE=y
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
+# The Wi-Fi wakes for the access point's beacons by the slow clock: this oscillator drifts less than the 150 kHz RC.
+CONFIG_RTC_CLK_SRC_INT_8MD256=y

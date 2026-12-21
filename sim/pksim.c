@@ -323,7 +323,7 @@ static void ui_status(pk_ui_status_t *st) {
   struct tm lt;
   localtime_r(&t, &lt);
   *st = (pk_ui_status_t){.time_ok = true, .hour = lt.tm_hour, .min = lt.tm_min, .sec = lt.tm_sec, .wday = lt.tm_wday,
-                         .mday = lt.tm_mday, .mon = lt.tm_mon, .battery = battery, .charging = charging,
+                         .mday = lt.tm_mday, .mon = lt.tm_mon, .battery = battery, .charging = charging, .usb = charging,
                          .version = version, .board = board_title};
   if (wifi_saved) {
     st->saved = 1;
@@ -352,6 +352,11 @@ static void ui_sound(pk_sound_t s) {
 }
 
 static void set_brightness(int pct) { brightness_pct = pct; }
+
+// What the core allows now (docs/power.md): the page shows the backlight, black with the screen off, and reports the
+// rest. The computer has no light sleep or radio saving to apply.
+static pk_power_t power_now = {.screen = PK_SCREEN_ON, .backlight = 70};
+static void ui_power(const pk_power_t *p) { power_now = *p; }
 static void set_volume(int pct) { volume_pct = pct; }
 
 static int ui_qr(const char *text, uint8_t *modules, int max_side) {
@@ -379,7 +384,7 @@ static void ui_wifi_forget(const char *ssid) {
 
 static const pk_ui_host_t HOST = {
     .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound,
-    .power_off = power_off, .save = save_setting, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget,
+    .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget,
     .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
     .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};
 
@@ -402,6 +407,7 @@ int pksim_start(const char *state, const char *server, const char *title, const 
   boot();
   curl_global_init(CURL_GLOBAL_DEFAULT);
   brightness_pct = setting("bright", 70), volume_pct = setting("volume", 60);
+  power_now.backlight = brightness_pct;
   pk_ui_init(&HOST, brightness_pct, volume_pct, setting("sounds", 1));
   pk_cloud_init(server, version, board_title, model, fill_status);  // the core keeps the pointers: our copies
   pthread_t t;
@@ -475,7 +481,10 @@ void pksim_wifi(int on) {
 
 void pksim_battery(int pct, int on_charge) { battery = pct, charging = on_charge; }
 void pksim_advance(int ms) { __atomic_add_fetch(&advanced_us, (int64_t)ms * 1000, __ATOMIC_RELAXED); }
-int pksim_brightness(void) { return power == OFF ? 0 : brightness_pct; }
+int pksim_brightness(void) { return power == OFF ? 0 : power == RUNNING ? power_now.backlight : brightness_pct; }
+int pksim_screen(void) { return power == RUNNING ? (int)power_now.screen : PK_SCREEN_ON; }  // pk_screen_t
+int pksim_doze(void) { return power == RUNNING && power_now.doze; }
+int pksim_radio(void) { return (int)power_now.radio; }  // pk_radio_t
 int pksim_volume(void) { return volume_pct; }
 int pksim_powered(void) { return power != OFF; }
 int pksim_restart_asked(void) { return restart_asked; }

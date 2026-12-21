@@ -19,10 +19,10 @@
 
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
-  S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE,
+  S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF,
 } screen_t;
 
-typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET, A_UPDATE } action_t;
+typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET, A_UPDATE, A_SAVER } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; } target_t;
 
@@ -35,6 +35,17 @@ static info_t info;
 static char net_pick[33];  // the saved network a Wi-Fi row opened
 static int brightness = 70, volume = 60;
 static bool sounds_on = true;  // a click on every tap
+// Saving power (docs/power.md): the screen's time without use, turning off by itself on the battery (0 = never), and
+// the battery saving of the chip and the radio. The defaults are the Charm's.
+static int screen_s = 30, off_s = 0;
+static bool saver = true;
+static const int SCREEN_OPTS[] = {15, 30, 60, 120, 300, 0};
+static const int OFF_OPTS[] = {300, 900, 1800, 3600, 0};
+#define NOPTS(a) (int)(sizeof a / sizeof a[0])
+static uint32_t last_use;  // the last touch, button, or news the person must see
+static bool used_once;
+static pk_screen_t lit = PK_SCREEN_ON;
+static void opt_words(char *out, size_t n, int secs);
 
 static target_t targets[24];
 static int ntargets, pressed = -1;
@@ -122,6 +133,7 @@ static void pomo_next(uint32_t now) {
 static void run_clocks(uint32_t now) {
   if (tm_.st == T_RUNNING && now >= tm_.end) {
     tm_.st = T_DONE, tm_.rang = 0;
+    pk_ui_wake(now);
     home();
     go(S_TIMER);  // the alert takes the screen, from anywhere
   }
@@ -131,6 +143,7 @@ static void run_clocks(uint32_t now) {
   }
   if (pomo.running && now >= pomo.end) {
     pomo_next(now);
+    pk_ui_wake(now);
     if (host && host->sound) host->sound(PK_SOUND_DONE);
     show_toast(pomo.phase == P_FOCUS ? "Hora de focar" : "Hora da pausa", "timer", now);
   }
@@ -385,12 +398,19 @@ static void scr_apps(pk_fb_t *fb, const pk_ui_status_t *st, int p) {
   }
 }
 
-typedef struct { const char *label, *icon; screen_t opens; } srow_t;
-static const srow_t SETTINGS[] = {{"Wi-Fi", "wifi", S_WIFI},        {"Brilho", "brightness", S_BRIGHT},
-                                  {"Volume", "speaker", S_VOLUME},   {"Cliques", "bell", S_SETTINGS},
-                                  {"Painel", "cloud", S_CLOUD},      {"Atualizar", "update", S_UPDATE},
-                                  {"Sobre", "info", S_ABOUT},
-                                  {"Desligar", "power", S_POWER}};
+// A row opens a screen, or is a switch (`toggle`: the action that flips it).
+typedef struct { const char *label, *icon; screen_t opens; action_t toggle; } srow_t;
+static const srow_t SETTINGS[] = {{"Wi-Fi", "wifi", S_WIFI, A_NONE},
+                                  {"Brilho", "brightness", S_BRIGHT, A_NONE},
+                                  {"Volume", "speaker", S_VOLUME, A_NONE},
+                                  {"Cliques", "bell", S_SETTINGS, A_SOUNDS},
+                                  {"Tela apaga", "sleep", S_SCREEN_TIME, A_NONE},
+                                  {"Economia", "battery-half", S_SETTINGS, A_SAVER},
+                                  {"Desligamento", "timer", S_AUTO_OFF, A_NONE},
+                                  {"Painel", "cloud", S_CLOUD, A_NONE},
+                                  {"Atualizar", "update", S_UPDATE, A_NONE},
+                                  {"Sobre", "info", S_ABOUT, A_NONE},
+                                  {"Desligar", "power", S_POWER, A_NONE}};
 #define NSETTINGS (int)(sizeof SETTINGS / sizeof SETTINGS[0])
 
 static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
@@ -423,7 +443,11 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
       else value = u == PK_UPDATE_DOWNLOADING ? "Baixando" : u == PK_UPDATE_RESTARTING ? "Reiniciando"
                    : u == PK_UPDATE_FAILED ? "Falhou" : "Em dia";
     }
-    if (SETTINGS[i].opens == S_SETTINGS) row_toggle(fb, y, SETTINGS[i].label, SETTINGS[i].icon, sounds_on, A_SOUNDS);
+    else if (SETTINGS[i].opens == S_SCREEN_TIME) opt_words(v, sizeof v, screen_s), value = v;
+    else if (SETTINGS[i].opens == S_AUTO_OFF) opt_words(v, sizeof v, off_s), value = v;
+    if (SETTINGS[i].toggle)
+      row_toggle(fb, y, SETTINGS[i].label, SETTINGS[i].icon, SETTINGS[i].toggle == A_SAVER ? saver : sounds_on,
+                 SETTINGS[i].toggle);
     else row(fb, y, SETTINGS[i].label, SETTINGS[i].icon, value, vc, true, A_OPEN, SETTINGS[i].opens);
   }
   pk_unclip(fb);
@@ -566,6 +590,37 @@ static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
       break;
     }
   }
+}
+
+// A time setting in words: "30 s", "2 min", "1 h", "Nunca".
+static void opt_words(char *out, size_t n, int secs) {
+  if (!secs) snprintf(out, n, "Nunca");
+  else if (secs < 60) snprintf(out, n, "%d s", secs);
+  else if (secs < 3600) snprintf(out, n, "%d min", secs / 60);
+  else snprintf(out, n, "%d h", secs / 3600);
+}
+
+// The place of `value` among the choices, or -1.
+static int opt_index(const int *opts, int n, int value) {
+  for (int i = 0; i < n; i++)
+    if (opts[i] == value) return i;
+  return -1;
+}
+
+// Picking one of a few times: the design system's level screen (Brilho), with the time in pixel type and one segment
+// per choice; minus and plus step through them, "Nunca" last.
+static void option_screen(pk_fb_t *fb, const char *title, const char *icon, const int *opts, int n, int value) {
+  title_bar(fb, title, true, NULL);
+  pk_art(fb, pk_icon(icon), W / 2 - 27, 50, 6, C(YELLOW));
+  char v[16];
+  opt_words(v, sizeof v, value);
+  for (char *p = v; *p; p++)
+    if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 32);  // the pixel type is capitals
+  int i = opt_index(opts, n, value);
+  pk_ptext(fb, v, W / 2, 108, 4, C(PAPER), PK_CENTER);
+  segments(fb, MARGIN, 150, W - 2 * MARGIN, n, i + 1, C(YELLOW), 12, 3);
+  button(fb, MARGIN, 171, 102, NULL, i > 0 ? B_SECONDARY : B_DISABLED, "minus", A_STEP, -1);
+  button(fb, W - MARGIN - 102, 171, 102, NULL, i < n - 1 ? B_SECONDARY : B_DISABLED, "plus", A_STEP, 1);
 }
 
 static void level_screen(pk_fb_t *fb, const char *title, const char *icon, int value, uint16_t icon_color) {
@@ -861,6 +916,51 @@ static void draw_toast(pk_fb_t *fb, uint32_t now) {
 
 // ---------------------------------------------------------------- input
 
+// ---------------------------------------------------------------- saving power (docs/power.md)
+
+void pk_ui_wake(uint32_t now) { last_use = now, used_once = true; }
+
+// What must stay lit whatever the screen time: the person has to see it or act on it now.
+static bool keep_lit(const pk_ui_status_t *st) {
+  bool phone = screen == S_WIFI_ADD && st->setup.phase != PK_SETUP_OFF && st->setup.phase != PK_SETUP_DONE;
+  bool code = screen == S_CLOUD && st->cloud.state == PK_CLOUD_UNPAIRED && st->cloud.code[0];
+  return find.on || st->cloud.update == PK_UPDATE_DOWNLOADING || st->cloud.update == PK_UPDATE_RESTARTING ||
+         tm_.st == T_DONE || phone || code;
+}
+
+// Something counted in minutes is going on: turning off by itself would lose it.
+static bool clocks_running(void) { return sw.running || tm_.st == T_RUNNING || pomo.running; }
+
+// Every tick: the screen's state from the time without use, what the chip and the radio may do, and turning off by
+// itself. Returns true when the screen just lit again (all of it must be drawn).
+static bool run_power(const pk_ui_status_t *st, uint32_t now) {
+  if (!used_once) pk_ui_wake(now);
+  if (keep_lit(st)) last_use = now;
+  uint32_t idle = now - last_use;
+  pk_screen_t want = PK_SCREEN_ON;
+  if (screen_s && idle >= (uint32_t)screen_s * 1000) want = PK_SCREEN_OFF;
+  else if (screen_s >= 15 && idle >= (uint32_t)screen_s * 1000 - 8000) want = PK_SCREEN_DIM;  // 8 s of warning
+  bool on_battery = st->battery >= 0 && !st->usb;
+  bool busy = find.on || st->cloud.update == PK_UPDATE_DOWNLOADING;
+  pk_power_t p = {.screen = want,
+                  .backlight = want == PK_SCREEN_OFF ? 0 : want == PK_SCREEN_DIM ? (brightness + 3) / 4 : brightness,
+                  .doze = want == PK_SCREEN_OFF && saver && on_battery && !busy};
+  p.radio = !saver || busy ? PK_RADIO_AWAKE : p.doze ? PK_RADIO_DEEP : PK_RADIO_SAVE;
+  static pk_power_t applied;
+  static bool told;
+  bool relit = lit == PK_SCREEN_OFF && want != PK_SCREEN_OFF;
+  lit = want;
+  if (!told || memcmp(&p, &applied, sizeof p)) {
+    applied = p, told = true;
+    if (host && host->power) host->power(&p);
+  }
+  if (off_s && on_battery && !busy && !clocks_running() && idle >= (uint32_t)off_s * 1000) {
+    pk_ui_wake(now);  // asked once: if the board cannot turn off, again only after another full time
+    if (host && host->power_off) host->power_off();
+  }
+  return relit;
+}
+
 static void act(const target_t *t, uint32_t now) {
   switch (t->act) {
     case A_NONE: break;
@@ -887,6 +987,14 @@ static void act(const target_t *t, uint32_t now) {
         if (host && host->set_volume) host->set_volume(volume);
         if (host && host->save) host->save("volume", volume);
         if (host && host->sound) host->sound(PK_SOUND_TICK);
+      } else if (screen == S_SCREEN_TIME || screen == S_AUTO_OFF) {
+        bool scr = screen == S_SCREEN_TIME;
+        const int *opts = scr ? SCREEN_OPTS : OFF_OPTS;
+        int n = scr ? NOPTS(SCREEN_OPTS) : NOPTS(OFF_OPTS), i = opt_index(opts, n, scr ? screen_s : off_s) + t->arg;
+        if (i < 0 || i >= n) break;
+        if (scr) screen_s = opts[i];
+        else off_s = opts[i];
+        if (host && host->save) host->save(scr ? "screen_s" : "off_s", opts[i]);
       } else if (screen == S_TIMER) {
         tm_.minutes += t->arg;
         if (tm_.minutes < 1) tm_.minutes = 1;
@@ -896,6 +1004,10 @@ static void act(const target_t *t, uint32_t now) {
     case A_SOUNDS:
       sounds_on = !sounds_on;
       if (host && host->save) host->save("sounds", sounds_on);
+      break;
+    case A_SAVER:
+      saver = !saver;
+      if (host && host->save) host->save("saver", saver);
       break;
     case A_NET: {
       pk_ui_status_t st = {0};
@@ -960,6 +1072,9 @@ static int hit(int x, int y) {
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   // Any touch stops the ringing, and that touch does nothing else, up to the finger leaving the screen.
   static bool swallow;
+  // With the screen off the first touch only lights it, up to the finger leaving the screen.
+  if (down && lit == PK_SCREEN_OFF && !find.on) swallow = true, touch.down = false, pressed = -1;
+  if (down) pk_ui_wake(now);
   if (find.on && down) find_stop("touch"), swallow = true, touch.down = false, pressed = -1;
   if (swallow) {
     if (!down) swallow = false;
@@ -1006,8 +1121,10 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
 }
 
 void pk_ui_button(pk_button_t b, uint32_t now) {
-  (void)now;
   pressed = -1;
+  bool was_off = lit == PK_SCREEN_OFF;
+  pk_ui_wake(now);
+  if (was_off && !find.on) return;  // with the screen off a press only lights it
   if (find.on) {
     find_stop("button");
     return;
@@ -1024,6 +1141,12 @@ void pk_ui_button(pk_button_t b, uint32_t now) {
 
 void pk_ui_init(const pk_ui_host_t *h, int bright, int vol, bool sounds) {
   host = h, brightness = bright, volume = vol, sounds_on = sounds;
+  if (host && host->load) {
+    int sc = host->load("screen_s", screen_s), off = host->load("off_s", off_s);
+    if (opt_index(SCREEN_OPTS, NOPTS(SCREEN_OPTS), sc) >= 0) screen_s = sc;  // else not a choice: the default
+    if (opt_index(OFF_OPTS, NOPTS(OFF_OPTS), off) >= 0) off_s = off;
+    saver = host->load("saver", saver);
+  }
 }
 
 static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
@@ -1032,12 +1155,15 @@ bool pk_ui_tick(uint32_t now) {
   run_clocks(now);
   pk_ui_status_t st = {0};
   if (host && host->status) host->status(&st);
+  bool was_ringing = find.on;
   find_check(&st.cloud, now);
+  if (find.on && !was_ringing) pk_ui_wake(now);  // news from the service lights the screen
   // An install started (here or from the dashboard): its screen opens, so the person sees the progress.
   static pk_update_state_t was_update;
   if (st.cloud.update == PK_UPDATE_DOWNLOADING && was_update != PK_UPDATE_DOWNLOADING && screen != S_UPDATE &&
       screen != S_FIND)
     go(S_UPDATE);
+  if (st.cloud.update == PK_UPDATE_DOWNLOADING && was_update != PK_UPDATE_DOWNLOADING) pk_ui_wake(now);
   was_update = st.cloud.update;
   // What the current screen shows, folded into one number: draw again only when it changes.
   uint32_t k = hash(2166136261u, (uint32_t)screen);
@@ -1054,6 +1180,7 @@ bool pk_ui_tick(uint32_t now) {
   for (const char *p = st.cloud.owner; *p; p++) k = hash(k, (uint8_t)*p);
   for (const char *p = st.cloud.why; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
+  k = hash(k, (uint32_t)screen_s), k = hash(k, (uint32_t)off_s), k = hash(k, saver);
   k = hash(k, toast.text[0] && now < toast.until);
   k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
   k = hash(k, st.cloud.update), k = hash(k, (uint32_t)st.cloud.update_pct), k = hash(k, (uint32_t)st.cloud.update_size);
@@ -1063,9 +1190,11 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
   k = hash(k, timer_left(now) / 1000), k = hash(k, tm_.st), k = hash(k, (uint32_t)tm_.minutes);
   k = hash(k, pomo_left(now) / 1000), k = hash(k, pomo.running), k = hash(k, pomo.phase), k = hash(k, pomo.round);
+  bool relit = run_power(&st, now);
   bool changed = k != last_key;
   last_key = k;
-  return changed;
+  if (lit == PK_SCREEN_OFF) return false;  // nothing to draw: the board sends nothing to a sleeping panel
+  return changed || relit;
 }
 
 void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
@@ -1090,6 +1219,8 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
     case S_FIND: scr_find(fb, now); break;
     case S_UPDATE: scr_update(fb, &st); break;
     case S_BRIGHT: level_screen(fb, "BRILHO", "brightness", brightness, C(YELLOW)); break;
+    case S_SCREEN_TIME: option_screen(fb, "TELA APAGA", "sleep", SCREEN_OPTS, NOPTS(SCREEN_OPTS), screen_s); break;
+    case S_AUTO_OFF: option_screen(fb, "DESLIGAMENTO", "timer", OFF_OPTS, NOPTS(OFF_OPTS), off_s); break;
     case S_VOLUME: level_screen(fb, "VOLUME", volume ? "speaker" : "mute", volume, C(PAPER)); break;
     case S_ABOUT: scr_about(fb, &st); break;
     case S_POWER: scr_power(fb); break;
@@ -1113,8 +1244,9 @@ bool pk_ui_open(const char *name, uint32_t now) {
       {"volume", S_VOLUME, 0},      {"about", S_ABOUT, 0},        {"power", S_POWER, 0},
       {"stopwatch", S_STOPWATCH, 0}, {"timer", S_TIMER, 0},       {"pomodoro", S_POMODORO, 0},
       {"notices", S_NOTICES, 0},    {"assistant", S_INFO, 0},     {"wifi-add", S_WIFI_ADD, 0},
-      {"cloud", S_CLOUD, 0}, {"update", S_UPDATE, 0}};
-  (void)now;
+      {"cloud", S_CLOUD, 0}, {"update", S_UPDATE, 0}, {"screen-time", S_SCREEN_TIME, 0},
+      {"auto-off", S_AUTO_OFF, 0}};
+  pk_ui_wake(now);
   for (size_t i = 0; i < sizeof N / sizeof N[0]; i++)
     if (!strcmp(N[i].name, name)) {
       leaving(screen);

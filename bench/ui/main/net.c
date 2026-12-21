@@ -153,6 +153,9 @@ static EventBits_t join(const network_t *n) {
   wifi_config_t wc = {0};
   strlcpy((char *)wc.sta.ssid, n->ssid, sizeof wc.sta.ssid);
   strlcpy((char *)wc.sta.password, n->pass, sizeof wc.sta.password);
+  // Only the deepest radio saving uses it (docs/power.md): about 300 ms between wake-ups while dozing, and the
+  // service still reaches the gadget.
+  wc.sta.listen_interval = 3;
   esp_wifi_disconnect();
   esp_wifi_set_config(WIFI_IF_STA, &wc);
   memset(&wc, 0, sizeof wc);

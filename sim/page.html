@@ -116,7 +116,8 @@ function showState(s) {
   $("cloud").className = c.state === "paired" ? "yellow" : c.state === "failed" ? "red" : "";
   $("volume").textContent = `${s.volume}%`;
   brightness = s.powered ? s.brightness : 0;
-  canvas.style.filter = `brightness(${0.25 + 0.75 * brightness / 100})`;
+  // The screen off is black, as on the board (the panel sleeps); the backlight otherwise, dim included.
+  canvas.style.filter = s.screen === "off" ? "brightness(0)" : `brightness(${0.25 + 0.75 * brightness / 100})`;
   $("wifi").checked = s.wifi;
 }
 

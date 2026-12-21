@@ -7,6 +7,7 @@
 #include "pockon/ui.h"
 
 static pk_setup_phase_t phase = PK_SETUP_WAITING;
+static bool usb;  // on a cable: no dozing, no turning off by itself
 static bool fail;
 static pk_cloud_t cloud = {.state = PK_CLOUD_UNPAIRED, .code = "820629", .code_left_min = 9,
                           .host = "pockon.cubo.company"};
@@ -19,6 +20,7 @@ static void status(pk_ui_status_t *st) {
                          .setup = {.phase = phase, .ok = !fail, .ap_ssid = "Pockon-AFC4", .ap_pass = "k7m2p9qx",
                                    .ssid = "Casa_Visitas"}};
   st->cloud = cloud;
+  st->usb = usb;
   snprintf(st->setup.message, sizeof st->setup.message, "%s", fail ? "Não conectou" : "Conectado");
   snprintf(st->setup.detail, sizeof st->setup.detail, "%s",
            fail ? "A senha de Casa_Visitas não foi aceita. Tente de novo pela página no celular."
@@ -47,7 +49,15 @@ static void cloud_found(const char *id, const char *how) {
   (void)id;
   snprintf(found_how, sizeof found_how, "%s", how);
 }
-static const pk_ui_host_t HOST = {.status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found};
+static pk_power_t power;
+static int offs;  // times the core asked to turn off
+static void on_power(const pk_power_t *p) { power = *p; }
+static void power_off(void) { offs++; }
+static const pk_ui_host_t HOST = {.status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
+                                  .power = on_power, .power_off = power_off};
+
+#define EXPECT(cond, ...) \
+  if (!(cond)) return fprintf(stderr, "power: " __VA_ARGS__), fprintf(stderr, "\n"), 1
 static uint16_t px[240 * 240];
 
 static void save(pk_fb_t *fb, const char *dir, const char *name) {
@@ -143,5 +153,52 @@ int main(int argc, char **argv) {
   if (strcmp(found_how, "touch")) return fprintf(stderr, "find: the touch was not reported\n"), 1;
   cloud.find_id[0] = 0, pk_ui_tick(1300);
   pk_ui_draw(&fb, 1300), save(&fb, dir, "find-stopped");
+
+  // Saving power (docs/power.md), with the default 30 s screen time, on the battery.
+  pk_ui_open("screen-time", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "screen-time");
+  pk_ui_open("auto-off", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "auto-off");
+  uint32_t t = 100000;
+  pk_ui_open("home", t), pk_ui_tick(t);
+  EXPECT(power.screen == PK_SCREEN_ON && power.backlight == 70 && power.radio == PK_RADIO_SAVE, "lit at first");
+  pk_ui_tick(t + 21000);
+  EXPECT(power.screen == PK_SCREEN_ON, "dim too early");
+  pk_ui_tick(t + 22000);
+  EXPECT(power.screen == PK_SCREEN_DIM && power.backlight == 18, "dims 8 s before (backlight %d)", power.backlight);
+  EXPECT(pk_ui_tick(t + 30000) == false && power.screen == PK_SCREEN_OFF && power.backlight == 0, "off at 30 s");
+  EXPECT(power.doze && power.radio == PK_RADIO_DEEP, "dozes with the radio deep, reachable");
+  pk_ui_button(PK_BTN_HOME, t + 31000);
+  EXPECT(pk_ui_tick(t + 31000) && power.screen == PK_SCREEN_ON && !power.doze, "a press lights it and redraws");
+  pk_ui_open("settings", t + 32000), pk_ui_tick(t + 32000), pk_ui_tick(t + 63000);
+  EXPECT(power.screen == PK_SCREEN_OFF, "off again");
+  tap(120, 100, t + 64000), pk_ui_tick(t + 64100), pk_ui_draw(&fb, t + 64100);
+  EXPECT(power.screen == PK_SCREEN_ON, "a touch lights it");
+  save(&fb, dir, "power-lit-by-touch");  // still Ajustes: the touch that lit it did nothing else
+  // News while off: "find the gadget" lights it at once, and the radio stays awake while it rings.
+  pk_ui_tick(t + 100000);
+  EXPECT(power.screen == PK_SCREEN_OFF, "off before the news");
+  cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .find_id = "f2", .find_by = "Luiz"};
+  pk_ui_tick(t + 101000);
+  EXPECT(power.screen == PK_SCREEN_ON && power.radio == PK_RADIO_AWAKE && !power.doze, "find lights the screen");
+  pk_ui_tick(t + 160000);
+  EXPECT(power.screen == PK_SCREEN_ON, "stays lit while ringing");
+  pk_ui_button(PK_BTN_BACK, t + 161000), cloud.find_id[0] = 0;
+  // On a cable: the screen still turns off, the chip does not doze and nothing turns off by itself.
+  usb = true, pk_ui_tick(t + 200000);
+  EXPECT(power.screen == PK_SCREEN_OFF && !power.doze && power.radio == PK_RADIO_SAVE, "on a cable, no doze");
+  pk_ui_open("auto-off", t + 201000), pk_ui_tick(t + 201000);
+  for (int i = 0; i < 4; i++)  // Nunca -> 1 h -> 30 -> 15 -> 5 min
+    pk_ui_draw(&fb, t + 201000 + i * 200), tap(60, 200, t + 201000 + i * 200);
+  pk_ui_draw(&fb, t + 202000), save(&fb, dir, "auto-off-5");
+  pk_ui_tick(t + 202000 + 400000);
+  EXPECT(offs == 0, "turned off on a cable");
+  usb = false, pk_ui_tick(t + 202000 + 401000);
+  EXPECT(offs == 0, "turned off with the pomodoro and the stopwatch running");
+  uint32_t u = t + 700000;  // pause both (their right button), then a full 5 min without use
+  pk_ui_open("pomodoro", u), pk_ui_tick(u), pk_ui_draw(&fb, u), tap(170, 200, u);
+  pk_ui_open("stopwatch", u + 100), pk_ui_draw(&fb, u + 100), tap(170, 200, u + 100);
+  pk_ui_tick(u + 200 + 299000);
+  EXPECT(offs == 0, "turned off before 5 min");
+  pk_ui_tick(u + 200 + 301000);
+  EXPECT(offs == 1, "turns off by itself on the battery after 5 min");
   return 0;
 }

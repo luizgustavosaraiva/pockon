@@ -47,6 +47,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 36 | Endereços | `pockon.cubo.company` na VPS3 (Dokploy) por enquanto; depois `app.pockon.io` para o app e `pockon.io` para a landing page. | 21/12/2026 |
 | 37 | Versões | A versão mais recente de cada ferramenta e biblioteca (Bun, Hono, Vite, Tailwind, shadcn, React…), mantidas em dia. | 21/12/2026 |
 | 38 | Atualizações do firmware | O serviço não guarda firmware: uma tag gera uma Release no GitHub (um arquivo por placa e um manifesto com SHA-256), o serviço lê a mais nova a cada 10 minutos e avisa os gadgets, que baixam do GitHub. Nada instala sozinho: pelo gadget ou pelo painel. A versão nova roda em teste e volta sozinha se não ligar. Veja [Atualizações](updates.pt-BR.md). | 2026-12-21 |
+| 39 | Economia de energia | As regras do Charm no core, aplicadas por cada placa: a tela escurece e apaga depois de 30 s (um ajuste), o primeiro toque ou botão só acende, o chip cochila na bateria com a tela apagada sem deixar de ser alcançado pelo serviço, e o que chegar acende a tela. Desligar sozinho começa em nunca. Veja [Economia de energia](power.pt-BR.md). | 2026-12-21 |
 
 ## Para depois
 

@@ -73,6 +73,7 @@ typedef struct {
   int hour, min, sec, wday, mday, mon;  // wday 0 = Sunday, mon 0 = January
   int battery;   // 0..100, -1 when unknown
   bool charging;
+  bool usb;      // on external power (a cable), charging or full: the gadget never dozes or turns itself off then
   pk_wifi_state_t wifi;
   char ssid[33];
   char ip[16];
@@ -93,6 +94,23 @@ typedef enum {
 } pk_sound_t;
 typedef enum { PK_BTN_BACK, PK_BTN_HOME } pk_button_t;
 
+// Saving power (docs/power.md). The core decides, the board applies: the screen dims and turns off after the time in
+// Ajustes, the chip dozes with the screen off on the battery, and the radio saves what it can while the service can
+// still reach the gadget. Anything that arrives (find, an update, and later approvals, notices, reminders) lights
+// the screen: the core calls host->power again with the screen on.
+typedef enum { PK_SCREEN_ON, PK_SCREEN_DIM, PK_SCREEN_OFF } pk_screen_t;
+typedef enum {
+  PK_RADIO_AWAKE,  // no saving: downloading, ringing, or saving turned off
+  PK_RADIO_SAVE,   // sleeps between the access point's beacons: the screen is on
+  PK_RADIO_DEEP,   // wakes every few beacons (about 300 ms): dozing; the service still reaches the gadget
+} pk_radio_t;
+typedef struct {
+  pk_screen_t screen;
+  int backlight;     // 0..100: the brightness setting, a quarter of it when dim, 0 when off
+  bool doze;         // the chip may sleep between events (light sleep): screen off, on the battery, nothing going on
+  pk_radio_t radio;
+} pk_power_t;
+
 typedef struct {
   void (*status)(pk_ui_status_t *st);
   void (*set_brightness)(int pct);
@@ -100,6 +118,8 @@ typedef struct {
   void (*sound)(pk_sound_t s);
   void (*power_off)(void);
   void (*save)(const char *key, int value);  // remembers a setting across restarts
+  int (*load)(const char *key, int fallback);  // a setting saved with `save`, or `fallback`
+  void (*power)(const pk_power_t *p);         // what the screen, the chip and the radio may do now (see above)
   void (*wifi_setup)(bool on);              // opens or closes the gadget's own network for adding one
   void (*wifi_forget)(const char *ssid);
   void (*cloud_pairing)(bool on);           // the Painel screen is open: ask the service for a code, and often
@@ -113,7 +133,9 @@ typedef struct {
 void pk_ui_init(const pk_ui_host_t *host, int brightness, int volume, bool touch_sounds);
 void pk_ui_touch(bool down, int x, int y, uint32_t now_ms);  // every poll: down with the point, or up
 void pk_ui_button(pk_button_t b, uint32_t now_ms);
-bool pk_ui_tick(uint32_t now_ms);  // true when what the screen shows changed
+bool pk_ui_tick(uint32_t now_ms);  // true when what the screen shows changed (never while the screen is off)
+// Something arrived that the person must see: the screen lights and stays on for the screen time.
+void pk_ui_wake(uint32_t now_ms);
 void pk_ui_draw(pk_fb_t *fb, uint32_t now_ms);
 
 // For tests and previews: open a screen by name ("home", "apps1", "settings", "stopwatch"...).

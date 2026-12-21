@@ -277,6 +277,75 @@ await step("uma versão que não liga volta sozinha para a anterior, e os dois l
   setRelease(null);
 });
 
+// Saving power (docs/power.md): the defaults are 30 s of screen, battery saving on, never turning off by itself.
+const screenshot = async () => new Uint8Array(await (await fetch(`${gadget}/api/screen.png`)).arrayBuffer());
+const darkAndDozing = async () => {
+  await sim("/api/advance", { ms: 31_000 });
+  return until("a tela apagada", state, (s) => s.screen === "off", 5000);
+};
+
+await step("sem uso a tela escurece e apaga; na bateria o chip cochila e o rádio fica alcançável", async () => {
+  await sim("/api/battery", { percent: 76, charging: false });
+  await sim("/api/button", { name: "BOOT" });
+  await until("acesa", state, (s) => s.screen === "on" && s.radio === "save" && !s.doze, 5000);
+  await sim("/api/advance", { ms: 23_000 });
+  const dim = await until("escurecer", state, (s) => s.screen === "dim", 5000);
+  expect(dim.brightness < 25, `brilho ao escurecer ${dim.brightness}`);
+  await sim("/api/advance", { ms: 8_000 });
+  const off = await until("apagar", state, (s) => s.screen === "off", 5000);
+  expect(off.doze && off.radio === "deep" && off.brightness === 0, JSON.stringify(off));
+});
+
+await step("com a tela apagada, o primeiro toque só acende", async () => {
+  await sim("/api/open", { screen: "settings" });
+  await until("acesa", state, (s) => s.screen === "on", 5000);
+  await Bun.sleep(100);
+  const before = await screenshot();
+  await darkAndDozing();
+  await sim("/api/tap", { x: 120, y: 137 });  // on the Brilho row
+  await until("acesa", state, (s) => s.screen === "on" && !s.doze, 5000);
+  await Bun.sleep(100);
+  expect(Buffer.from(await screenshot()).equals(Buffer.from(before)), "o toque que acendeu também abriu uma tela");
+});
+
+await step("com a tela apagada e o chip cochilando, encontrar chega na hora e acende a tela", async () => {
+  await darkAndDozing();
+  const t = Date.now();
+  const id = (await card()).id;
+  await api(`/api/devices/${id}/find`, { method: "POST" });
+  const s = await until("acender e tocar", state, (s) => s.screen === "on" && !!s.cloud.find, 5000);
+  expect(Date.now() - t < 2000, `levou ${Date.now() - t} ms`);
+  expect(s.radio === "awake" && !s.doze, `rádio ${s.radio}, cochilo ${s.doze}`);
+  await shot("find-from-dark");
+  await api(`/api/devices/${id}/find`, { method: "DELETE" });
+  await until("parar", state, (s) => !s.cloud.find, 5000);
+});
+
+await step("no cabo a tela apaga, mas o chip não cochila", async () => {
+  await sim("/api/battery", { percent: 76, charging: true });
+  const s = await darkAndDozing();
+  expect(!s.doze && s.radio === "save", JSON.stringify(s));
+});
+
+await step("Desligamento: só na bateria, depois do tempo escolhido sem uso", async () => {
+  await sim("/api/button", { name: "BOOT" });
+  await sim("/api/open", { screen: "auto-off" });
+  for (let i = 0; i < 4; i++) await sim("/api/tap", { x: 60, y: 200 });  // Nunca, 1 h, 30, 15, 5 min
+  await Bun.sleep(100);
+  await shot("auto-off");
+  await sim("/api/advance", { ms: 301_000 });
+  await Bun.sleep(300);
+  expect((await state()).powered, "desligou no cabo");
+  await sim("/api/battery", { percent: 76, charging: false });
+  await sim("/api/advance", { ms: 301_000 });
+  await until("desligar", state, (s) => !s.powered, 10000);
+  await sim("/api/button", { name: "BOOT" });  // any button turns the simulator on (muma has no PWR to read)
+  await until("ligar de novo", state, (s) => s.ready, 10000);
+  await sim("/api/open", { screen: "auto-off" });
+  for (let i = 0; i < 4; i++) await sim("/api/tap", { x: 180, y: 200 });  // back to Nunca
+  await sim("/api/battery", { percent: 76, charging: true });
+});
+
 await step("removido da conta, o gadget fica sem dono na hora", async () => {
   await sim("/api/button", { name: "BOOT" });
   await api(`/api/devices/${(await card()).id}`, { method: "DELETE" });
