@@ -48,6 +48,18 @@ typedef enum {
   PK_UPDATE_FAILED,       // update_why says why; it can be tried again
 } pk_update_state_t;
 
+// A notice or an approval sent through the service's API or MCP (docs/api.md). Text is UTF-8 in the fonts' characters
+// (the service brings it to them).
+#define PK_MSG_MAX 4
+typedef struct {
+  char id[40];
+  bool ask;     // an approval: the person picks one of `options`
+  bool urgent;  // a notice that must be heard
+  char from[64], title[160], text[512];
+  char options[2][40];
+  int noptions;
+} pk_msg_t;
+
 typedef struct {
   pk_cloud_state_t state;
   char code[8];        // six digits, empty until the service sent one
@@ -66,6 +78,9 @@ typedef struct {
   int update_pct;       // while downloading
   char update_why[128]; // why it failed, in words
   char rolled_back[24]; // a version that did not start well, so the gadget went back to this one
+  // Notices and approvals open on this gadget, and the first of them (host->message gives it whole).
+  int messages;
+  char message_head[40];
 } pk_cloud_t;
 
 typedef struct {
@@ -91,6 +106,8 @@ typedef enum {
   PK_SOUND_DONE,   // a timer phase ended
   PK_SOUND_ALARM,  // the timer rang
   PK_SOUND_FIND,   // "find the gadget": loud, at full volume whatever the setting
+  PK_SOUND_NOTICE, // a notice arrived
+  PK_SOUND_ASK,    // an approval arrived
 } pk_sound_t;
 typedef enum { PK_BTN_BACK, PK_BTN_HOME } pk_button_t;
 
@@ -126,6 +143,10 @@ typedef struct {
   void (*cloud_found)(const char *find_id, const char *how);  // someone stopped "find the gadget" here
   void (*update_start)(void);               // the person asked to install the update now
   void (*cloud_attentive)(bool on);         // the Atualizar screen is open: news from the service often
+  // Notices and approvals: the first open one (false when none), and what the person did with it (an option's index,
+  // or -1 for a notice seen).
+  bool (*message)(pk_msg_t *out);
+  void (*message_done)(const char *id, int choice);
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);
 } pk_ui_host_t;

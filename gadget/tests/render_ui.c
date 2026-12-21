@@ -42,9 +42,31 @@ static int fake_qr(const char *text, uint8_t *m, int max) {
   return n;
 }
 
-static int rings;
+static int rings, notice_sounds, ask_sounds;
 static char found_how[12];
-static void sound(pk_sound_t s) { rings += s == PK_SOUND_FIND; }
+static void sound(pk_sound_t s) {
+  rings += s == PK_SOUND_FIND, notice_sounds += s == PK_SOUND_NOTICE, ask_sounds += s == PK_SOUND_ASK;
+}
+
+// Notices and approvals as the link holds them: the first is offered, what the person did is recorded.
+static pk_msg_t inbox[PK_MSG_MAX];
+static int inbox_n;
+static char done_id[40];
+static int done_choice = -2;
+static void sync_inbox(void) {
+  cloud.messages = inbox_n;
+  snprintf(cloud.message_head, sizeof cloud.message_head, "%s", inbox_n ? inbox[0].id : "");
+}
+static void push_message(pk_msg_t m) { inbox[inbox_n++] = m, sync_inbox(); }
+static bool message(pk_msg_t *out) {
+  if (!inbox_n) return false;
+  *out = inbox[0];
+  return true;
+}
+static void message_done(const char *id, int choice) {
+  snprintf(done_id, sizeof done_id, "%s", id), done_choice = choice;
+  memmove(inbox, inbox + 1, (size_t)(--inbox_n) * sizeof *inbox), sync_inbox();
+}
 static void cloud_found(const char *id, const char *how) {
   (void)id;
   snprintf(found_how, sizeof found_how, "%s", how);
@@ -54,7 +76,8 @@ static int offs;  // times the core asked to turn off
 static void on_power(const pk_power_t *p) { power = *p; }
 static void power_off(void) { offs++; }
 static const pk_ui_host_t HOST = {.status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
-                                  .power = on_power, .power_off = power_off};
+                                  .power = on_power, .power_off = power_off, .message = message,
+                                  .message_done = message_done};
 
 #define EXPECT(cond, ...) \
   if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
@@ -161,6 +184,58 @@ int main(int argc, char **argv) {
     EXPECT(!strcmp(pk_ui_screen_name(), names[i]), "screen name %s", names[i]);
   }
   EXPECT(!pk_ui_open("find", 0) && !pk_ui_open("nada", 0), "only screens a person can open");
+
+  // Notices and approvals (docs/api.md): they open over what is on screen, with their sound, and come back with what
+  // the person did.
+  {
+    cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz"};
+    uint32_t m = 50000;
+    pk_ui_open("apps1", m);
+    push_message((pk_msg_t){.id = "n1", .from = "Claude Code", .title = "Testes terminaram",
+                            .text = "142 passaram, nenhum falhou, em 2 min 10 s."});
+    pk_ui_tick(m);
+    EXPECT(!strcmp(pk_ui_screen_name(), "message") && notice_sounds == 1, "a notice opens with its sound");
+    pk_ui_draw(&fb, m), save(&fb, dir, "notice");
+    tap(120, 197, m + 100);
+    EXPECT(!strcmp(done_id, "n1") && done_choice == -1 && !strcmp(pk_ui_screen_name(), "apps1"), "OK marks it seen");
+    push_message((pk_msg_t){.id = "a1", .ask = true, .from = "Claude Code", .title = "Rodar npm publish?",
+                            .text = "Publica a versão 1.4.0 do pacote no registro.", .options = {"Negar", "Aprovar"},
+                            .noptions = 2});
+    pk_ui_tick(m + 1000), pk_ui_draw(&fb, m + 1000), save(&fb, dir, "approval");
+    EXPECT(ask_sounds == 1, "an approval has its own sound");
+    pk_ui_button(PK_BTN_BACK, m + 1100), pk_ui_button(PK_BTN_HOME, m + 1200);
+    EXPECT(!strcmp(pk_ui_screen_name(), "message"), "an approval waits for a choice");
+    pk_ui_draw(&fb, m + 1300), tap(183, 197, m + 1300);
+    EXPECT(!strcmp(done_id, "a1") && done_choice == 1, "Aprovar answers 1");
+    pk_ui_tick(m + 1400), pk_ui_draw(&fb, m + 1400), save(&fb, dir, "approval-answered");
+    // Long text scrolls between the title bar and the buttons, which stay.
+    push_message((pk_msg_t){.id = "a2", .ask = true, .from = "ERP", .title = "Liberar o pedido 4812 da Distribuidora Sul?",
+                            .text = "Cliente novo, 38 itens, R$ 12.480,00 à vista. O limite de crédito aprovado é de "
+                                    "R$ 10.000,00 e o pedido passa dele em R$ 2.480,00. O vendedor pediu a liberação "
+                                    "para faturar ainda hoje.",
+                            .options = {"Recusar", "Liberar"}, .noptions = 2});
+    pk_ui_tick(m + 2000), pk_ui_draw(&fb, m + 2000), save(&fb, dir, "approval-long");
+    for (int i = 0; i <= 10; i++) pk_ui_touch(true, 120, 150 - i * 10, m + 2100 + i * 20);
+    pk_ui_touch(false, 0, 0, m + 2400);
+    pk_ui_draw(&fb, m + 2400), save(&fb, dir, "approval-long-scrolled");
+    // Answered on another gadget: it leaves this one.
+    inbox_n = 0, sync_inbox();
+    pk_ui_tick(m + 3000);
+    EXPECT(strcmp(pk_ui_screen_name(), "message"), "an approval that ended elsewhere leaves");
+    // With the screen off, an approval lights it and keeps it lit past the screen time.
+    pk_ui_tick(m + 60000);
+    EXPECT(power.screen == PK_SCREEN_OFF, "off before the approval");
+    push_message((pk_msg_t){.id = "a3", .ask = true, .from = "Claude Code", .title = "Rodar rm -rf build?",
+                            .options = {"Negar", "Aprovar"}, .noptions = 2});
+    pk_ui_tick(m + 61000);
+    EXPECT(power.screen == PK_SCREEN_ON, "an approval lights the screen");
+    pk_ui_tick(m + 120000);
+    EXPECT(power.screen == PK_SCREEN_ON, "and keeps it lit");
+    pk_ui_draw(&fb, m + 120000), tap(60, 197, m + 120000);
+    EXPECT(!strcmp(done_id, "a3") && done_choice == 0, "Negar answers 0");
+    cloud = (pk_cloud_t){.state = PK_CLOUD_UNPAIRED, .code = "820629", .code_left_min = 9, .host = "pockon.cubo.company"};
+    pk_ui_open("home", m + 121000);
+  }
 
   // Saving power (docs/power.md), with the default 30 s screen time, on the battery.
   pk_ui_open("screen-time", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "screen-time");

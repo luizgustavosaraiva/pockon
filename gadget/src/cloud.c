@@ -5,6 +5,11 @@
 // shows up at once. Once it has an owner, each request waits at the service for up to WAIT_S seconds: a request from
 // the dashboard (find the gadget) is answered as soon as it is made.
 //
+// Notices and approvals (docs/api.md) come in the same answers: the service sends the open ones, the gadget says
+// which it holds, so a waiting request answers as soon as one arrives or leaves. What the person does is reported
+// in the next request, which goes at once. While an approval is open the gadget asks every 2 seconds instead of
+// waiting at the service, so the tap reaches whoever asked within that.
+//
 // Updates (docs/updates.md): the service says when a newer firmware for this board is out and where it is (the
 // project's release on GitHub). The gadget installs it only when asked, on its screen or from the dashboard: it
 // downloads straight from the release, checks its SHA-256, writes it into the other slot and restarts. The new
@@ -39,6 +44,16 @@ static char update_url[512], update_sha[65];
 static volatile bool install;  // asked to install (screen or dashboard)
 static bool on_trial;          // this firmware is new and not yet kept
 static char report_failed[24], report_why[128];  // an update that failed, to tell the service once
+
+// The notices and approvals held, in the big memory (pk_port_big), and what the person did with them, to tell.
+static pk_msg_t *inbox;
+static int inbox_n;
+#define DONE_MAX 8
+static struct { char id[40]; int choice; } done_[DONE_MAX];  // choice -1: a notice seen
+static int ndone;
+// The service's answer: big with notices in it, so in the big memory too.
+#define REPLY_LEN 8192
+static char *reply;
 
 static const char *host_of(const char *url) {
   return url + (strncmp(url, "https://", 8) ? (strncmp(url, "http://", 7) ? 0 : 7) : 8);
@@ -88,8 +103,46 @@ static bool do_register(char *why, size_t why_len) {
   return ok;
 }
 
+static void copy_(char *dst, size_t n, cJSON *o, const char *k) { snprintf(dst, n, "%s", str(o, k)); }
+
+// The open notices and approvals the service sent, under the lock. One the person already handled (its report still
+// on the way) is left out.
+static void take_messages(cJSON *list) {
+  if (!inbox) return;
+  inbox_n = 0;
+  cJSON *m;
+  cJSON_ArrayForEach(m, list) {
+    if (inbox_n == PK_MSG_MAX) break;
+    const char *id = str(m, "id");
+    bool handled = false;
+    for (int i = 0; i < ndone; i++) handled |= !strcmp(done_[i].id, id);
+    if (!id[0] || strlen(id) >= sizeof inbox->id || handled) continue;
+    pk_msg_t *x = &inbox[inbox_n];
+    memset(x, 0, sizeof *x);
+    copy_(x->id, sizeof x->id, m, "id");
+    copy_(x->from, sizeof x->from, m, "from");
+    copy_(x->title, sizeof x->title, m, "title");
+    copy_(x->text, sizeof x->text, m, "text");
+    x->ask = !strcmp(str(m, "kind"), "ask");
+    x->urgent = cJSON_IsTrue(cJSON_GetObjectItem(m, "urgent"));
+    cJSON *o;
+    cJSON_ArrayForEach(o, cJSON_GetObjectItem(m, "options")) {
+      if (x->noptions == 2 || !cJSON_IsString(o)) break;
+      snprintf(x->options[x->noptions++], sizeof x->options[0], "%s", o->valuestring);
+    }
+    if (x->ask && !x->noptions) continue;  // an approval with nothing to pick
+    inbox_n++;
+  }
+  cloud.messages = inbox_n;
+  snprintf(cloud.message_head, sizeof cloud.message_head, "%s", inbox_n ? inbox[0].id : "");
+}
+
 // Sends the status and reads what the service wants; returns how long to wait for the next exchange.
 static uint32_t send_status(void) {
+  if (!reply || !inbox) {
+    set(PK_CLOUD_FAILED, "Sem memória para falar com o painel. Reinicie o Pockon.");
+    return RETRY_MS;
+  }
   static pk_ui_status_t st;  // big: kept off the task's stack
   fill_(&st);
   int rssi = pk_port_wifi_rssi();
@@ -106,6 +159,21 @@ static uint32_t send_status(void) {
   if (install && cloud.update == PK_UPDATE_AVAILABLE) snprintf(updating, sizeof updating, "%s", cloud.update_version);
   snprintf(failed, sizeof failed, "%s", report_failed);
   snprintf(failed_why, sizeof failed_why, "%s", report_why);
+  // What the person did, and what the gadget still holds.
+  int told_n = ndone;
+  bool asking = false;
+  cJSON *have = cJSON_CreateArray(), *seen = cJSON_CreateArray(), *answers = cJSON_CreateArray();
+  for (int i = 0; i < inbox_n; i++) cJSON_AddItemToArray(have, cJSON_CreateString(inbox[i].id)), asking |= inbox[i].ask;
+  for (int i = 0; i < told_n; i++) {
+    if (done_[i].choice < 0) {
+      cJSON_AddItemToArray(seen, cJSON_CreateString(done_[i].id));
+    } else {
+      cJSON *a = cJSON_CreateObject();
+      cJSON_AddStringToObject(a, "id", done_[i].id);
+      cJSON_AddNumberToObject(a, "choice", done_[i].choice);
+      cJSON_AddItemToArray(answers, a);
+    }
+  }
   pk_port_cloud_unlock();
 
   cJSON *b = cJSON_CreateObject();
@@ -124,6 +192,9 @@ static uint32_t send_status(void) {
   cJSON_AddStringToObject(b, "ip", st.ip);
   cJSON_AddBoolToObject(b, "wantCode", need_code);
   if (ringing[0]) cJSON_AddStringToObject(b, "ringing", ringing);
+  cJSON_AddItemToObject(b, "have", have);
+  cJSON_AddItemToObject(b, "seen", seen);
+  cJSON_AddItemToObject(b, "answers", answers);
   if (found[0]) {
     cJSON *f = cJSON_AddObjectToObject(b, "found");
     cJSON_AddStringToObject(f, "id", found);
@@ -131,15 +202,15 @@ static uint32_t send_status(void) {
   }
   // With an owner, the request waits at the service for news. Not while ringing: then the gadget asks often, so a
   // touch here or a Stop in the dashboard reaches the other side within RINGING_EVERY_MS.
-  bool wait = paired && !attentive && !found[0] && !ringing[0] && !updating[0] && !failed[0];
+  bool wait = paired && !attentive && !found[0] && !ringing[0] && !updating[0] && !failed[0] && !asking && !told_n;
   // While an update waits to be installed, shorter waits: a tap on "Atualizar" starts within seconds.
   int wait_s = cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED ? 5 : WAIT_S;
   if (wait) cJSON_AddNumberToObject(b, "wait", wait_s);
   char *body = cJSON_PrintUnformatted(b);
   cJSON_Delete(b);
-  char out[640], why[96] = "";
+  char *out = reply, why[96] = "";
   int64_t sent = pk_port_now_us();
-  int code = body ? post("/api/device/status", body, (wait ? wait_s + 15 : 15) * 1000, out, sizeof out, why, sizeof why)
+  int code = body ? post("/api/device/status", body, (wait ? wait_s + 15 : 15) * 1000, out, REPLY_LEN, why, sizeof why)
                   : -1;
   cJSON_free(body);
   if (code == 401) {  // the service no longer knows this gadget: register again
@@ -157,6 +228,10 @@ static uint32_t send_status(void) {
   uint32_t next = cJSON_IsNumber(every) ? (uint32_t)every->valueint * 1000 : 60000;
   pk_port_cloud_lock();
   if (found[0] && !strcmp(found, found_id)) found_id[0] = 0;  // reported
+  // Told: those leave the list; any done while the request was out stay for the next one.
+  memmove(done_, done_ + told_n, (size_t)(ndone - told_n) * sizeof done_[0]);
+  ndone -= told_n;
+  take_messages(cJSON_GetObjectItem(j, "messages"));
   bool told = failed[0] && !strcmp(failed, report_failed);
   if (told) report_failed[0] = 0;
   // An update for this board: offered until installed. The dashboard's "install" starts it here.
@@ -187,6 +262,7 @@ static uint32_t send_status(void) {
     snprintf(cloud.find_by, sizeof cloud.find_by, "%s", str(find, "by"));
   } else {
     cloud.state = PK_CLOUD_UNPAIRED, cloud.owner[0] = cloud.name[0] = cloud.find_id[0] = 0;
+    inbox_n = 0, cloud.messages = 0, cloud.message_head[0] = 0;
     const char *c = str(j, "code");
     cJSON *left = cJSON_GetObjectItem(j, "codeExpiresIn");
     if (strlen(c) == 6 && cJSON_IsNumber(left)) {
@@ -196,6 +272,8 @@ static uint32_t send_status(void) {
     if (!want) cloud.code[0] = 0;
   }
   bool now_paired = cloud.state == PK_CLOUD_PAIRED, now_ringing = cloud.find_id[0] != 0;
+  bool now_asking = false;
+  for (int i = 0; i < inbox_n; i++) now_asking |= inbox[i].ask;
   bool now_install = install;
   bool told_rollback = told && !strcmp(failed, cloud.rolled_back);
   pk_port_cloud_unlock();
@@ -205,7 +283,8 @@ static uint32_t send_status(void) {
   if (told_rollback) pk_port_kv_set("ota_told", failed);  // the service knows: never told again
   if (on_trial) pk_port_ota_confirm(), on_trial = false;  // reached the service: this firmware is good
   if (now_install) return 0;
-  if (now_ringing) return RINGING_EVERY_MS;
+  if (now_ringing || now_asking) return RINGING_EVERY_MS;
+  if (ndone) return 0;  // done while the request was out: tell it now
   if (now_paired && attentive) return PAIRING_EVERY_MS;
   if (now_paired) return wait && pk_port_now_us() - sent < 1000000 ? 5000 : 0;
   return want || attentive ? PAIRING_EVERY_MS : next;
@@ -333,6 +412,32 @@ void pk_cloud_attentive(bool on) {
   pk_port_cloud_wake();
 }
 
+bool pk_cloud_message(pk_msg_t *out) {
+  pk_port_cloud_lock();
+  bool any = inbox && inbox_n > 0;
+  if (any) *out = inbox[0];
+  pk_port_cloud_unlock();
+  return any;
+}
+
+void pk_cloud_message_done(const char *id, int choice) {
+  pk_port_cloud_lock();
+  for (int i = 0; i < inbox_n; i++)
+    if (!strcmp(inbox[i].id, id)) {
+      if (ndone < DONE_MAX) {
+        snprintf(done_[ndone].id, sizeof done_[0].id, "%s", id);
+        done_[ndone++].choice = inbox[i].ask ? choice : -1;
+      }
+      memmove(inbox + i, inbox + i + 1, (size_t)(inbox_n - i - 1) * sizeof *inbox);
+      inbox_n--;
+      break;
+    }
+  cloud.messages = inbox_n;
+  snprintf(cloud.message_head, sizeof cloud.message_head, "%s", inbox_n ? inbox[0].id : "");
+  pk_port_cloud_unlock();
+  pk_port_cloud_wake();
+}
+
 void pk_cloud_update_start(void) {
   pk_port_cloud_lock();
   if (cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED)
@@ -344,6 +449,8 @@ void pk_cloud_update_start(void) {
 void pk_cloud_init(const char *default_url, const char *version, const char *board, const char *model,
                    void (*fill)(pk_ui_status_t *st)) {
   version_ = version, board_ = board, model_ = model, fill_ = fill;
+  inbox = pk_port_big(PK_MSG_MAX * sizeof *inbox);
+  reply = pk_port_big(REPLY_LEN);
   on_trial = pk_port_ota_pending();
   // An update that did not start well: shown on screen, and told to the service once.
   char rb[24], told[24] = "";

@@ -5,7 +5,8 @@ import { startReleases } from "./releases";
 
 await migrateDb();
 startReleases();
-// A gadget's status request may wait at the service for news (devices.ts, WAIT_MAX_S): the connection stays open longer
-// than Bun's default 10 seconds.
-const server = Bun.serve({ port: env.port, fetch: app.fetch, idleTimeout: 60 });
+// A gadget's status request waits at the service for news (devices.ts, WAIT_MAX_S), and an approval asked through the
+// API waits for its answer (messages.ts, HTTP_WAIT_MAX_S): connections stay open longer than Bun's default 10 seconds.
+// 255 is Bun's most.
+const server = Bun.serve({ port: env.port, fetch: app.fetch, idleTimeout: 255 });
 console.log(`Pockon service on ${server.url} (public address ${env.publicUrl})`);

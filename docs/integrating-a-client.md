@@ -130,7 +130,7 @@ It only uses what the official agentes.chat offers today:
 ## Generic client: API and MCP
 
 For any agent, script or automation, without anyone writing a client. The token is per account (`pk_…`), created
-in the dashboard. Text sent here is shown as is, so send it in the gadget's language (`GET /api/v1/gadgets` returns
+in the dashboard. Notify and ask work now: see [API](api.md). Text sent here is shown as is, so send it in the gadget's language (`GET /api/v1/gadgets` returns
 it).
 
 | Action | API (`/api/v1`) | MCP tool |

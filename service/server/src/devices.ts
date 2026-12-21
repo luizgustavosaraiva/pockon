@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { Session } from "./auth";
 import { db } from "./db";
 import { device, user } from "./db/schema";
+import { fromGadget, GADGET_MAX, onMessagesChange, openFor } from "./messages";
 import { onReleaseChange, updateFor } from "./releases";
 
 // How often the gadget sends its status, and how long without it before the dashboard shows it offline.
@@ -34,6 +35,9 @@ const waiting = new Map<string, Set<() => void>>();
 function wake(id: string) {
   for (const go of waiting.get(id) ?? []) go();
 }
+
+// A notice or an approval for a gadget, or one that left it: its waiting request answers now.
+onMessagesChange(wake);
 
 // A new release: every waiting gadget answers now, with the update it is offered.
 onReleaseChange(() => {
@@ -100,6 +104,10 @@ const Status = z.object({
   model: Model.optional(),
   updating: z.string().max(40).optional(),
   updateFailed: z.object({ version: z.string().max(40), why: z.string().max(200) }).optional(),
+  // Notices and approvals (messages.ts): the ones the gadget holds now, the notices seen and the approvals answered.
+  have: z.array(z.string().max(64)).max(16).optional(),
+  seen: z.array(z.string().max(64)).max(16).optional(),
+  answers: z.array(z.object({ id: z.string().max(64), choice: z.number().int().min(0).max(8) })).max(16).optional(),
 });
 
 export const gadgetApi = new Hono();
@@ -165,15 +173,21 @@ gadgetApi.post("/status", async (c) => {
     update.findEndedAt = now;
   }
   await db.update(device).set(update).where(eq(device.id, d.id));
+  if (d.ownerId && (s.seen?.length || s.answers?.length)) await fromGadget(d.id, s.seen ?? [], s.answers ?? []);
+  // The open messages differ from the ones the gadget holds: news.
+  const held = [...(s.have ?? [])].sort().join(",");
+  let messages = d.ownerId ? await openFor(d.id) : [];
+  const changed = (m: typeof messages) => m.map((x) => x.id).sort().join(",") !== held;
   let fresh = { ...d, ...update } as typeof device.$inferSelect;
   // Nothing new for the gadget: wait for news (a find request, or its end) up to the time asked.
   const asked = (r: typeof fresh) => r.updateState === "requested" && !s.updating;
   const news = (r: typeof fresh) => (findOpen(r) ? r.findId : "") !== (s.ringing ?? "") || asked(r);
-  if (fresh.ownerId && s.wait && !code && !news(fresh)) {
+  if (fresh.ownerId && s.wait && !code && !news(fresh) && !changed(messages)) {
     await waitForNews(d.id, s.wait, c.req.raw.signal);
     const [again] = await db.select().from(device).where(eq(device.id, d.id));
     if (!again) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
     fresh = again;
+    messages = fresh.ownerId ? await openFor(d.id) : [];
   }
   const owner = fresh.ownerId
     ? (await db.select({ name: user.name }).from(user).where(eq(user.id, fresh.ownerId)))[0]?.name
@@ -184,6 +198,7 @@ gadgetApi.post("/status", async (c) => {
     ...(code ? { code, codeExpiresIn } : {}),
     ...(fresh.ownerId && findOpen(fresh) ? { find: { id: fresh.findId, by: fresh.findBy } } : {}),
     ...offer(fresh, s.version, asked(fresh)),
+    ...(fresh.ownerId ? { messages: messages.slice(0, GADGET_MAX) } : {}),
     statusEvery: STATUS_EVERY_S,
   });
 });

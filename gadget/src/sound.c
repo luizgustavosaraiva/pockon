@@ -50,6 +50,29 @@ static void warm(int16_t *out, size_t frames, uint32_t rate, uint64_t first, flo
   }
 }
 
+// Warm notes one after the other, each `step` seconds long and ringing a little past it. True while it plays.
+static bool notes(int16_t *out, size_t frames, uint32_t rate, uint64_t first, const float *hz, int n, float step) {
+  static int16_t part[160];
+  const uint64_t each = (uint64_t)(rate * step), ring = each * 2;  // a note rings over the next one's start
+  for (size_t done = 0; done < frames; done += 160) {
+    size_t k = frames - done < 160 ? frames - done : 160;
+    for (size_t i = 0; i < k; i++) out[done + i] = 0;
+    for (int note = 0; note < n; note++) {
+      uint64_t start = each * note, f = first + done;
+      if (f + k <= start || f >= start + ring) continue;
+      // `part` from the note's own time; samples before the note starts stay silent
+      uint64_t from = f > start ? f - start : 0;
+      size_t skip = f < start ? (size_t)(start - f) : 0;
+      warm(part, k - skip, rate, from, hz[note], (float)ring / rate, 0.005f, 15000, 0.3f);
+      for (size_t i = skip; i < k; i++) {
+        int v = out[done + i] + part[i - skip];  // two notes at most overlap, each under half of full scale
+        out[done + i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+      }
+    }
+  }
+  return first + frames < each * (n - 1) + ring;
+}
+
 bool pk_sound_audio(pk_sound_t s, int16_t *out, size_t frames, uint32_t rate, uint64_t first) {
   switch (s) {
     case PK_SOUND_CLICK:
@@ -67,6 +90,10 @@ bool pk_sound_audio(pk_sound_t s, int16_t *out, size_t frames, uint32_t rate, ui
       }
       return first + frames < note * 3;
     }
+    case PK_SOUND_NOTICE:  // E6 then A6, a soft "ding-dong" upwards
+      return notes(out, frames, rate, first, (const float[]){1319, 1760}, 2, 0.16f);
+    case PK_SOUND_ASK:  // G6, C7, E7: quicker and rising, a question
+      return notes(out, frames, rate, first, (const float[]){1568, 2093, 2637}, 3, 0.11f);
     default: return pk_boot_audio(PK_BOOT_ON, out, frames, rate, first);
   }
 }

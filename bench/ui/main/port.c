@@ -3,10 +3,12 @@
 #include "port.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
@@ -102,6 +104,10 @@ void pk_port_kv_set(const char *key, const char *value) {
 }
 
 int64_t pk_port_now_us(void) { return esp_timer_get_time(); }
+void *pk_port_big(size_t size) {  // the PSRAM; the internal RAM only if it is missing
+  void *p = heap_caps_calloc(1, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : calloc(1, size);
+}
 bool pk_port_online(void) { return net_online(); }
 
 int pk_port_wifi_rssi(void) {

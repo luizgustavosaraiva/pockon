@@ -94,3 +94,43 @@ export const device = pgTable("device", {
   createdAt: created(),
   updatedAt: updated(),
 });
+
+// A key for the API (`/api/v1`, docs/api.md): scripts, ERPs and agents send notices and approvals with it. Made in the
+// dashboard and shown once; only its hash is here, and its first characters so the dashboard can tell keys apart.
+export const apiToken = pgTable("api_token", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  prefix: text("prefix").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  createdAt: created(),
+});
+
+// A notice or an approval on one gadget. One request to the API makes a row per gadget, sharing `groupId`: the first
+// answer on any of them closes the others.
+export const message = pgTable("message", {
+  id: text("id").primaryKey(),
+  groupId: text("group_id").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  deviceId: text("device_id")
+    .notNull()
+    .references(() => device.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // notice, ask
+  source: text("source").notNull(), // who sent it, shown above the title ("Claude Code", "ERP")
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  options: text("options").array(), // an ask's buttons, in order
+  urgent: boolean("urgent").notNull().default(false),
+  // open (on the gadget until seen or answered), seen, answered, closed (answered on another gadget, or cancelled),
+  // expired.
+  state: text("state").notNull().default("open"),
+  answer: integer("answer"), // the option's index
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  createdAt: created(),
+});

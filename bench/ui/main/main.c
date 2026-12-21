@@ -672,6 +672,7 @@ static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_bri
                                   .load = setting, .power = ui_power,
                                   .wifi_setup = net_setup, .wifi_forget = net_forget, .qr = ui_qr,
                                   .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found,
+                                  .message = pk_cloud_message, .message_done = pk_cloud_message_done,
                                   .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};
 
 // ---------------------------------------------------------------- main loop

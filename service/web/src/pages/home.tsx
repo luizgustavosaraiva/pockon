@@ -3,6 +3,7 @@
 import { BellRing, Download, LogOut, MoreHorizontal, Pencil, Plus, Square, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Integrations } from "@/components/integrations";
 import { Logo, PixelIcon, PixelText } from "@/components/pixel";
 import {
   AlertDialog,
@@ -191,6 +192,8 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
             ))}
           </ul>
         )}
+
+        <Integrations />
       </main>
 
       <AddDialog

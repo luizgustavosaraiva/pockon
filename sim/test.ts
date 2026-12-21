@@ -277,6 +277,59 @@ await step("uma versão que não liga volta sozinha para a anterior, e os dois l
   setRelease(null);
 });
 
+// Notices and approvals (docs/api.md): an API key from the dashboard, a notice and an approval through the API.
+let apiKey = "";
+const v1 = async (path: string, body?: unknown) => {
+  const res = await fetch(`${service}/api/v1${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: await res.json().catch(() => ({})) };
+};
+
+await step("um aviso pela API abre na tela com som, e o OK avisa o serviço", async () => {
+  await sim("/api/button", { name: "BOOT" });
+  const made = await api("/api/keys", { body: { name: "Claude Code" } });
+  expect(made.status === 201, `chave ${made.status}`);
+  apiKey = made.body.key;
+  const before = (await state()).played.notice ?? 0;
+  const t = Date.now();
+  const r = await v1("/notify", { title: "Testes terminaram", text: "142 passaram, nenhum falhou, em 2 min 10 s." });
+  expect(r.status === 201, `aviso ${r.status} ${JSON.stringify(r.body)}`);
+  await until("o aviso na tela", state, (s) => s.cloud.view === "message" && (s.played.notice ?? 0) > before, 5000);
+  expect(Date.now() - t < 2000, `levou ${Date.now() - t} ms`);
+  await Bun.sleep(100);
+  await shot("notice");
+  await sim("/api/tap", { x: 120, y: 197 });  // OK
+  await until("sair da tela", state, (s) => s.cloud.view !== "message" && s.cloud.messages === 0, 5000);
+});
+
+await step("uma aprovação pela API espera o toque e devolve a escolha", async () => {
+  const asking = v1("/ask", { title: "Rodar npm publish?", text: "Publica a versão 1.4.0 do pacote no registro." });
+  await until("a aprovação na tela", state, (s) => s.cloud.view === "message" && (s.played.ask ?? 0) > 0, 5000);
+  await Bun.sleep(100);
+  await shot("approval");
+  const t = Date.now();
+  await sim("/api/tap", { x: 183, y: 197 });  // Aprovar
+  const r = await asking;
+  expect(r.body.status === "answered" && r.body.choice === "Aprovar", JSON.stringify(r.body));
+  expect(Date.now() - t < 3000, `a resposta levou ${Date.now() - t} ms`);
+});
+
+await step("com a tela apagada, uma aprovação acende e a tela fica acesa até a resposta", async () => {
+  await sim("/api/battery", { percent: 76, charging: false });
+  await sim("/api/advance", { ms: 31_000 });
+  await until("a tela apagada", state, (s) => s.screen === "off", 5000);
+  const r = await v1("/ask", { title: "Liberar?", wait: false });
+  await until("acender", state, (s) => s.screen === "on" && s.cloud.view === "message", 5000);
+  await sim("/api/advance", { ms: 60_000 });
+  await Bun.sleep(300);
+  expect((await state()).screen === "on", "a tela apagou com a aprovação aberta");
+  await sim("/api/tap", { x: 60, y: 197 });  // Negar
+  await until("a resposta", () => v1(`/ask/${r.body.id}`), (x) => x.body.status === "answered" && x.body.index === 0, 5000);
+});
+
 // Saving power (docs/power.md): the defaults are 30 s of screen, battery saving on, never turning off by itself.
 const screenshot = async () => new Uint8Array(await (await fetch(`${gadget}/api/screen.png`)).arrayBuffer());
 const darkAndDozing = async () => {

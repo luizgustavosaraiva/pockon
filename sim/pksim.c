@@ -95,6 +95,7 @@ static void save_setting(const char *key, int value) {
 static volatile bool wifi_on = true, wifi_saved = true;
 
 bool pk_port_online(void) { return wifi_on && wifi_saved; }
+void *pk_port_big(size_t size) { return calloc(1, size); }
 int pk_port_wifi_rssi(void) { return pk_port_online() ? -48 : 0; }
 
 typedef struct {
@@ -386,6 +387,7 @@ static const pk_ui_host_t HOST = {
     .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound,
     .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget,
     .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
+    .message = pk_cloud_message, .message_done = pk_cloud_message_done,
     .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};
 
 // ---------------------------------------------------------------- the API for host.ts
@@ -530,6 +532,8 @@ int pksim_cloud(char *out, int len) {
   cJSON_AddNumberToObject(u, "percent", c.update_pct);
   cJSON_AddStringToObject(u, "why", c.update_why);
   cJSON_AddStringToObject(u, "rolledBack", c.rolled_back);
+  cJSON_AddNumberToObject(j, "messages", c.messages);
+  cJSON_AddStringToObject(j, "view", pk_ui_screen_name());  // the screen shown
   int n = cJSON_PrintPreallocated(j, out, len, false) ? (int)strlen(out) : -1;
   cJSON_Delete(j);
   return n;

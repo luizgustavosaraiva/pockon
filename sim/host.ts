@@ -127,7 +127,7 @@ const frame = new Uint16Array(W * H);
 const cloudBuf = Buffer.alloc(2048);
 const RATE = 16000;
 const pcm = new Int16Array(RATE * 2);
-const SOUND_NAMES = ["click", "tick", "done", "alarm", "find"];
+const SOUND_NAMES = ["click", "tick", "done", "alarm", "find", "notice", "ask"];
 const played: Record<string, number> = {};
 
 function cloud() {

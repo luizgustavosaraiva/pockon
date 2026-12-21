@@ -73,7 +73,7 @@ describe("pairing", () => {
     expect(res.status).toBe(200);
     const { device: d } = await res.json();
     expect(d).toMatchObject({ id: g.id, name: "Mesa", online: true, battery: 80, wifi: { ssid: "Casa", rssi: -55 } });
-    expect(await (await status(g.token)).json()).toEqual({ paired: true, owner: "Dona", name: "Mesa", statusEvery: 60 });
+    expect(await (await status(g.token)).json()).toEqual({ paired: true, owner: "Dona", name: "Mesa", messages: [], statusEvery: 60 });
     // The code is spent.
     expect((await call("/api/devices/pair", { cookie, body: { code } })).status).toBe(404);
     const list = await (await call("/api/devices", { cookie })).json();

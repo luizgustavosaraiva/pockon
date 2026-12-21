@@ -19,10 +19,10 @@
 
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
-  S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF,
+  S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF, S_MESSAGE,
 } screen_t;
 
-typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET, A_UPDATE, A_SAVER } action_t;
+typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET, A_UPDATE, A_SAVER, A_MSG } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; } target_t;
 
@@ -63,6 +63,10 @@ static struct { bool started, running; phase_t phase; int round; uint32_t end, l
 
 static uint32_t last_key;
 
+// The notice or approval on screen (docs/api.md), and the last one announced with a sound.
+static pk_msg_t shown;
+static struct { char id[40]; int rings; uint32_t rang; } announced;
+
 static const int POMO_MIN[] = {25, 5, 15};
 
 // ---------------------------------------------------------------- navigation
@@ -87,14 +91,25 @@ static void go(screen_t s) {
   entering(s);
 }
 
+// Leaving a notice marks it seen; an approval stays until the person picks an option (or it ends elsewhere).
+static bool message_holds(void) {
+  if (screen != S_MESSAGE || !shown.id[0]) return false;
+  if (shown.ask) return true;
+  if (host && host->message_done) host->message_done(shown.id, -1);
+  shown.id[0] = 0;
+  return false;
+}
+
 static void back(void) {
   pressed = -1;
+  if (message_holds()) return;
   if (depth) leaving(screen), screen = stack[--depth];
   else if (screen != S_PAGER) leaving(screen), screen = S_PAGER;
   else if (page) page = 0;
 }
 
 static void home(void) {
+  if (message_holds()) return;
   leaving(screen);
   depth = 0, screen = S_PAGER, page = 0, pressed = -1;
 }
@@ -282,8 +297,17 @@ static void big_time(pk_fb_t *fb, const char *text, int y, int dot, uint16_t col
 
 // Inter text wrapped to a width, from the baseline y, `step` px between lines; a word longer than the line breaks
 // between characters. Returns the lines drawn.
+static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk_font_t *f, uint16_t color, int step,
+                   pk_anchor_t anchor, int top, int bottom);
+
 static int wrapped(pk_fb_t *fb, const char *s, int x, int y, int width, const pk_font_t *f, uint16_t color, int step,
                    pk_anchor_t anchor) {
+  return wrap_in(fb, s, x, y, width, f, color, step, anchor, -32768, 32767);
+}
+
+// The same, drawing only the lines whole between `top` and `bottom` (a scrolling area); NULL fb only counts.
+static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk_font_t *f, uint16_t color, int step,
+                   pk_anchor_t anchor, int top, int bottom) {
   char line[96];
   int lines = 0;
   while (*s) {
@@ -310,7 +334,9 @@ static int wrapped(pk_fb_t *fb, const char *s, int x, int y, int width, const pk
       fitlen = n ? n : 1;
     }
     memcpy(line, s, fitlen), line[fitlen] = 0;
-    pk_text(fb, line, anchor == PK_CENTER ? x + width / 2 : x, y + lines * step, f, color, anchor);
+    int base = y + lines * step;
+    if (fb && base - step + 4 >= top && base + 5 <= bottom)
+      pk_text(fb, line, anchor == PK_CENTER ? x + width / 2 : x, base, f, color, anchor);
     lines++;
     s += fitlen;
     while (*s == ' ' || *s == '\n') s++;
@@ -797,6 +823,89 @@ static void scr_find(pk_fb_t *fb, uint32_t now) {
   pk_text(fb, "Toque na tela para parar", W / 2, 222, &pk_font_15_600, C(YELLOW), PK_CENTER);
 }
 
+// ---------------------------------------------------------------- notices and approvals (docs/api.md)
+
+// The first open one comes to the screen as soon as the service sends it, over whatever is open, lit and with a
+// sound (an urgent notice rings three times). Finding the gadget goes first. One that leaves while on screen
+// (answered on another gadget, timed out, cancelled) closes it.
+#define URGENT_RINGS 3
+#define URGENT_EVERY_MS 4000
+
+static void message_check(const pk_cloud_t *cl, uint32_t now) {
+  if (find.on) return;
+  if (screen == S_MESSAGE && shown.id[0] && strcmp(cl->message_head, shown.id)) {
+    bool was_ask = shown.ask;
+    shown.id[0] = 0;
+    if (!cl->messages) {
+      back();
+      if (was_ask) show_toast("Aprovação encerrada", "check", now);
+      return;
+    }
+  }
+  if (screen == S_MESSAGE && shown.id[0]) {
+    if (shown.urgent && announced.rings < URGENT_RINGS && now - announced.rang >= URGENT_EVERY_MS) {
+      announced.rings++, announced.rang = now;
+      if (host && host->sound) host->sound(PK_SOUND_NOTICE);
+    }
+    return;
+  }
+  if (!cl->messages || !host || !host->message || !host->message(&shown)) return;
+  if (screen != S_MESSAGE) go(S_MESSAGE);
+  scroll = 0, toast.until = 0;  // a toast would cover its buttons
+  pk_ui_wake(now);
+  if (strcmp(announced.id, shown.id)) {
+    snprintf(announced.id, sizeof announced.id, "%s", shown.id);
+    announced.rings = 1, announced.rang = now;
+    if (host->sound) host->sound(shown.ask ? PK_SOUND_ASK : PK_SOUND_NOTICE);
+  }
+}
+
+// As the design system's screens 10 and 11: who sent it, the title, the text (scrolling when long), the buttons.
+static void scr_message(pk_fb_t *fb) {
+  const int top = LIST_Y, bottom = 162;
+  int y0 = top - scroll;
+  if (shown.ask) title_bar(fb, "APROVAR?", false, NULL);
+  else title_bar(fb, shown.urgent ? "URGENTE" : "AVISO", true, "close");
+  char buf[160];
+  if (y0 + 10 >= top) {
+    pk_art(fb, pk_icon(shown.ask ? "lock" : "bell"), MARGIN, y0 + 10, 2, shown.ask ? C(YELLOW) : C(ORANGE));
+    pk_text(fb, fit(buf, sizeof buf, shown.from, &pk_font_14_500, W - 2 * MARGIN - 26), MARGIN + 26, y0 + 24,
+            &pk_font_14_500, C(SILVER), PK_LEFT);
+  }
+  // The whole width, unless it scrolls: then room for the scroll bar.
+  int width = W - 2 * MARGIN;
+  for (int pass = 0; pass < 2; pass++) {
+    int t = wrap_in(NULL, shown.title, MARGIN, 0, width, &pk_font_19_650, 0, 24, PK_LEFT, 0, 0);
+    int b = shown.text[0] ? wrap_in(NULL, shown.text, MARGIN, 0, width, &pk_font_15_500, 0, 20, PK_LEFT, 0, 0) : 0;
+    if (56 + (t - 1) * 24 + (b ? 26 + (b - 1) * 20 : 0) + 8 <= bottom - top) break;
+    width = W - 2 * MARGIN - 6;
+  }
+  int tl = wrap_in(fb, shown.title, MARGIN, y0 + 56, width, &pk_font_19_650, C(PAPER), 24, PK_LEFT, top, bottom);
+  int ty = y0 + 56 + (tl - 1) * 24 + 26;
+  int bl = shown.text[0] ? wrap_in(fb, shown.text, MARGIN, ty, width, &pk_font_15_500, C(SILVER), 20, PK_LEFT, top,
+                                   bottom)
+                         : 0;
+  int end = (bl ? ty + (bl - 1) * 20 : y0 + 56 + (tl - 1) * 24) + 8;
+  int content = end - y0, view = bottom - top;
+  scroll_max = content > view ? content - view : 0;
+  if (scroll > scroll_max) scroll = scroll_max;
+  if (scroll < 0) scroll = 0;
+  scrollbar(fb, top, view, scroll, content);
+  int y = 167, half = (W - 3 * MARGIN) / 2;
+  if (!shown.ask) {
+    button(fb, MARGIN, y, W - 2 * MARGIN, "OK", B_PRIMARY, NULL, A_MSG, -1);
+  } else if (shown.noptions == 1) {
+    button(fb, MARGIN, y, W - 2 * MARGIN, fit(buf, sizeof buf, shown.options[0], &pk_font_18_650, W - 2 * MARGIN - 16),
+           B_PRIMARY, NULL, A_MSG, 0);
+  } else {
+    char b2[48];
+    button(fb, MARGIN, y, half, fit(buf, sizeof buf, shown.options[0], &pk_font_18_650, half - 12), B_SECONDARY, NULL,
+           A_MSG, 0);
+    button(fb, W - MARGIN - half, y, half, fit(b2, sizeof b2, shown.options[1], &pk_font_18_650, half - 12), B_PRIMARY,
+           NULL, A_MSG, 1);
+  }
+}
+
 static void scr_about(pk_fb_t *fb, const pk_ui_status_t *st) {
   title_bar(fb, "SOBRE", true, NULL);
   pk_art(fb, &pk_logo, MARGIN, 52, 4, C(PAPER));
@@ -893,7 +1002,7 @@ static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot
 
 static void scr_notices(pk_fb_t *fb) {
   message(fb, "AVISOS", pk_app("notices"), 3, "Nenhum aviso",
-          "Os avisos chegam pelos plugins, como o do agentes.chat.");
+          "Avisos de agentes e sistemas abrem na tela assim que chegam.");
 }
 
 static void scr_info(pk_fb_t *fb) {
@@ -925,7 +1034,7 @@ static bool keep_lit(const pk_ui_status_t *st) {
   bool phone = screen == S_WIFI_ADD && st->setup.phase != PK_SETUP_OFF && st->setup.phase != PK_SETUP_DONE;
   bool code = screen == S_CLOUD && st->cloud.state == PK_CLOUD_UNPAIRED && st->cloud.code[0];
   return find.on || st->cloud.update == PK_UPDATE_DOWNLOADING || st->cloud.update == PK_UPDATE_RESTARTING ||
-         tm_.st == T_DONE || phone || code;
+         tm_.st == T_DONE || phone || code || (screen == S_MESSAGE && shown.ask);
 }
 
 // Something counted in minutes is going on: turning off by itself would lose it.
@@ -1005,6 +1114,14 @@ static void act(const target_t *t, uint32_t now) {
       sounds_on = !sounds_on;
       if (host && host->save) host->save("sounds", sounds_on);
       break;
+    case A_MSG: {
+      bool ask = shown.ask;
+      if (host && host->message_done) host->message_done(shown.id, t->arg);
+      shown.id[0] = 0;
+      back();
+      if (ask) show_toast("Resposta enviada", "check", now);
+      break;
+    }
     case A_SAVER:
       saver = !saver;
       if (host && host->save) host->save("saver", saver);
@@ -1090,7 +1207,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     int dx = x - touch.x0, dy = y - touch.y0;
     if (!touch.moved && (dx * dx + dy * dy > TOUCH_SLOP * TOUCH_SLOP)) {
       touch.moved = true, pressed = -1;
-      touch.scrolling = (screen == S_SETTINGS || screen == S_WIFI) && (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
+      touch.scrolling = (screen == S_SETTINGS || screen == S_WIFI || screen == S_MESSAGE) && (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
     }
     if (touch.scrolling) scroll = touch.scroll0 - dy;
     return;
@@ -1158,6 +1275,7 @@ bool pk_ui_tick(uint32_t now) {
   bool was_ringing = find.on;
   find_check(&st.cloud, now);
   if (find.on && !was_ringing) pk_ui_wake(now);  // news from the service lights the screen
+  message_check(&st.cloud, now);
   // An install started (here or from the dashboard): its screen opens, so the person sees the progress.
   static pk_update_state_t was_update;
   if (st.cloud.update == PK_UPDATE_DOWNLOADING && was_update != PK_UPDATE_DOWNLOADING && screen != S_UPDATE &&
@@ -1183,6 +1301,7 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (uint32_t)screen_s), k = hash(k, (uint32_t)off_s), k = hash(k, saver);
   k = hash(k, toast.text[0] && now < toast.until);
   k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
+  for (const char *p = screen == S_MESSAGE ? shown.id : ""; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, st.cloud.update), k = hash(k, (uint32_t)st.cloud.update_pct), k = hash(k, (uint32_t)st.cloud.update_size);
   for (const char *p = st.cloud.update_version; *p; p++) k = hash(k, (uint8_t)*p);
   for (const char *p = st.cloud.update_why; *p; p++) k = hash(k, (uint8_t)*p);
@@ -1217,6 +1336,7 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
     case S_WIFI_ADD: scr_wifi_add(fb, &st); break;
     case S_CLOUD: scr_cloud(fb, &st); break;
     case S_FIND: scr_find(fb, now); break;
+    case S_MESSAGE: scr_message(fb); break;
     case S_UPDATE: scr_update(fb, &st); break;
     case S_BRIGHT: level_screen(fb, "BRILHO", "brightness", brightness, C(YELLOW)); break;
     case S_SCREEN_TIME: option_screen(fb, "TELA APAGA", "sleep", SCREEN_OPTS, NOPTS(SCREEN_OPTS), screen_s); break;
@@ -1246,7 +1366,8 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"stopwatch", S_STOPWATCH, 0, true}, {"timer", S_TIMER, 0, true},          {"pomodoro", S_POMODORO, 0, true},
     {"notices", S_NOTICES, 0, true},     {"assistant", S_INFO, 0, true},       {"wifi-add", S_WIFI_ADD, 0, true},
     {"cloud", S_CLOUD, 0, true},         {"update", S_UPDATE, 0, true},        {"screen-time", S_SCREEN_TIME, 0, true},
-    {"auto-off", S_AUTO_OFF, 0, true},   {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false}};
+    {"auto-off", S_AUTO_OFF, 0, true},   {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
+    {"message", S_MESSAGE, 0, false}};
 
 bool pk_ui_open(const char *name, uint32_t now) {
   pk_ui_wake(now);

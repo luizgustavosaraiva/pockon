@@ -1,0 +1,423 @@
+// Notices and approvals (docs/api.md): anyone with an API key, or an agent through MCP, sends them; the gadget shows
+// them at once, lit and with a sound, and an approval comes back with the button tapped.
+//
+// A request makes one message per gadget of the account (or for the one named), sharing a group id that the API
+// returns. The gadget holds the open ones: each status request says which it has (`have`), so a waiting request
+// answers as soon as that set changes, and it reports what the person did (`seen`, `answers`). The first answer on
+// any gadget closes the group everywhere.
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import { db } from "./db";
+import { apiToken, device, message } from "./db/schema";
+
+// How long a notice waits for a gadget that is off, and the limits of an approval.
+const NOTICE_FOR_MS = 24 * 60 * 60 * 1000;
+export const ASK_DEFAULT_S = 120;
+export const ASK_MAX_S = 600;
+// The longest an HTTP request waits for an answer: under Bun's idle limit (index.ts). Past it the API answers
+// "pending" and the caller asks again with GET /ask/:id.
+export const HTTP_WAIT_MAX_S = 240;
+// The gadget keeps this many open messages; older ones wait their turn.
+export const GADGET_MAX = 4;
+
+// What the gadget's fonts can draw (design/c_export.py, CHARS). Text from outside is brought to it: typographic
+// quotes and dashes become plain ones, other accented letters lose the accent, anything else (emoji) goes away.
+const FONT = new Set(
+  [...Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)), ..."ÁÀÂÃÉÊÍÓÔÕÚÇáàâãéêíóôõúçü…·×°–"],
+);
+const SWAP: Record<string, string> = { "‘": "'", "’": "'", "“": '"', "”": '"', "—": "–", "\t": " ", "•": "·" };
+
+export function forGadget(text: string): string {
+  let out = "";
+  for (const ch of text.normalize("NFC")) {
+    if (FONT.has(ch)) out += ch;
+    else if (ch === "\n") out += "\n";
+    else if (SWAP[ch]) out += SWAP[ch];
+    else {
+      const bare = ch.normalize("NFD").replace(/\p{M}/gu, "");
+      if ([...bare].every((c) => FONT.has(c))) out += bare;
+    }
+  }
+  return out.replace(/[ ]{2,}/g, " ").trim();
+}
+
+const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
+const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
+
+// ---------------------------------------------------------------- waking who waits
+
+// Set by devices.ts: wakes the gadget's waiting status request.
+let wakeGadget: (id: string) => void = () => {};
+export function onMessagesChange(wake: (id: string) => void) {
+  wakeGadget = wake;
+}
+
+// API requests waiting for an approval's answer, by group.
+const answerWaiters = new Map<string, Set<() => void>>();
+
+function answered(groupId: string) {
+  for (const go of answerWaiters.get(groupId) ?? []) go();
+}
+
+function waitForAnswer(groupId: string, ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((done) => {
+    const set = answerWaiters.get(groupId) ?? new Set();
+    answerWaiters.set(groupId, set);
+    const go = () => {
+      clearTimeout(timer);
+      set.delete(go);
+      if (!set.size) answerWaiters.delete(groupId);
+      signal?.removeEventListener("abort", go);
+      done();
+    };
+    const timer = setTimeout(go, Math.max(0, ms));
+    set.add(go);
+    signal?.addEventListener("abort", go);
+  });
+}
+
+// An approval that times out leaves the gadgets at once (a timer here; after a restart, the expiry in the query).
+function expireLater(groupId: string, deviceIds: string[], at: Date) {
+  setTimeout(
+    async () => {
+      const gone = await db
+        .update(message)
+        .set({ state: "expired", endedAt: new Date() })
+        .where(and(eq(message.groupId, groupId), eq(message.state, "open")))
+        .returning({ id: message.id });
+      if (gone.length) for (const id of deviceIds) wakeGadget(id);
+      answered(groupId);
+    },
+    Math.max(0, at.getTime() - Date.now()),
+  );
+}
+
+// ---------------------------------------------------------------- the gadget's side (called by devices.ts)
+
+export type GadgetMessage = {
+  id: string;
+  kind: "notice" | "ask";
+  from: string;
+  title: string;
+  text: string;
+  options?: string[];
+  urgent?: boolean;
+};
+
+// The messages open on this gadget, oldest first, at most GADGET_MAX.
+export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
+  const rows = await db
+    .select()
+    .from(message)
+    .where(and(eq(message.deviceId, deviceId), eq(message.state, "open"), gt(message.expiresAt, new Date())))
+    .orderBy(asc(message.createdAt))
+    .limit(GADGET_MAX);
+  return rows.map((m) => ({
+    id: m.id,
+    kind: m.kind as "notice" | "ask",
+    from: m.source,
+    title: m.title,
+    text: m.body,
+    ...(m.kind === "ask" ? { options: m.options ?? [] } : {}),
+    ...(m.urgent ? { urgent: true } : {}),
+  }));
+}
+
+// What the person did on the gadget: notices seen, approvals answered (by the option's index).
+export async function fromGadget(deviceId: string, seen: string[], answers: { id: string; choice: number }[]) {
+  const now = new Date();
+  if (seen.length)
+    await db
+      .update(message)
+      .set({ state: "seen", endedAt: now })
+      .where(and(eq(message.deviceId, deviceId), inArray(message.id, seen), eq(message.state, "open")));
+  for (const a of answers) {
+    const [m] = await db
+      .select()
+      .from(message)
+      .where(and(eq(message.id, a.id), eq(message.deviceId, deviceId)));
+    if (!m || m.kind !== "ask" || m.state !== "open" || a.choice < 0 || a.choice >= (m.options?.length ?? 0)) continue;
+    await db.update(message).set({ state: "answered", answer: a.choice, endedAt: now }).where(eq(message.id, m.id));
+    // The others of the group leave their gadgets.
+    const others = await db
+      .update(message)
+      .set({ state: "closed", endedAt: now })
+      .where(and(eq(message.groupId, m.groupId), eq(message.state, "open")))
+      .returning({ deviceId: message.deviceId });
+    for (const o of others) wakeGadget(o.deviceId);
+    answered(m.groupId);
+  }
+}
+
+// ---------------------------------------------------------------- sending (the API and MCP)
+
+export type Sender = { userId: string; name: string };
+
+const Text = (max: number) => z.string().transform(forGadget).pipe(z.string().max(max));
+const Common = {
+  title: Text(60).pipe(z.string().min(1)),
+  text: Text(280).optional(),
+  from: Text(24).optional(),
+  gadget: z.string().max(64).optional(),
+};
+export const NoticeInput = z.object({ ...Common, urgent: z.boolean().optional() });
+export const AskInput = z.object({
+  ...Common,
+  options: z.array(Text(12).pipe(z.string().min(1))).min(1).max(2).optional(),
+  timeoutSec: z.number().int().min(10).max(ASK_MAX_S).optional(),
+});
+export type Notice = z.infer<typeof NoticeInput>;
+export type Ask = z.infer<typeof AskInput>;
+
+export class SendError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status: 404 | 409,
+  ) {
+    super(message);
+  }
+}
+
+const ONLINE_FOR_MS = 150 * 1000; // as the dashboard counts it (devices.ts)
+
+export async function gadgetsOf(userId: string) {
+  const rows = await db.select().from(device).where(eq(device.ownerId, userId)).orderBy(asc(device.pairedAt));
+  return rows.map((d) => ({
+    id: d.id,
+    name: d.name ?? `Pockon ${d.id.slice(0, 4).toUpperCase()}`,
+    online: !!d.lastSeenAt && Date.now() - d.lastSeenAt.getTime() < ONLINE_FOR_MS,
+    language: "pt-BR" as const,
+  }));
+}
+
+async function targets(userId: string, gadget?: string) {
+  const all = await gadgetsOf(userId);
+  const chosen = gadget ? all.filter((g) => g.id === gadget || g.name.toLowerCase() === gadget.toLowerCase()) : all;
+  if (!all.length)
+    throw new SendError("Nenhum gadget na sua conta: ligue um no painel, em Adicionar gadget.", "NO_GADGET", 409);
+  if (!chosen.length) throw new SendError(`Nenhum gadget "${gadget}" na sua conta.`, "UNKNOWN_GADGET", 404);
+  return chosen;
+}
+
+async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partial<Ask>, ms: number) {
+  const gadgets = await targets(by.userId, input.gadget);
+  const groupId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + ms);
+  await db.insert(message).values(
+    gadgets.map((g) => ({
+      id: crypto.randomUUID(),
+      groupId,
+      userId: by.userId,
+      deviceId: g.id,
+      kind,
+      source: input.from || forGadget(by.name).slice(0, 24) || "API",
+      title: input.title,
+      body: input.text ?? "",
+      options: kind === "ask" ? (input.options ?? ["Negar", "Aprovar"]) : null,
+      urgent: !!input.urgent,
+      expiresAt,
+    })),
+  );
+  for (const g of gadgets) wakeGadget(g.id);
+  return { groupId, gadgets, expiresAt };
+}
+
+export async function sendNotice(by: Sender, input: Notice) {
+  const { groupId, gadgets } = await create(by, "notice", input, NOTICE_FOR_MS);
+  return { id: groupId, gadgets };
+}
+
+export type AskResult =
+  | { id: string; status: "answered"; choice: string; index: number; gadget: { id: string; name: string } }
+  | { id: string; status: "timeout" | "pending" | "cancelled" };
+
+export async function sendAsk(by: Sender, input: Ask, waitS = HTTP_WAIT_MAX_S, signal?: AbortSignal) {
+  const timeout = input.timeoutSec ?? ASK_DEFAULT_S;
+  const { groupId, gadgets, expiresAt } = await create(by, "ask", input, timeout * 1000);
+  expireLater(
+    groupId,
+    gadgets.map((g) => g.id),
+    expiresAt,
+  );
+  return askResult(by.userId, groupId, waitS, signal);
+}
+
+// The approval's result, waiting up to `waitS` seconds for it.
+export async function askResult(userId: string, groupId: string, waitS: number, signal?: AbortSignal): Promise<AskResult> {
+  const until = Date.now() + Math.min(waitS, HTTP_WAIT_MAX_S) * 1000;
+  for (;;) {
+    const rows = await db
+      .select()
+      .from(message)
+      .where(and(eq(message.groupId, groupId), eq(message.userId, userId)));
+    if (!rows.length) throw new SendError("Essa aprovação não existe na sua conta.", "UNKNOWN_ASK", 404);
+    const done = rows.find((m) => m.state === "answered");
+    if (done) {
+      const [d] = await db.select({ name: device.name }).from(device).where(eq(device.id, done.deviceId));
+      return {
+        id: groupId,
+        status: "answered",
+        choice: done.options![done.answer!]!,
+        index: done.answer!,
+        gadget: { id: done.deviceId, name: d?.name ?? `Pockon ${done.deviceId.slice(0, 4).toUpperCase()}` },
+      };
+    }
+    const expired = rows.every((m) => m.state === "expired" || m.expiresAt.getTime() <= Date.now());
+    if (expired) return { id: groupId, status: "timeout" };
+    if (rows.every((m) => m.state === "closed")) return { id: groupId, status: "cancelled" };
+    const left = Math.min(until, rows[0]!.expiresAt.getTime()) - Date.now();
+    if (left <= 0 || signal?.aborted) return { id: groupId, status: "pending" };
+    await waitForAnswer(groupId, left + 50, signal);
+  }
+}
+
+export async function cancelAsk(userId: string, groupId: string) {
+  const gone = await db
+    .update(message)
+    .set({ state: "closed", endedAt: new Date() })
+    .where(and(eq(message.groupId, groupId), eq(message.userId, userId), eq(message.state, "open")))
+    .returning({ deviceId: message.deviceId });
+  for (const g of gone) wakeGadget(g.deviceId);
+  answered(groupId);
+  return gone.length;
+}
+
+// ---------------------------------------------------------------- API keys
+
+function randomKey(): string {
+  return "pk_" + Buffer.from(crypto.getRandomValues(new Uint8Array(30))).toString("base64url");
+}
+
+export async function makeKey(userId: string, name: string) {
+  const key = randomKey();
+  const row = { id: crypto.randomUUID(), userId, name, prefix: key.slice(0, 10), tokenHash: sha256(key) };
+  await db.insert(apiToken).values(row);
+  return { key, id: row.id, name, prefix: row.prefix };
+}
+
+// The account behind an API key, or null.
+export async function keyOwner(key: string): Promise<Sender | null> {
+  if (!key.startsWith("pk_")) return null;
+  const [row] = await db.select().from(apiToken).where(eq(apiToken.tokenHash, sha256(key)));
+  if (!row) return null;
+  // At most once a minute, so a busy script doesn't write on every request.
+  if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000)
+    await db.update(apiToken).set({ lastUsedAt: new Date() }).where(eq(apiToken.id, row.id));
+  return { userId: row.userId, name: row.name };
+}
+
+// ---------------------------------------------------------------- the public API, /api/v1
+
+type ApiVars = { Variables: { sender: Sender } };
+export const publicApi = new Hono<ApiVars>();
+
+publicApi.use("*", async (c, next) => {
+  const key = c.req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const sender = key ? await keyOwner(key) : null;
+  if (!sender)
+    return c.json(
+      words("Chave da API ausente ou inválida. Crie uma no painel, em Integrações, e envie em Authorization: Bearer.", "BAD_KEY"),
+      401,
+    );
+  c.set("sender", sender);
+  await next();
+});
+
+const fail = (e: unknown) => {
+  if (e instanceof SendError) return { body: words(e.message, e.code), status: e.status };
+  throw e;
+};
+
+function invalid(error: z.ZodError) {
+  const first = error.issues[0];
+  const where = first?.path.join(".") || "corpo";
+  return words(`Pedido inválido em "${where}": ${first?.message ?? "confira o formato"}. Veja docs/api.md.`, "BAD_REQUEST");
+}
+
+publicApi.get("/gadgets", async (c) => c.json({ gadgets: await gadgetsOf(c.get("sender").userId) }));
+
+publicApi.post("/notify", async (c) => {
+  const body = NoticeInput.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json(invalid(body.error), 400);
+  try {
+    return c.json(await sendNotice(c.get("sender"), body.data), 201);
+  } catch (e) {
+    const f = fail(e);
+    return c.json(f.body, f.status);
+  }
+});
+
+publicApi.post("/ask", async (c) => {
+  const raw = await c.req.json().catch(() => null);
+  const body = AskInput.safeParse(raw);
+  if (!body.success) return c.json(invalid(body.error), 400);
+  const wait = (raw as { wait?: unknown })?.wait === false ? 0 : HTTP_WAIT_MAX_S;
+  try {
+    return c.json(await sendAsk(c.get("sender"), body.data, wait, c.req.raw.signal));
+  } catch (e) {
+    const f = fail(e);
+    return c.json(f.body, f.status);
+  }
+});
+
+publicApi.get("/ask/:id", async (c) => {
+  const wait = Math.max(0, Math.min(Number(c.req.query("wait") ?? 0) || 0, HTTP_WAIT_MAX_S));
+  try {
+    return c.json(await askResult(c.get("sender").userId, c.req.param("id"), wait, c.req.raw.signal));
+  } catch (e) {
+    const f = fail(e);
+    return c.json(f.body, f.status);
+  }
+});
+
+publicApi.delete("/ask/:id", async (c) => {
+  const n = await cancelAsk(c.get("sender").userId, c.req.param("id"));
+  return c.json({ id: c.req.param("id"), cancelled: n > 0 });
+});
+
+// ---------------------------------------------------------------- the dashboard's keys, /api/keys
+
+type DashVars = { Variables: { user: { id: string } | null } };
+export const keysApi = new Hono<DashVars>();
+
+keysApi.use("*", async (c, next) => {
+  if (!c.get("user")) return c.json(words("Entre para continuar."), 401);
+  await next();
+});
+
+keysApi.get("/", async (c) => {
+  const rows = await db
+    .select()
+    .from(apiToken)
+    .where(eq(apiToken.userId, c.get("user")!.id))
+    .orderBy(asc(apiToken.createdAt));
+  return c.json({
+    keys: rows.map((k) => ({
+      id: k.id,
+      name: k.name,
+      prefix: k.prefix,
+      createdAt: k.createdAt.toISOString(),
+      lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
+    })),
+  });
+});
+
+const KeyName = z.object({ name: z.string().trim().min(1).max(24) });
+
+keysApi.post("/", async (c) => {
+  const body = KeyName.safeParse(await c.req.json().catch(() => null));
+  if (!body.success)
+    return c.json(words("Dê um nome de 1 a 24 letras à chave: ele aparece no gadget acima de cada aviso."), 400);
+  return c.json(await makeKey(c.get("user")!.id, forGadget(body.data.name) || "API"), 201);
+});
+
+keysApi.delete("/:id", async (c) => {
+  const gone = await db
+    .delete(apiToken)
+    .where(and(eq(apiToken.id, c.req.param("id")), eq(apiToken.userId, c.get("user")!.id)))
+    .returning({ id: apiToken.id });
+  if (!gone.length) return c.json(words("Chave não encontrada na sua conta."), 404);
+  return c.json({ ok: true });
+});

@@ -14,6 +14,10 @@ int pk_port_http_post(const char *url, const char *bearer, const char *body, int
 bool pk_port_kv_get(const char *key, char *out, size_t len);
 void pk_port_kv_set(const char *key, const char *value);
 
+// Memory for big buffers that are not on a hot path (the service's answers, the notices held): the external RAM
+// on boards that have it, so the internal RAM stays free. Zeroed; NULL when there is none.
+void *pk_port_big(size_t size);
+
 int64_t pk_port_now_us(void);  // monotonic
 bool pk_port_online(void);     // joined a network with an address
 int pk_port_wifi_rssi(void);   // dBm, 0 when unknown
