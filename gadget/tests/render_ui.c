@@ -15,9 +15,9 @@ static pk_cloud_t cloud = {.state = PK_CLOUD_UNPAIRED, .code = "820629", .code_l
 
 static void status(pk_ui_status_t *st) {
   *st = (pk_ui_status_t){.time_ok = true, .hour = 9, .min = 41, .wday = 6, .mday = 20, .mon = 11, .battery = 80,
-                         .wifi = PK_WIFI_CONNECTED, .ssid = "Desktop_F8211567", .ip = "192.168.0.42", .version = "0.1.0",
+                         .wifi = PK_WIFI_CONNECTED, .ssid = "Rede_da_Sala_5G", .ip = "192.168.0.42", .version = "0.1.0",
                          .board = "Waveshare ESP32-S3-Touch-LCD-1.54", .saved = 3,
-                         .saved_ssid = {"Desktop_F8211567", "Casa_Visitas", "Escritório"},
+                         .saved_ssid = {"Rede_da_Sala_5G", "Casa_Visitas", "Escritório"},
                          .setup = {.phase = phase, .ok = !fail, .ap_ssid = "Pockon-AFC4", .ap_pass = "k7m2p9qx",
                                    .ssid = "Casa_Visitas"}};
   st->cloud = cloud;

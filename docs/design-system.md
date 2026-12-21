@@ -4,7 +4,8 @@
 
 Pockon's screens have their own look, drawn in pixel art like the logo. This page records how that look is made, so
 nobody has to guess it again: the rules, the sources, and how to add an icon, a component or a screen. Version 1,
-approved on 2026-12-21, for the 240 × 240 screen (1.54", 8.66 px per mm).
+approved on 2026-12-21, for the 240 × 240 screen (1.54", 8.66 px per mm). The same day the round 466 × 466 screens
+(AMOLED 1.75", 10.48 px per mm) and the [responsive rules](#responsive) were approved too, on the gadget in hand.
 
 ![All the reference screens](../design/preview/board-screens.png)
 
@@ -22,6 +23,8 @@ sources, so a screen in a preview is the screen on the gadget, pixel for pixel.
 | [`build.py`](../design/build.py) | the components and the reference screens, and the sheets |
 | [`layout.py`](../design/layout.py) | how a screen adapts to its board: density, touch, the width free inside a circle ([Responsive](#responsive)) |
 | [`round.py`](../design/round.py) | the reference screens on a round panel, from the same components |
+| [`firmware.py`](../design/firmware.py) | every screen as the firmware itself draws it, on both shapes ([below](#what-the-firmware-draws)) |
+| [`pages/round/`](../design/pages/round) | the page the round screens were approved on |
 | [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | the setup page the gadget serves ([setup page](setup-page.md)) |
 
 Build: `python3 design/build.py` (needs `rsvg-convert` and ImageMagick) writes every screen to `design/out/` at its real
@@ -160,6 +163,15 @@ In the firmware the same rules are in [`pockon/layout.h`](../gadget/include/pock
 run `python3 design/c_export.py` (it draws the fonts for its density if they do not exist yet) and fill `BOARD_PANEL`
 in its `board_<id>.c`. [`render_ui`](../gadget/tests/render_ui.c) draws every screen in both shapes and fails when a
 word leaves the round glass. A wide and short screen has no layout of its own yet.
+
+## What the firmware draws
+
+The images above are the design. These come from the gadget's own code (`ui.c`), with the same example data on both
+shapes: a new version must not lose any of it. `python3 design/firmware.py` draws them again.
+
+![Every screen on 240 × 240](../design/preview/firmware-square.png)
+
+![Every screen on the round 466 × 466](../design/preview/firmware-round.png)
 
 ## For plugin authors
 

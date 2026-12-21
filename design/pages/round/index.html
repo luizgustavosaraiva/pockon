@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pockon telas redondas</title>
+<meta name="claude:search" content="Telas aprovadas do Pockon na placa redonda AMOLED de 466 por 466 pixels, desenhadas em pixel art sobre preto puro: apps em círculo, limites de IA em barras, relógio, ajustes, timer e avisos, e as regras de responsividade comparadas com a tela quadrada de 240 pixels. Mockups de interface, design system, smartwatch.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f4f4f2;--soft:#c3c7cc;--line:#2a2c31;--yellow:#ffc20e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#17181b;color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+section,header{padding:clamp(32px,5vw,64px) max(5vw,16px)}
+section>*,header>*{max-width:1240px;margin-inline:auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin-block:0 14px}
+h2{font-size:clamp(24px,3.4vw,34px);line-height:1.1;font-weight:800;margin-block:0 10px}
+p{color:var(--soft);margin-block:0 12px}p>span,.t{display:block;max-width:68ch}
+.black{background:#000}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:clamp(24px,4vw,56px);margin-top:32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:36px 28px;margin-top:28px}
+figure{margin:0}
+.o{display:block;width:100%;max-width:466px;height:auto;aspect-ratio:1;border-radius:50%;background:#000;box-shadow:0 0 0 2px #3b3e45,0 0 0 10px #1f2024,0 0 0 11px #3b3e45;margin:11px auto}
+.two figure{padding-inline:11px}.grid figure{padding-inline:11px}
+figcaption{margin-top:20px;color:var(--soft);font-size:15px}
+figcaption b{display:block;color:var(--ink);font-size:17px}
+.size{display:flex;flex-wrap:wrap;gap:28px 40px;align-items:center;margin-top:28px}
+.size figure{flex:none;max-width:100%}
+.size .q{display:block;width:174px;height:174px;border-radius:6px}
+.size .c{display:block;width:280px;max-width:100%;height:auto;aspect-ratio:1;border-radius:50%}
+.size figcaption{margin-top:12px}
+.scroll{overflow-x:auto;margin-top:28px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:12px 14px 12px 0;border-top:1px solid var(--line);vertical-align:top}
+th{font-weight:600}td:not(:first-child){color:var(--soft)}
+ul{padding-left:20px;color:var(--soft)}li{margin-bottom:8px;max-width:68ch}li b{color:var(--ink)}
+@media(max-width:600px){table{font-size:14px}}
+</style></head><body>
+<header class="black">
+<h1>Pockon na tela redonda</h1>
+<p><span>As telas para a placa Waveshare AMOLED 1.75C, desenhadas nos 466 × 466 pixels dela, com os mesmos ícones, cores e componentes da V1. O fundo é preto puro, então ali o pixel fica apagado. Aprovadas em 21 de dezembro de 2026.</span></p>
+<div class="two">
+<figure><img class="o" src="img/02-apps.png" alt="Ícones em círculo em volta do Assistente"><figcaption><b>Apps</b>Ícones soltos em volta do Assistente, todos em uma página.</figcaption></figure>
+<figure><img class="o" src="img/17-limits.png" alt="Três barras horizontais com percentual"><figcaption><b>Limites de IA</b>Barras horizontais com o percentual, todas da mesma largura para comparar de relance.</figcaption></figure>
+</div>
+</header>
+<section><h2>As outras telas</h2>
+<p><span>Horários, redes, avisos e números são exemplos.</span></p>
+<div class="grid" id="g"></div></section>
+<section class="black"><h2>Mesmo tamanho para o dedo e para o olho</h2>
+<p><span>As duas telas abaixo estão na mesma escala. A redonda tem quase o dobro de pixels por lado, mas eles são menores. Por isso o texto e os botões são recalculados pela densidade, e o espaço que sobra mostra mais coisa.</span></p>
+<div class="size">
+<figure><img class="q" src="img/q-timer.png" alt="Timer na tela quadrada"><figcaption>1.54, 240 × 240</figcaption></figure>
+<figure><img class="c" src="img/08-timer.png" alt="Timer na tela redonda"><figcaption>AMOLED 1.75C, 466 × 466</figcaption></figure>
+</div>
+<div class="scroll"><table><thead><tr><th>Regra</th><th>240 × 240</th><th>466 × 466</th></tr></thead><tbody>
+<tr><td>Texto comum</td><td>15 px</td><td>18 px</td></tr>
+<tr><td>Ponto da pixel art</td><td>3 px</td><td>4 px</td></tr>
+<tr><td>Toque mínimo (7 mm)</td><td>61 px</td><td>74 px</td></tr>
+<tr><td>Apps por página</td><td>4</td><td>8</td></tr>
+</tbody></table></div></section>
+<section><h2>O que muda no círculo</h2>
+<ul>
+<li><b>Voltar fica no alto, no meio,</b> com o título embaixo. O círculo não tem canto para ele.</li>
+<li><b>Níveis e progresso viram um anel</b> de blocos na borda, no lugar da barra.</li>
+<li><b>Menos e mais ficam ao lado do valor,</b> onde a tela é mais larga.</li>
+<li><b>As listas acompanham a curva,</b> e a barra de rolagem vira um arco curto à direita.</li>
+</ul></section>
+<script>{
+const s=[["01-face","Início","Relógio grande e o que está em andamento."],["04-settings","Ajustes","Cada linha tem a largura que cabe na altura dela."],["05-wifi","Wi-Fi",""],["05b-wifi-setup","Conectar pelo celular","O QR abre a rede do Pockon."],["06-brightness","Brilho",""],["06b-volume","Volume",""],["07-stopwatch","Cronômetro","O anel marca os segundos."],["08-timer","Timer",""],["09-pomodoro","Pomodoro","Laranja é o modo foco."],["10-notice","Aviso",""],["11-approval","Aprovação","Sem voltar: é preciso responder."],["12-listening","Assistente ouvindo",""],["13-power","Desligar",""],["14-toast","Mensagem rápida","Aparece sobre a tela e some sozinha."],["15-update-found","Versão nova",""],["16-updating","Atualizando",""],["18-screen-time","Tela apaga","Um arco para cada opção."],["19-auto-off","Desligamento automático",""]];
+document.getElementById("g").innerHTML=s.map(([f,n,d])=>`<figure><img class="o" src="img/${f}.png" alt="Tela ${n}"><figcaption><b>${n}</b>${d}</figcaption></figure>`).join("");
+}</script></body></html>

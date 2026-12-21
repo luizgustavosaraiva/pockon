@@ -5,6 +5,8 @@
 As telas do Pockon têm uma cara própria, desenhada em pixel art como o logo. Esta página registra como essa cara é
 feita, para ninguém precisar adivinhar de novo: as regras, as fontes e como acrescentar um ícone, um componente ou
 uma tela. Versão 1, aprovada em 21/12/2026, para a tela de 240 × 240 (1,54", 8,66 px por mm).
+No mesmo dia foram aprovadas as telas redondas de 466 × 466 (AMOLED de 1,75", 10,48 px por mm) e as
+[regras de responsividade](#responsivo), já com o gadget na mão.
 
 ![Todas as telas de referência](../design/preview/board-screens.png)
 
@@ -22,6 +24,8 @@ prévia é a tela do gadget, pixel por pixel.
 | [`build.py`](../design/build.py) | os componentes, as telas de referência e as folhas |
 | [`layout.py`](../design/layout.py) | como a tela se adapta à placa: densidade, toque, a largura livre dentro do círculo ([Responsivo](#responsivo)) |
 | [`round.py`](../design/round.py) | as telas de referência num painel redondo, com os mesmos componentes |
+| [`firmware.py`](../design/firmware.py) | todas as telas como o próprio firmware desenha, nos dois formatos ([abaixo](#o-que-o-firmware-desenha)) |
+| [`pages/round/`](../design/pages/round) | a página em que as telas redondas foram aprovadas |
 | [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | a página de configuração que o gadget serve ([página de configuração](setup-page.pt-BR.md)) |
 
 Gerar: `python3 design/build.py` (precisa de `rsvg-convert` e ImageMagick) grava cada tela em `design/out/` no
@@ -164,6 +168,15 @@ No firmware as mesmas regras estão em [`pockon/layout.h`](../gadget/include/poc
 `board.json`, rode `python3 design/c_export.py` (desenha as fontes da densidade dela, se ainda não existirem) e preencha
 o `BOARD_PANEL` no `board_<id>.c`. O [`render_ui`](../gadget/tests/render_ui.c) desenha todas as telas nos dois
 formatos e falha quando uma palavra sai do vidro redondo. Uma tela larga e baixa ainda não tem layout próprio.
+
+## O que o firmware desenha
+
+As imagens acima são o design. Estas saem do código do próprio gadget (`ui.c`), com os mesmos dados de exemplo nos dois
+formatos: uma versão nova não pode perder nada disso. `python3 design/firmware.py` desenha de novo.
+
+![Todas as telas em 240 × 240](../design/preview/firmware-square.png)
+
+![Todas as telas na redonda de 466 × 466](../design/preview/firmware-round.png)
 
 ## Para quem faz plugin
 
