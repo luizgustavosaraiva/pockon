@@ -15,8 +15,10 @@ GitHub e avisa cada gadget. O gadget baixa o arquivo direto do GitHub, confere e
 3. Em até 10 minutos todo serviço vê a release (`RELEASES_EVERY_S`, a partir de `RELEASES_API`). O `/api/health`
    mostra a versão mais nova que ele conhece e, se a leitura falhou, o motivo.
 
-Um build feito no computador tem a versão `0.0.0-dev`, então um gadget gravado por cabo sempre recebe a oferta da
-release mais nova.
+Um build feito no computador tem a próxima versão em desenvolvimento: depois da tag `v0.2.0` ela é `0.2.1-dev`. Ela
+fica à frente da release mais nova, então o gadget de quem desenvolve não recebe a oferta dela, e atrás da próxima:
+quando sair a `v0.2.1` ela é oferecida (`0.2.1-dev` < `0.2.1` no semver). Sem as tags do git (uma cópia dos arquivos)
+ela é `0.0.0-dev`.
 
 ## O que a pessoa vê
 

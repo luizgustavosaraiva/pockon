@@ -14,7 +14,7 @@ Only a **debug** build has this. The **release** builds, the ones people install
 |---|---|---|
 | Who gets it | Whoever builds the firmware on a computer (`idf.py build`) | Everyone, from a tag's GitHub Release and the updates over the internet |
 | Chosen by | The default: `POCKON_BUILD` unset or `debug` | `POCKON_BUILD=release` (`.github/workflows/release.yml` sets it) |
-| Version | `0.0.0-dev` unless `POCKON_VERSION` is set | The tag's (`v0.2.0` → `0.2.0`) |
+| Version | The next one in development: `0.2.1-dev` after `v0.2.0` | The tag's (`v0.2.0` → `0.2.0`) |
 | USB console | Commands below | None: the port only prints the log |
 | Waveshare, measured | 81,287 bytes of free internal RAM at start | 88,143 bytes (6.9 KB more), 5 KB less code |
 
@@ -25,9 +25,9 @@ wants a debug build on a gadget that runs a release flashes their own build, whi
 To build a release on a computer (to measure it, for example): `POCKON_BUILD=release idf.py fullclean build`. Going
 back: `idf.py fullclean build`. The build type is read when the project is configured, so changing it needs the clean.
 
-A debug build's version is lower than every release's (`0.0.0-dev`), so the dashboard offers it the latest release, and
-installing it replaces the debug build. To test a build of your own without that offer, give it a version above the
-latest: `POCKON_VERSION=0.2.1-dev idf.py build` (lower than `0.2.1`, higher than `0.2.0`).
+Versions move together: a debug build is always one patch ahead of the latest release (`0.2.1-dev` after `v0.2.0`,
+read from git's tags), so it is not offered that release, and it is offered the next one (`0.2.1`) when it comes out.
+Installing it replaces the debug build with a release ([updates](updates.md)).
 
 ## The console
 

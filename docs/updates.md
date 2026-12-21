@@ -15,7 +15,9 @@ on GitHub and tells each gadget; the gadget downloads its file straight from Git
 3. Within 10 minutes every service sees it (`RELEASES_EVERY_S`, from `RELEASES_API`); `/api/health` shows the latest
    version it knows and, if reading failed, why.
 
-A build made on a computer is version `0.0.0-dev`, so a gadget flashed by cable is always offered the latest release.
+A build made on a computer is the next version in development: after the tag `v0.2.0` it is `0.2.1-dev`. It stays
+ahead of the latest release, so a developer's gadget is not offered it, and behind the next: when `v0.2.1` comes out it
+is offered (`0.2.1-dev` < `0.2.1` in semver). Without git's tags (a copy of the files) it is `0.0.0-dev`.
 
 ## What the person sees
 
