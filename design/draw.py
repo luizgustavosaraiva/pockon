@@ -1,5 +1,6 @@
 """Small SVG drawing helpers shared by build.py: pixel art, pixel text, stepped corners, Inter text."""
 import pixfont
+from layout import REFERENCE
 from tokens import COLOR
 
 LETTER = {"d": COLOR["dim"], "s": COLOR["silver"], "y": COLOR["yellow"], "o": COLOR["orange"], "r": COLOR["red"],
@@ -7,8 +8,8 @@ LETTER = {"d": COLOR["dim"], "s": COLOR["silver"], "y": COLOR["yellow"], "o": CO
 
 
 class Svg:
-    def __init__(self, w, h, bg=COLOR["black"]):
-        self.w, self.h, self.parts = w, h, []
+    def __init__(self, w, h, bg=COLOR["black"], layout=REFERENCE):
+        self.w, self.h, self.L, self.parts = w, h, layout, []
         if bg:
             self.rect(0, 0, w, h, bg)
 
@@ -16,14 +17,15 @@ class Svg:
         self.parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}"/>')
 
     def notched(self, x, y, w, h, fill, notch=3):
-        """A rectangle with pixel-stepped corners: `notch` px cut in one step (3) or two steps (6)."""
+        """A rectangle with pixel-stepped corners: `notch` px cut in one step (3) or two steps (6), a step being one
+        pixel-art dot of the screen (3 px on the reference one)."""
         if notch <= 0:
             return self.rect(x, y, w, h, fill)
-        s = 3 if notch >= 6 else notch
-        if notch >= 6:  # two steps: 6 px then 3 px in
-            self.rect(x + 6, y, w - 12, h, fill)
-            self.rect(x + 3, y + 3, w - 6, h - 6, fill)
-            self.rect(x, y + 6, w, h - 12, fill)
+        s = self.L.dot(3)
+        if notch >= 6:  # two steps
+            self.rect(x + 2 * s, y, w - 4 * s, h, fill)
+            self.rect(x + s, y + s, w - 2 * s, h - 2 * s, fill)
+            self.rect(x, y + 2 * s, w, h - 4 * s, fill)
         else:
             self.rect(x + s, y, w - 2 * s, h, fill)
             self.rect(x, y + s, w, h - 2 * s, fill)

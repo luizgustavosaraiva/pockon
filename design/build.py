@@ -4,7 +4,7 @@
 Everything is drawn from design/tokens.py, design/icons.py and design/pixfont.py, the same sources the firmware will
 use, so a screen here is the screen on the gadget. Run: python3 design/build.py (needs rsvg-convert and ImageMagick).
 Output in design/out/: each screen at its real size and at 2x (each pixel doubled, no smoothing), and the sheets."""
-import json, pathlib, shutil, subprocess
+import json, math, pathlib, shutil, subprocess
 
 import icons, pixfont
 from draw import Svg
@@ -17,62 +17,99 @@ W = 240
 
 # ---------------------------------------------------------------- components (each draws onto an Svg)
 
+# Each reads the screen's layout (s.L: design/layout.py), so the same component fits every board. `x` and `w` default to
+# the width free at that height (on a round screen, inside the circle).
+
 def status_bar(s, time="09:41", wifi="wifi", bt="bluetooth", battery="battery-full"):
-    s.ptext(time, MARGIN, 6, 2)
-    x = W - MARGIN - 18
+    L = s.L
+    s.ptext(time, L.m, L.px(6), L.dot(2))
+    side = 9 * L.dot(2)
+    x = L.w - L.m - side
     for name in (battery, wifi, bt):
         if name:
-            s.pixels(icons.SYSTEM[name], x, 3, 2)
-            x -= 22
+            s.pixels(icons.SYSTEM[name], x, L.px(3), L.dot(2))
+            x -= side + L.px(4)
+
+
+def back_mark(s, y):
+    """Back on a round screen: centered by its ink, not by its grid."""
+    L, rows = s.L, icons.SYSTEM["back"]
+    cols = [c for r in rows for c, ch in enumerate(r) if ch != "."]
+    ink = (min(cols) + max(cols) + 1) * L.dot(2) // 2
+    s.pixels(rows, L.cx - ink, y, L.dot(2))
 
 
 def title_bar(s, title, back=True, right=None):
-    """Inner screens: back on the left (a 40 px wide target down the first 40 px), the title in pixel type."""
+    """Inner screens: back on the left (a 40 px wide target down the first 40 px), the title in pixel type. On a round
+    screen the corners are gone: back sits in the middle at the top, the title under it."""
+    L = s.L
+    if L.round:
+        if back:
+            back_mark(s, L.px(20))
+        s.ptext(title, L.cx, L.px(50), L.dot(2), C["paper"], "middle")
+        return
     if back:
-        s.pixels(icons.SYSTEM["back"], 6, 7, 3)
-    s.ptext(title, W // 2, 13, 2, C["paper"], "middle")
+        s.pixels(icons.SYSTEM["back"], L.px(6), L.px(7), L.dot(3))
+    s.ptext(title, L.w // 2, L.px(13), L.dot(2), C["paper"], "middle")
     if right:
-        s.pixels(icons.SYSTEM[right], W - 6 - 27, 7, 3)
+        s.pixels(icons.SYSTEM[right], L.w - L.px(6) - 9 * L.dot(3), L.px(7), L.dot(3))
 
 
-def button(s, x, y, w, label, kind="primary", h=61, icon=None):
+def button(s, x, y, w, label, kind="primary", h=None, icon=None):
+    L = s.L
+    h = h or L.touch
     bg, fg = {"primary": (C["yellow"], C["lead"]), "secondary": (C["graphite"], C["paper"]),
               "danger": (C["red"], C["paper"]), "disabled": (C["graphite"], C["dim"])}[kind]
     s.notched(x, y, w, h, bg, 6)
     if icon and not label:
-        s.pixels(icons.SYSTEM[icon], x + (w - 27) // 2, y + (h - 27) // 2, 3, fg)
+        side = 9 * L.dot(3)
+        s.pixels(icons.SYSTEM[icon], x + (w - side) // 2, y + (h - side) // 2, L.dot(3), fg)
         return
-    size = 19 if kind == "danger" else 18
-    s.text(label, x + w // 2, y + h // 2 + 7, size, fg, 650, "middle")
+    size = L.font(19 if kind == "danger" else 18)
+    s.text(label, x + w // 2, y + h // 2 + L.px(7), size, fg, 650, "middle")
 
 
 def toggle(s, x, y, on):
     """44 x 24, inside a row that is the real touch target."""
-    s.notched(x, y, 44, 24, C["yellow"] if on else C["raised"], 3)
-    s.rect(x + (24 if on else 4), y + 4, 16, 16, C["lead"] if on else C["dim"])
+    p = s.L.px
+    s.notched(x, y, p(44), p(24), C["yellow"] if on else C["raised"], 3)
+    s.rect(x + p(24 if on else 4), y + p(4), p(16), p(16), C["lead"] if on else C["dim"])
 
 
-def row(s, y, label, icon=None, value=None, chevron=True, on=None, h=62, value_color=None):
-    s.notched(MARGIN, y, W - 2 * MARGIN, h, C["graphite"], 6)
-    x = MARGIN + 12
+def row(s, y, label, icon=None, value=None, chevron=True, on=None, h=None, value_color=None, x=None, w=None):
+    L, p = s.L, s.L.px
+    h = h or p(62)
+    if x is None:
+        x, w = L.span(y, y + h)
+    s.notched(x, y, w, h, C["graphite"], 6)
+    right = x + w - p(12)
+    x += p(12)
     if icon:
-        s.pixels(icons.SYSTEM[icon], x, y + (h - 27) // 2, 3)
-        x += 27 + 12
-    s.text(label, x, y + h // 2 + 6, 17, C["paper"], 600)
-    right = W - MARGIN - 12
+        s.pixels(icons.SYSTEM[icon], x, y + (h - 9 * L.dot(3)) // 2, L.dot(3))
+        x += 9 * L.dot(3) + p(12)
+    s.text(label, x, y + h // 2 + p(6), L.font(17), C["paper"], 600)
     if on is not None:
-        toggle(s, right - 44, y + (h - 24) // 2, on)
+        toggle(s, right - p(44), y + (h - p(24)) // 2, on)
         return
     if chevron:
-        s.pixels(icons.SYSTEM["next"], right - 18, y + (h - 18) // 2, 2, C["dim"])
-        right -= 24
+        s.pixels(icons.SYSTEM["next"], right - 9 * L.dot(2), y + (h - 9 * L.dot(2)) // 2, L.dot(2), C["dim"])
+        right -= 9 * L.dot(2) + p(6)
     if value:
-        s.text(value, right, y + h // 2 + 6, 15, value_color or C["silver"], 500, "end")
+        s.text(value, right, y + h // 2 + p(6), L.font(15), value_color or C["silver"], 500, "end")
 
 
 def scrollbar(s, y, h, first, visible, total):
-    """A 3 px bar in the right margin: the track is the list's height, the thumb shows which part is on screen."""
-    x = W - 6
+    """A 3 px bar in the right margin: the track is the list's height, the thumb shows which part is on screen. On a
+    round screen it follows the edge: a short arc on the right."""
+    L = s.L
+    if L.round:
+        n = 10
+        shown = max(3, round(n * visible / total))
+        start = round((n - shown) * first / max(1, total - visible))
+        ring(s, n, [C["silver"] if start <= i < start + shown else C["raised"] for i in range(n)], -24, 48,
+             block=L.dot(3) + 2, edge=L.px(4))
+        return
+    x = L.w - L.px(6)
     s.rect(x, y, 3, h, C["raised"])
     th = max(12, h * visible // total)
     ty = y + (h - th) * first // max(1, total - visible)
@@ -97,10 +134,13 @@ def qr(s, rows, x, y, module):
     return n * module + 2 * q
 
 
-def page_dots(s, n, active, y=228):
-    x = W // 2 - (n * 6 + (n - 1) * 6) // 2
+def page_dots(s, n, active, y=None):
+    L = s.L
+    y = L.px(228) if y is None else y
+    d = L.px(6)
+    x = L.w // 2 - (n * d + (n - 1) * d) // 2
     for i in range(n):
-        s.rect(x + i * 12, y, 6, 6, C["paper"] if i == active else C["raised"])
+        s.rect(x + i * 2 * d, y, d, d, C["paper"] if i == active else C["raised"])
 
 
 def segments(s, x, y, w, count, filled, color=None, h=12, gap=3):
@@ -111,22 +151,40 @@ def segments(s, x, y, w, count, filled, color=None, h=12, gap=3):
         s.rect(sx, y, ex - sx, h, (color or C["yellow"]) if i < filled else C["raised"])
 
 
+def ring(s, n, colors, start, sweep, block=None, edge=None):
+    """Segments for a round screen: `n` square blocks along the edge, `edge` px from it, from the angle `start` (0 at
+    the right, clockwise, degrees) over `sweep`. Blocks stay upright, on whole pixels, as pixel art."""
+    L = s.L
+    block, edge = block or L.dot(3) * 3, L.px(6) if edge is None else edge
+    r = L.r - edge - block / 2
+    for i in range(n):
+        a = math.radians(start + sweep * (i / (n - 1) if sweep < 360 else i / n))
+        s.rect(round(L.cx + r * math.cos(a) - block / 2), round(L.cy + r * math.sin(a) - block / 2), block, block,
+               colors[i])
+
+
 def app_tile(s, x, y, w, h, name, label, badge=None):
+    """The icon over its name; a tile much wider than tall puts them side by side."""
+    L, p = s.L, s.L.px
     s.notched(x, y, w, h, C["graphite"], 6)
-    if name == "assistant":
-        s.pixels(icons.LOGO, x + (w - 32) // 2, y + 8, 4)
+    rows, dot = (icons.LOGO, L.dot(4)) if name == "assistant" else (icons.APPS[name], L.dot(3))
+    iw, ih = len(rows[0]) * dot, len(rows) * dot
+    if w > h * 1.5:
+        s.pixels(rows, x + p(12) + (16 * L.dot(3) - iw) // 2, y + (h - ih) // 2, dot)
+        s.text(label, x + p(20) + 16 * L.dot(3), y + h // 2 + p(5), L.font(15), C["paper"], 600)
     else:
-        s.pixels(icons.APPS[name], x + (w - 48) // 2, y + 10, 3)
-    s.text(label, x + w // 2, y + h - 10, 14, C["paper"], 600, "middle")
+        s.pixels(rows, x + (w - iw) // 2, y + p(8 if name == "assistant" else 10), dot)
+        s.text(label, x + w // 2, y + h - p(10), L.font(14), C["paper"], 600, "middle")
     if badge:
-        bw = pixfont.width(badge, 2) + 8
-        s.notched(x + w - bw - 6, y + 6, bw, 22, C["orange"], 3)
-        s.ptext(badge, x + w - bw // 2 - 6, y + 10, 2, C["lead"], "middle")
+        d = L.dot(2)
+        bw = pixfont.width(badge, d) + p(8)
+        s.notched(x + w - bw - p(6), y + p(6), bw, p(22), C["orange"], 3)
+        s.ptext(badge, x + w - bw // 2 - p(6), y + p(6) + (p(22) - 7 * d) // 2, d, C["lead"], "middle")
 
 
 def big_time(s, text, y, dot=6, color=None, small=None):
     w = pixfont.width(text, dot) + (pixfont.width(small, dot // 2) + dot if small else 0)
-    x = (W - w) // 2
+    x = (s.L.w - w) // 2
     x += s.ptext(text, x, y, dot, color) + dot
     if small:
         s.ptext(small, x, y + 4 * dot, dot // 2, C["silver"])
@@ -136,10 +194,13 @@ def card(s, x, y, w, h, color=None):
     s.notched(x, y, w, h, color or C["graphite"], 6)
 
 
-def toast(s, text, icon="check", y=176):
-    card(s, MARGIN, y, W - 2 * MARGIN, 52, C["raised"])
-    s.pixels(icons.SYSTEM[icon], MARGIN + 12, y + 12, 3, C["yellow"])
-    s.text(text, MARGIN + 51, y + 32, 16, C["paper"], 600)
+def toast(s, text, icon="check", y=None):
+    L, p = s.L, s.L.px
+    y, h = L.px(176) if y is None else y, p(52)
+    x, w = L.span(y, y + h)
+    card(s, x, y, w, h, C["raised"])
+    s.pixels(icons.SYSTEM[icon], x + p(12), y + (h - 9 * L.dot(3)) // 2, L.dot(3), C["yellow"])
+    s.text(text, x + p(24) + 9 * L.dot(3), y + p(32), L.font(16), C["paper"], 600)
 
 
 # ---------------------------------------------------------------- screens

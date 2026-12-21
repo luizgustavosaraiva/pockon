@@ -20,6 +20,8 @@ sources, so a screen in a preview is the screen on the gadget, pixel for pixel.
 | [`icons.py`](../design/icons.py) | 46 system icons (9 × 9) and 9 app icons (16 × 16), plus the logo as the assistant's icon |
 | [`draw.py`](../design/draw.py) | the drawing helpers: pixel grids, pixel text, stepped corners, Inter text |
 | [`build.py`](../design/build.py) | the components and the reference screens, and the sheets |
+| [`layout.py`](../design/layout.py) | how a screen adapts to its board: density, touch, the width free inside a circle ([Responsive](#responsive)) |
+| [`round.py`](../design/round.py) | the reference screens on a round panel, from the same components |
 | [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | the setup page the gadget serves ([setup page](setup-page.md)) |
 
 Build: `python3 design/build.py` (needs `rsvg-convert` and ImageMagick) writes every screen to `design/out/` at its real
@@ -32,7 +34,7 @@ The images in [`design/preview/`](../design/preview) are copies kept for these d
 
 1. **Real pixels.** Icons, the pixel font, corners and bars sit on a grid of 3 px dots. Each dot is a whole block of
    pixels: scale by whole numbers only, never smooth.
-2. **Dark, with one color to look at.** The ground is Lead. Yellow is the one main action of a screen, and "on".
+2. **Dark, with one color to look at.** The ground is Black. Yellow is the one main action of a screen, and "on".
    Orange marks counts, selection, "searching" and focus mode. Red is recording, error and the destructive action,
    as a shape: red text only from 19 px semibold.
 3. **Big for a finger.** No touch target under 7 mm, 61 px. So the app grid holds 4 per page (2 × 2) and lists show
@@ -120,6 +122,36 @@ Turning off by itself.
 - **Default apps:** Assistant, Notices, Pomodoro, Stopwatch, Timer, Alarm, Reminders, Settings, Flashlight, Clock.
 - **Connect by QR:** the gadget opens its own network and shows a QR; the phone joins it and opens the
   [setup page](setup-page.md).
+
+## Responsive
+
+> The rules are approved (2026-12-21). The round screens below are a proposal: once approved, the firmware follows.
+
+One set of components draws every board, each at its own resolution. A component reads the screen's layout
+([`layout.py`](../design/layout.py)), made from the `screen` in the board's `board.json`; no size is typed per board.
+
+| Rule | How | 240 × 240 | Round 466 × 466 |
+|---|---|---|---|
+| Lengths and Inter's sizes | reference size × density ratio (px/mm ÷ 8.66), rounded | 15 px text | 18 px text |
+| A pixel-art dot | a whole number of pixels, at most a quarter px under the exact size | 3 px, 2 px | 4 px, 3 px |
+| Touch target | 7 mm | 61 px | 74 px |
+| Width | the screen less the margins; on a round one, the chord at that height | 216 px | changes with the height |
+
+So text and buttons measure about the same in millimetres on every board, and a bigger screen shows more, not
+bigger.
+
+What a round screen changes:
+
+- **Back** sits in the middle at the top with the title under it: a circle has no corner for it. Text is centered.
+- **A level or a progress is a ring** of square blocks on the edge, open at the bottom; a choice is one arc each. The
+  blocks stay upright, on whole pixels.
+- **Minus and plus** stand beside the value, where the circle is widest.
+- **List rows** are as wide as the circle allows at their height, and the scrollbar is a short arc on the right.
+- **All the apps fit on one page.**
+
+![The screens on a round panel](../design/preview/board-round.png)
+
+Build: `python3 design/round.py`.
 
 ## For plugin authors
 

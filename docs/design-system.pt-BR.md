@@ -20,6 +20,8 @@ prévia é a tela do gadget, pixel por pixel.
 | [`icons.py`](../design/icons.py) | 46 ícones do sistema (9 × 9) e 9 de apps (16 × 16), e o logo como ícone do Assistente |
 | [`draw.py`](../design/draw.py) | as funções de desenho: grades de pixel, texto pixel, cantos em degrau, texto em Inter |
 | [`build.py`](../design/build.py) | os componentes, as telas de referência e as folhas |
+| [`layout.py`](../design/layout.py) | como a tela se adapta à placa: densidade, toque, a largura livre dentro do círculo ([Responsivo](#responsivo)) |
+| [`round.py`](../design/round.py) | as telas de referência num painel redondo, com os mesmos componentes |
 | [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | a página de configuração que o gadget serve ([página de configuração](setup-page.pt-BR.md)) |
 
 Gerar: `python3 design/build.py` (precisa de `rsvg-convert` e ImageMagick) grava cada tela em `design/out/` no
@@ -33,7 +35,7 @@ documentação.
 
 1. **Pixel de verdade.** Ícones, a fonte pixel, cantos e barras ficam numa grade de pontos de 3 px. Cada ponto é um
    bloco inteiro de pixels: só se amplia por números inteiros, nunca se suaviza.
-2. **Escuro, com uma cor só para olhar.** O fundo é Chumbo. Amarelo é a única ação principal da tela, e o "ligado".
+2. **Escuro, com uma cor só para olhar.** O fundo é Preto. Amarelo é a única ação principal da tela, e o "ligado".
    Laranja marca contagem, seleção, "procurando" e o modo foco. Vermelho é gravando, erro e a ação destrutiva, como
    forma: texto vermelho só a partir de 19 px semibold.
 3. **Grande para o dedo.** Nenhum toque menor que 7 mm, 61 px. Por isso a grade de apps tem 4 por página (2 × 2) e
@@ -122,6 +124,38 @@ Tela apaga e Desligamento.
 - **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Lembretes, Ajustes, Lanterna, Relógio.
 - **Conectar por QR:** o gadget abre uma rede própria e mostra um QR; o celular entra nela e abre a
   [página de configuração](setup-page.pt-BR.md).
+
+## Responsivo
+
+> As regras estão aprovadas (2026-12-21). As telas redondas abaixo são uma proposta: depois de aprovadas, o firmware
+> segue.
+
+Um só conjunto de componentes desenha todas as placas, cada uma na sua própria resolução. O componente lê o layout da
+tela ([`layout.py`](../design/layout.py)), feito a partir do `screen` no `board.json` da placa; nenhum tamanho é
+digitado por placa.
+
+| Regra | Como | 240 × 240 | Redonda 466 × 466 |
+|---|---|---|---|
+| Medidas e tamanhos da Inter | tamanho de referência × razão de densidade (px/mm ÷ 8,66), arredondado | texto de 15 px | texto de 18 px |
+| Um ponto da pixel art | um número inteiro de pixels, no máximo um quarto de px abaixo do tamanho exato | 3 px, 2 px | 4 px, 3 px |
+| Área de toque | 7 mm | 61 px | 74 px |
+| Largura | a tela menos as margens; na redonda, a corda naquela altura | 216 px | muda com a altura |
+
+Assim, texto e botões medem quase o mesmo em milímetros em todas as placas, e uma tela maior mostra mais, não maior.
+
+O que muda na tela redonda:
+
+- **Voltar** fica no meio, no alto, com o título embaixo: o círculo não tem canto para ele. O texto é centralizado.
+- **Um nível ou progresso é um anel** de blocos quadrados na borda, aberto embaixo; numa escolha, cada opção é um
+  arco. Os blocos ficam sempre retos, em pixels inteiros.
+- **Menos e mais** ficam ao lado do valor, onde o círculo é mais largo.
+- **As linhas de lista** têm a largura que o círculo permite na altura delas, e a barra de rolagem é um arco curto à
+  direita.
+- **Todos os apps cabem numa página.**
+
+![As telas num painel redondo](../design/preview/board-round.png)
+
+Gerar: `python3 design/round.py`.
 
 ## Para quem faz plugin
 
