@@ -118,7 +118,8 @@ static void save(pk_fb_t *fb, const char *dir, const char *name) {
     fprintf(stderr, "%s: the fonts have no U+%04X\n", name, (unsigned)pk_missing_glyph);
     exit(1);
   }
-  int hidden = panel->round ? hidden_paper(fb) : 0;
+  // A screen on its way in or out passes behind the glass.
+  int hidden = panel->round && strncmp(name, "slide-", 6) ? hidden_paper(fb) : 0;
   if (hidden) {
     fprintf(stderr, "%s: %d pixels of words or icons outside the round glass\n", name, hidden);
     exit(1);
@@ -341,9 +342,9 @@ int main(int argc, char **argv) {
   }
   // The edge gestures, on every kind of screen, and the quick access.
   {
-    uint32_t g = 65000;
+    uint32_t g = 900000;
     pk_ui_open("home", g), draw(&fb, g);
-    drag(120, 4, 100, g), draw(&fb, g + 200), save(&fb, dir, "quick-open");
+    drag(120, 4, 100, g), pk_ui_tick(g + 900), draw(&fb, g + 900), save(&fb, dir, "quick-open");
     ON("quick");
     drag(120, 4, 100, g += 1000);  // again: it is already there
     drag(120, 236, 150, g += 1000);
@@ -351,6 +352,12 @@ int main(int argc, char **argv) {
     drag(120, 236, 150, g += 1000);
     ON("apps1");
     pk_ui_open("settings", g += 1000), draw(&fb, g), drag(120, 200, 90, g), draw(&fb, g);
+    pk_ui_tick(g + 400), draw(&fb, g + 400);
+    static uint16_t kept[466 * 466];
+    memcpy(kept, fb.px, (size_t)fb.w * fb.h * 2);
+    drag(120, 4, 100, g + 500), drag(120, 236, 150, g + 1000), pk_ui_tick(g + 1500), draw(&fb, g + 1500);
+    EXPECT(!memcmp(kept, fb.px, (size_t)fb.w * fb.h * 2), "the list lost its place under the quick access");
+    g += 1000;
     ON("settings");  // a scroll that starts away from the edge stays a scroll
     drag(120, 4, 100, g += 1000);
     ON("quick");
@@ -362,6 +369,40 @@ int main(int argc, char **argv) {
     ON("timer");  // down, but not from the edge
     drag(120, 4, 23, g += 1000);
     ON("timer");  // too short
+    // Halfway, both screens are on the glass; the finger going back gives up; the end is the screen itself.
+    static const struct { const char *name, *from, *to; int x0, y0, x1, y1; } SLIDES[] = {
+        {"slide-quick", "home", "quick", 120, 100, 120, 220}, {"slide-close", "quick", "home", 120, 220, 120, 110},
+        {"slide-apps", "home", "apps1", 120, 200, 120, 80},   {"slide-next", "home", "apps1", 200, 120, 90, 120},
+        {"slide-prev", "apps1", "home", 60, 120, 170, 120},   {"slide-back", "settings", "home", 60, 120, 170, 120},
+        {"slide-over", "settings", "quick", 120, 5, 120, 130}};
+    static uint16_t want[466 * 466];
+    size_t bytes = (size_t)fb.w * fb.h * sizeof *want;
+    for (size_t i = 0; i < sizeof SLIDES / sizeof SLIDES[0]; i++)
+      for (int give_up = 1; give_up >= 0; give_up--) {
+        const char *end = give_up ? SLIDES[i].from : SLIDES[i].to;
+        g += 5000;
+        pk_ui_open(SLIDES[i].from, g), pk_ui_tick(g), draw(&fb, g);
+        int k = panel->w, x0 = SLIDES[i].x0 * k / 240, y0 = SLIDES[i].y0 * k / 240, x1 = SLIDES[i].x1 * k / 240,
+            y1 = SLIDES[i].y1 * k / 240;
+        for (int j = 0; j <= 10; j++) {
+          pk_ui_touch(true, x0 + (x1 - x0) * j / 10, y0 + (y1 - y0) * j / 10, g + j * 20);
+          EXPECT(pk_ui_tick(g + j * 20) || j < 2, "%s: the picture does not follow the finger", SLIDES[i].name);
+        }
+        draw(&fb, g + 200);
+        if (!give_up) save(&fb, dir, SLIDES[i].name);
+        EXPECT(!strcmp(pk_ui_screen_name(), SLIDES[i].from), "%s: changed before letting go", SLIDES[i].name);
+        if (give_up) pk_ui_touch(true, x0 + (x1 - x0) / 3, y0 + (y1 - y0) / 3, g + 220), pk_ui_tick(g + 220);
+        pk_ui_touch(false, 0, 0, g + 240);
+        ON(end);
+        pk_ui_tick(g + 300), draw(&fb, g + 300);  // finishing by itself
+        memcpy(want, fb.px, bytes);
+        EXPECT(pk_ui_tick(g + 600), "%s: the last picture is not drawn", SLIDES[i].name);
+        draw(&fb, g + 600);
+        EXPECT(memcmp(want, fb.px, bytes), "%s: jumped to the end", SLIDES[i].name);
+        memcpy(want, fb.px, bytes);
+        pk_ui_open(end, g + 600), draw(&fb, g + 600);
+        EXPECT(!memcmp(want, fb.px, bytes), "%s: did not end on %s as it is", SLIDES[i].name, end);
+      }
     // Its switches: Wi-Fi off and on, Som. The places are the design's: the first and second of the first row.
     int wx = panel->round ? 154 : 45, wy = panel->round ? 103 : 64, sx = panel->round ? 312 : 120;
     pk_ui_open("quick", g += 1000), draw(&fb, g);

@@ -9,23 +9,35 @@ void pk_fb_init(pk_fb_t *fb, uint16_t *px, int w, int h) {
 
 void pk_fb_strip(pk_fb_t *fb, uint16_t *px, int y0, int rows) {
   fb->px = px, fb->y0 = y0, fb->y1 = y0 + rows;
+  pk_window(fb, 0, 0, 0, 0, fb->w, fb->h);
+}
+
+void pk_window(pk_fb_t *fb, int ox, int oy, int x, int y, int w, int h) {
+  fb->ox = ox, fb->oy = oy;
+  fb->wx0 = x < 0 ? 0 : x, fb->wy0 = y < fb->y0 ? fb->y0 : y;
+  fb->wx1 = x + w > fb->w ? fb->w : x + w, fb->wy1 = y + h > fb->y1 ? fb->y1 : y + h;
   pk_unclip(fb);
 }
 
 static inline uint16_t *row_px(pk_fb_t *fb, int y) { return fb->px + (y - fb->y0) * fb->w; }
 
 void pk_clip(pk_fb_t *fb, int x, int y, int w, int h) {
-  fb->cx0 = x < 0 ? 0 : x, fb->cy0 = y < fb->y0 ? fb->y0 : y;
-  fb->cx1 = x + w > fb->w ? fb->w : x + w, fb->cy1 = y + h > fb->y1 ? fb->y1 : y + h;
+  x += fb->ox, y += fb->oy;
+  fb->cx0 = x < fb->wx0 ? fb->wx0 : x, fb->cy0 = y < fb->wy0 ? fb->wy0 : y;
+  fb->cx1 = x + w > fb->wx1 ? fb->wx1 : x + w, fb->cy1 = y + h > fb->wy1 ? fb->wy1 : y + h;
 }
 
-void pk_unclip(pk_fb_t *fb) { fb->cx0 = 0, fb->cy0 = fb->y0, fb->cx1 = fb->w, fb->cy1 = fb->y1; }
+void pk_unclip(pk_fb_t *fb) { fb->cx0 = fb->wx0, fb->cy0 = fb->wy0, fb->cx1 = fb->wx1, fb->cy1 = fb->wy1; }
 
 void pk_fill(pk_fb_t *fb, uint16_t color) {
-  for (int i = 0, n = fb->w * (fb->y1 - fb->y0); i < n; i++) fb->px[i] = color;
+  for (int y = fb->wy0; y < fb->wy1; y++) {
+    uint16_t *p = row_px(fb, y);
+    for (int x = fb->wx0; x < fb->wx1; x++) p[x] = color;
+  }
 }
 
 void pk_rect(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color) {
+  x += fb->ox, y += fb->oy;
   int x0 = x < fb->cx0 ? fb->cx0 : x, y0 = y < fb->cy0 ? fb->cy0 : y;
   int x1 = x + w > fb->cx1 ? fb->cx1 : x + w, y1 = y + h > fb->cy1 ? fb->cy1 : y + h;
   for (int yy = y0; yy < y1; yy++) {
@@ -71,7 +83,7 @@ static uint16_t letter_color(char ch, uint16_t base) {
 }
 
 static void rows_at(pk_fb_t *fb, const char *const *rows, int n, int x, int y, int dot, uint16_t color) {
-  if (y >= fb->cy1 || y + n * dot <= fb->cy0) return;
+  if (y + fb->oy >= fb->cy1 || y + fb->oy + n * dot <= fb->cy0) return;
   for (int r = 0; r < n; r++)
     for (int c = 0; rows[r][c]; c++)
       if (rows[r][c] != '.') pk_rect(fb, x + c * dot, y + r * dot, dot, dot, letter_color(rows[r][c], color));
@@ -171,6 +183,7 @@ int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16
   int w = pk_text_width(s, f);
   if (anchor == PK_CENTER) x -= w / 2;
   else if (anchor == PK_RIGHT) x -= w;
+  x += fb->ox, y += fb->oy;
   if (y - 2 * f->size >= fb->cy1 || y + f->size <= fb->cy0) return w;  // nothing of it here
   int pen16 = x * 16;
   uint32_t cp;

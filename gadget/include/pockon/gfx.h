@@ -10,7 +10,9 @@ typedef struct {
   uint16_t *px;  // RGB565 in the CPU's byte order; the display port swaps bytes when it sends
   int w, h;
   int y0, y1;    // the rows of the screen `px` holds, [y0, y1): all of them, or a strip (pk_fb_strip)
-  int cx0, cy0, cx1, cy1;  // clip rectangle, [x0, x1) x [y0, y1)
+  int ox, oy;    // where the drawing's 0,0 falls on the screen (pk_window)
+  int wx0, wy0, wx1, wy1;  // the part of the screen that may be drawn, [x0, x1) x [y0, y1)
+  int cx0, cy0, cx1, cy1;  // clip rectangle inside it
   int step;  // one step of a pixel-stepped corner: a dot of the screen's pixel art, 3 px on the reference screen
 } pk_fb_t;
 
@@ -20,6 +22,9 @@ void pk_fb_init(pk_fb_t *fb, uint16_t *px, int w, int h);
 // `px` holds only the rows y0..y0+rows: the same drawing calls paint that part of the screen. A big screen is drawn
 // strip by strip in fast memory this way, where the whole picture would only fit in slow memory.
 void pk_fb_strip(pk_fb_t *fb, uint16_t *px, int y0, int rows);
+// Draws a whole screen moved by ox, oy and only inside the rectangle x, y, w, h of the glass: two screens side by side
+// while one slides over the other. pk_fb_strip goes back to the whole screen.
+void pk_window(pk_fb_t *fb, int ox, int oy, int x, int y, int w, int h);
 void pk_clip(pk_fb_t *fb, int x, int y, int w, int h);  // narrows drawing to this rectangle
 void pk_unclip(pk_fb_t *fb);
 

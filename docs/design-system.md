@@ -132,7 +132,12 @@ Turning off by itself.
   | up from the bottom edge, on the quick access | closes it: back to the screen it was opened on |
 
   The edge is about 2.8 mm deep (the circle's, on a round screen); a drag that starts further in scrolls as before.
-  An approval that waits for an answer and a ringing timer stay: no gesture closes or covers them.
+  Home and the quick access have no list to scroll: there these drags start anywhere.
+- **Screens move with the finger.** The quick access comes down, the apps come up, the pages go sideways side by side,
+  and back pulls the screen away to the right, off the one before it. A line marks the moving edge (black on black
+  would not show it). On letting go the move finishes by itself in up to 0.2 s; going back before letting go gives
+  up. The screen changes only on letting go. A tap still opens at once, with no animation.
+- An approval that waits for an answer and a ringing timer stay: no gesture closes or covers them.
 - **Quick access:** Wi-Fi, Som (sound) and Economia (saving) are switches, yellow when on; Brilho, Volume and Ajustes
   open their screen. Square: tiles. Round: icons in a circle around the time and the battery. Som off silences
   clicks, notices and approvals; the timer, the pomodoro and finding the gadget still ring. With Wi-Fi off, notices
