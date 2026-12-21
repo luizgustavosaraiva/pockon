@@ -2,12 +2,7 @@
 
 **English** · [Português](README.pt-BR.md)
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/png/logo-dark-128.png">
-    <img src="assets/brand/png/logo-light-128.png" width="128" height="128" alt="Pockon">
-  </picture>
-</p>
+<p align="center"><img src="assets/brand/png/banner.png" width="800" alt="Pockon: an open pocket gadget for AI agents"></p>
 
 [![CI](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml/badge.svg)](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)

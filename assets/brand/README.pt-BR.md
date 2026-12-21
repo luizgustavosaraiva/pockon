@@ -81,6 +81,20 @@ de 12. Cada tamanho de PNG usa um número inteiro de pixels por célula e centra
 | 512 | 40 | 320 × 400 | 96, 56 |
 | 1024 | 80 | 640 × 800 | 192, 112 |
 
+## Banner e imagem de compartilhar
+
+`python3 assets/brand/social.py` gera duas imagens com as mesmas peças (precisa de um compilador C, do
+`rsvg-convert` e da fonte Inter):
+
+| Arquivo | Tamanho | Onde |
+|---|---|---|
+| `png/banner.png` | 1600 x 400 | O topo do README |
+| `png/social.png` | 1280 x 640 | A imagem que um link do repositório mostra em redes sociais e conversas. No GitHub: **Settings › General › Social preview › Edit › Upload an image** |
+
+Elas usam a grade da logo, a fonte pixel do gadget no nome, a Inter na frase, a paleta e uma tela de verdade do
+gadget, desenhada pelo núcleo do firmware (`gadget/tests/render_ui.c`). Gere de novo quando a logo, a paleta ou a
+tela inicial mudar. As palavras ficam em `SENTENCE` e `ADDRESS` no script.
+
 ## Regras
 
 1. **Nunca redesenhe o logo à mão nem com gerador de imagem.** Mude o `GRID` no `build.py` e rode.

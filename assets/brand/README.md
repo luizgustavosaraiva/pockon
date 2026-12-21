@@ -80,6 +80,20 @@ size picks a whole number of pixels per cell and centers the mark on whole pixel
 | 512 | 40 | 320 × 400 | 96, 56 |
 | 1024 | 80 | 640 × 800 | 192, 112 |
 
+## Banner and social preview
+
+`python3 assets/brand/social.py` builds two images from the same parts (needs a C compiler, `rsvg-convert` and the
+Inter font):
+
+| File | Size | Where |
+|---|---|---|
+| `png/banner.png` | 1600 x 400 | The top of the README |
+| `png/social.png` | 1280 x 640 | The image a link to the repository shows on social media and in chats. On GitHub: **Settings › General › Social preview › Edit › Upload an image** |
+
+They use the mark's grid, the gadget's pixel font for the name, Inter for the sentence, the palette and a real
+screen of the gadget, drawn by the firmware core (`gadget/tests/render_ui.c`). Run it again when the mark, the
+palette or the home screen changes. The script's `SENTENCE` and `ADDRESS` hold the words.
+
 ## Rules
 
 1. **Never redraw the logo by hand or with an image generator.** Change `GRID` in `build.py` and run it.
