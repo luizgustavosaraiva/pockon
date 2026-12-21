@@ -73,6 +73,7 @@ static const int OFF_OPTS[] = {300, 900, 1800, 3600, 0};
 #define NOPTS(a) (int)(sizeof a / sizeof a[0])
 static uint32_t last_use;  // the last touch, button, or news the person must see
 static bool used_once;
+static bool put_out;  // the person turned the screen off: dark until a button, a touch or news
 static pk_screen_t lit = PK_SCREEN_ON;
 static void opt_words(char *out, size_t n, int secs);
 
@@ -338,7 +339,7 @@ static void button(pk_fb_t *fb, int x, int y, int w, const char *label, bkind_t 
   pk_notched(fb, x, y, w, h, bg, 6);
   if (icon && !label) pk_art(fb, pk_icon(icon), x + (w - side) / 2, y + (h - side) / 2, D(3), fg);
   else pk_text(fb, label, x + w / 2, y + h / 2 + P(7), kind == B_DANGER ? FONT(19_650) : FONT(18_650), fg, PK_CENTER);
-  if (kind != B_DISABLED) target(x, y, w, h, act, arg);
+  target(x, y, w, h, kind == B_DISABLED ? A_NONE : act, arg);  // disabled, it still takes its taps: not its neighbor
 }
 
 // Where the buttons at the bottom go: the whole width on a square screen, the chord on a round one (`inset`: further
@@ -732,16 +733,19 @@ static const srow_t SETTINGS[] = {{"Wi-Fi", "wifi", S_WIFI, A_NONE},
 
 // The list of a scrolling screen: everything below the title moves with `scroll`. On a round screen the last row can
 // come up to where the circle is wide.
-#define LIST_END ALT(P(6), P(70))
+#define LIST_END ALT(P(16), P(70))
+#define LIST_SINK P(18)                          // the rows below fade out over this
+#define LIST_FOOT (H - ALT(P(9), P(24)))  // and are gone here: the mark that says "drag me up" is alone under it
 static void list_begin(pk_fb_t *fb, int content) {
-  int view = H - LIST_Y;
+  int view = H - LIST_Y;  // what scrolls; the last of it, under LIST_FOOT, is for the mark
   scroll_max = content > view ? content - view : 0;
   if (scroll > scroll_max) scroll = scroll_max;
   if (scroll < 0) scroll = 0;
-  pk_clip(fb, 0, LIST_Y, W, view);
+  pk_clip(fb, 0, LIST_Y, W, LIST_FOOT - LIST_Y);
 }
 
 static void list_end(pk_fb_t *fb, int content, const char *title) {
+  if (scroll < scroll_max) pk_sink(fb, LIST_FOOT - LIST_SINK, LIST_SINK);
   pk_unclip(fb);
   scrollbar(fb, LIST_Y, H - LIST_Y, scroll, content);
   title_bar(fb, title, true, NULL);  // drawn and hit last: a row under the title never takes its taps
@@ -1363,7 +1367,7 @@ static void draw_toast(pk_fb_t *fb, uint32_t now) {
 
 // ---------------------------------------------------------------- saving power (docs/power.md)
 
-void pk_ui_wake(uint32_t now) { last_use = now, used_once = true; }
+void pk_ui_wake(uint32_t now) { last_use = now, used_once = true, put_out = false; }
 
 // What must stay lit whatever the screen time: the person has to see it or act on it now.
 static bool keep_lit(const pk_ui_status_t *st) {
@@ -1380,10 +1384,10 @@ static bool clocks_running(void) { return sw.running || tm_.st == T_RUNNING || p
 // itself. Returns true when the screen just lit again (all of it must be drawn).
 static bool run_power(const pk_ui_status_t *st, uint32_t now) {
   if (!used_once) pk_ui_wake(now);
-  if (keep_lit(st)) last_use = now;
+  if (keep_lit(st)) last_use = now, put_out = false;
   uint32_t idle = now - last_use;
   pk_screen_t want = PK_SCREEN_ON;
-  if (screen_s && idle >= (uint32_t)screen_s * 1000) want = PK_SCREEN_OFF;
+  if (put_out || (screen_s && idle >= (uint32_t)screen_s * 1000)) want = PK_SCREEN_OFF;
   else if (screen_s >= 15 && idle >= (uint32_t)screen_s * 1000 - 8000) want = PK_SCREEN_DIM;  // 8 s of warning
   bool on_battery = st->battery >= 0 && !st->usb;
   bool busy = find.on || st->cloud.update == PK_UPDATE_DOWNLOADING;
@@ -1640,11 +1644,30 @@ static int slide_pos(uint32_t now) {
   return slide.to - (slide.to - slide.from) * (left * left / 1000) / 1000;
 }
 
+// What a finger at x, y touches: the target under it or, just off every one, the nearest. A finger on a corner of the
+// glass lands beside the button drawn there. Above a target the reach is short: that is the text it goes with.
 static int hit(int x, int y) {
-  for (int i = ntargets - 1; i >= 0; i--)  // the last drawn is on top
-    if (x >= targets[i].x && x < targets[i].x + targets[i].w && y >= targets[i].y && y < targets[i].y + targets[i].h)
-      return i;
-  return -1;
+  int best = -1, best_d = P(24) * P(24) + 1;
+  for (int i = ntargets - 1; i >= 0; i--) {  // the last drawn is on top
+    const target_t *t = &targets[i];
+    int dx = x < t->x ? t->x - x : x >= t->x + t->w ? x - (t->x + t->w - 1) : 0;
+    int dy = y < t->y ? (t->y - y) * 4 : y >= t->y + t->h ? y - (t->y + t->h - 1) : 0;
+    if (!dx && !dy) return i;
+    if (dx * dx + dy * dy < best_d) best = i, best_d = dx * dx + dy * dy;
+  }
+  return best;
+}
+
+// How far a finger may roll and still tap. A button forgives more than a list, which starts to scroll; - and + most of
+// all: they are pressed many times, fast.
+static int slop(void) {
+  if (pressed < 0) return TOUCH_SLOP;
+  switch (targets[pressed].act) {
+    case A_STEP: return P(28);
+    case A_TOGGLE: case A_RESET: case A_LAP: case A_SKIP: case A_CONFIRM: case A_MSG: case A_UPDATE: case A_BACK:
+      return P(18);
+    default: return TOUCH_SLOP;
+  }
 }
 
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
@@ -1669,7 +1692,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   if (down) {
     touch.x = x, touch.y = y;
     int dx = x - touch.x0, dy = y - touch.y0;
-    if (!touch.moved && (dx * dx + dy * dy > TOUCH_SLOP * TOUCH_SLOP)) {
+    if (!touch.moved && (dx * dx + dy * dy > slop() * slop())) {
       touch.moved = true, pressed = -1;
       if (!slide_start(dx, dy))
         touch.scrolling = (screen == S_SETTINGS || screen == S_WIFI || screen == S_MESSAGE) &&
@@ -1716,6 +1739,8 @@ void pk_ui_button(pk_button_t b, uint32_t now) {
     return;
   }
   if (b == PK_BTN_HOME) home();
+  else if (screen == S_PAGER && page == 0) put_out = true;  // nowhere left to go back to: the screen turns off
+  else if (screen == S_PAGER) to_page(0);
   else back();
 }
 
@@ -1789,13 +1814,12 @@ bool pk_ui_tick(uint32_t now) {
 }
 
 // The mark at the bottom that says "drag me up": to the apps, or the quick access away. Everywhere the drag works but
-// on Home and the apps, with black around it to show over a list.
+// on Home and the apps. A list ends above it (LIST_FOOT).
 static void grip(pk_fb_t *fb) {
   if (screen == S_PAGER || screen == S_FIND || (screen == S_MESSAGE && shown.ask) ||
       (screen == S_TIMER && tm_.st == T_DONE))
     return;
   int w = P(36), h = P(3), y = H - ALT(P(5), P(16));
-  pk_rect(fb, W / 2 - w / 2 - h, y - ALT(P(2), h), w + 2 * h, H - y + h, C(BLACK));
   pk_rect(fb, W / 2 - w / 2, y, w, h, C(DIM));
 }
 

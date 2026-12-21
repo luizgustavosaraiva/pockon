@@ -76,6 +76,16 @@ void pk_fill(pk_fb_t *fb, uint16_t color) {
   }
 }
 
+void pk_sink(pk_fb_t *fb, int y, int h) {
+  int y0 = at_y(fb, y), y1 = at_y(fb, y + h);
+  for (int yy = y0 < fb->cy0 ? fb->cy0 : y0; yy < y1 && yy < fb->cy1; yy++) {
+    uint16_t *p = row_px(fb, yy);
+    int light = 256 - (yy - y0 + 1) * 256 / (y1 - y0);
+    for (int x = fb->cx0; x < fb->cx1; x++)
+      if (p[x]) p[x] = dim(p[x], light);
+  }
+}
+
 void pk_rect(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color) {
   int right = at_x(fb, x + w), bottom = at_y(fb, y + h);
   x = at_x(fb, x), y = at_y(fb, y), w = right - x, h = bottom - y;

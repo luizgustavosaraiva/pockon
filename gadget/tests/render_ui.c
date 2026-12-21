@@ -369,6 +369,38 @@ int main(int argc, char **argv) {
     ON("timer");  // down, but not from the edge
     drag(120, 4, 23, g += 1000);
     ON("timer");  // too short
+    // - and + take a finger at the glass's corner, beside where they are drawn, and one that rolls a little.
+    {
+      bool o = panel->round;
+      int px = o ? 455 : 237, py = o ? 233 : 237, mx = o ? 10 : 2, m0;
+      pk_ui_open("timer", g += 1000), pk_ui_tick(g), draw(&fb, g), m0 = pk_ui_timer_minutes();
+      for (int k = 0; k < 5; k++) pk_ui_touch(true, px, py, g += 100), pk_ui_touch(false, 0, 0, g += 40);
+      EXPECT(pk_ui_timer_minutes() == m0 + 5, "+ at the edge of the glass: %d of 5 taps", pk_ui_timer_minutes() - m0);
+      for (int k = 0; k < 3; k++) pk_ui_touch(true, mx, py, g += 100), pk_ui_touch(false, 0, 0, g += 40);
+      EXPECT(pk_ui_timer_minutes() == m0 + 2, "- at the edge of the glass");
+      pk_ui_touch(true, px, py, g += 100), pk_ui_touch(true, px - panel->w / 18, py - panel->w / 28, g += 30);
+      pk_ui_touch(false, 0, 0, g += 30);
+      EXPECT(pk_ui_timer_minutes() == m0 + 3, "+ lost a tap whose finger rolled");
+      ON("timer");
+      // At 1 minute - is off, and a tap on it is not a tap on Iniciar beside it.
+      for (int k = 0; k < 120; k++) pk_ui_tick(g), draw(&fb, g), pk_ui_touch(true, mx, py, g += 60), pk_ui_touch(false, 0, 0, g += 20);
+      EXPECT(pk_ui_timer_minutes() == 1, "- did not stop at 1");
+      pk_ui_tick(g), draw(&fb, g), pk_ui_touch(true, o ? 100 : 72, py, g += 60), pk_ui_touch(false, 0, 0, g += 20);
+      pk_ui_tick(g + 3000);
+      ON("timer");
+    }
+    // PWR: back, up to Home, and there it turns the screen off; again (or a touch) lights it, on Home.
+    pk_ui_open("apps1", g += 4000), pk_ui_tick(g), pk_ui_button(PK_BTN_BACK, g += 100);
+    ON("home");
+    pk_ui_tick(g);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_ON, "PWR turned the screen off away from Home");
+    pk_ui_button(PK_BTN_BACK, g += 500), pk_ui_tick(g);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "PWR on Home did not turn the screen off");
+    pk_ui_tick(g += 5000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "the screen lit by itself");
+    pk_ui_button(PK_BTN_BACK, g += 500), pk_ui_tick(g);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_ON, "PWR did not light the screen");
+    ON("home");
     // Halfway, both screens are on the glass; the finger going back gives up; the end is the screen itself.
     static const struct { const char *name, *from, *to; int x0, y0, x1, y1; } SLIDES[] = {
         {"slide-quick", "home", "quick", 120, 100, 120, 220}, {"slide-close", "quick", "home", 120, 220, 120, 110},

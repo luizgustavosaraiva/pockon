@@ -1,6 +1,6 @@
 // Pockon's firmware for the ESP32-S3 boards (board.h; the board is picked at build time): the boot, then Home, the
 // apps and Settings from gadget/src/ui.c, with touch, the buttons, brightness, volume, sounds, the battery, Wi-Fi and
-// the service. PWR: a press goes back, holding it turns the gadget off. BOOT: a press goes Home. A debug build (any build of
+// the service. PWR: a press goes back (on Home it turns the screen off), holding it turns the gadget off. BOOT: a press goes Home. A debug build (any build of
 // your own) also takes commands on the USB serial port: screenshots, opening screens, taps, drags and the buttons
 // (docs/debug.md, bench/tools/pockon.py). A release leaves the console out.
 #include <math.h>

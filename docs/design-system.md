@@ -138,8 +138,12 @@ Turning off by itself.
   right while the one before it returns to the front, and the pages of apps pass side by side. No line between two
   screens: the edge is soft. On letting go the move finishes by itself in up to 0.2 s; going back before letting go
   gives up. The screen changes only on letting go. A tap still opens at once, with no animation.
-- **The mark at the bottom** (36 × 3, gray) says "drag me up". It is on every screen where that works, over a list too,
-  and not on Home, the apps, an approval or a ringing timer.
+- **The mark at the bottom** (36 × 3, gray) says "drag me up". It is on every screen where that works, and not on
+  Home, the apps, an approval or a ringing timer. A list fades out just above it, never under it.
+- **A tap reaches past the drawing.** A finger beside or under a button, up to 24 px off (2.8 mm), presses it: at the
+  corner of the glass that is where it lands. Above a button the reach is 6 px, for that is its text. A finger may roll
+  12 px on a list, 18 on a button and 28 on − and +, and still tap.
+- **PWR goes back**, and on Home it turns the screen off. Any button lights it again, on the same screen.
 - An approval that waits for an answer and a ringing timer stay: no gesture closes or covers them.
 - **Quick access:** Wi-Fi, Som (sound) and Economia (saving) are switches, yellow when on; Brilho, Volume and Ajustes
   open their screen. Square: tiles. Round: icons in a circle around the time and the battery. Som off silences

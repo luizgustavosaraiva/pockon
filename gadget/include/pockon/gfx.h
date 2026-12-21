@@ -31,6 +31,8 @@ void pk_window(pk_fb_t *fb, int ox, int oy, int x, int y, int w, int h);
 // After pk_window: the screen smaller, about its middle, and darker (256 = as it is), and its window's sides that are
 // inside the glass softened over `feather` px. On black, darker is farther away.
 void pk_depth(pk_fb_t *fb, int scale, int fade, int feather);
+// Darkens what is drawn from y down to y + h, little by little to black: a list going under the bottom of the screen.
+void pk_sink(pk_fb_t *fb, int y, int h);
 void pk_clip(pk_fb_t *fb, int x, int y, int w, int h);  // narrows drawing to this rectangle
 void pk_unclip(pk_fb_t *fb);
 

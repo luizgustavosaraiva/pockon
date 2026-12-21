@@ -141,8 +141,13 @@ Tela apaga e Desligamento.
   para a frente, e as páginas de apps passam lado a lado. Não há linha entre duas telas: a borda é suave. Ao soltar, o
   movimento termina sozinho em até 0,2 s; voltar o dedo antes de soltar desiste. A tela só muda ao soltar. Um toque
   ainda abre na hora, sem animação.
-- **O tracinho embaixo** (36 × 3, cinza) diz "me arraste para cima". Fica em toda tela em que isso funciona, também
-  sobre uma lista, e não aparece no Início, nos apps, numa aprovação nem num timer tocando.
+- **O tracinho embaixo** (36 × 3, cinza) diz "me arraste para cima". Fica em toda tela em que isso funciona, e não
+  aparece no Início, nos apps, numa aprovação nem num timer tocando. Uma lista some aos poucos logo acima dele, nunca
+  por baixo.
+- **O toque vai além do desenho.** Um dedo ao lado ou abaixo de um botão, até 24 px fora (2,8 mm), aperta o botão: no
+  canto do vidro é ali que ele cai. Acima de um botão o alcance é de 6 px, pois ali está o texto dele. O dedo pode rolar
+  12 px numa lista, 18 num botão e 28 no − e no +, e ainda é um toque.
+- **O PWR volta**, e no Início apaga a tela. Qualquer botão a acende de novo, na mesma tela.
 - Uma aprovação que espera resposta e um timer tocando ficam: nenhum gesto fecha ou cobre os dois.
 - **Acesso rápido:** Wi-Fi, Som e Economia são interruptores, amarelos quando ligados; Brilho, Volume e Ajustes abrem a
   tela de cada um. Quadrada: blocos. Redonda: ícones em círculo em volta da hora e da bateria. Som desligado cala
