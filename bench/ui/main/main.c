@@ -1,6 +1,7 @@
 // Pockon's screens on the Waveshare ESP32-S3-Touch-LCD-1.54: the boot, then Home, the apps and Settings from
 // gadget/src/ui.c, with touch, the buttons, brightness, volume, sounds, the battery, and Wi-Fi to set the clock.
-// PWR: a press goes back, holding it 2.5 s turns the gadget off. BOOT: a press goes Home.
+// PWR: a press goes back, holding it 2.5 s turns the gadget off. BOOT: a press goes Home. "shot" on the USB serial
+// port sends a screenshot (bench/tools/screenshot.py); "open <screen>" opens a screen by name, for checking them.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,6 +14,8 @@
 #include "driver/ledc.h"
 #include "driver/rtc_io.h"
 #include "driver/spi_master.h"
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
@@ -72,7 +75,8 @@
 static esp_lcd_panel_handle_t panel;
 static SemaphoreHandle_t sent;
 static uint16_t *band;
-static uint16_t *frame, *shown;  // what is drawn, and what the panel shows
+static uint16_t *frame;           // what is drawn
+static uint64_t shown[LCD_H];     // a fingerprint of each row the panel shows
 static i2c_master_bus_handle_t i2c;
 static i2c_master_dev_handle_t touch_dev;
 static esp_codec_dev_handle_t speaker;
@@ -126,8 +130,7 @@ static void display_init(void) {
   ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, true));
   band = heap_caps_malloc(LCD_W * BAND_ROWS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
   frame = heap_caps_malloc(LCD_W * LCD_H * sizeof(uint16_t), MALLOC_CAP_INTERNAL);
-  shown = heap_caps_malloc(LCD_W * LCD_H * sizeof(uint16_t), MALLOC_CAP_SPIRAM);
-  assert(band && frame && shown);
+  assert(band && frame);
 }
 
 static void send_rows(int y0, int rows, const uint16_t *src) {
@@ -136,20 +139,28 @@ static void send_rows(int y0, int rows, const uint16_t *src) {
   xSemaphoreTake(sent, portMAX_DELAY);
 }
 
+// FNV-1a over a row: two rows with the same fingerprint are taken as the same picture.
+static uint64_t row_print(const uint16_t *row) {
+  uint64_t h = 1469598103934665603ULL;
+  const uint32_t *p = (const uint32_t *)row;
+  for (int i = 0; i < LCD_W / 2; i++) h = (h ^ p[i]) * 1099511628211ULL;
+  return h;
+}
+
 // Sends only the rows that changed since the last frame, in bands. Returns the rows sent.
 static int push_frame(bool all) {
+  static uint64_t now_print[LCD_H];
+  for (int y = 0; y < LCD_H; y++) now_print[y] = row_print(frame + y * LCD_W);
   int count = 0;
   for (int y = 0; y < LCD_H;) {
-    if (!all && !memcmp(frame + y * LCD_W, shown + y * LCD_W, LCD_W * sizeof(uint16_t))) {
+    if (!all && now_print[y] == shown[y]) {
       y++;
       continue;
     }
     int rows = 1;
-    while (y + rows < LCD_H && rows < BAND_ROWS &&
-           (all || memcmp(frame + (y + rows) * LCD_W, shown + (y + rows) * LCD_W, LCD_W * sizeof(uint16_t))))
-      rows++;
+    while (y + rows < LCD_H && rows < BAND_ROWS && (all || now_print[y + rows] != shown[y + rows])) rows++;
     send_rows(y, rows, frame + y * LCD_W);
-    memcpy(shown + y * LCD_W, frame + y * LCD_W, rows * LCD_W * sizeof(uint16_t));
+    memcpy(shown + y, now_print + y, rows * sizeof shown[0]);
     y += rows, count += rows;
   }
   return count;
@@ -226,35 +237,70 @@ static void audio_init(void) {
 // The codec takes 0..100 on a decibel scale; the setting maps onto its useful part, and 0 is silence.
 static int codec_volume(int pct) { return pct ? 40 + pct * 50 / 100 : 0; }
 
-// Plays boot-on (pk_boot_audio) or a short tick, in 10 ms chunks; the codec and its amplifier are on only meanwhile.
-static void play_sound(pk_sound_t s, int vol) {
-  enum { CHUNK = RATE / 100 };
-  static int16_t mono[CHUNK], stereo[CHUNK * 2];
-  if (!vol) return;
-  esp_codec_dev_sample_info_t fmt = {.bits_per_sample = 16, .channel = 2, .sample_rate = RATE};
-  if (esp_codec_dev_open(speaker, &fmt) != ESP_CODEC_DEV_OK) return;
-  esp_codec_dev_set_out_vol(speaker, codec_volume(vol));
-  uint64_t f = 0;
-  for (bool more = true; more; f += CHUNK) {
-    if (s == PK_SOUND_TICK) {  // 60 ms at 1568 Hz (G6), fading out
-      for (int i = 0; i < CHUNK; i++) {
-        float t = (float)(f + i) / RATE;
-        mono[i] = t < 0.06f ? (int16_t)(9000 * sinf(2 * (float)M_PI * 1568 * t) * (1 - t / 0.06f)) : 0;
-      }
-      more = (f + CHUNK) < RATE * 6 / 100 + CHUNK;
-    } else {
-      more = pk_boot_audio(PK_BOOT_ON, mono, CHUNK, RATE, f);
-    }
-    for (int i = 0; i < CHUNK; i++) stereo[2 * i] = stereo[2 * i + 1] = mono[i];
-    esp_codec_dev_write(speaker, stereo, sizeof stereo);
+// The codec and its amplifier stay on while sounds come close together and turn off 3 s after the last one. Turning
+// them on takes a moment: 80 ms of silence go first, or the start of a short click is lost.
+enum { CHUNK = RATE / 100 };
+static SemaphoreHandle_t audio_lock;
+static bool codec_open;
+
+static void write_mono(const int16_t *mono) {
+  static int16_t stereo[CHUNK * 2];
+  for (int i = 0; i < CHUNK; i++) stereo[2 * i] = stereo[2 * i + 1] = mono[i];
+  esp_codec_dev_write(speaker, stereo, sizeof stereo);
+}
+
+static bool codec_on(int vol) {
+  if (!codec_open) {
+    esp_codec_dev_sample_info_t fmt = {.bits_per_sample = 16, .channel = 2, .sample_rate = RATE};
+    if (esp_codec_dev_open(speaker, &fmt) != ESP_CODEC_DEV_OK) return false;
+    codec_open = true;
+    esp_codec_dev_set_out_vol(speaker, codec_volume(vol));
+    static const int16_t quiet[CHUNK];
+    for (int i = 0; i < 8; i++) write_mono(quiet);
   }
-  esp_codec_dev_close(speaker);
+  esp_codec_dev_set_out_vol(speaker, codec_volume(vol));
+  return true;
+}
+
+static void codec_off(void) {
+  if (codec_open) esp_codec_dev_close(speaker), codec_open = false;
+}
+
+// A short tone that fades out: the click (12 ms, high and soft) and the volume tick (70 ms).
+static void tone(int16_t *out, uint64_t f, float hz, float len, float amp) {
+  for (int i = 0; i < CHUNK; i++) {
+    float t = (float)(f + i) / RATE;
+    out[i] = t < len ? (int16_t)(amp * sinf(2 * (float)M_PI * hz * t) * (1 - t / len)) : 0;
+  }
+}
+
+static void play_sound(pk_sound_t s, int vol) {
+  static int16_t mono[CHUNK];
+  if (!vol) return;
+  xSemaphoreTake(audio_lock, portMAX_DELAY);
+  if (codec_on(vol)) {
+    uint64_t f = 0;
+    for (bool more = true; more; f += CHUNK) {
+      if (s == PK_SOUND_CLICK) tone(mono, f, 2400, 0.012f, 6000), more = f + CHUNK < RATE * 12 / 1000;
+      else if (s == PK_SOUND_TICK) tone(mono, f, 1568, 0.07f, 9000), more = f + CHUNK < RATE * 70 / 1000;
+      else more = pk_boot_audio(PK_BOOT_ON, mono, CHUNK, RATE, f);
+      write_mono(mono);
+    }
+  }
+  xSemaphoreGive(audio_lock);
 }
 
 static void sound_task(void *arg) {
   pk_sound_t s;
-  for (;;)
-    if (xQueueReceive(sounds, &s, portMAX_DELAY)) play_sound(s, volume);
+  for (;;) {
+    if (xQueueReceive(sounds, &s, codec_open ? pdMS_TO_TICKS(3000) : portMAX_DELAY)) {
+      play_sound(s, volume);
+    } else {
+      xSemaphoreTake(audio_lock, portMAX_DELAY);
+      codec_off();
+      xSemaphoreGive(audio_lock);
+    }
+  }
 }
 
 static void ui_sound(pk_sound_t s) { xQueueSend(sounds, &s, 0); }
@@ -417,6 +463,63 @@ static void wifi_task(void *arg) {
   }
 }
 
+// ---------------------------------------------------------------- screenshot over USB
+
+// "shot" sent on the USB serial port answers with what the panel shows: "SHOT 240 240", the RGB565 pixels (little
+// endian) in base64 lines, then "SHOT END". bench/tools/screenshot.py turns it into a PNG.
+static SemaphoreHandle_t frame_lock;
+static QueueHandle_t opens;  // "open <screen>" from the console, applied by the main loop
+
+static void dump_screen(const uint16_t *src) {  // the frame: after each push it is what the panel shows
+  static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  xSemaphoreTake(frame_lock, portMAX_DELAY);
+  const uint8_t *p = (const uint8_t *)src;
+  size_t n = LCD_W * LCD_H * sizeof(uint16_t);
+  printf("SHOT %d %d\n", LCD_W, LCD_H);
+  char line[97];
+  for (size_t i = 0; i < n;) {
+    int k = 0;
+    for (int j = 0; j < 24 && i < n; j++, i += 3) {  // 72 bytes a line; n is a multiple of 3 (115200)
+      uint32_t v = p[i] << 16 | p[i + 1] << 8 | p[i + 2];
+      line[k++] = B64[v >> 18], line[k++] = B64[(v >> 12) & 63], line[k++] = B64[(v >> 6) & 63],
+      line[k++] = B64[v & 63];
+    }
+    line[k] = 0;
+    puts(line);
+  }
+  printf("SHOT END\n");
+  fflush(stdout);
+  xSemaphoreGive(frame_lock);
+}
+
+static void console_task(void *arg) {
+  char cmd[32];
+  int n = 0;
+  for (;;) {
+    uint8_t ch;
+    if (usb_serial_jtag_read_bytes(&ch, 1, portMAX_DELAY) != 1) continue;
+    if (ch == '\n' || ch == '\r') {
+      cmd[n] = 0;
+      if (!strcmp(cmd, "shot")) dump_screen(frame);
+      else if (!strncmp(cmd, "open ", 5)) {
+        char name[32];
+        memcpy(name, cmd + 5, sizeof cmd - 5);  // cmd ends in a NUL within its 32 bytes
+        xQueueSend(opens, name, 0);
+      }
+      n = 0;
+    } else if (n < (int)sizeof cmd - 1) {
+      cmd[n++] = (char)ch;
+    }
+  }
+}
+
+static void console_init(void) {
+  usb_serial_jtag_driver_config_t c = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+  if (usb_serial_jtag_driver_install(&c) != ESP_OK) return;
+  usb_serial_jtag_vfs_use_driver();  // printf through the driver too, so the two never mix
+  xTaskCreatePinnedToCore(console_task, "console", 3072, NULL, 3, NULL, 0);
+}
+
 // ---------------------------------------------------------------- the UI's services
 
 static void ui_status(pk_ui_status_t *st) {
@@ -454,19 +557,15 @@ static void power_off(void) {
   pk_boot_layout_t l = pk_boot_layout(LCD_W, LCD_H);
   pk_boot_render_rows(PK_BOOT_OFF, frame, LCD_W, 0, LCD_H, &l, 0, false);  // the whole logo first
   push_frame(false);
-  esp_codec_dev_sample_info_t fmt = {.bits_per_sample = 16, .channel = 2, .sample_rate = RATE};
   xQueueReset(sounds);
-  vTaskDelay(pdMS_TO_TICKS(100));
-  if (volume && esp_codec_dev_open(speaker, &fmt) == ESP_CODEC_DEV_OK) {  // the off tones, played here in step
-    esp_codec_dev_set_out_vol(speaker, codec_volume(volume));
-    enum { CHUNK = RATE / 100 };
-    static int16_t mono[CHUNK], stereo[CHUNK * 2];
+  xSemaphoreTake(audio_lock, portMAX_DELAY);  // the off tones, played here in step with the picture
+  if (volume && codec_on(volume)) {
+    static int16_t mono[CHUNK];
     uint32_t start = now_ms(), next = 0;
     uint64_t f = 0;
     for (bool more = true; more; f += CHUNK) {
       more = pk_boot_audio(PK_BOOT_OFF, mono, CHUNK, RATE, f);
-      for (int i = 0; i < CHUNK; i++) stereo[2 * i] = stereo[2 * i + 1] = mono[i];
-      esp_codec_dev_write(speaker, stereo, sizeof stereo);
+      write_mono(mono);
       uint32_t at = now_ms() - start;
       if (next != UINT32_MAX && at >= next) {
         pk_boot_render_rows(PK_BOOT_OFF, frame, LCD_W, 0, LCD_H, &l, at, false);
@@ -474,8 +573,8 @@ static void power_off(void) {
         next = pk_boot_next_change(PK_BOOT_OFF, at);
       }
     }
-    esp_codec_dev_close(speaker);
   }
+  codec_off();
   pk_boot_render_rows(PK_BOOT_OFF, frame, LCD_W, 0, LCD_H, &l, pk_boot_end_ms(PK_BOOT_OFF), false);
   push_frame(false);
   set_brightness(0);
@@ -507,6 +606,7 @@ void app_main(void) {
   esp_err_t e = nvs_flash_init();
   if (e != ESP_OK) printf("UI settings storage unreadable (%s): using defaults\n", esp_err_to_name(e));
   brightness = setting("bright", 70), volume = setting("volume", 60);
+  bool touch_sounds = setting("sounds", 1);
   esp_netif_init();
   esp_event_loop_create_default();
   net_lock = xSemaphoreCreateMutex();
@@ -520,6 +620,10 @@ void app_main(void) {
   backlight_init();
   audio_init();
   sounds = xQueueCreate(4, sizeof(pk_sound_t));
+  audio_lock = xSemaphoreCreateMutex();
+  frame_lock = xSemaphoreCreateMutex();
+  opens = xQueueCreate(2, 32);
+  console_init();
   xTaskCreatePinnedToCore(sound_task, "sound", 4096, NULL, 5, NULL, 1);
 
   memset(frame, 0, LCD_W * LCD_H * sizeof(uint16_t));
@@ -533,7 +637,7 @@ void app_main(void) {
   battery_update();
   xTaskCreatePinnedToCore(wifi_task, "wifi", 6144, NULL, 4, NULL, 0);
 
-  pk_ui_init(&HOST, brightness, volume);
+  pk_ui_init(&HOST, brightness, volume, touch_sounds);
   pk_fb_t fb;
   pk_fb_init(&fb, frame, LCD_W, LCD_H);
   printf("UI ready, version %s, free internal RAM %u bytes\n", VERSION,
@@ -559,12 +663,16 @@ void app_main(void) {
     if (boot && !boot_was) pk_ui_button(PK_BTN_HOME, now);
     boot_was = boot;
 
+    char name[32];
+    if (xQueueReceive(opens, name, 0) && !pk_ui_open(name, now)) printf("UI open: no screen \"%s\"\n", name);
     if (now - last_bat >= 5000) battery_update(), last_bat = now;
     if (pk_ui_tick(now) || first) {
       int64_t t0 = esp_timer_get_time();
       pk_ui_draw(&fb, now);
       int64_t t1 = esp_timer_get_time();
+      xSemaphoreTake(frame_lock, portMAX_DELAY);
       int rows = push_frame(false);
+      xSemaphoreGive(frame_lock);
       if (rows > 120)  // big changes only: a new screen
         printf("UI frame: draw %lld us, %d rows sent in %lld us\n", t1 - t0, rows, esp_timer_get_time() - t1);
     }

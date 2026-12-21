@@ -22,7 +22,7 @@ typedef enum {
   S_INFO,
 } screen_t;
 
-typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD } action_t;
+typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; } target_t;
 
@@ -33,6 +33,7 @@ static screen_t screen = S_PAGER, stack[6];
 static int depth, page;  // pager page: 0 Home, 1 and 2 the apps
 static info_t info;
 static int brightness = 70, volume = 60;
+static bool sounds_on = true;  // a click on every tap
 
 static target_t targets[24];
 static int ntargets, pressed = -1;
@@ -174,16 +175,52 @@ static void button(pk_fb_t *fb, int x, int y, int w, const char *label, bkind_t 
   if (kind != B_DISABLED) target(x, y, w, h, act, arg);
 }
 
+// The text cut to `width`, ending in "…" when it does not fit whole.
+static const char *fit(char *out, size_t n, const char *s, const pk_font_t *f, int width) {
+  if (pk_text_width(s, f) <= width) return s;
+  for (size_t len = strlen(s); len > 0;) {
+    len--;
+    while (len > 0 && ((unsigned char)s[len] & 0xC0) == 0x80) len--;  // a whole UTF-8 character
+    if (len + 4 > n) continue;
+    memcpy(out, s, len);
+    memcpy(out + len, "…", 4);
+    if (pk_text_width(out, f) <= width) return out;
+  }
+  return "…";
+}
+
+static void toggle(pk_fb_t *fb, int x, int y, bool on) {
+  pk_notched(fb, x, y, 44, 24, on ? C(YELLOW) : C(RAISED), 3);
+  pk_rect(fb, x + (on ? 24 : 4), y + 4, 16, 16, on ? C(LEAD) : C(DIM));
+}
+
 static void row(pk_fb_t *fb, int y, const char *label, const char *icon, const char *value, uint16_t value_color,
                 bool chevron, action_t act, int arg) {
   pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, is_pressed(MARGIN, y) ? C(RAISED) : C(GRAPHITE), 6);
   int x = MARGIN + 12;
   if (icon) pk_art(fb, pk_icon(icon), x, y + (ROW_H - 27) / 2, 3, C(PAPER)), x += 39;
-  pk_text(fb, label, x, y + ROW_H / 2 + 6, &pk_font_17_600, C(PAPER), PK_LEFT);
   int right = W - MARGIN - 12;
   if (chevron) pk_art(fb, pk_icon("next"), right - 18, y + (ROW_H - 18) / 2, 2, C(DIM)), right -= 24;
-  if (value) pk_text(fb, value, right, y + ROW_H / 2 + 6, &pk_font_15_500, value_color, PK_RIGHT);
+  // The label keeps its words; the value takes what is left, cut with "…" when it is longer.
+  char lb[64], vb[64];
+  const char *l = fit(lb, sizeof lb, label, &pk_font_17_600, right - x);
+  int lw = pk_text_width(l, &pk_font_17_600);
+  pk_text(fb, l, x, y + ROW_H / 2 + 6, &pk_font_17_600, C(PAPER), PK_LEFT);
+  if (value && right - x - lw - 12 > 16)
+    pk_text(fb, fit(vb, sizeof vb, value, &pk_font_15_500, right - x - lw - 12), right, y + ROW_H / 2 + 6,
+            &pk_font_15_500, value_color, PK_RIGHT);
   if (act) target(MARGIN, y, W - 2 * MARGIN, ROW_H, act, arg);
+}
+
+static void row_toggle(pk_fb_t *fb, int y, const char *label, const char *icon, bool on, action_t act) {
+  pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, is_pressed(MARGIN, y) ? C(RAISED) : C(GRAPHITE), 6);
+  int x = MARGIN + 12, right = W - MARGIN - 12 - 44 - 12;  // the label stops before the toggle
+  if (icon) pk_art(fb, pk_icon(icon), x, y + (ROW_H - 27) / 2, 3, C(PAPER)), x += 39;
+  char lb[64];
+  pk_text(fb, fit(lb, sizeof lb, label, &pk_font_17_600, right - x), x, y + ROW_H / 2 + 6, &pk_font_17_600, C(PAPER),
+          PK_LEFT);
+  toggle(fb, W - MARGIN - 12 - 44, y + (ROW_H - 24) / 2, on);
+  target(MARGIN, y, W - 2 * MARGIN, ROW_H, act, 0);
 }
 
 static void segments(pk_fb_t *fb, int x, int y, int w, int count, int filled, uint16_t color, int h, int gap) {
@@ -205,27 +242,39 @@ static void big_time(pk_fb_t *fb, const char *text, int y, int dot, uint16_t col
   if (small) pk_ptext(fb, small, x, y + 4 * dot, dot / 2, C(SILVER), PK_LEFT);
 }
 
-// Inter text wrapped to a width, from the baseline y, `step` px between lines. Returns the lines drawn.
+// Inter text wrapped to a width, from the baseline y, `step` px between lines; a word longer than the line breaks
+// between characters. Returns the lines drawn.
 static int wrapped(pk_fb_t *fb, const char *s, int x, int y, int width, const pk_font_t *f, uint16_t color, int step,
                    pk_anchor_t anchor) {
   char line[96];
   int lines = 0;
   while (*s) {
-    int len = 0, fit = 0;
-    while (s[len] && s[len] != '\n') {
-      int n = len;
+    int fitlen = 0;  // bytes of s that fit on this line, ending at a space
+    for (int n = 0;;) {
       while (s[n] == ' ') n++;
       while (s[n] && s[n] != ' ' && s[n] != '\n') n++;
       if (n >= (int)sizeof line) break;
       memcpy(line, s, n), line[n] = 0;
-      if (pk_text_width(line, f) > width && fit) break;
-      fit = len = n;
+      if (pk_text_width(line, f) > width) break;
+      fitlen = n;
+      if (!s[n] || s[n] == '\n') break;
     }
-    if (!fit) fit = len ? len : (int)strlen(s);
-    memcpy(line, s, fit), line[fit] = 0;
+    if (!fitlen) {  // one word wider than the line: as many characters as fit
+      int n = 0;
+      for (;;) {
+        int next = n + 1;
+        while (s[next] && ((unsigned char)s[next] & 0xC0) == 0x80) next++;
+        if (!s[n] || s[n] == ' ' || next >= (int)sizeof line) break;
+        memcpy(line, s, next), line[next] = 0;
+        if (n && pk_text_width(line, f) > width) break;
+        n = next;
+      }
+      fitlen = n ? n : 1;
+    }
+    memcpy(line, s, fitlen), line[fitlen] = 0;
     pk_text(fb, line, anchor == PK_CENTER ? x + width / 2 : x, y + lines * step, f, color, anchor);
     lines++;
-    s += fit;
+    s += fitlen;
     while (*s == ' ' || *s == '\n') s++;
   }
   return lines;
@@ -313,7 +362,8 @@ static void scr_apps(pk_fb_t *fb, const pk_ui_status_t *st, int p) {
 
 typedef struct { const char *label, *icon; screen_t opens; } srow_t;
 static const srow_t SETTINGS[] = {{"Wi-Fi", "wifi", S_WIFI},        {"Brilho", "brightness", S_BRIGHT},
-                                  {"Volume", "speaker", S_VOLUME},   {"Sobre", "info", S_ABOUT},
+                                  {"Volume", "speaker", S_VOLUME},   {"Cliques", "bell", S_SETTINGS},
+                                  {"Sobre", "info", S_ABOUT},
                                   {"Desligar", "power", S_POWER}};
 #define NSETTINGS (int)(sizeof SETTINGS / sizeof SETTINGS[0])
 
@@ -334,7 +384,8 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
     else if (SETTINGS[i].opens == S_BRIGHT) snprintf(v, sizeof v, "%d%%", brightness), value = v;
     else if (SETTINGS[i].opens == S_VOLUME) snprintf(v, sizeof v, "%d%%", volume), value = v;
     else if (SETTINGS[i].opens == S_ABOUT) value = st->version;
-    row(fb, y, SETTINGS[i].label, SETTINGS[i].icon, value, vc, true, A_OPEN, SETTINGS[i].opens);
+    if (SETTINGS[i].opens == S_SETTINGS) row_toggle(fb, y, SETTINGS[i].label, SETTINGS[i].icon, sounds_on, A_SOUNDS);
+    else row(fb, y, SETTINGS[i].label, SETTINGS[i].icon, value, vc, true, A_OPEN, SETTINGS[i].opens);
   }
   pk_unclip(fb);
   // A row cut by the title must not take taps meant for the back button: the title is drawn (and hit) last.
@@ -344,23 +395,28 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
 
 static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
   title_bar(fb, "WI-FI", true, NULL);
-  const char *state, *icon;
-  uint16_t sc = C(SILVER);
+  const char *state = "Sem conexão", *icon = "wifi-off";
+  uint16_t sc = C(PAPER);
   if (st->wifi == PK_WIFI_CONNECTED) state = "Conectado", icon = "wifi", sc = C(YELLOW);
-  else if (st->wifi == PK_WIFI_CONNECTING) state = "Conectando", icon = "wifi-searching";
-  else icon = "wifi-off", state = NULL;
+  else if (st->wifi == PK_WIFI_CONNECTING) state = "Conectando…", icon = "wifi-searching";
+  else if (!st->ssid[0]) state = "Nenhuma rede";
+  // The state in the card, the network's name whole below it: a name never shares a line with another text.
+  pk_notched(fb, MARGIN, LIST_Y, W - 2 * MARGIN, ROW_H, C(GRAPHITE), 6);
+  pk_art(fb, pk_icon(icon), MARGIN + 12, LIST_Y + (ROW_H - 27) / 2, 3, C(PAPER));
+  pk_text(fb, state, MARGIN + 51, LIST_Y + ROW_H / 2 + 6, &pk_font_17_600, sc, PK_LEFT);
+  int y = 128;
   if (st->ssid[0]) {
-    row(fb, LIST_Y, st->ssid, icon, state, sc, false, A_NONE, 0);
-  } else {
-    row(fb, LIST_Y, "Nenhuma rede", "wifi-off", NULL, sc, false, A_NONE, 0);
+    pk_text(fb, "Rede", MARGIN, y, &pk_font_14_500, C(DIM), PK_LEFT);
+    y += 22;
+    y += wrapped(fb, st->ssid, MARGIN, y, W - 2 * MARGIN, &pk_font_17_600, C(PAPER), 22, PK_LEFT) * 22 + 4;
   }
   const char *why;
   char buf[96];
-  if (st->wifi == PK_WIFI_CONNECTED) snprintf(buf, sizeof buf, "Endereço %s.", st->ip), why = buf;
+  if (st->wifi == PK_WIFI_CONNECTED) snprintf(buf, sizeof buf, "Endereço %s", st->ip), why = buf;
   else if (st->wifi == PK_WIFI_FAILED && st->wifi_why[0]) why = st->wifi_why;
   else if (!st->ssid[0]) why = "Nenhuma rede salva. Configurar pelo QR Code chega na próxima versão.";
   else why = "Procurando a rede.";
-  wrapped(fb, why, MARGIN, 134, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_LEFT);
+  wrapped(fb, why, MARGIN, y, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_LEFT);
 }
 
 static void level_screen(pk_fb_t *fb, const char *title, const char *icon, int value, uint16_t icon_color) {
@@ -521,6 +577,10 @@ static void act(const target_t *t, uint32_t now) {
         if (tm_.minutes > 99) tm_.minutes = 99;
       }
       break;
+    case A_SOUNDS:
+      sounds_on = !sounds_on;
+      if (host && host->save) host->save("sounds", sounds_on);
+      break;
     case A_CONFIRM:
       if (host && host->power_off) host->power_off();
       break;
@@ -588,7 +648,13 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   if (!touch.moved) {
     int i = hit(touch.x0, touch.y0);
     pressed = -1;
-    if (i >= 0) act(&targets[i], now);
+    if (i >= 0) {
+      target_t t = targets[i];
+      // A click for every tap that does something; Volume's steps play their own tone at the new volume instead.
+      bool own_tone = t.act == A_STEP && screen == S_VOLUME;
+      act(&t, now);
+      if (sounds_on && !own_tone && t.act != A_NONE && host && host->sound) host->sound(PK_SOUND_CLICK);
+    }
   } else if (!touch.scrolling && adx > SWIPE_MIN && adx > ady) {
     if (screen == S_PAGER) {
       if (dx < 0 && page < 2) page++;
@@ -613,8 +679,8 @@ void pk_ui_button(pk_button_t b, uint32_t now) {
 
 // ---------------------------------------------------------------- frame
 
-void pk_ui_init(const pk_ui_host_t *h, int bright, int vol) {
-  host = h, brightness = bright, volume = vol;
+void pk_ui_init(const pk_ui_host_t *h, int bright, int vol, bool sounds) {
+  host = h, brightness = bright, volume = vol, sounds_on = sounds;
 }
 
 static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
@@ -629,7 +695,7 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (uint32_t)(st.time_ok ? st.hour * 60 + st.min : -1));
   k = hash(k, (uint32_t)st.battery), k = hash(k, st.charging), k = hash(k, st.wifi);
   for (const char *p = st.ssid; *p; p++) k = hash(k, (uint8_t)*p);
-  k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, (uint32_t)info);
+  k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
   k = hash(k, toast.text[0] && now < toast.until);
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
   k = hash(k, timer_left(now) / 1000), k = hash(k, tm_.st), k = hash(k, (uint32_t)tm_.minutes);

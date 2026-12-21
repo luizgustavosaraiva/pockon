@@ -21,7 +21,12 @@ typedef struct {
   const char *version, *board;
 } pk_ui_status_t;
 
-typedef enum { PK_SOUND_TICK, PK_SOUND_DONE, PK_SOUND_ALARM } pk_sound_t;
+typedef enum {
+  PK_SOUND_CLICK,  // a tap that did something (when touch sounds are on)
+  PK_SOUND_TICK,   // the new volume, while changing it
+  PK_SOUND_DONE,   // a timer phase ended
+  PK_SOUND_ALARM,  // the timer rang
+} pk_sound_t;
 typedef enum { PK_BTN_BACK, PK_BTN_HOME } pk_button_t;
 
 typedef struct {
@@ -33,7 +38,7 @@ typedef struct {
   void (*save)(const char *key, int value);  // remembers a setting across restarts
 } pk_ui_host_t;
 
-void pk_ui_init(const pk_ui_host_t *host, int brightness, int volume);
+void pk_ui_init(const pk_ui_host_t *host, int brightness, int volume, bool touch_sounds);
 void pk_ui_touch(bool down, int x, int y, uint32_t now_ms);  // every poll: down with the point, or up
 void pk_ui_button(pk_button_t b, uint32_t now_ms);
 bool pk_ui_tick(uint32_t now_ms);  // true when what the screen shows changed

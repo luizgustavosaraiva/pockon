@@ -7,7 +7,7 @@
 
 static void status(pk_ui_status_t *st) {
   *st = (pk_ui_status_t){.time_ok = true, .hour = 9, .min = 41, .wday = 6, .mday = 20, .mon = 11, .battery = 80,
-                         .wifi = PK_WIFI_CONNECTED, .ssid = "Casa", .ip = "192.168.0.42", .version = "0.1.0",
+                         .wifi = PK_WIFI_CONNECTED, .ssid = "Desktop_F8211567", .ip = "192.168.0.42", .version = "0.1.0",
                          .board = "Waveshare ESP32-S3-Touch-LCD-1.54"};
 }
 
@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
   const char *dir = argc > 1 ? argv[1] : ".";
   pk_fb_t fb;
   pk_fb_init(&fb, px, 240, 240);
-  pk_ui_init(&HOST, 70, 60);
+  pk_ui_init(&HOST, 70, 60, true);
   const char *names[] = {"home", "apps1", "apps2", "settings", "wifi", "brightness", "volume", "about", "power",
                          "stopwatch", "timer", "pomodoro", "notices", "assistant"};
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {

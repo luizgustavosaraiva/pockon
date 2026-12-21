@@ -25,8 +25,19 @@ Everything is drawn by `gadget/src/ui.c` from the same sources as the previews i
   from the internet, in Brasília time. Setting up a network by QR comes next.
 - **Measured:** a new screen takes about 4.5 ms to draw and 25 ms to send; 140 KB of internal RAM stay free with Wi-Fi.
 
+- **Sounds:** a short click on every tap that does something ("Cliques" in Settings turns it off), a tone at the new
+  volume while changing it, and the boot tones when a timer rings. The codec stays on while sounds come close together
+  and turns off 3 s after the last, so a click is never cut.
+- **Long texts:** a value that does not fit is cut with "…" and the label keeps its words; the Wi-Fi screen shows the
+  network's name whole, on its own line.
+- **Only changed rows are sent:** each row's fingerprint (2 KB in internal RAM) is compared with the last frame's.
+
 Run: `cd ui && idf.py -p /dev/ttyACM0 flash`. On the computer, `gadget/tests/render_ui.c` draws the same screens to
 PPM files.
+
+**Screenshots over USB:** `python tools/screenshot.py --scale 2 --open wifi shot.png` (with the ESP-IDF Python, which
+has pyserial) opens a screen and saves what the gadget shows. Without `--open` it takes the screen as it is. The
+gadget answers `shot` and `open <screen>` on its USB serial port.
 
 ## Other benches
 
