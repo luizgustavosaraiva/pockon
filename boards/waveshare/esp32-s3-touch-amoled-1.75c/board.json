@@ -1,0 +1,119 @@
+{
+  "$schema": "../../../schemas/board.schema.json",
+  "id": "waveshare-amoled-175c",
+  "maker": "waveshare",
+  "model": "esp32-s3-touch-amoled-1.75c",
+  "title": "Waveshare ESP32-S3-Touch-AMOLED-1.75C",
+  "variant": "ESP32-S3-Touch-AMOLED-1.75C, round AMOLED with touch",
+  "chip": "esp32s3",
+  "flash_mb": 32,
+  "psram_mb": 8,
+  "screen": {
+    "controller": "CO5300",
+    "interface": "QSPI",
+    "clock_hz": 40000000,
+    "width_px": 466,
+    "height_px": 466,
+    "diagonal_in": 1.75,
+    "active_width_mm": 44.45,
+    "px_per_mm": 10.48,
+    "ui": {
+      "width_px": 240,
+      "height_px": 240,
+      "scale": 1.3333
+    },
+    "round": true,
+    "oled": true,
+    "touch": {
+      "controller": "CST9217",
+      "bus": "shared"
+    }
+  },
+  "audio": {
+    "speaker_codec": "ES8311",
+    "mic_codec": "ES7210",
+    "mics": 2,
+    "amplifier": "on GPIO 46",
+    "echo_reference": false
+  },
+  "imu": {
+    "model": "QMI8658",
+    "i2c_address": "0x6B",
+    "axes": [
+      1,
+      2,
+      3
+    ],
+    "used_for": []
+  },
+  "battery": {
+    "connector": "MX1.25, 2-pin, 3.7 V Li-ion",
+    "included": "in the variant with battery (SKU 33691)",
+    "charger": "AXP2101 (also its fuel gauge and the PWR key)",
+    "adc_divider": null,
+    "charge_active_level": null
+  },
+  "buttons": [
+    {
+      "name": "BOOT",
+      "gpio": 0,
+      "core": "goes Home"
+    },
+    {
+      "name": "PWR",
+      "gpio": null,
+      "core": "the AXP2101's key: a press goes back; held 2.5 s turns the gadget off; a press turns it on"
+    }
+  ],
+  "usb": "USB-C, the ESP32-S3's own USB Serial/JTAG (flashing and console)",
+  "pins": {
+    "lcd_sclk": 38,
+    "lcd_mosi": 4,
+    "lcd_data1": 5,
+    "lcd_data2": 6,
+    "lcd_data3": 7,
+    "lcd_cs": 12,
+    "lcd_dc": null,
+    "lcd_rst": 1,
+    "lcd_bl": null,
+    "pwr_latch": null,
+    "bat_adc": null,
+    "chg_stat": null,
+    "btn_boot": 0,
+    "btn_plus": null,
+    "btn_pwr": null,
+    "i2c_sda": 15,
+    "i2c_scl": 14,
+    "i2s_mclk": 16,
+    "i2s_bclk": 9,
+    "i2s_ws": 45,
+    "i2s_dout": 8,
+    "i2s_din": 10,
+    "pa_en": 46,
+    "touch_sda": null,
+    "touch_scl": null,
+    "touch_rst": 2,
+    "touch_int": 11
+  },
+  "links": {
+    "docs": "https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.75C",
+    "store": "https://www.waveshare.com/esp32-s3-touch-amoled-1.75c.htm",
+    "schematic": [
+      "https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C/raw/main/hardware/schematic/ESP32-S3-Touch-AMOLED-1.75C-schematic.pdf"
+    ],
+    "photo": "https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C/raw/main/docs/images/esp32-s3-touch-amoled-1.75c.jpg",
+    "demo_code": "https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C",
+    "datasheets": {
+      "esp32s3": "https://documentation.espressif.com/esp32-s3_datasheet_en.pdf",
+      "axp2101": "https://files.waveshare.com/wiki/common/X-power-AXP2101_SWcharge_V1.0.pdf",
+      "es8311": "https://files.waveshare.com/wiki/common/ES8311.DS.pdf",
+      "qmi8658": "https://files.waveshare.com/wiki/common/QMI8658C.pdf"
+    }
+  },
+  "status": "experimental",
+  "to_confirm": [
+    "active_width_mm and px_per_mm: taken from the 1.75 inch diagonal, not yet from the panel's datasheet",
+    "the QMI8658 axes (not used yet)",
+    "the battery's percentage against a measured cell"
+  ]
+}

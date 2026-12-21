@@ -74,6 +74,15 @@ jobs:
           idf.py build
           test -s build/pockon_ui.bin || { echo "::error::build/pockon_ui.bin was not built"; exit 1; }
 
+      # Each other board of the screens firmware (main/board_<id>.c), in a build folder of its own.
+      - name: Screens firmware, round AMOLED (bench/ui, waveshare-amoled-175c)
+        working-directory: bench/ui
+        env:
+          POCKON_BOARD: waveshare-amoled-175c
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py -B build-amoled -D SDKCONFIG=build-amoled/sdkconfig build
+
       # What the releases ship: no debug console (docs/debug.md). Built here so a tag never finds it broken.
       - name: Screens firmware, release build (bench/ui)
         working-directory: bench/ui

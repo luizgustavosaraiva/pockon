@@ -47,7 +47,14 @@ function arg(name: string, fallback: string): string {
 type Board = {
   id: string;
   title: string;
-  screen: { width_px: number; height_px: number; round: boolean; px_per_mm: number; touch: unknown };
+  screen: {
+    width_px: number;
+    height_px: number;
+    round: boolean;
+    px_per_mm: number;
+    touch: unknown;
+    ui?: { width_px: number; height_px: number; scale: number };  // a bigger panel shows the core's picture scaled up
+  };
   buttons: { name: string; gpio: number | null }[];
 };
 
@@ -75,8 +82,9 @@ if (!board) {
   console.error(`Placa "${boardId}" não existe. Placas: ${boards().map((b) => b.id).join(", ")}`);
   process.exit(2);
 }
-const W = board.screen.width_px;
-const H = board.screen.height_px;
+// The core draws W x H: the panel, or the smaller picture a bigger panel shows scaled up (board.json screen.ui).
+const W = board.screen.ui?.width_px ?? board.screen.width_px;
+const H = board.screen.ui?.height_px ?? board.screen.height_px;
 const buttons = board.buttons.filter((b) => b.gpio !== null && ROLES[b.name]).map((b) => ({ name: b.name, ...ROLES[b.name]! }));
 
 const port = Number(arg("port", "3399"));
@@ -250,7 +258,7 @@ const http = Bun.serve<undefined>({
   websocket: {
     open(ws) {
       clients.add(ws);
-      ws.send(JSON.stringify({ t: "hello", board: { id: board.id, title: board.title, w: W, h: H, round: board.screen.round, pxPerMm: board.screen.px_per_mm, touch: !!board.screen.touch }, buttons, server }));
+      ws.send(JSON.stringify({ t: "hello", board: { id: board.id, title: board.title, w: W, h: H, panelW: board.screen.width_px, panelH: board.screen.height_px, scale: board.screen.ui?.scale ?? 1, round: board.screen.round, pxPerMm: board.screen.px_per_mm, touch: !!board.screen.touch }, buttons, server }));
       ws.send(JSON.stringify({ t: "state", ...state() }));
       ws.send(new Uint8Array(frame.buffer.slice(0)));
     },

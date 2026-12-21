@@ -141,6 +141,31 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
+        "ui": {
+          "description": "The picture the core draws, when the panel is bigger: the firmware shows it scaled up in the middle of the panel (a round one: the biggest square inside the circle). Omitted, the core draws the whole panel.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width_px",
+            "height_px",
+            "scale"
+          ],
+          "properties": {
+            "width_px": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "height_px": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "scale": {
+              "description": "Panel pixels per core pixel, e.g. 1.3333 for 3 to 4.",
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
         "round": {
           "type": "boolean"
         },
@@ -278,15 +303,29 @@
           "$ref": "#/$defs/text"
         },
         "adc_divider": {
-          "description": "The cell voltage is the ADC pin voltage times this.",
-          "type": "number",
-          "exclusiveMinimum": 0
+          "description": "The cell voltage is the ADC pin voltage times this. null: a power chip measures the cell (its fuel gauge).",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          ]
         },
         "charge_active_level": {
-          "description": "Level of the charge status pin while charging.",
-          "enum": [
-            0,
-            1
+          "description": "Level of the charge status pin while charging. null: a power chip reports charging.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                0,
+                1
+              ]
+            }
           ]
         }
       }
@@ -325,7 +364,7 @@
       "$ref": "#/$defs/text"
     },
     "pins": {
-      "description": "Every signal the core uses, as in the board header. null = the board doesn't have it or the core doesn't read it.",
+      "description": "Every signal the core uses, as in the board header. null = the board doesn't have it or the core doesn't read it. On a QSPI panel lcd_sclk is the clock and lcd_mosi data line 0; lcd_data1..3 are the other three.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -425,6 +464,15 @@
           "$ref": "#/$defs/gpio"
         },
         "touch_int": {
+          "$ref": "#/$defs/gpio"
+        },
+        "lcd_data1": {
+          "$ref": "#/$defs/gpio"
+        },
+        "lcd_data2": {
+          "$ref": "#/$defs/gpio"
+        },
+        "lcd_data3": {
           "$ref": "#/$defs/gpio"
         }
       }

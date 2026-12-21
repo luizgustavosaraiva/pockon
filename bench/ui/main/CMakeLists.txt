@@ -1,4 +1,14 @@
-idf_component_register(SRCS "main.c" "net.c" "port.c" "../../../gadget/src/cloud.c" "../../../gadget/src/sound.c" "../../../gadget/src/sha256.c" "../../../gadget/src/boot.c" "../../../gadget/src/gfx.c"
+# The board this firmware is for (main/board.h): POCKON_BOARD names a board's id in boards/*/board.json, and its
+# board_<id>.c is built. The reference board by default. Each board builds in its own folder (idf.py -B build-<id>).
+set(board "$ENV{POCKON_BOARD}")
+if(board STREQUAL "")
+  set(board "waveshare-154")
+endif()
+if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/board_${board}.c")
+  message(FATAL_ERROR "POCKON_BOARD is \"${board}\": there is no main/board_${board}.c")
+endif()
+
+idf_component_register(SRCS "main.c" "board_${board}.c" "net.c" "port.c" "../../../gadget/src/cloud.c" "../../../gadget/src/sound.c" "../../../gadget/src/sha256.c" "../../../gadget/src/boot.c" "../../../gadget/src/gfx.c"
                             "../../../gadget/src/ui.c" "../../../gadget/src/ui_assets.c"
                        INCLUDE_DIRS "../../../gadget/include"
                        PRIV_REQUIRES esp_lcd esp_driver_spi esp_driver_gpio esp_driver_i2s esp_driver_i2c

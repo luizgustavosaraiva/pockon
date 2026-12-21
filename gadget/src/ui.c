@@ -296,7 +296,7 @@ static void big_time(pk_fb_t *fb, const char *text, int y, int dot, uint16_t col
 }
 
 // Inter text wrapped to a width, from the baseline y, `step` px between lines; a word longer than the line breaks
-// between characters. Returns the lines drawn.
+// after its last hyphen that fits, else between characters. Returns the lines drawn.
 static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk_font_t *f, uint16_t color, int step,
                    pk_anchor_t anchor, int top, int bottom);
 
@@ -332,6 +332,11 @@ static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk
         n = next;
       }
       fitlen = n ? n : 1;
+      for (int h = n - 1; h > 0; h--)  // better after a hyphen, when one fits: ESP32-S3-Touch- / AMOLED-1.75C
+        if (s[h] == '-') {
+          fitlen = h + 1;
+          break;
+        }
     }
     memcpy(line, s, fitlen), line[fitlen] = 0;
     int base = y + lines * step;
@@ -913,9 +918,9 @@ static void scr_about(pk_fb_t *fb, const pk_ui_status_t *st) {
   char v[48];
   snprintf(v, sizeof v, "Versão %s", st->version);
   pk_text(fb, v, MARGIN + 48, 94, &pk_font_15_500, C(SILVER), PK_LEFT);
-  wrapped(fb, st->board, MARGIN, 130, W - 2 * MARGIN, &pk_font_14_500, C(DIM), 18, PK_LEFT);
-  wrapped(fb, "Versões novas chegam pela internet, em Ajustes.", MARGIN, 182, W - 2 * MARGIN, &pk_font_15_500,
-          C(SILVER), 20, PK_LEFT);
+  int lines = wrapped(fb, st->board, MARGIN, 130, W - 2 * MARGIN, &pk_font_14_500, C(DIM), 18, PK_LEFT);
+  wrapped(fb, "Versões novas chegam pela internet, em Ajustes.", MARGIN, 130 + lines * 18 + 16, W - 2 * MARGIN,
+          &pk_font_15_500, C(SILVER), 20, PK_LEFT);
 }
 
 static void scr_power(pk_fb_t *fb) {

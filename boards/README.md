@@ -32,6 +32,7 @@ boards/
 |---|---|---|---|---|---|---|---|---|---|
 | Waveshare | [ESP32-S3-LCD-1.54](waveshare/esp32-s3-lcd-1.54/README.md) (touch version) | `waveshare-154` | ESP32-S3, 16 MB flash, 8 MB PSRAM | 1.54" ST7789, 240 × 240, 8.66 px/mm | CST816 | ES8311 + NS4150B out, ES7210 with 2 mics in | QMI8658 | 3.7 V Li-ion, MX1.25 | supported, **reference board** |
 | Spotpear | [ESP32-S3-AI-1.54-MUMA](spotpear/esp32-s3-ai-1.54-muma/README.md) (touch version) | `spotpear-154-muma` | ESP32-S3, 16 MB flash, 8 MB PSRAM | 1.54" ST7789, 240 × 240, 8.66 px/mm | CST816 | ES8311 + NS4150B out and in, with echo reference | none | Li-ion, not included | supported |
+| Waveshare | [ESP32-S3-Touch-AMOLED-1.75C](waveshare/esp32-s3-touch-amoled-1.75c/README.md) | `waveshare-amoled-175c` | ESP32-S3R8, 32 MB flash, 8 MB PSRAM | 1.75" round AMOLED, CO5300, 466 × 466, 10.48 px/mm | CST9217 | ES8311 out, ES7210 with 2 mics in | QMI8658 | 3.7 V Li-ion, MX1.25, AXP2101 | experimental |
 
 Status:
 

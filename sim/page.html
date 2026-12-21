@@ -15,7 +15,8 @@
   .notch-sm { clip-path: polygon(0 3px,3px 3px,3px 0,calc(100% - 3px) 0,calc(100% - 3px) 3px,100% 3px,100% calc(100% - 3px),calc(100% - 3px) calc(100% - 3px),calc(100% - 3px) 100%,3px 100%,3px calc(100% - 3px),0 calc(100% - 3px)); }
   .device { background: var(--graphite); padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
   canvas { display: block; image-rendering: pixelated; background: #000; cursor: pointer; touch-action: none; }
-  canvas.round { border-radius: 50%; }
+  .glass { background: #000; display: grid; place-items: center; }
+  .glass.round { border-radius: 50%; }
   .buttons { display: flex; gap: 12px; }
   button { font: inherit; font-weight: 600; color: var(--paper); background: var(--raised); border: 0; height: 40px; padding: 0 20px; cursor: pointer; }
   button:hover { background: #474b53; }
@@ -39,7 +40,7 @@
 <body>
 <main>
   <div class="device notch">
-    <canvas id="screen" aria-label="Tela do gadget: clique para tocar, arraste para deslizar"></canvas>
+    <div class="glass" id="glass"><canvas id="screen" aria-label="Tela do gadget: clique para tocar, arraste para deslizar"></canvas></div>
     <div class="buttons" id="buttons"></div>
   </div>
   <aside>
@@ -66,13 +67,16 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const canvas = $("screen"), ctx = canvas.getContext("2d");
-let W = 240, H = 240, pxPerMm = 8.66, image, ws, audio, brightness = 100, holdTimer;
+let W = 240, H = 240, PW = 240, PH = 240, up = 1, pxPerMm = 8.66, image, ws, audio, brightness = 100, holdTimer;
 
-// The screen's size on the page: twice its pixels, or its real size (1 CSS mm is 96 / 25.4 px).
+// The panel's size on the page: 480 px across, or its real size (1 CSS mm is 96 / 25.4 px). The core's picture sits
+// in its middle, `up` times bigger, as the board shows it (a round panel: inside the circle, black around).
 function size() {
-  const scale = $("real").checked ? (96 / 25.4) / pxPerMm : 2;
-  canvas.style.width = `${W * scale}px`;
-  canvas.style.height = `${H * scale}px`;
+  const scale = $("real").checked ? (96 / 25.4) / pxPerMm : 480 / PW;
+  $("glass").style.width = `${PW * scale}px`;
+  $("glass").style.height = `${PH * scale}px`;
+  canvas.style.width = `${W * up * scale}px`;
+  canvas.style.height = `${H * up * scale}px`;
 }
 $("real").onchange = size;
 
@@ -128,9 +132,10 @@ function connect() {
     if (typeof e.data !== "string") return draw(e.data);
     const m = JSON.parse(e.data);
     if (m.t === "hello") {
-      W = m.board.w, H = m.board.h, pxPerMm = m.board.pxPerMm;
+      W = m.board.w, H = m.board.h, PW = m.board.panelW, PH = m.board.panelH, up = m.board.scale;
+      pxPerMm = m.board.pxPerMm;
       canvas.width = W, canvas.height = H, image = ctx.createImageData(W, H);
-      canvas.classList.toggle("round", m.board.round);
+      $("glass").classList.toggle("round", m.board.round);
       $("title").textContent = m.board.title;
       $("sub").textContent = `Firmware real · servidor ${m.server}`;
       document.title = `${m.board.title} · Pockon simulado`;

@@ -37,10 +37,11 @@ jobs:
           . "$IDF_PATH/export.sh" > /dev/null
           mkdir -p "$RUNNER_TEMP/out"
           while read -r model project bin; do
-            (cd "$project" && idf.py build)
-            cp "$project/build/$bin" "$RUNNER_TEMP/out/pockon-$model-$POCKON_VERSION.bin"
+            (cd "$project" && POCKON_BOARD="$model" idf.py -B "build-$model" -D SDKCONFIG="build-$model/sdkconfig" build)
+            cp "$project/build-$model/$bin" "$RUNNER_TEMP/out/pockon-$model-$POCKON_VERSION.bin"
           done <<'BOARDS'
           waveshare-154 bench/ui pockon_ui.bin
+          waveshare-amoled-175c bench/ui pockon_ui.bin
           BOARDS
 
       - name: Manifest

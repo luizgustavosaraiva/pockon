@@ -6,3 +6,6 @@ dependencies:
   espressif/qrcode: "^0.1"
   # cJSON left ESP-IDF in 6.0: the setup page's answers are read with it.
   espressif/cjson: "^1.7"
+  # The Waveshare ESP32-S3-Touch-AMOLED-1.75C: its CO5300 AMOLED panel on QSPI and its CST9217 touch chip.
+  espressif/esp_lcd_co5300: "^2.2.0"
+  waveshare/esp_lcd_touch_cst9217: "^2.0.0"

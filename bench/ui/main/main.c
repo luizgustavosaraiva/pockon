@@ -1,6 +1,6 @@
-// Pockon's screens on the Waveshare ESP32-S3-Touch-LCD-1.54: the boot, then Home, the apps and Settings from
-// gadget/src/ui.c, with touch, the buttons, brightness, volume, sounds, the battery, and Wi-Fi to set the clock.
-// PWR: a press goes back, holding it 2.5 s turns the gadget off. BOOT: a press goes Home. A debug build (any build of
+// Pockon's firmware for the ESP32-S3 boards (board.h; the board is picked at build time): the boot, then Home, the
+// apps and Settings from gadget/src/ui.c, with touch, the buttons, brightness, volume, sounds, the battery, Wi-Fi and
+// the service. PWR: a press goes back, holding it turns the gadget off. BOOT: a press goes Home. A debug build (any build of
 // your own) also takes commands on the USB serial port: screenshots, opening screens, taps, drags and the buttons
 // (docs/debug.md, bench/tools/pockon.py). A release leaves the console out.
 #include <math.h>
@@ -12,21 +12,12 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/i2s_std.h"
-#include "driver/ledc.h"
-#include "driver/rtc_io.h"
-#include "driver/spi_master.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
-#include "esp_adc/adc_cali.h"
-#include "esp_adc/adc_cali_scheme.h"
-#include "esp_adc/adc_oneshot.h"
 #include "esp_codec_dev.h"
 #include "esp_codec_dev_defaults.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
-#include "esp_lcd_panel_io.h"
-#include "esp_lcd_panel_ops.h"
-#include "esp_lcd_panel_st7789.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
 #include "esp_pm.h"
@@ -42,54 +33,25 @@
 #include "pockon/boot.h"
 #include "pockon/ui.h"
 #include "esp_app_desc.h"
+#include "board.h"
 #include "net.h"
 #include "pockon/cloud.h"
 #include "pockon/sound.h"
 #include "port.h"
 #include "qrcode.h"
 
-// The version is the release's (CMakeLists.txt: POCKON_VERSION at build time); the model is the board's id in
-// boards/*/board.json, which picks its file in each release.
+// The version is the release's (CMakeLists.txt: POCKON_VERSION at build time); the board's name and id come from
+// board_<id>.c.
 #define VERSION (esp_app_get_description()->version)
-#define BOARD "Waveshare ESP32-S3-Touch-LCD-1.54"
-#define MODEL "waveshare-154"
-
-// Pins: boards/waveshare/esp32-s3-lcd-1.54/board.json.
-#define LCD_W 240
-#define LCD_H 240
-#define LCD_SCLK 38
-#define LCD_MOSI 39
-#define LCD_CS 21
-#define LCD_DC 45
-#define LCD_RST 40
-#define LCD_BL 46
-#define PWR_LATCH 2
-#define I2C_SDA 42
-#define I2C_SCL 41
-#define I2S_MCLK 8
-#define I2S_BCLK 9
-#define I2S_WS 10
-#define I2S_DOUT 12
-#define PA_EN 7
-#define TOUCH_RST 47
-#define TOUCH_ADDR 0x15  // CST816
-#define BTN_BOOT 0       // to GND when pressed
-#define BTN_PWR 5
-#define BAT_ADC 1        // the cell through a divider by 3
-#define CHG_STAT 3       // low while charging
-#define PWR_HOLD_MS 2500
-
-#define RATE 16000
+#define LCD_W UI_W
+#define LCD_H UI_H
 #define BAND_ROWS 24  // rows sent to the panel at a time
+#define RATE 16000
 #define TZ "<-03>3"   // Brasília time; a setting later
 
-static esp_lcd_panel_handle_t panel;
-static SemaphoreHandle_t sent;
-static uint16_t *band;
 static uint16_t *frame;           // what is drawn
 static uint64_t shown[LCD_H];     // a fingerprint of each row the panel shows
 static i2c_master_bus_handle_t i2c;
-static i2c_master_dev_handle_t touch_dev;
 static esp_codec_dev_handle_t speaker;
 static int volume = 60, brightness = 70;
 
@@ -118,39 +80,6 @@ static void save_setting(const char *key, int value) {
 
 // ---------------------------------------------------------------- display
 
-static bool on_sent(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *e, void *ctx) {
-  BaseType_t woken = pdFALSE;
-  xSemaphoreGiveFromISR(sent, &woken);
-  return woken == pdTRUE;
-}
-
-static void display_init(void) {
-  spi_bus_config_t bus = {.sclk_io_num = LCD_SCLK, .mosi_io_num = LCD_MOSI, .miso_io_num = -1, .quadwp_io_num = -1,
-                          .quadhd_io_num = -1, .max_transfer_sz = LCD_W * BAND_ROWS * sizeof(uint16_t)};
-  ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO));
-  esp_lcd_panel_io_handle_t io;
-  esp_lcd_panel_io_spi_config_t io_cfg = {.dc_gpio_num = LCD_DC, .cs_gpio_num = LCD_CS, .pclk_hz = 40 * 1000 * 1000,
-                                          .lcd_cmd_bits = 8, .lcd_param_bits = 8, .spi_mode = 0,
-                                          .trans_queue_depth = 4, .on_color_trans_done = on_sent};
-  sent = xSemaphoreCreateBinary();
-  ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI2_HOST, &io_cfg, &io));
-  esp_lcd_panel_dev_config_t dev = {.reset_gpio_num = LCD_RST, .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
-                                    .bits_per_pixel = 16};
-  ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(io, &dev, &panel));
-  ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
-  ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
-  ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, true));
-  band = heap_caps_malloc(LCD_W * BAND_ROWS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-  frame = heap_caps_malloc(LCD_W * LCD_H * sizeof(uint16_t), MALLOC_CAP_INTERNAL);
-  assert(band && frame);
-}
-
-static void send_rows(int y0, int rows, const uint16_t *src) {
-  for (int i = 0; i < rows * LCD_W; i++) band[i] = (uint16_t)(src[i] << 8 | src[i] >> 8);  // the panel wants big-endian
-  ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel, 0, y0, LCD_W, y0 + rows, band));
-  xSemaphoreTake(sent, portMAX_DELAY);
-}
-
 // FNV-1a over a row: two rows with the same fingerprint are taken as the same picture.
 static uint64_t row_print(const uint16_t *row) {
   uint64_t h = 1469598103934665603ULL;
@@ -171,57 +100,15 @@ static int push_frame(bool all) {
     }
     int rows = 1;
     while (y + rows < LCD_H && rows < BAND_ROWS && (all || now_print[y + rows] != shown[y + rows])) rows++;
-    send_rows(y, rows, frame + y * LCD_W);
+    board_send(frame, y, rows);
     memcpy(shown + y, now_print + y, rows * sizeof shown[0]);
     y += rows, count += rows;
   }
   return count;
 }
 
-static void backlight_init(void) {
-  ledc_timer_config_t t = {.speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_10_BIT,
-                           .timer_num = LEDC_TIMER_0, .freq_hz = 5000, .clk_cfg = LEDC_AUTO_CLK};
-  ESP_ERROR_CHECK(ledc_timer_config(&t));
-  ledc_channel_config_t c = {.gpio_num = LCD_BL, .speed_mode = LEDC_LOW_SPEED_MODE, .channel = LEDC_CHANNEL_0,
-                             .timer_sel = LEDC_TIMER_0, .duty = 0};
-  ESP_ERROR_CHECK(ledc_channel_config(&c));
-}
-
-// The eye sees light about as the square of the duty: 10 % reads dim but readable, 100 % is full. 0 is dark (the
-// screen off); anything else keeps a little light.
-static void backlight(int pct) {
-  uint32_t duty = (uint32_t)(1023 * pct * pct / 10000);
-  if (pct > 0 && duty < 12) duty = 12;
-  ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
-  ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
-}
-
+static void backlight(int pct) { board_light(pct); }
 static void set_brightness(int pct) { backlight(pct); }
-
-// ---------------------------------------------------------------- touch (CST816 on the codec's I2C)
-
-static void touch_init(void) {
-  gpio_config_t rst = {.pin_bit_mask = 1ULL << TOUCH_RST, .mode = GPIO_MODE_OUTPUT};
-  gpio_config(&rst);
-  gpio_set_level(TOUCH_RST, 0);  // a reset pulse: after a flash the chip may still be asleep
-  vTaskDelay(pdMS_TO_TICKS(10));
-  gpio_set_level(TOUCH_RST, 1);
-  vTaskDelay(pdMS_TO_TICKS(60));
-  i2c_device_config_t c = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = TOUCH_ADDR,
-                           .scl_speed_hz = 100000};
-  ESP_ERROR_CHECK(i2c_master_bus_add_device(i2c, &c, &touch_dev));
-  uint8_t no_sleep[2] = {0xFE, 1};  // keep it awake: asleep it does not answer
-  bool ok = i2c_master_transmit(touch_dev, no_sleep, 2, 50) == ESP_OK;
-  printf("UI touch %s\n", ok ? "ready" : "did not answer yet");
-}
-
-static bool touch_read(int *x, int *y) {
-  uint8_t reg = 0x01, d[6];
-  if (i2c_master_transmit_receive(touch_dev, &reg, 1, d, sizeof d, 20) != ESP_OK) return false;
-  if (!(d[1] & 0x0F)) return false;
-  *x = ((d[2] & 0x0F) << 8) | d[3], *y = ((d[4] & 0x0F) << 8) | d[5];
-  return true;
-}
 
 // ---------------------------------------------------------------- sound
 
@@ -235,15 +122,16 @@ static void audio_init(void) {
   i2s_std_config_t std = {
       .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(RATE),
       .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
-      .gpio_cfg = {.mclk = I2S_MCLK, .bclk = I2S_BCLK, .ws = I2S_WS, .dout = I2S_DOUT, .din = I2S_GPIO_UNUSED},
+      .gpio_cfg = {.mclk = BOARD_AUDIO.mclk, .bclk = BOARD_AUDIO.bclk, .ws = BOARD_AUDIO.ws, .dout = BOARD_AUDIO.dout,
+                   .din = I2S_GPIO_UNUSED},
   };
   std.clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
   ESP_ERROR_CHECK(i2s_channel_init_std_mode(tx, &std));
   audio_codec_i2s_cfg_t i2s_cfg = {.port = I2S_NUM_0, .tx_handle = tx};
   audio_codec_i2c_cfg_t i2c_cfg = {.port = I2C_NUM_0, .addr = ES8311_CODEC_DEFAULT_ADDR, .bus_handle = i2c};
   es8311_codec_cfg_t es8311 = {.ctrl_if = audio_codec_new_i2c_ctrl(&i2c_cfg), .gpio_if = audio_codec_new_gpio(),
-                               .codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC, .pa_pin = PA_EN, .use_mclk = true,
-                               .hw_gain = {.pa_voltage = 3.3, .codec_dac_voltage = 3.3}};
+                               .codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC, .pa_pin = BOARD_AUDIO.pa, .use_mclk = true,
+                               .hw_gain = {.pa_voltage = BOARD_AUDIO.pa_voltage, .codec_dac_voltage = 3.3}};
   esp_codec_dev_cfg_t cfg = {.dev_type = ESP_CODEC_DEV_TYPE_OUT, .codec_if = es8311_codec_new(&es8311),
                              .data_if = audio_codec_new_i2s_data(&i2s_cfg)};
   speaker = esp_codec_dev_new(&cfg);
@@ -314,47 +202,6 @@ static void sound_task(void *arg) {
 static void ui_sound(pk_sound_t s) { xQueueSend(sounds, &s, 0); }
 
 static void set_volume(int pct) { volume = pct; }
-
-// ---------------------------------------------------------------- battery
-
-static adc_oneshot_unit_handle_t adc;
-static adc_cali_handle_t cali;
-static adc_channel_t bat_channel;
-static float bat_mv;
-
-static void battery_init(void) {
-  gpio_config_t in = {.pin_bit_mask = 1ULL << CHG_STAT, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
-  gpio_config(&in);
-  adc_unit_t unit;
-  adc_oneshot_io_to_channel(BAT_ADC, &unit, &bat_channel);
-  adc_oneshot_unit_init_cfg_t init = {.unit_id = unit};
-  ESP_ERROR_CHECK(adc_oneshot_new_unit(&init, &adc));
-  adc_oneshot_chan_cfg_t ch = {.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
-  ESP_ERROR_CHECK(adc_oneshot_config_channel(adc, bat_channel, &ch));
-  adc_cali_curve_fitting_config_t cc = {.unit_id = unit, .chan = bat_channel, .atten = ch.atten,
-                                        .bitwidth = ADC_BITWIDTH_DEFAULT};
-  if (adc_cali_create_scheme_curve_fitting(&cc, &cali) != ESP_OK) cali = NULL;
-}
-
-// A Li-ion cell at rest keeps most of its charge between 3.7 and 4.0 V.
-static int percent_of(int mv) {
-  static const int MV[] = {3300, 3610, 3690, 3730, 3770, 3800, 3840, 3870, 3950, 4020, 4110, 4200};
-  static const int PCT[] = {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
-  if (mv <= MV[0]) return 0;
-  for (int i = 1; i < 12; i++)
-    if (mv < MV[i]) return PCT[i - 1] + (mv - MV[i - 1]) * (PCT[i] - PCT[i - 1]) / (MV[i] - MV[i - 1]);
-  return 100;
-}
-
-static void battery_update(void) {
-  int total = 0, n = 0, raw, mv;
-  for (int i = 0; i < 16; i++)
-    if (adc_oneshot_read(adc, bat_channel, &raw) == ESP_OK) total += raw, n++;
-  if (!n || !cali || adc_cali_raw_to_voltage(cali, total / n, &mv) != ESP_OK) return;
-  mv *= 3;
-  if (mv < 2800 || mv > 4500) return;  // no cell: the input floats
-  bat_mv = bat_mv < 1 ? mv : bat_mv * 0.9f + mv * 0.1f;
-}
 
 // ---------------------------------------------------------------- debug console over USB (docs/debug.md)
 
@@ -532,12 +379,7 @@ static void pm_init(void) {
   esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "awake", &awake_lock);
   esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "fast", &fast_lock);
   esp_pm_lock_acquire(awake_lock);  // released only to doze
-  static const int keep[] = {PWR_LATCH, LCD_CS, LCD_DC, LCD_RST, LCD_BL, PA_EN, I2C_SDA, I2C_SCL, TOUCH_RST,
-                             BTN_BOOT, BTN_PWR, CHG_STAT};  // the buttons and the charger keep their pull-ups
-  for (int i = 0; i < (int)(sizeof keep / sizeof keep[0]); i++) gpio_sleep_sel_dis(keep[i]);
-  gpio_wakeup_enable(BTN_BOOT, GPIO_INTR_LOW_LEVEL);
-  gpio_wakeup_enable(BTN_PWR, GPIO_INTR_LOW_LEVEL);
-  esp_sleep_enable_gpio_wakeup();
+  board_sleep_pins();
   printf("UI power: 80-240 MHz, dozing on the battery with the screen off\n");
 }
 
@@ -552,10 +394,10 @@ static void ui_power(const pk_power_t *p) {
   static bool dozing;
   if (p->screen == PK_SCREEN_OFF && !screen_dark) {
     backlight(0);
-    esp_lcd_panel_disp_sleep(panel, true);
+    board_panel_sleep(true);
     screen_dark = true;
   } else if (p->screen != PK_SCREEN_OFF && screen_dark) {
-    esp_lcd_panel_disp_sleep(panel, false);  // the panel keeps its picture; light comes after the new frame
+    board_panel_sleep(false);  // the panel keeps its picture; light comes after the new frame
     screen_dark = false;
     light_after_push = p->backlight;
   } else if (p->screen != PK_SCREEN_OFF) {
@@ -585,9 +427,9 @@ static void ui_status(pk_ui_status_t *st) {
   localtime_r(&t, &lt);
   *st = (pk_ui_status_t){.time_ok = lt.tm_year >= 125, .hour = lt.tm_hour, .min = lt.tm_min, .sec = lt.tm_sec,
                          .wday = lt.tm_wday, .mday = lt.tm_mday, .mon = lt.tm_mon,
-                         .battery = bat_mv > 1 ? percent_of((int)bat_mv) : -1,
-                         .charging = gpio_get_level(CHG_STAT) == 0, .version = VERSION, .board = BOARD};
-  st->usb = st->charging || usb_serial_jtag_is_connected();  // full on a cable: not charging, still on the cable
+                         .battery = board_battery(), .charging = board_charging(), .version = VERSION,
+                         .board = BOARD_TITLE};
+  st->usb = board_external_power() || usb_serial_jtag_is_connected();
   net_status(st);
   pk_cloud_status(&st->cloud);
 }
@@ -623,12 +465,11 @@ static void play_boot(pk_boot_mode_t mode) {
   while (now_ms() - start < pk_boot_end_ms(mode)) vTaskDelay(pdMS_TO_TICKS(10));
 }
 
-// Turns off like the Charm: the off animation with its sound, then deep sleep with the battery latch held, woken by
-// a press on PWR.
+// Turns off like the Charm: the off animation with its sound, then the board turns off (board_off).
 static void power_off(void) {
   fast(true);
   if (screen_dark) {  // turning off by itself after a long time without use: the panel was asleep
-    esp_lcd_panel_disp_sleep(panel, false);
+    board_panel_sleep(false);
     screen_dark = false;
   }
   backlight(brightness);
@@ -655,16 +496,7 @@ static void power_off(void) {
   codec_off();
   pk_boot_render_rows(PK_BOOT_OFF, frame, LCD_W, 0, LCD_H, &l, pk_boot_end_ms(PK_BOOT_OFF), false);
   push_frame(false);
-  set_brightness(0);
-  ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0);
-  esp_lcd_panel_disp_on_off(panel, false);
-  while (gpio_get_level(BTN_PWR) == 0) vTaskDelay(pdMS_TO_TICKS(20));  // released, or it would wake at once
-  printf("UI off: sleeping until PWR is pressed\n");
-  fflush(stdout);
-  gpio_hold_en(PWR_LATCH);
-  rtc_gpio_pullup_en(BTN_PWR);
-  esp_sleep_enable_ext0_wakeup(BTN_PWR, 0);
-  esp_deep_sleep_start();
+  board_off();
 }
 
 static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume,
@@ -678,13 +510,7 @@ static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_bri
 // ---------------------------------------------------------------- main loop
 
 void app_main(void) {
-  gpio_hold_dis(PWR_LATCH);  // held high while asleep
-  gpio_set_direction(PWR_LATCH, GPIO_MODE_OUTPUT);
-  gpio_set_level(PWR_LATCH, 1);  // keep the battery path on
-  rtc_gpio_deinit(BTN_PWR);
-  gpio_config_t btn = {.pin_bit_mask = 1ULL << BTN_PWR | 1ULL << BTN_BOOT, .mode = GPIO_MODE_INPUT,
-                       .pull_up_en = GPIO_PULLUP_ENABLE};
-  gpio_config(&btn);
+  board_early();
 
   esp_err_t e = nvs_flash_init();
   if (e != ESP_OK) printf("UI settings storage unreadable (%s): using defaults\n", esp_err_to_name(e));
@@ -693,12 +519,9 @@ void app_main(void) {
   esp_netif_init();
   esp_event_loop_create_default();
 
-  i2c_master_bus_config_t bus = {.i2c_port = I2C_NUM_0, .sda_io_num = I2C_SDA, .scl_io_num = I2C_SCL,
-                                 .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7,
-                                 .flags.enable_internal_pullup = true};
-  ESP_ERROR_CHECK(i2c_new_master_bus(&bus, &i2c));
-  display_init();
-  backlight_init();
+  i2c = board_init();
+  frame = heap_caps_malloc(LCD_W * LCD_H * sizeof(uint16_t), MALLOC_CAP_INTERNAL);
+  assert(frame);
   audio_init();
   sounds = xQueueCreate(4, sizeof(pk_sound_t));
   audio_lock = xSemaphoreCreateMutex();
@@ -709,17 +532,16 @@ void app_main(void) {
 
   memset(frame, 0, LCD_W * LCD_H * sizeof(uint16_t));
   push_frame(true);
-  ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
   set_brightness(brightness);
   fast(true);
   play_boot(PK_BOOT_ON);
   fast(false);
 
-  touch_init();
-  battery_init();
-  battery_update();
-  net_init(VERSION, BOARD);
-  port_cloud_start(VERSION, BOARD, MODEL, ui_status);
+  board_touch_init();
+  board_battery_init();
+  board_battery_update();
+  net_init(VERSION, BOARD_TITLE);
+  port_cloud_start(VERSION, BOARD_TITLE, BOARD_MODEL, ui_status);
 
   pk_ui_init(&HOST, brightness, volume, touch_sounds);
   pk_fb_t fb;
@@ -727,8 +549,8 @@ void app_main(void) {
   printf("UI ready, version %s, free internal RAM %u bytes\n", VERSION,
          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
-  uint32_t pwr_down = 0, last_bat = 0;
-  bool boot_was = false, held = false;
+  uint32_t last_bat = 0;
+  bool boot_was = false;
   uint32_t last_tick = 0;
   for (bool first = true;; first = false) {
     uint32_t now = now_ms();
@@ -737,28 +559,25 @@ void app_main(void) {
 #else
     bool real_touch = true;
 #endif
-    // With the screen off the touch is not read (this board has no touch interrupt): a button lights it.
-    if (!screen_dark && real_touch) {
+    // With the screen off touch is read only on a board whose touch chip has a line to wake it: else a button lights it.
+    if ((!screen_dark || board_touch_dark()) && real_touch) {
       int x = 0, y = 0;
-      bool down = touch_read(&x, &y);
+      bool down = board_touch(&x, &y);
       pk_ui_touch(down, x, y, now);
     }
 
-    // PWR: a short press goes back; held 2.5 s, the gadget turns off.
-    if (gpio_get_level(BTN_PWR) == 0) {
-      if (!pwr_down) pwr_down = now ? now : 1;
-      if (!held && now - pwr_down >= PWR_HOLD_MS) held = true, power_off();
-    } else if (pwr_down) {
-      if (!held) pk_ui_button(PK_BTN_BACK, now);
-      pwr_down = 0, held = false;
-    }
-    bool boot = gpio_get_level(BTN_BOOT) == 0;
+    // PWR: a short press goes back; held, the gadget turns off.
+    bool pwr_busy = false;
+    pwr_event_t pwr = board_pwr(now, &pwr_busy);
+    if (pwr == PWR_LONG) power_off();
+    else if (pwr == PWR_SHORT) pk_ui_button(PK_BTN_BACK, now);
+    bool boot = board_boot_down();
     if (boot && !boot_was) pk_ui_button(PK_BTN_HOME, now);
     boot_was = boot;
 
-    if (now - last_bat >= 5000) battery_update(), last_bat = now;
+    if (now - last_bat >= 5000) board_battery_update(), last_bat = now;
     // Dark, the core is asked once a second (its clocks, news from the service); a button is seen within 50 ms.
-    bool tick = !screen_dark || now - last_tick >= 1000 || pwr_down || boot;
+    bool tick = !screen_dark || now - last_tick >= 1000 || pwr_busy || pwr != PWR_NONE || boot;
 #if POCKON_DEBUG
     tick = tick || finger.on || answer;  // a command is seen at once, dark or not
 #endif
