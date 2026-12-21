@@ -91,10 +91,13 @@ static uint32_t to_upper(uint32_t cp) {
   return cp;
 }
 
+uint32_t pk_missing_glyph;  // see gfx.h
+
 static const pk_pixglyph_t *pix_glyph(uint32_t cp) {
   cp = to_upper(cp);
   for (int i = 0; i < pk_pixfont_count; i++)
     if (pk_pixfont[i].cp == cp) return &pk_pixfont[i];
+  pk_missing_glyph = cp;
   for (int i = 0; i < pk_pixfont_count; i++)
     if (pk_pixfont[i].cp == '?') return &pk_pixfont[i];
   return NULL;
@@ -132,7 +135,9 @@ static const pk_glyph_t *font_glyph(const pk_font_t *f, uint32_t cp) {
     if (f->glyphs[mid].cp < cp) lo = mid + 1;
     else hi = mid - 1;
   }
-  return cp == '?' ? NULL : font_glyph(f, '?');
+  if (cp == '?') return NULL;
+  pk_missing_glyph = cp;
+  return font_glyph(f, '?');
 }
 
 int pk_text_width(const char *s, const pk_font_t *f) {

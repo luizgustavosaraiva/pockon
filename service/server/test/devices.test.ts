@@ -116,9 +116,17 @@ describe("pairing", () => {
     expect((await call(`/api/devices/${g.id}`, { method: "DELETE", cookie })).status).toBe(404);
   });
 
-  test("ten wrong codes in a row are the limit", async () => {
+  test("ten wrong codes in a row are the limit, for 10 minutes", async () => {
     let last = 0;
     for (let i = 0; i < 11; i++) last = (await call("/api/devices/pair", { cookie, body: { code: "999999" } })).status;
     expect(last).toBe(429);
+    const g = await register();
+    setSystemTime(new Date(Date.now() + 11 * 60 * 1000));
+    try {
+      const { code } = await (await status(g.token, { wantCode: true })).json();
+      expect((await call("/api/devices/pair", { cookie, body: { code } })).status).toBe(200);
+    } finally {
+      setSystemTime();
+    }
   });
 });

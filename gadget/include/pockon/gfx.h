@@ -31,6 +31,8 @@ void pk_art(pk_fb_t *fb, const pk_art_t *art, int x, int y, int dot, uint16_t co
 // Pockon Pixel text with its cap top at y. Returns the width drawn.
 int pk_ptext(pk_fb_t *fb, const char *utf8, int x, int y, int dot, uint16_t color, pk_anchor_t anchor);
 int pk_ptext_width(const char *utf8, int dot);
+// The last character a font did not have (drawn as "?"), 0 when none: the screen tests fail on it.
+extern uint32_t pk_missing_glyph;
 
 // Inter text; y is the baseline. Returns the width drawn.
 int pk_text(pk_fb_t *fb, const char *utf8, int x, int y, const pk_font_t *font, uint16_t color, pk_anchor_t anchor);

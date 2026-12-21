@@ -15,6 +15,13 @@
       "when": 1797850981743,
       "tag": "0001_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797853312782,
+      "tag": "0002_find",
+      "breakpoints": true
     }
   ]
 }

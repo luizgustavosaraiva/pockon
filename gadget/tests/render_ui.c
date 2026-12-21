@@ -1,6 +1,7 @@
 // Renders Pockon's screens on the host, as the gadget would draw them, to PPM files: for checking them against the
 // design previews (design/out/) without a gadget. Usage: render_ui <out dir>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "pockon/ui.h"
@@ -39,10 +40,21 @@ static int fake_qr(const char *text, uint8_t *m, int max) {
   return n;
 }
 
-static const pk_ui_host_t HOST = {.status = status, .qr = fake_qr};
+static int rings;
+static char found_how[12];
+static void sound(pk_sound_t s) { rings += s == PK_SOUND_FIND; }
+static void cloud_found(const char *id, const char *how) {
+  (void)id;
+  snprintf(found_how, sizeof found_how, "%s", how);
+}
+static const pk_ui_host_t HOST = {.status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found};
 static uint16_t px[240 * 240];
 
 static void save(pk_fb_t *fb, const char *dir, const char *name) {
+  if (pk_missing_glyph) {  // a character the fonts don't have shows as "?" on the gadget
+    fprintf(stderr, "%s: the fonts have no U+%04X\n", name, (unsigned)pk_missing_glyph);
+    exit(1);
+  }
   char path[256];
   snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
   FILE *f = fopen(path, "wb");
@@ -92,6 +104,18 @@ int main(int argc, char **argv) {
   cloud = (pk_cloud_t){.state = PK_CLOUD_FAILED, .host = "pockon.cubo.company",
                        .why = "pockon.cubo.company não respondeu (tempo esgotado). Tento de novo em 1 minuto."};
   pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-failed");
+  cloud = (pk_cloud_t){.state = PK_CLOUD_OFFLINE, .host = "pockon.cubo.company"};
+  pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-offline");
+  cloud = (pk_cloud_t){.state = PK_CLOUD_CONNECTING, .host = "pockon.cubo.company"};
+  pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-connecting");
   pk_ui_open("settings", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "settings-cloud");
+  // Find the gadget: the dashboard asks, the screen opens over anything and rings; a touch stops it and reports.
+  cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .find_id = "f1", .find_by = "Luiz"};
+  pk_ui_open("home", 0), pk_ui_tick(1000), pk_ui_draw(&fb, 1000), save(&fb, dir, "find");
+  if (rings != 1) return fprintf(stderr, "find: expected one ring, got %d\n", rings), 1;
+  pk_ui_touch(true, 120, 120, 1200), pk_ui_touch(false, 120, 120, 1250);
+  if (strcmp(found_how, "touch")) return fprintf(stderr, "find: the touch was not reported\n"), 1;
+  cloud.find_id[0] = 0, pk_ui_tick(1300);
+  pk_ui_draw(&fb, 1300), save(&fb, dir, "find-stopped");
   return 0;
 }

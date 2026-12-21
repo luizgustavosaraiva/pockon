@@ -39,8 +39,10 @@
 #include "nvs_flash.h"
 #include "pockon/boot.h"
 #include "pockon/ui.h"
-#include "cloud.h"
 #include "net.h"
+#include "pockon/cloud.h"
+#include "pockon/sound.h"
+#include "port.h"
 #include "qrcode.h"
 
 #define VERSION "0.1.0"
@@ -269,20 +271,6 @@ static void codec_off(void) {
   if (codec_open) esp_codec_dev_close(speaker), codec_open = false;
 }
 
-// A short, soft tone: it rises in `attack` seconds (no click at the start) and fades away exponentially, so it
-// rings instead of beeping. The volume tick is G5, a note of the boot sound; the touch click is short and quiet.
-static void tone(int16_t *out, uint64_t f, float hz, float len, float attack, float amp) {
-  for (int i = 0; i < CHUNK; i++) {
-    float t = (float)(f + i) / RATE;
-    if (t >= len) {
-      out[i] = 0;
-      continue;
-    }
-    float env = (t < attack ? t / attack : 1) * expf(-5 * t / len) * (1 - t / len);
-    out[i] = (int16_t)(amp * env * sinf(2 * (float)M_PI * hz * t));
-  }
-}
-
 static void play_sound(pk_sound_t s, int vol) {
   static int16_t mono[CHUNK];
   if (!vol) return;
@@ -290,9 +278,7 @@ static void play_sound(pk_sound_t s, int vol) {
   if (codec_on(vol)) {
     uint64_t f = 0;
     for (bool more = true; more; f += CHUNK) {
-      if (s == PK_SOUND_CLICK) tone(mono, f, 1760, 0.018f, 0.002f, 4500), more = f + CHUNK < RATE * 18 / 1000;
-      else if (s == PK_SOUND_TICK) tone(mono, f, 784, 0.18f, 0.008f, 7000), more = f + CHUNK < RATE * 180 / 1000;
-      else more = pk_boot_audio(PK_BOOT_ON, mono, CHUNK, RATE, f);
+      more = pk_sound_audio(s, mono, CHUNK, RATE, f);
       write_mono(mono);
     }
   }
@@ -303,7 +289,7 @@ static void sound_task(void *arg) {
   pk_sound_t s;
   for (;;) {
     if (xQueueReceive(sounds, &s, codec_open ? pdMS_TO_TICKS(3000) : portMAX_DELAY)) {
-      play_sound(s, volume);
+      play_sound(s, pk_sound_loud(s) ? 100 : volume);
     } else {
       xSemaphoreTake(audio_lock, portMAX_DELAY);
       codec_off();
@@ -425,7 +411,7 @@ static void ui_status(pk_ui_status_t *st) {
                          .battery = bat_mv > 1 ? percent_of((int)bat_mv) : -1,
                          .charging = gpio_get_level(CHG_STAT) == 0, .version = VERSION, .board = BOARD};
   net_status(st);
-  cloud_status(&st->cloud);
+  pk_cloud_status(&st->cloud);
 }
 
 // A QR code with Espressif's encoder: it calls back with the finished code, copied out here as modules.
@@ -500,7 +486,7 @@ static void power_off(void) {
 static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume,
                                   .sound = ui_sound, .power_off = power_off, .save = save_setting,
                                   .wifi_setup = net_setup, .wifi_forget = net_forget, .qr = ui_qr,
-                                  .cloud_pairing = cloud_pairing};
+                                  .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found};
 
 // ---------------------------------------------------------------- main loop
 
@@ -544,7 +530,7 @@ void app_main(void) {
   battery_init();
   battery_update();
   net_init(VERSION, BOARD);
-  cloud_init(VERSION, BOARD, ui_status);
+  port_cloud_start(VERSION, BOARD, ui_status);
 
   pk_ui_init(&HOST, brightness, volume, touch_sounds);
   pk_fb_t fb;

@@ -1,5 +1,6 @@
-// The dashboard's start: the person's gadgets, adding one with the code its screen shows, renaming and removing.
-import { LogOut, MoreHorizontal, Pencil, Plus, Unlink } from "lucide-react";
+// The dashboard's start: the person's gadgets, adding one with the code its screen shows, finding one (it rings),
+// renaming and removing.
+import { BellRing, LogOut, MoreHorizontal, Pencil, Plus, Square, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Logo, PixelIcon, PixelText } from "@/components/pixel";
@@ -46,7 +47,20 @@ export type Device = {
   ip: string | null;
   online: boolean;
   lastSeenAt: string | null;
+  find:
+    | { ringing: true; since: string }
+    | { ringing: false; endedHow: "touch" | "button" | "timeout" | "dashboard"; endedAt: string | null }
+    | null;
 };
+
+// How the last "find" ended, shown for a while under the button.
+const ENDED: Record<string, string> = {
+  touch: "Alguém tocou na tela do gadget e o som parou.",
+  button: "Alguém apertou um botão do gadget e o som parou.",
+  timeout: "Tocou por 2 minutos e parou sozinho.",
+  dashboard: "Você parou o som pelo painel.",
+};
+const ENDED_SHOWN_MS = 10 * 60 * 1000;
 
 export function HomePage({ user, onSignOut }: { user: { name: string; email: string }; onSignOut: () => void }) {
   const [devices, setDevices] = useState<Device[] | null>(null);
@@ -65,12 +79,22 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
     }
   }, []);
 
-  // The gadgets send their status every minute: the list follows.
+  // The gadgets send their status every minute: the list follows, every 2 seconds while one rings.
+  const ringing = devices?.some((d) => d.find?.ringing) ?? false;
   useEffect(() => {
     load();
-    const t = setInterval(load, 20_000);
+    const t = setInterval(load, ringing ? 2_000 : 20_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, ringing]);
+
+  const ring = async (d: Device, on: boolean) => {
+    try {
+      const r = await api<{ device: Device }>(`/api/devices/${d.id}/find`, { method: on ? "POST" : "DELETE" });
+      setDevices((list) => list?.map((x) => (x.id === d.id ? r.device : x)) ?? null);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   return (
     <div className="min-h-dvh">
@@ -142,7 +166,13 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
         {!!devices?.length && (
           <ul className="mt-5 grid gap-4 sm:grid-cols-2">
             {devices.map((d) => (
-              <DeviceCard key={d.id} d={d} onRename={() => setRenaming(d)} onRemove={() => setRemoving(d)} />
+              <DeviceCard
+                key={d.id}
+                d={d}
+                onRing={(on) => ring(d, on)}
+                onRename={() => setRenaming(d)}
+                onRemove={() => setRemoving(d)}
+              />
             ))}
           </ul>
         )}
@@ -199,7 +229,17 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
   );
 }
 
-function DeviceCard({ d, onRename, onRemove }: { d: Device; onRename: () => void; onRemove: () => void }) {
+function DeviceCard({
+  d,
+  onRing,
+  onRename,
+  onRemove,
+}: {
+  d: Device;
+  onRing: (on: boolean) => void;
+  onRename: () => void;
+  onRemove: () => void;
+}) {
   return (
     <li className="notch flex flex-col gap-4 bg-card p-5">
       <div className="flex items-start justify-between gap-3">
@@ -249,7 +289,37 @@ function DeviceCard({ d, onRename, onRemove }: { d: Device; onRename: () => void
         <dt className="text-silver">Placa</dt>
         <dd className="truncate">{d.board}</dd>
       </dl>
+      <FindRow d={d} onRing={onRing} />
     </li>
+  );
+}
+
+// Find the gadget: it rings at full volume until someone stops it there or here.
+function FindRow({ d, onRing }: { d: Device; onRing: (on: boolean) => void }) {
+  const f = d.find;
+  if (f?.ringing)
+    return (
+      <div className="notch-sm flex items-center justify-between gap-3 bg-yellow/10 py-2 pr-2 pl-4" role="status">
+        <span className="flex items-center gap-2 text-sm font-semibold text-yellow">
+          <BellRing className="size-4 animate-pulse" aria-hidden /> Tocando no gadget
+        </span>
+        <Button variant="secondary" onClick={() => onRing(false)}>
+          <Square /> Parar
+        </Button>
+      </div>
+    );
+  const ended = f && f.endedAt && Date.now() - new Date(f.endedAt).getTime() < ENDED_SHOWN_MS ? ENDED[f.endedHow] : null;
+  return (
+    <div className="flex flex-col gap-2">
+      <Button variant="secondary" disabled={!d.online} onClick={() => onRing(true)} className="self-start">
+        <BellRing /> Tocar para encontrar
+      </Button>
+      {!d.online ? (
+        <p className="text-sm text-silver">O gadget está offline: ele só toca quando estiver ligado e com internet.</p>
+      ) : ended ? (
+        <p className="text-sm text-silver">{ended}</p>
+      ) : null}
+    </div>
   );
 }
 

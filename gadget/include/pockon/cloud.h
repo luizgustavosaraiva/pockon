@@ -1,0 +1,16 @@
+// The link to the Pockon service (docs/service.md), in the portable core: registering the gadget, its status, the
+// pairing code and requests from the dashboard (find the gadget). The port runs pk_cloud_step() in a task of its own.
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "pockon/ui.h"
+
+// `fill` gives the status to send (battery, Wi-Fi); it is called from the link's task.
+void pk_cloud_init(const char *default_url, const char *version, const char *board, void (*fill)(pk_ui_status_t *st));
+// One exchange with the service; returns how many ms to wait before the next (pk_port_cloud_wake() ends the wait).
+uint32_t pk_cloud_step(void);
+void pk_cloud_status(pk_cloud_t *out);
+void pk_cloud_pairing(bool on);
+// The person stopped "find the gadget" on the gadget (`how`: "touch", "button" or "timeout"): the service is told.
+void pk_cloud_found(const char *find_id, const char *how);

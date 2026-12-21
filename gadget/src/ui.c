@@ -19,7 +19,7 @@
 
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
-  S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD,
+  S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND,
 } screen_t;
 
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET } action_t;
@@ -570,7 +570,7 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
   title_bar(fb, "PAINEL", true, NULL);
   switch (cl->state) {
     case PK_CLOUD_OFFLINE:
-      message(fb, NULL, pk_icon("wifi-off"), 6, "Sem internet", "Conecte o Wi-Fi em Ajustes › Wi-Fi.");
+      message(fb, NULL, pk_icon("wifi-off"), 6, "Sem internet", "Conecte o Wi-Fi nos Ajustes.");
       break;
     case PK_CLOUD_CONNECTING:
       message(fb, NULL, pk_icon("wifi-searching"), 6, "Conectando…", cl->host);
@@ -599,6 +599,53 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
       pk_text(fb, buf, W / 2, 222, &pk_font_14_500, C(DIM), PK_CENTER);
       break;
   }
+}
+
+// ---------------------------------------------------------------- find the gadget
+
+// The dashboard asked to find this gadget: it rings at full volume until a touch, a button, the dashboard's Stop or
+// two minutes. The screen says who asked and how to stop.
+#define FIND_FOR_MS 120000
+#define FIND_RING_MS 1500
+static struct {
+  bool on;
+  char id[40], by[33], done[40];  // `done`: the last request stopped here, never started again
+  uint32_t since, rung;
+} find;
+
+static void find_stop(const char *how) {
+  if (!find.on) return;
+  find.on = false;
+  snprintf(find.done, sizeof find.done, "%s", find.id);
+  if (how && host && host->cloud_found) host->cloud_found(find.id, how);
+  if (screen == S_FIND) back();
+}
+
+static void find_check(const pk_cloud_t *cl, uint32_t now) {
+  if (find.on && strcmp(cl->find_id, find.id)) find_stop(NULL);  // stopped from the dashboard
+  if (!find.on && cl->find_id[0] && strcmp(cl->find_id, find.done)) {
+    find.on = true, find.since = now, find.rung = now - FIND_RING_MS;
+    snprintf(find.id, sizeof find.id, "%s", cl->find_id);
+    snprintf(find.by, sizeof find.by, "%s", cl->find_by[0] ? cl->find_by : "Alguém");
+    if (screen != S_FIND) go(S_FIND);
+  }
+  if (!find.on) return;
+  if (now - find.since >= FIND_FOR_MS) return find_stop("timeout");
+  if (now - find.rung >= FIND_RING_MS) {
+    find.rung = now;
+    if (host && host->sound) host->sound(PK_SOUND_FIND);
+  }
+}
+
+static void scr_find(pk_fb_t *fb, uint32_t now) {
+  title_bar(fb, "ENCONTRAR", false, NULL);
+  bool lit = (now - find.since) / 500 % 2 == 0;  // the bell blinks with the ringing
+  pk_art(fb, pk_icon("bell"), W / 2 - 27, 52, 6, lit ? C(YELLOW) : C(DIM));
+  pk_text(fb, "Estou aqui!", W / 2, 132, &pk_font_18_650, C(PAPER), PK_CENTER);
+  char buf[96];
+  snprintf(buf, sizeof buf, "%s está procurando este Pockon pelo painel.", find.by);
+  wrapped(fb, buf, MARGIN, 158, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_CENTER);
+  pk_text(fb, "Toque na tela para parar", W / 2, 222, &pk_font_15_600, C(YELLOW), PK_CENTER);
 }
 
 static void scr_about(pk_fb_t *fb, const pk_ui_status_t *st) {
@@ -814,6 +861,13 @@ static int hit(int x, int y) {
 }
 
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
+  // Any touch stops the ringing, and that touch does nothing else, up to the finger leaving the screen.
+  static bool swallow;
+  if (find.on && down) find_stop("touch"), swallow = true, touch.down = false, pressed = -1;
+  if (swallow) {
+    if (!down) swallow = false;
+    return;
+  }
   if (down && !touch.down) {
     touch = (typeof(touch)){.down = true, .x0 = x, .y0 = y, .x = x, .y = y, .t0 = now, .scroll0 = scroll};
     pressed = hit(x, y);
@@ -857,6 +911,10 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
 void pk_ui_button(pk_button_t b, uint32_t now) {
   (void)now;
   pressed = -1;
+  if (find.on) {
+    find_stop("button");
+    return;
+  }
   if (screen == S_TIMER && tm_.st == T_DONE) {
     tm_.st = T_IDLE;  // any button silences the alarm
     return;
@@ -877,6 +935,7 @@ bool pk_ui_tick(uint32_t now) {
   run_clocks(now);
   pk_ui_status_t st = {0};
   if (host && host->status) host->status(&st);
+  find_check(&st.cloud, now);
   // What the current screen shows, folded into one number: draw again only when it changes.
   uint32_t k = hash(2166136261u, (uint32_t)screen);
   k = hash(k, (uint32_t)page), k = hash(k, (uint32_t)scroll), k = hash(k, (uint32_t)(pressed + 1));
@@ -893,6 +952,7 @@ bool pk_ui_tick(uint32_t now) {
   for (const char *p = st.cloud.why; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
   k = hash(k, toast.text[0] && now < toast.until);
+  k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
   k = hash(k, timer_left(now) / 1000), k = hash(k, tm_.st), k = hash(k, (uint32_t)tm_.minutes);
   k = hash(k, pomo_left(now) / 1000), k = hash(k, pomo.running), k = hash(k, pomo.phase), k = hash(k, pomo.round);
@@ -920,6 +980,7 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
     case S_WIFI_NET: scr_wifi_net(fb, &st); break;
     case S_WIFI_ADD: scr_wifi_add(fb, &st); break;
     case S_CLOUD: scr_cloud(fb, &st); break;
+    case S_FIND: scr_find(fb, now); break;
     case S_BRIGHT: level_screen(fb, "BRILHO", "brightness", brightness, C(YELLOW)); break;
     case S_VOLUME: level_screen(fb, "VOLUME", volume ? "speaker" : "mute", volume, C(PAPER)); break;
     case S_ABOUT: scr_about(fb, &st); break;

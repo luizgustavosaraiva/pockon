@@ -47,6 +47,9 @@ typedef struct {
   char owner[33], name[41];
   char host[48];       // the service's address, as people type it
   char why[96];
+  // "Find the gadget" from the dashboard: while `find_id` is set the gadget rings until someone stops it.
+  char find_id[40];
+  char find_by[33];    // who asked, for the screen
 } pk_cloud_t;
 
 typedef struct {
@@ -70,6 +73,7 @@ typedef enum {
   PK_SOUND_TICK,   // the new volume, while changing it
   PK_SOUND_DONE,   // a timer phase ended
   PK_SOUND_ALARM,  // the timer rang
+  PK_SOUND_FIND,   // "find the gadget": loud, at full volume whatever the setting
 } pk_sound_t;
 typedef enum { PK_BTN_BACK, PK_BTN_HOME } pk_button_t;
 
@@ -83,6 +87,7 @@ typedef struct {
   void (*wifi_setup)(bool on);              // opens or closes the gadget's own network for adding one
   void (*wifi_forget)(const char *ssid);
   void (*cloud_pairing)(bool on);           // the Painel screen is open: ask the service for a code, and often
+  void (*cloud_found)(const char *find_id, const char *how);  // someone stopped "find the gadget" here
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);
 } pk_ui_host_t;

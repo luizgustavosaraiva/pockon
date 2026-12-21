@@ -12,6 +12,7 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
   ninguém mais cria conta (um Pockon self-hosted é de uma pessoa; convidar outras vem depois). A sessão dura 30 dias.
 - **Gadgets:** o painel lista os gadgets do dono com bateria, Wi-Fi, versão e se estão online, e adiciona, renomeia e
   remove.
+- **Encontrar o gadget:** um botão no painel faz o gadget tocar no volume máximo até alguém achar (veja abaixo).
 
 A seguir ([roadmap](roadmap.pt-BR.md)): as atualizações pela internet (OTA).
 
@@ -33,12 +34,45 @@ quando pedirem.
 | Chamada | Corpo | Resposta |
 |---|---|---|
 | `POST /api/device/register` | `{"board", "version"}` | `201 {"id", "token", "statusEvery"}` |
-| `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "battery", "charging", "ssid", "rssi", "ip", "wantCode"}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "statusEvery"}` |
+| `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "statusEvery"}` |
+
+`wait` (até 25 segundos) segura a resposta até haver novidade. `ringing` é o pedido de encontrar pelo qual o gadget
+está tocando, para um pedido em espera só responder quando isso mudar. `found: {"id", "how"}` avisa que alguém parou
+o som no gadget (`how`: `touch`, `button` ou `timeout`). `find: {"id", "by"}` pede para tocar.
 
 O gadget manda o estado a cada `statusEvery` segundos (60), a cada 5 segundos com a tela Painel aberta, e só pede
 código (`wantCode`) nessa tela. Um `401` quer dizer que o serviço não conhece mais o gadget: ele se registra de novo.
-Um gadget sem notícias há 2,5 minutos aparece offline. O endereço do serviço vem no firmware (`SERVICE_URL`, hoje
+Um gadget com dono deixa um pedido em espera (veja [Encontrando um gadget](#encontrando-um-gadget)). Um gadget sem
+notícias há 2,5 minutos aparece offline. O endereço do serviço vem no firmware (`SERVICE_URL`, hoje
 `https://pockon.cubo.company`); a NVS `pockon`/`server` substitui.
+
+## Encontrando um gadget
+
+**Tocar para encontrar**, no card de um gadget, faz ele tocar alto, no volume máximo mesmo no mudo, em cerca de um
+segundo. A tela dele abre por cima de qualquer outra e diz quem está procurando e como parar. Ele para de qualquer
+um destes jeitos, e o painel diz qual foi:
+
+| Como | O painel mostra |
+|---|---|
+| Um toque na tela | Alguém tocou na tela do gadget |
+| Um botão | Alguém apertou um botão do gadget |
+| **Parar** no painel | Você parou pelo painel |
+| 2 minutos | Tocou por 2 minutos e parou sozinho |
+
+Um gadget offline não toca, e o painel diz por quê: um pedido que ele não ouviu faria ele tocar de surpresa depois.
+Um pedido que ninguém ouviu deixa de valer em 2,5 minutos.
+
+**Como chega na hora.** Um gadget com dono deixa um pedido de estado aberto no serviço (`"wait": 20`): o serviço
+responde quando há novidade, ou depois de 20 segundos sem nada. Assim o painel chega ao gadget em menos de um
+segundo, sem conexão mantida à mão e sem perguntar a cada segundo. Enquanto toca, o gadget pergunta a cada 2
+segundos, então parar de um lado aparece do outro em até 2 segundos. Os pedidos em espera ficam na memória do
+serviço: ele roda num processo só (mais de um precisaria de um aviso compartilhado, como o `LISTEN`/`NOTIFY` do
+Postgres).
+
+| Chamada (painel, com sessão) | Resposta |
+|---|---|
+| `POST /api/devices/:id/find` | `{"device"}` com `find: {"ringing": true, "since"}`; `409 OFFLINE` se offline |
+| `DELETE /api/devices/:id/find` | `{"device"}` com `find: {"ringing": false, "endedHow": "dashboard", "endedAt"}` |
 
 ## Como é feito
 

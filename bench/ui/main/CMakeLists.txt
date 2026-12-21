@@ -1,4 +1,4 @@
-idf_component_register(SRCS "main.c" "net.c" "cloud.c" "../../../gadget/src/boot.c" "../../../gadget/src/gfx.c"
+idf_component_register(SRCS "main.c" "net.c" "port.c" "../../../gadget/src/cloud.c" "../../../gadget/src/sound.c" "../../../gadget/src/boot.c" "../../../gadget/src/gfx.c"
                             "../../../gadget/src/ui.c" "../../../gadget/src/ui_assets.c"
                        INCLUDE_DIRS "../../../gadget/include"
                        PRIV_REQUIRES esp_lcd esp_driver_spi esp_driver_gpio esp_driver_i2s esp_driver_i2c

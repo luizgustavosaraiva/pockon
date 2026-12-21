@@ -12,6 +12,8 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
   else can make an account (a self-hosted Pockon belongs to one person; inviting others comes later). Sessions last 30 days.
 - **Gadgets:** the dashboard lists the owner's gadgets with battery, Wi-Fi, version and whether they are online, and
   adds, renames and removes them.
+- **Find the gadget:** a button in the dashboard makes the gadget ring at full volume until someone finds it
+  (see below).
 
 Next ([roadmap](roadmap.md)): updates over the internet (OTA).
 
@@ -32,12 +34,45 @@ guessed. **Remove from account** frees the gadget: it keeps working and shows a 
 | Call | Body | Answer |
 |---|---|---|
 | `POST /api/device/register` | `{"board", "version"}` | `201 {"id", "token", "statusEvery"}` |
-| `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "battery", "charging", "ssid", "rssi", "ip", "wantCode"}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "statusEvery"}` |
+| `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "statusEvery"}` |
+
+`wait` (up to 25 seconds) holds the answer until there is news. `ringing` is the find request the gadget rings for,
+so a waiting request answers only when that changes. `found: {"id", "how"}` tells that someone stopped it on the
+gadget (`how`: `touch`, `button` or `timeout`). `find: {"id", "by"}` asks it to ring.
 
 The gadget sends its status every `statusEvery` seconds (60), every 5 seconds while the Painel screen is open, and
 asks for a code (`wantCode`) only on that screen. A `401` means the service no longer knows it: it registers again.
-A gadget not heard from for 2.5 minutes shows offline. The service's address is built into the firmware
+A gadget with an owner keeps a request waiting instead (see [Finding a gadget](#finding-a-gadget)). A gadget not
+heard from for 2.5 minutes shows offline. The service's address is built into the firmware
 (`SERVICE_URL`, today `https://pockon.cubo.company`); NVS `pockon`/`server` replaces it.
+
+## Finding a gadget
+
+**Ring to find** on a gadget's card makes it ring, loud and at full volume even when muted, in about a second. Its
+screen opens over anything and says who is looking for it and how to stop. It stops on any of these, and the
+dashboard says which:
+
+| How | The dashboard shows |
+|---|---|
+| A touch on the screen | Someone touched the gadget's screen |
+| A button | Someone pressed a gadget's button |
+| **Stop** in the dashboard | You stopped it from the dashboard |
+| 2 minutes | It rang for 2 minutes and stopped on its own |
+
+An offline gadget can't be rung, and the dashboard says why: a request it never heard would make it ring at a
+surprise moment later. A request nobody heard stops counting after 2.5 minutes.
+
+**How it arrives at once.** A gadget with an owner keeps one status request open at the service (`"wait": 20`): the
+service answers when there is news, or after 20 seconds with nothing new. So the dashboard reaches the gadget within
+a second, with no socket kept open by hand and no polling every second. While ringing, the gadget asks every 2
+seconds instead, so a stop on either side shows on the other within 2 seconds. The waiting requests live in the
+service's memory: the service runs as one process (more than one would need a shared signal, such as Postgres
+`LISTEN`/`NOTIFY`).
+
+| Call (dashboard, with a session) | Answer |
+|---|---|
+| `POST /api/devices/:id/find` | `{"device"}` with `find: {"ringing": true, "since"}`; `409 OFFLINE` when offline |
+| `DELETE /api/devices/:id/find` | `{"device"}` with `find: {"ringing": false, "endedHow": "dashboard", "endedAt"}` |
 
 ## How it is made
 

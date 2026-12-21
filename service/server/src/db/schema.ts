@@ -78,6 +78,12 @@ export const device = pgTable("device", {
   ip: text("ip"),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   pairedAt: timestamp("paired_at", { withTimezone: true }),
+  // "Find the gadget": the open request (it rings until someone stops it), and how the last one ended.
+  findId: text("find_id"),
+  findBy: text("find_by"),
+  findAt: timestamp("find_at", { withTimezone: true }),
+  findEndedHow: text("find_ended_how"),
+  findEndedAt: timestamp("find_ended_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),
 });

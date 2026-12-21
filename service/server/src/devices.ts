@@ -1,5 +1,9 @@
 // Gadgets: the gadget's own API (it registers, then sends its status every minute and, while it has no owner, gets
-// the pairing code it shows) and the dashboard's (pairing with that code, the list, renaming, removing).
+// the pairing code it shows) and the dashboard's (pairing with that code, the list, renaming, removing, finding).
+//
+// Finding: the dashboard asks, and the gadget hears it at once because a gadget with an owner keeps one status
+// request waiting here (`wait`, up to WAIT_MAX_S seconds) and gets an answer as soon as there is news. It rings until
+// a touch, a button, the dashboard's Stop or FIND_FOR_MS, and tells how it ended (`found`).
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -16,6 +20,39 @@ const CODE_RENEW_MS = 60 * 1000;
 // Wrong codes allowed per person in 10 minutes: a 6-digit code can't be guessed in 10 tries.
 const PAIR_TRIES = 10;
 const PAIR_WINDOW_MS = 10 * 60 * 1000;
+// A status request waits at most this long for news. The gadget rings for FIND_FOR_MS; a request it never heard
+// (it was offline) stops counting a little after that.
+export const WAIT_MAX_S = 25;
+export const FIND_FOR_MS = 2 * 60 * 1000;
+const FIND_OPEN_MS = FIND_FOR_MS + 30 * 1000;
+const FOUND_HOW = ["touch", "button", "timeout"] as const;
+
+// Status requests waiting for news, by gadget. One process serves the dashboard and the gadgets (docs/service.md).
+const waiting = new Map<string, Set<() => void>>();
+
+function wake(id: string) {
+  for (const go of waiting.get(id) ?? []) go();
+}
+
+function waitForNews(id: string, seconds: number, signal: AbortSignal): Promise<void> {
+  return new Promise((done) => {
+    const set = waiting.get(id) ?? new Set();
+    waiting.set(id, set);
+    const go = () => {
+      clearTimeout(timer);
+      set.delete(go);
+      if (!set.size) waiting.delete(id);
+      signal.removeEventListener("abort", go);
+      done();
+    };
+    const timer = setTimeout(go, seconds * 1000);
+    set.add(go);
+    signal.addEventListener("abort", go);
+  });
+}
+
+const findOpen = (d: typeof device.$inferSelect, now = Date.now()) =>
+  !!d.findId && !!d.findAt && now - d.findAt.getTime() < FIND_OPEN_MS;
 
 const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 
@@ -46,6 +83,12 @@ const Status = z.object({
   ip: z.string().max(45).nullish(),
   // True while the pairing screen is open: only then is a code made.
   wantCode: z.boolean().optional(),
+  // Seconds to wait for news before answering (a gadget with an owner).
+  wait: z.number().int().min(0).max(WAIT_MAX_S).optional(),
+  // The find request the gadget is ringing for now, so a waiting request only answers when that changes.
+  ringing: z.string().max(64).optional(),
+  // A "find the gadget" that someone stopped on the gadget.
+  found: z.object({ id: z.string().max(64), how: z.enum(FOUND_HOW) }).optional(),
 });
 
 export const gadgetApi = new Hono();
@@ -98,14 +141,29 @@ gadgetApi.post("/status", async (c) => {
       }
     }
   }
+  if (s.found && s.found.id === d.findId) {
+    update.findId = null;
+    update.findEndedHow = s.found.how;
+    update.findEndedAt = now;
+  }
   await db.update(device).set(update).where(eq(device.id, d.id));
-  const owner = d.ownerId
-    ? (await db.select({ name: user.name }).from(user).where(eq(user.id, d.ownerId)))[0]?.name
+  let fresh = { ...d, ...update } as typeof device.$inferSelect;
+  // Nothing new for the gadget: wait for news (a find request, or its end) up to the time asked.
+  const news = (r: typeof fresh) => (findOpen(r) ? r.findId : "") !== (s.ringing ?? "");
+  if (fresh.ownerId && s.wait && !code && !news(fresh)) {
+    await waitForNews(d.id, s.wait, c.req.raw.signal);
+    const [again] = await db.select().from(device).where(eq(device.id, d.id));
+    if (!again) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+    fresh = again;
+  }
+  const owner = fresh.ownerId
+    ? (await db.select({ name: user.name }).from(user).where(eq(user.id, fresh.ownerId)))[0]?.name
     : undefined;
   return c.json({
-    paired: !!d.ownerId,
-    ...(owner ? { owner, name: d.name } : {}),
+    paired: !!fresh.ownerId,
+    ...(owner ? { owner, name: fresh.name } : {}),
     ...(code ? { code, codeExpiresIn } : {}),
+    ...(fresh.ownerId && findOpen(fresh) ? { find: { id: fresh.findId, by: fresh.findBy } } : {}),
     statusEvery: STATUS_EVERY_S,
   });
 });
@@ -132,6 +190,11 @@ const view = (d: typeof device.$inferSelect, now = Date.now()) => ({
   online: !!d.lastSeenAt && now - d.lastSeenAt.getTime() < ONLINE_FOR_MS,
   lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
   pairedAt: d.pairedAt?.toISOString() ?? null,
+  find: findOpen(d, now)
+    ? { ringing: true, since: d.findAt!.toISOString() }
+    : d.findEndedHow
+      ? { ringing: false, endedHow: d.findEndedHow, endedAt: d.findEndedAt?.toISOString() ?? null }
+      : null,
 });
 
 dashboardApi.get("/", async (c) => {
@@ -189,13 +252,48 @@ dashboardApi.patch("/:id", async (c) => {
   return c.json({ device: view(d) });
 });
 
+// Find the gadget: it rings at full volume until someone stops it there or here. Only while it is online: a gadget
+// that is off would ring at a surprise moment later, so the dashboard says why instead.
+dashboardApi.post("/:id/find", async (c) => {
+  const me = c.get("user")!;
+  const [d] = await db
+    .select()
+    .from(device)
+    .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, me.id)));
+  if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  if (!view(d).online)
+    return c.json(
+      words("O gadget está offline: ele só toca quando estiver ligado e com internet.", "OFFLINE"),
+      409,
+    );
+  const [ringing] = await db
+    .update(device)
+    .set({ findId: crypto.randomUUID(), findBy: me.name, findAt: new Date(), findEndedHow: null, findEndedAt: null })
+    .where(eq(device.id, d.id))
+    .returning();
+  wake(d.id);
+  return c.json({ device: view(ringing!) });
+});
+
+dashboardApi.delete("/:id/find", async (c) => {
+  const [d] = await db
+    .update(device)
+    .set({ findId: null, findEndedHow: "dashboard", findEndedAt: new Date() })
+    .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, c.get("user")!.id)))
+    .returning();
+  if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  wake(d.id);
+  return c.json({ device: view(d) });
+});
+
 // Removing a gadget from the account: it stays registered and shows a new code the next time its screen asks.
 dashboardApi.delete("/:id", async (c) => {
   const [d] = await db
     .update(device)
-    .set({ ownerId: null, name: null, pairedAt: null })
+    .set({ ownerId: null, name: null, pairedAt: null, findId: null, findEndedHow: null, findEndedAt: null })
     .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, c.get("user")!.id)))
     .returning({ id: device.id });
   if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  wake(d.id);  // a waiting request answers at once: the gadget learns it has no owner
   return c.json({ ok: true });
 });
