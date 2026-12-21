@@ -65,7 +65,10 @@ at a time, from the one closest to the P outwards (yellow, orange, red). Each do
 
 - The three tones are short, and the third is higher than the second.
 - The sequence must not delay the boot: it plays while the core starts, never in front of it.
-- The tone pitches and the timing will be fixed when the boot screen is built; until then this is the reference.
+- The tones are G4, C5 and G5, 250 ms apart; the code is [`gadget/src/boot.c`](../gadget/src/boot.c).
+
+Turning off is the same screen the other way round: the dots go out from the outside in (red, orange, yellow) with
+the tones going down ("dan" high, "dan", "tum"), then the P goes out from the bottom up, and the screen goes dark.
 
 ## Images
 

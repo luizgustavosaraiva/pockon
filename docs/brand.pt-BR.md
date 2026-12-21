@@ -66,7 +66,10 @@ dan", o último mais agudo. Esses três tons são o som do Pockon ligando.
 
 - Os três tons são curtos, e o terceiro é mais agudo que o segundo.
 - A sequência não pode atrasar o boot: ela toca enquanto o core inicia, nunca na frente dele.
-- As notas e o tempo vão ser fixados quando a tela de boot for feita; até lá, esta é a referência.
+- Os tons são Sol4, Dó5 e Sol5, com 250 ms entre eles; o código está em [`gadget/src/boot.c`](../gadget/src/boot.c).
+
+Desligar é a mesma tela ao contrário: os pontos apagam de fora para dentro (vermelho, laranja, amarelo) com os tons
+descendo ("dan" agudo, "dan", "tum"), depois o P apaga de baixo para cima e a tela escurece.
 
 ## Imagens
 
