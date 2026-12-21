@@ -805,7 +805,7 @@ static void scr_about(pk_fb_t *fb, const pk_ui_status_t *st) {
   snprintf(v, sizeof v, "Versão %s", st->version);
   pk_text(fb, v, MARGIN + 48, 94, &pk_font_15_500, C(SILVER), PK_LEFT);
   wrapped(fb, st->board, MARGIN, 130, W - 2 * MARGIN, &pk_font_14_500, C(DIM), 18, PK_LEFT);
-  wrapped(fb, "Atualizar pela internet chega numa próxima versão.", MARGIN, 182, W - 2 * MARGIN, &pk_font_15_500,
+  wrapped(fb, "Versões novas chegam pela internet, em Ajustes.", MARGIN, 182, W - 2 * MARGIN, &pk_font_15_500,
           C(SILVER), 20, PK_LEFT);
 }
 
