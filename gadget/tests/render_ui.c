@@ -57,7 +57,7 @@ static const pk_ui_host_t HOST = {.status = status, .qr = fake_qr, .sound = soun
                                   .power = on_power, .power_off = power_off};
 
 #define EXPECT(cond, ...) \
-  if (!(cond)) return fprintf(stderr, "power: " __VA_ARGS__), fprintf(stderr, "\n"), 1
+  if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
 static uint16_t px[240 * 240];
 
 static void save(pk_fb_t *fb, const char *dir, const char *name) {
@@ -153,6 +153,14 @@ int main(int argc, char **argv) {
   if (strcmp(found_how, "touch")) return fprintf(stderr, "find: the touch was not reported\n"), 1;
   cloud.find_id[0] = 0, pk_ui_tick(1300);
   pk_ui_draw(&fb, 1300), save(&fb, dir, "find-stopped");
+
+  // Every screen pk_ui_open takes is named back the same (the debug console's "state", docs/debug.md).
+  for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+  {
+    pk_ui_open(names[i], 0);
+    EXPECT(!strcmp(pk_ui_screen_name(), names[i]), "screen name %s", names[i]);
+  }
+  EXPECT(!pk_ui_open("find", 0) && !pk_ui_open("nada", 0), "only screens a person can open");
 
   // Saving power (docs/power.md), with the default 30 s screen time, on the battery.
   pk_ui_open("screen-time", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "screen-time");

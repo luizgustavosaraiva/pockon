@@ -140,3 +140,6 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now_ms);
 
 // For tests and previews: open a screen by name ("home", "apps1", "settings", "stopwatch"...).
 bool pk_ui_open(const char *name, uint32_t now_ms);
+// The screen shown now, by the same names ("settings", "find", "wifi-network"...), and whether it is lit.
+const char *pk_ui_screen_name(void);
+pk_screen_t pk_ui_screen_state(void);

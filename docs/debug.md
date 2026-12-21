@@ -1,0 +1,70 @@
+# Debug and release builds
+
+**English** · [Português](debug.pt-BR.md)
+
+A Pockon can be driven entirely over its USB cable: screenshots, opening any screen, taps, drags (scrolling lists,
+swiping the Home pages), the + and − buttons, toggles, the physical buttons, and reading which screen is shown. That
+is how a developer, or an agent working with one, checks every screen on the real board without touching it.
+
+Only a **debug** build has this. The **release** builds, the ones people install, leave it out.
+
+## Which build is which
+
+| | Debug | Release |
+|---|---|---|
+| Who gets it | Whoever builds the firmware on a computer (`idf.py build`) | Everyone, from a tag's GitHub Release and the updates over the internet |
+| Chosen by | The default: `POCKON_BUILD` unset or `debug` | `POCKON_BUILD=release` (`.github/workflows/release.yml` sets it) |
+| Version | `0.0.0-dev` unless `POCKON_VERSION` is set | The tag's (`v0.2.0` → `0.2.0`) |
+| USB console | Commands below | None: the port only prints the log |
+| Waveshare, measured | 81,287 bytes of free internal RAM at start | 88,143 bytes (6.9 KB more), 5 KB less code |
+
+There is no switch on the gadget and no setting: a gadget with a release cannot be turned into a debug one without
+flashing it by cable, so no one plugging a cable into someone's gadget can drive it or see its screen. A developer who
+wants a debug build on a gadget that runs a release flashes their own build, which they do by cable anyway.
+
+To build a release on a computer (to measure it, for example): `POCKON_BUILD=release idf.py fullclean build`. Going
+back: `idf.py fullclean build`. The build type is read when the project is configured, so changing it needs the clean.
+
+A debug build's version is lower than every release's (`0.0.0-dev`), so the dashboard offers it the latest release, and
+installing it replaces the debug build. To test a build of your own without that offer, give it a version above the
+latest: `POCKON_VERSION=0.2.1-dev idf.py build` (lower than `0.2.1`, higher than `0.2.0`).
+
+## The console
+
+One command a line on the USB serial port (115200, any terminal), one answer each. The answer comes after the frame
+the command caused is on the panel, so a screenshot right after shows it.
+
+| Command | Does | Answer |
+|---|---|---|
+| `shot` | Sends what the panel shows | `SHOT 240 240`, the RGB565 pixels in base64 lines, `SHOT END` |
+| `open <screen>` | Opens a screen by name: `home`, `apps1`, `apps2`, `settings`, `wifi`, `wifi-add`, `brightness`, `volume`, `screen-time`, `auto-off`, `cloud`, `update`, `about`, `power`, `stopwatch`, `timer`, `pomodoro`, `notices`, `assistant` | `OK open` or `ERR no screen <name>` |
+| `tap <x> <y>` | A short touch at that pixel (0 to 239) | `OK tap` |
+| `drag <x1> <y1> <x2> <y2> [ms]` | A finger moved from one point to another in `ms` (300 by default, 30 to 5000) | `OK drag` |
+| `press home` / `press back` | The BOOT and PWR buttons' short press | `OK press` |
+| `state` | Which screen is shown and whether it is lit | `STATE settings on` (`on`, `dim` or `off`) |
+
+Touches and buttons go the same way as real ones: with the screen off the first one only lights it, a touch stops the
+ringing, and the screen time starts again. One difference on the Waveshare: its touch chip has no interrupt, so a real
+finger on a dark screen is not read; the console's tap is, as the core's rules say.
+
+## The tool
+
+`bench/tools/pockon.py` sends the commands and waits for each answer. Each argument is a command, or several split by
+`;`:
+
+```sh
+python3 bench/tools/pockon.py "open settings; scroll down; shot settings.png 2; tap 120 150; state"
+```
+
+Besides the console's commands it has `shot <file> [scale]` (PNG, scale 2 doubles the pixels), `scroll up|down`,
+`swipe left|right` and `wait <ms>`. `--port` picks another port (default `/dev/ttyACM0`). `bench/tools/screenshot.py`
+takes only a screenshot.
+
+The positions to tap are in the design system's screens (`design/export/screens/`, 240×240) and in the simulator
+(`sim/`), which shows the same screens in a browser.
+
+## Adding a board
+
+A board's firmware gets the console the same way: build it only when `POCKON_DEBUG` is 1, read lines from the USB
+port, and turn each into `pk_ui_open`, `pk_ui_touch`, `pk_ui_button`, `pk_ui_screen_name` and `pk_ui_screen_state`
+(see `bench/ui/main/main.c`, "debug console").

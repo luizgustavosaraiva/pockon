@@ -48,6 +48,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 37 | Versions | The latest release of every tool and library (Bun, Hono, Vite, Tailwind, shadcn, React…), kept current. | 2026-12-21 |
 | 38 | Firmware updates | The service keeps no firmware: a tag makes a GitHub Release (one file per board and a manifest with SHA-256), the service reads the latest every 10 minutes and tells gadgets, which download from GitHub. Nothing installs by itself: from the gadget or the dashboard. A new version runs on trial and goes back by itself if it does not start. See [Updates](updates.md). | 2026-12-21 |
 | 39 | Saving power | The Charm's rules in the core, applied by each board: the screen dims and turns off after 30 s (a setting), the first touch or button only lights it, the chip dozes on the battery with the screen off while the service still reaches it, and anything that arrives lights the screen. Turning off by itself starts at never. See [Saving power](power.md). | 2026-12-21 |
+| 40 | Debug and release builds | A build on a computer is debug: the USB console drives the gadget (screenshots, open, tap, drag, the buttons, the screen's name). The releases are built with `POCKON_BUILD=release` and leave it out (6.9 KB of RAM and 5 KB of code back on the Waveshare). No switch on the gadget: a release becomes debug only by flashing a build by cable, so a cable alone never drives someone's gadget ([debug](debug.md)). |
 
 ## Later
 

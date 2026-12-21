@@ -1237,22 +1237,34 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
       if (targets[i].x == was.x && targets[i].y == was.y && targets[i].act == was.act) pressed = i;
 }
 
+// Every screen by name: for pk_ui_open (tests, previews, the debug console) and pk_ui_screen_name. `opens`: false for
+// the screens that only something else opens (the found network, ringing).
+static const struct { const char *name; screen_t s; int page; bool opens; } SCREENS[] = {
+    {"home", S_PAGER, 0, true},          {"apps1", S_PAGER, 1, true},          {"apps2", S_PAGER, 2, true},
+    {"settings", S_SETTINGS, 0, true},   {"wifi", S_WIFI, 0, true},            {"brightness", S_BRIGHT, 0, true},
+    {"volume", S_VOLUME, 0, true},       {"about", S_ABOUT, 0, true},          {"power", S_POWER, 0, true},
+    {"stopwatch", S_STOPWATCH, 0, true}, {"timer", S_TIMER, 0, true},          {"pomodoro", S_POMODORO, 0, true},
+    {"notices", S_NOTICES, 0, true},     {"assistant", S_INFO, 0, true},       {"wifi-add", S_WIFI_ADD, 0, true},
+    {"cloud", S_CLOUD, 0, true},         {"update", S_UPDATE, 0, true},        {"screen-time", S_SCREEN_TIME, 0, true},
+    {"auto-off", S_AUTO_OFF, 0, true},   {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false}};
+
 bool pk_ui_open(const char *name, uint32_t now) {
-  static const struct { const char *name; screen_t s; int page; } N[] = {
-      {"home", S_PAGER, 0},         {"apps1", S_PAGER, 1},        {"apps2", S_PAGER, 2},
-      {"settings", S_SETTINGS, 0},  {"wifi", S_WIFI, 0},          {"brightness", S_BRIGHT, 0},
-      {"volume", S_VOLUME, 0},      {"about", S_ABOUT, 0},        {"power", S_POWER, 0},
-      {"stopwatch", S_STOPWATCH, 0}, {"timer", S_TIMER, 0},       {"pomodoro", S_POMODORO, 0},
-      {"notices", S_NOTICES, 0},    {"assistant", S_INFO, 0},     {"wifi-add", S_WIFI_ADD, 0},
-      {"cloud", S_CLOUD, 0}, {"update", S_UPDATE, 0}, {"screen-time", S_SCREEN_TIME, 0},
-      {"auto-off", S_AUTO_OFF, 0}};
   pk_ui_wake(now);
-  for (size_t i = 0; i < sizeof N / sizeof N[0]; i++)
-    if (!strcmp(N[i].name, name)) {
+  for (size_t i = 0; i < sizeof SCREENS / sizeof SCREENS[0]; i++)
+    if (SCREENS[i].opens && !strcmp(SCREENS[i].name, name)) {
       leaving(screen);
-      depth = 0, screen = N[i].s, page = N[i].page, scroll = 0, info = INFO_ASSISTANT;
+      depth = 0, screen = SCREENS[i].s, page = SCREENS[i].page, scroll = 0, info = INFO_ASSISTANT;
       entering(screen);
       return true;
     }
   return false;
 }
+
+const char *pk_ui_screen_name(void) {
+  if (screen == S_INFO) return info == INFO_ALARM ? "alarm" : info == INFO_REMINDERS ? "reminders" : "assistant";
+  for (size_t i = 0; i < sizeof SCREENS / sizeof SCREENS[0]; i++)
+    if (SCREENS[i].s == screen && (screen != S_PAGER || SCREENS[i].page == page)) return SCREENS[i].name;
+  return "?";
+}
+
+pk_screen_t pk_ui_screen_state(void) { return lit; }

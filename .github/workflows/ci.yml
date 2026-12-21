@@ -74,6 +74,16 @@ jobs:
           idf.py build
           test -s build/pockon_ui.bin || { echo "::error::build/pockon_ui.bin was not built"; exit 1; }
 
+      # What the releases ship: no debug console (docs/debug.md). Built here so a tag never finds it broken.
+      - name: Screens firmware, release build (bench/ui)
+        working-directory: bench/ui
+        env:
+          POCKON_BUILD: release
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py -B build-release build
+          test -s build-release/pockon_ui.bin || { echo "::error::the release build was not built"; exit 1; }
+
       - name: Pack the client plugin
         run: |
           python3 bench/tools/pack.py bench/plugin-client/build/plugin_client.app.elf ci-client "$RUNNER_TEMP/plugin.bin"

@@ -1,7 +1,8 @@
 // Pockon's screens on the Waveshare ESP32-S3-Touch-LCD-1.54: the boot, then Home, the apps and Settings from
 // gadget/src/ui.c, with touch, the buttons, brightness, volume, sounds, the battery, and Wi-Fi to set the clock.
-// PWR: a press goes back, holding it 2.5 s turns the gadget off. BOOT: a press goes Home. "shot" on the USB serial
-// port sends a screenshot (bench/tools/screenshot.py); "open <screen>" opens a screen by name, for checking them.
+// PWR: a press goes back, holding it 2.5 s turns the gadget off. BOOT: a press goes Home. A debug build (any build of
+// your own) also takes commands on the USB serial port: screenshots, opening screens, taps, drags and the buttons
+// (docs/debug.md, bench/tools/pockon.py). A release leaves the console out.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -355,12 +356,26 @@ static void battery_update(void) {
   bat_mv = bat_mv < 1 ? mv : bat_mv * 0.9f + mv * 0.1f;
 }
 
-// ---------------------------------------------------------------- screenshot over USB
+// ---------------------------------------------------------------- debug console over USB (docs/debug.md)
 
-// "shot" sent on the USB serial port answers with what the panel shows: "SHOT 240 240", the RGB565 pixels (little
-// endian) in base64 lines, then "SHOT END". bench/tools/screenshot.py turns it into a PNG.
+// Debug builds only (a build of your own; the releases leave it out): the USB serial port takes one command a line
+// and answers it, so a person or a tool drives the gadget as a finger would.
+//   shot                      what the panel shows: "SHOT 240 240", RGB565 in base64 lines, "SHOT END"
+//   open <screen>             opens a screen by name ("OK open" or "ERR no screen <name>")
+//   tap <x> <y>               a short touch there
+//   drag <x1> <y1> <x2> <y2> [ms]   a finger moved from one point to another (scrolls, swipes pages); 300 ms by default
+//   press home|back           the BOOT and PWR buttons' short press
+//   state                     "STATE <screen> on|dim|off"
+// Touch and buttons go through the same paths as the real ones: with the screen off the first one only lights it.
+// Each answer comes after the frame it caused is on the panel, so a "shot" right after shows it.
 static SemaphoreHandle_t frame_lock;
-static QueueHandle_t opens;  // "open <screen>" from the console, applied by the main loop
+#if POCKON_DEBUG
+typedef struct {
+  char op;  // o open, t tap or drag, p press, s state
+  int x0, y0, x1, y1, ms;
+  char name[24];
+} cmd_t;
+static QueueHandle_t cmds;  // from the console, applied by the main loop
 
 static void dump_screen(const uint16_t *src) {  // the frame: after each push it is what the panel shows
   static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -384,33 +399,119 @@ static void dump_screen(const uint16_t *src) {  // the frame: after each push it
   xSemaphoreGive(frame_lock);
 }
 
+static bool in_screen(int x, int y) { return x >= 0 && x < LCD_W && y >= 0 && y < LCD_H; }
+
+static void run_command(char *line) {
+  cmd_t c = {0};
+  char word[12] = "", arg[24] = "";
+  int n = sscanf(line, "%11s %23s", word, arg);
+  if (n < 1) return;
+  if (!strcmp(word, "shot")) {
+    dump_screen(frame);
+    return;
+  } else if (!strcmp(word, "open") && n == 2) {
+    c.op = 'o', snprintf(c.name, sizeof c.name, "%s", arg);
+  } else if (!strcmp(word, "tap") && sscanf(line, "tap %d %d", &c.x0, &c.y0) == 2 && in_screen(c.x0, c.y0)) {
+    c.op = 't', c.x1 = c.x0, c.y1 = c.y0, c.ms = 60;
+  } else if (!strcmp(word, "drag")) {
+    c.ms = 300;
+    int k = sscanf(line, "drag %d %d %d %d %d", &c.x0, &c.y0, &c.x1, &c.y1, &c.ms);
+    if (k < 4 || !in_screen(c.x0, c.y0) || !in_screen(c.x1, c.y1) || c.ms < 30 || c.ms > 5000) {
+      printf("ERR drag x1 y1 x2 y2 [ms]: points inside %dx%d, 30 to 5000 ms\n", LCD_W, LCD_H);
+      return;
+    }
+    c.op = 't';
+  } else if (!strcmp(word, "press") && (!strcmp(arg, "home") || !strcmp(arg, "back"))) {
+    c.op = 'p', c.x0 = !strcmp(arg, "home") ? PK_BTN_HOME : PK_BTN_BACK;
+  } else if (!strcmp(word, "state")) {
+    c.op = 's';
+  } else {
+    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back, state\n", line);
+    return;
+  }
+  if (xQueueSend(cmds, &c, 0) != pdTRUE) printf("ERR busy: wait for the last answer\n");
+}
+
 static void console_task(void *arg) {
-  char cmd[32];
+  char line[64];
   int n = 0;
   for (;;) {
     uint8_t ch;
     if (usb_serial_jtag_read_bytes(&ch, 1, portMAX_DELAY) != 1) continue;
     if (ch == '\n' || ch == '\r') {
-      cmd[n] = 0;
-      if (!strcmp(cmd, "shot")) dump_screen(frame);
-      else if (!strncmp(cmd, "open ", 5)) {
-        char name[32];
-        memcpy(name, cmd + 5, sizeof cmd - 5);  // cmd ends in a NUL within its 32 bytes
-        xQueueSend(opens, name, 0);
-      }
+      line[n] = 0;
+      if (n) run_command(line);
       n = 0;
-    } else if (n < (int)sizeof cmd - 1) {
-      cmd[n++] = (char)ch;
+    } else if (n < (int)sizeof line - 1) {
+      line[n++] = (char)ch;
     }
   }
 }
 
 static void console_init(void) {
+  cmds = xQueueCreate(4, sizeof(cmd_t));
   usb_serial_jtag_driver_config_t c = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
   if (usb_serial_jtag_driver_install(&c) != ESP_OK) return;
   usb_serial_jtag_vfs_use_driver();  // printf through the driver too, so the two never mix
   xTaskCreatePinnedToCore(console_task, "console", 3072, NULL, 3, NULL, 0);
+  printf("UI debug console on: shot, open, tap, drag, press, state (docs/debug.md)\n");
 }
+
+// The finger a "tap" or "drag" moves, one step each pass of the main loop; then the answer, after the next frame.
+static struct {
+  bool on;
+  cmd_t c;
+  uint32_t start;
+} finger;
+static const char *answer;  // printed after this pass's frame
+
+// Takes the next command when the last one is done; false while the finger is down (the real touch waits).
+static bool debug_step(uint32_t now) {
+  if (finger.on) {
+    uint32_t t = now - finger.start;
+    if (t > (uint32_t)finger.c.ms) {
+      pk_ui_touch(false, 0, 0, now);
+      finger.on = false, answer = finger.c.x0 == finger.c.x1 && finger.c.y0 == finger.c.y1 ? "OK tap" : "OK drag";
+      return true;
+    }
+    int x = finger.c.x0 + (finger.c.x1 - finger.c.x0) * (int)t / finger.c.ms;
+    int y = finger.c.y0 + (finger.c.y1 - finger.c.y0) * (int)t / finger.c.ms;
+    pk_ui_touch(true, x, y, now);
+    return false;
+  }
+  if (answer) return true;
+  cmd_t c;
+  if (!xQueueReceive(cmds, &c, 0)) return true;
+  static char out[48];
+  switch (c.op) {
+    case 'o':
+      if (pk_ui_open(c.name, now)) answer = "OK open";
+      else snprintf(out, sizeof out, "ERR no screen %s", c.name), answer = out;
+      break;
+    case 'p':
+      pk_ui_button((pk_button_t)c.x0, now), answer = "OK press";
+      break;
+    case 's': {
+      pk_screen_t l = pk_ui_screen_state();
+      snprintf(out, sizeof out, "STATE %s %s", pk_ui_screen_name(),
+               l == PK_SCREEN_ON ? "on" : l == PK_SCREEN_DIM ? "dim" : "off");
+      answer = out;
+      break;
+    }
+    case 't':
+      finger.on = true, finger.c = c, finger.start = now;
+      pk_ui_touch(true, c.x0, c.y0, now);
+      return false;
+  }
+  return true;
+}
+
+static void debug_answer(void) {
+  if (answer) printf("%s\n", answer), fflush(stdout), answer = NULL;
+}
+#else
+static void console_init(void) {}
+#endif
 
 // ---------------------------------------------------------------- saving power (docs/power.md)
 
@@ -601,7 +702,6 @@ void app_main(void) {
   sounds = xQueueCreate(4, sizeof(pk_sound_t));
   audio_lock = xSemaphoreCreateMutex();
   frame_lock = xSemaphoreCreateMutex();
-  opens = xQueueCreate(2, 32);
   console_init();
   pm_init();
   xTaskCreatePinnedToCore(sound_task, "sound", 4096, NULL, 5, NULL, 1);
@@ -631,8 +731,13 @@ void app_main(void) {
   uint32_t last_tick = 0;
   for (bool first = true;; first = false) {
     uint32_t now = now_ms();
+#if POCKON_DEBUG
+    bool real_touch = debug_step(now);  // a command's finger, while it is down, stands for the real one
+#else
+    bool real_touch = true;
+#endif
     // With the screen off the touch is not read (this board has no touch interrupt): a button lights it.
-    if (!screen_dark) {
+    if (!screen_dark && real_touch) {
       int x = 0, y = 0;
       bool down = touch_read(&x, &y);
       pk_ui_touch(down, x, y, now);
@@ -650,11 +755,12 @@ void app_main(void) {
     if (boot && !boot_was) pk_ui_button(PK_BTN_HOME, now);
     boot_was = boot;
 
-    char name[32];
-    if (xQueueReceive(opens, name, 0) && !pk_ui_open(name, now)) printf("UI open: no screen \"%s\"\n", name);
     if (now - last_bat >= 5000) battery_update(), last_bat = now;
     // Dark, the core is asked once a second (its clocks, news from the service); a button is seen within 50 ms.
     bool tick = !screen_dark || now - last_tick >= 1000 || pwr_down || boot;
+#if POCKON_DEBUG
+    tick = tick || finger.on || answer;  // a command is seen at once, dark or not
+#endif
     if (tick) last_tick = now;
     if (tick && (pk_ui_tick(now) || first) && !screen_dark) {
       fast(true);
@@ -669,6 +775,9 @@ void app_main(void) {
       if (rows > 120)  // big changes only: a new screen
         printf("UI frame: draw %lld us, %d rows sent in %lld us\n", t1 - t0, rows, esp_timer_get_time() - t1);
     }
+#if POCKON_DEBUG
+    debug_answer();
+#endif
     vTaskDelay(pdMS_TO_TICKS(screen_dark ? 50 : 15));
   }
 }

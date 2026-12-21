@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Takes a screenshot of a gadget running bench/ui, over its USB cable.
+"""Takes a screenshot of a gadget running a debug build of bench/ui, over its USB cable.
+
+bench/tools/pockon.py does taps, drags and the buttons too.
 
 Sends "shot" on the serial port and reads back "SHOT <w> <h>", the RGB565 pixels in base64 lines and "SHOT END".
 Writes a PNG (with ImageMagick) or, without it, a PPM. Each pixel stays one pixel; --scale doubles them, unsmoothed.
@@ -25,9 +27,23 @@ def read_shot(port, screen=None, timeout=20):
     s.rts = False
     s.dtr = False
     s.reset_input_buffer()
-    if screen:
+    if screen:  # answered "OK open" once the screen is on the panel
         s.write(f"open {screen}\n".encode())
-        time.sleep(0.4)
+        end = time.time() + 5
+        while time.time() < end:
+            got = s.readline().decode(errors="replace").strip()
+            if got.startswith("ERR"):
+                sys.exit(got[4:])
+            if got.startswith("OK"):
+                break
+    try:
+        return shot_on(s, timeout)
+    finally:
+        s.close()
+
+
+def shot_on(s, timeout=20):
+    """Asks an open port for a screenshot; returns the RGB565 bytes and (width, height)."""
     s.write(b"shot\n")
     end, size, lines = time.time() + timeout, None, []
     while time.time() < end:
@@ -39,9 +55,8 @@ def read_shot(port, screen=None, timeout=20):
             size, lines = (w, h), []
         elif size and line:
             lines.append(line)
-    s.close()
     if not size:
-        sys.exit("No answer: is bench/ui running on the gadget, and the port right?")
+        sys.exit("No answer: is a debug build of bench/ui running on the gadget, and the port right?")
     raw = base64.b64decode("".join(lines))
     if len(raw) != size[0] * size[1] * 2:
         sys.exit(f"Incomplete picture: {len(raw)} of {size[0] * size[1] * 2} bytes. Try again.")
@@ -56,15 +71,18 @@ def main():
     ap.add_argument("--open", help="open this screen first (home, apps1, settings, wifi, ...)")
     a = ap.parse_args()
     raw, (w, h) = read_shot(a.port, a.open)
-    ppm = rgb565_to_ppm(raw, w, h)
-    if a.out.suffix.lower() == ".ppm" or not shutil.which("magick"):
-        out = a.out.with_suffix(".ppm")
+    print(write_image(rgb565_to_ppm(raw, w, h), a.out, a.scale))
+
+
+def write_image(ppm, out, scale=1):
+    """Writes the picture as a PNG with ImageMagick, or as a PPM without it; returns the path written."""
+    if out.suffix.lower() == ".ppm" or not shutil.which("magick"):
+        out = out.with_suffix(".ppm")
         out.write_bytes(ppm)
     else:
-        out = a.out
-        subprocess.run(["magick", "ppm:-", "-filter", "point", "-resize", f"{a.scale * 100}%", str(out)],
+        subprocess.run(["magick", "ppm:-", "-filter", "point", "-resize", f"{scale * 100}%", str(out)],
                        input=ppm, check=True)
-    print(out)
+    return out
 
 
 if __name__ == "__main__":

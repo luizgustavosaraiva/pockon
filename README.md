@@ -92,6 +92,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [Setup page](docs/setup-page.md) | Wi-Fi by QR code, the page the gadget serves, and the fields plugins add |
 | [Service and dashboard](docs/service.md) | The server and dashboard: login, how they carry the design system, running, testing and deploying |
 | [Saving power](docs/power.md) | Screen time, dozing while reachable, the radio, turning off by itself |
+| [Debug and release builds](docs/debug.md) | Driving a gadget over USB (screenshots, taps, drags, buttons), and what releases leave out |
 | [Updates over the internet](docs/updates.md) | Releases from a tag, how a gadget downloads, checks and goes back by itself |
 | [Roadmap](docs/roadmap.md) | What comes next: core screens, Wi-Fi by QR, updates over the internet, AI limits |
 | [Decisions](docs/decisions.md) | What was decided, when and why |

@@ -32,6 +32,7 @@ jobs:
       - name: Build
         env:
           POCKON_VERSION: ${{ steps.version.outputs.version }}
+          POCKON_BUILD: release  # no debug console in what people install (docs/debug.md)
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
           mkdir -p "$RUNNER_TEMP/out"
