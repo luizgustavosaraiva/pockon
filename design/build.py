@@ -342,6 +342,26 @@ def scr_updating():
     return s
 
 
+def option_screen(title, icon, value, count, index):
+    """A time picked from a few: the Brilho layout, one segment per choice (gadget/src/ui.c option_screen)."""
+    s = Svg(W, W)
+    title_bar(s, title)
+    s.pixels(icons.SYSTEM[icon], W // 2 - 27, 50, 6, C["yellow"])
+    s.ptext(value, W // 2, 108, 4, C["paper"], "middle")
+    segments(s, MARGIN, 150, W - 2 * MARGIN, count, index + 1)
+    button(s, MARGIN, 171, 102, None, "secondary", icon="minus")
+    button(s, W - MARGIN - 102, 171, 102, None, "secondary", icon="plus")
+    return s
+
+
+def scr_screen_time():
+    return option_screen("TELA APAGA", "sleep", "30 S", 6, 1)
+
+
+def scr_auto_off():
+    return option_screen("DESLIGAMENTO", "timer", "5 MIN", 5, 0)
+
+
 def limit_row(s, y, name, used, reset, color):
     s.text(name, MARGIN, y + 14, 15, C["paper"], 600)
     s.text(f"{used}%", W - MARGIN, y + 14, 15, C["paper"], 650, "end")  # the colour lives in the bar
@@ -375,7 +395,8 @@ SCREENS = [
     ("11-approval", "Aprovação", scr_approval), ("12-listening", "Ouvindo", scr_listening),
     ("13-power", "Desligar", scr_power), ("14-toast", "Toast", scr_toast),
     ("15-update-found", "Versão nova", scr_update_found), ("16-updating", "Atualizando", scr_updating),
-    ("17-limits", "Limites da IA", scr_limits),
+    ("17-limits", "Limites da IA", scr_limits), ("18-screen-time", "Tela apaga", scr_screen_time),
+    ("19-auto-off", "Desligamento", scr_auto_off),
 ]
 
 

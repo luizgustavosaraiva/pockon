@@ -27,3 +27,8 @@ CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
 CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
 # The Wi-Fi wakes for the access point's beacons by the slow clock: this oscillator drifts less than the 150 kHz RC.
 CONFIG_RTC_CLK_SRC_INT_8MD256=y
+# Internal RAM, as on the Charm: the Wi-Fi's code leaves the internal RAM for the flash. ESP-IDF keeps it in RAM for
+# the most throughput; the Pockon sends little (status, a firmware now and then), and the RAM goes back to the heap,
+# more than what powering the CPU down in light sleep costs (8.6 KB, for about 650 uA less while dozing).
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n

@@ -108,7 +108,11 @@ Corners are stepped like pixels instead of rounded: 3 px (badge, toggle, toast) 
 ## Screens
 
 Home (clock), two app pages, Settings (two scroll positions), Wi-Fi, Connect by QR, Brightness, Volume, Stopwatch,
-Timer, Pomodoro, Notice, Approval, Listening, Power off, Toast, New version, Updating and AI limits.
+Timer, Pomodoro, Notice, Approval, Listening, Power off, Toast, New version, Updating, AI limits, Screen time and
+Turning off by itself.
+
+- **Picking a time** (Screen time, Turning off by itself): the Brightness layout, the time in pixel type, one
+  segment per choice, minus and plus. See [Saving power](power.md).
 
 - **Navigation:** swipe sideways between Home and the app pages; tap opens; `<` or a swipe from the left edge goes
   back. At most one yellow action per screen.

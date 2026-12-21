@@ -110,7 +110,11 @@ Os cantos são em degrau de pixel, não arredondados: 3 px (selo, interruptor, t
 ## Telas
 
 Início (relógio), duas páginas de apps, Ajustes (duas posições de rolagem), Wi-Fi, Conectar por QR, Brilho, Volume,
-Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Versão nova, Atualizando e Limites da IA.
+Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Versão nova, Atualizando, Limites da IA,
+Tela apaga e Desligamento.
+
+- **Escolher um tempo** (Tela apaga, Desligamento): o layout do Brilho, o tempo em fonte de pixel, um segmento por
+  opção, menos e mais. Veja [Economia de energia](power.pt-BR.md).
 
 - **Navegação:** deslizar para os lados passa entre o Início e as páginas de apps; tocar abre; `<` ou deslizar da
   borda esquerda volta. No máximo uma ação amarela por tela.

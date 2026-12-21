@@ -67,3 +67,17 @@ the gadget lights the screen and rings in under 2 seconds.
   dashboard's request to find the gadget lights the screen in under 2 seconds.
 - On the board: the log prints each change (`UI power: screen off, dozing, radio deep`). The battery numbers go to
   [benchmarks](benchmarks.md) when measured.
+
+## Measured on the Waveshare
+
+| | v0.1.1 | with saving power |
+|---|---|---|
+| Free internal RAM at start | 76,435 bytes | 81,287 bytes |
+| Free internal RAM after joining Wi-Fi | 75,223 bytes | 79,923 bytes |
+| Drawing Ajustes / Início / Sobre | 4.6 / 1.2 / 2.6 ms | 4.8 / 1.3 / 2.6 ms (the same, within noise) |
+| Dims, then off | never | 22 s and 30 s after the last use |
+
+Powering the CPU down in light sleep (`CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP`, about 650 uA less while dozing)
+costs 13.5 KB of internal RAM with its cache restore. The Wi-Fi's code moved from internal RAM to the flash
+(`CONFIG_ESP_WIFI_IRAM_OPT=n`, as on the Charm) gives back more than that. The first frame after start is slower
+(6 ms instead of 1.4 ms) while the cache fills; every frame after it draws as fast as before.

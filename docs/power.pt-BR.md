@@ -67,3 +67,17 @@ encontrar acende a tela e toca em menos de 2 segundos.
   encontrar do painel acende a tela em menos de 2 segundos.
 - Na placa: o log mostra cada mudança (`UI power: screen off, dozing, radio deep`). Os números de bateria vão para os
   [benchmarks](benchmarks.pt-BR.md) quando medidos.
+
+## Medido na Waveshare
+
+| | v0.1.1 | com a economia |
+|---|---|---|
+| RAM interna livre no início | 76.435 bytes | 81.287 bytes |
+| RAM interna livre depois do Wi-Fi | 75.223 bytes | 79.923 bytes |
+| Desenhar Ajustes / Início / Sobre | 4,6 / 1,2 / 2,6 ms | 4,8 / 1,3 / 2,6 ms (o mesmo, dentro da variação) |
+| Escurece, depois apaga | nunca | 22 s e 30 s depois do último uso |
+
+Desligar a CPU no light sleep (`CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP`, cerca de 650 uA a menos cochilando) custa
+13,5 KB de RAM interna com a restauração do cache. Tirar o código do Wi-Fi da RAM interna para a flash
+(`CONFIG_ESP_WIFI_IRAM_OPT=n`, como no Charm) devolve mais do que isso. O primeiro quadro depois de ligar é mais lento
+(6 ms em vez de 1,4 ms) enquanto o cache enche; todo quadro depois desenha tão rápido quanto antes.
