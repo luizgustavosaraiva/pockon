@@ -141,31 +141,6 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
-        "ui": {
-          "description": "The picture the core draws, when the panel is bigger: the firmware shows it scaled up in the middle of the panel (a round one: the biggest square inside the circle). Omitted, the core draws the whole panel.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "width_px",
-            "height_px",
-            "scale"
-          ],
-          "properties": {
-            "width_px": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "height_px": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "scale": {
-              "description": "Panel pixels per core pixel, e.g. 1.3333 for 3 to 4.",
-              "type": "number",
-              "minimum": 1
-            }
-          }
-        },
         "round": {
           "type": "boolean"
         },

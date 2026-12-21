@@ -37,12 +37,12 @@ quadro causado pelo comando está no painel, então um print logo depois já mos
 
 | Comando | Faz | Resposta |
 |---|---|---|
-| `shot` | Envia o que o painel mostra | `SHOT 240 240`, os pixels RGB565 em linhas base64, `SHOT END` |
+| `shot` | Envia o que o painel mostra | `SHOT 466 466`, os pixels RGB565 em linhas base64, `SHOT END` |
 | `open <tela>` | Abre uma tela pelo nome: `home`, `apps1`, `apps2`, `settings`, `wifi`, `wifi-add`, `brightness`, `volume`, `screen-time`, `auto-off`, `cloud`, `update`, `about`, `power`, `stopwatch`, `timer`, `pomodoro`, `notices`, `assistant` | `OK open` ou `ERR no screen <nome>` |
 | `tap <x> <y>` | Um toque curto nesse pixel (0 a 239) | `OK tap` |
 | `drag <x1> <y1> <x2> <y2> [ms]` | Um dedo arrastado de um ponto a outro em `ms` (300 por padrão, de 30 a 5000) | `OK drag` |
 | `press home` / `press back` | O toque curto nos botões BOOT e PWR | `OK press` |
-| `state` | Qual tela está aberta e se está acesa | `STATE settings on` (`on`, `dim` ou `off`) |
+| `state` | Qual tela está aberta e se está acesa | `STATE settings on 466x466` (`on`, `dim` ou `off`) |
 
 Toques e botões seguem o mesmo caminho dos de verdade: com a tela apagada o primeiro só acende, um toque para o som de
 encontrar, e o tempo de tela recomeça. Uma diferença na Waveshare: o chip de toque dela não tem interrupção, então um
@@ -61,7 +61,7 @@ Além dos comandos do console, ela tem `shot <arquivo> [escala]` (PNG, escala 2 
 `swipe left|right` e `wait <ms>`. `--port` escolhe outra porta (padrão `/dev/ttyACM0`). `bench/tools/screenshot.py`
 só tira o print.
 
-As posições para tocar estão nas telas do design system (`design/export/screens/`, 240×240) e no simulador (`sim/`),
+As posições para tocar estão nas telas do design system (`design/export/screens/`, 240×240; `design/export/round/`, 466×466) e no simulador (`sim/`),
 que mostra as mesmas telas no navegador.
 
 ## Adicionando uma placa

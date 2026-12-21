@@ -35,9 +35,10 @@ da Waveshare, `waveshare/esp32_s3_touch_amoled_1_75c` 3.0.1.
 
 ## Como a tela é usada hoje
 
-O core ainda desenha 240 × 240. Esta placa mostra essa imagem 4/3 maior (320 × 320) no meio do círculo, com preto em
-volta (pixel de AMOLED apagado). É um primeiro passo: o core vai passar a desenhar cada tela na resolução dela
-(decisão #41).
+O core desenha nos 466 × 466 do próprio painel, com o layout feito para o círculo e a densidade dele
+([Responsivo](../../../docs/design-system.pt-BR.md#responsivo)). A imagem inteira só caberia na PSRAM, que é lenta,
+então ela é desenhada em faixas de 70 linhas na memória interna: cada faixa sai enquanto a próxima é desenhada. Só
+vão as linhas que mudaram, e delas só as colunas que têm ou tinham algo: o resto é preto, pixel de AMOLED apagado.
 
 ## Como gravar
 
@@ -57,7 +58,7 @@ idf.py -B build-amoled -p /dev/ttyACM0 flash
 | Recurso | Estado |
 |---|---|
 | Ligar, todas as telas do core, som, Wi-Fi | funciona (log e console de debug) |
-| RAM interna livre ao ligar | 80,7 KB; uma tela inteira em 25,7 ms |
+| RAM interna livre ao ligar | 106 KB; uma tela nova em 19 a 34 ms, uma lista rolando a cerca de 31 ms por quadro |
 | Apagar e acender a tela (a imagem inteira volta ao acender); um toque acende | funciona, testado na mão |
 | Toque, BOOT, PWR, desligar e ligar | funciona, testado na mão |
 | Nível da bateria e carga (medidor do AXP2101) | a confirmar com bateria |

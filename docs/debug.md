@@ -36,12 +36,12 @@ the command caused is on the panel, so a screenshot right after shows it.
 
 | Command | Does | Answer |
 |---|---|---|
-| `shot` | Sends what the panel shows | `SHOT 240 240`, the RGB565 pixels in base64 lines, `SHOT END` |
+| `shot` | Sends what the panel shows | `SHOT 466 466`, the RGB565 pixels in base64 lines, `SHOT END` |
 | `open <screen>` | Opens a screen by name: `home`, `apps1`, `apps2`, `settings`, `wifi`, `wifi-add`, `brightness`, `volume`, `screen-time`, `auto-off`, `cloud`, `update`, `about`, `power`, `stopwatch`, `timer`, `pomodoro`, `notices`, `assistant` | `OK open` or `ERR no screen <name>` |
 | `tap <x> <y>` | A short touch at that pixel (0 to 239) | `OK tap` |
 | `drag <x1> <y1> <x2> <y2> [ms]` | A finger moved from one point to another in `ms` (300 by default, 30 to 5000) | `OK drag` |
 | `press home` / `press back` | The BOOT and PWR buttons' short press | `OK press` |
-| `state` | Which screen is shown and whether it is lit | `STATE settings on` (`on`, `dim` or `off`) |
+| `state` | Which screen is shown and whether it is lit | `STATE settings on 466x466` (`on`, `dim` or `off`) |
 
 Touches and buttons go the same way as real ones: with the screen off the first one only lights it, a touch stops the
 ringing, and the screen time starts again. One difference on the Waveshare: its touch chip has no interrupt, so a real
@@ -60,7 +60,7 @@ Besides the console's commands it has `shot <file> [scale]` (PNG, scale 2 double
 `swipe left|right` and `wait <ms>`. `--port` picks another port (default `/dev/ttyACM0`). `bench/tools/screenshot.py`
 takes only a screenshot.
 
-The positions to tap are in the design system's screens (`design/export/screens/`, 240×240) and in the simulator
+The positions to tap are in the design system's screens (`design/export/screens/`, 240×240; `design/export/round/`, 466×466) and in the simulator
 (`sim/`), which shows the same screens in a browser.
 
 ## Adding a board

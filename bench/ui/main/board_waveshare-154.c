@@ -42,8 +42,10 @@ const char *const BOARD_MODEL = "waveshare-154";
 #define BAT_ADC 1        // the cell through a divider by 3
 #define CHG_STAT 3       // low while charging
 #define PWR_HOLD_MS 2500
+#define PANEL 240
 #define BAND_ROWS 24
 
+const pk_panel_t BOARD_PANEL = {.w = PANEL, .h = PANEL, .density = 866, .fonts = &pk_fonts_100};
 const board_audio_t BOARD_AUDIO = {.mclk = 8, .bclk = 9, .ws = 10, .dout = 12, .pa = 7, .pa_voltage = 3.3f};
 
 static esp_lcd_panel_handle_t panel;
@@ -79,15 +81,13 @@ static void backlight_init(void) {
   ESP_ERROR_CHECK(ledc_channel_config(&c));
 }
 
-static void send_rows(int y0, int rows, const uint16_t *src);
-
 i2c_master_bus_handle_t board_init(void) {
   i2c_master_bus_config_t bus = {.i2c_port = I2C_NUM_0, .sda_io_num = I2C_SDA, .scl_io_num = I2C_SCL,
                                  .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7,
                                  .flags.enable_internal_pullup = true};
   ESP_ERROR_CHECK(i2c_new_master_bus(&bus, &i2c));
   spi_bus_config_t sb = {.sclk_io_num = LCD_SCLK, .mosi_io_num = LCD_MOSI, .miso_io_num = -1, .quadwp_io_num = -1,
-                         .quadhd_io_num = -1, .max_transfer_sz = UI_W * BAND_ROWS * sizeof(uint16_t)};
+                         .quadhd_io_num = -1, .max_transfer_sz = PANEL * BAND_ROWS * sizeof(uint16_t)};
   ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &sb, SPI_DMA_CH_AUTO));
   esp_lcd_panel_io_handle_t io;
   esp_lcd_panel_io_spi_config_t io_cfg = {.dc_gpio_num = LCD_DC, .cs_gpio_num = LCD_CS, .pclk_hz = 40 * 1000 * 1000,
@@ -101,26 +101,29 @@ i2c_master_bus_handle_t board_init(void) {
   ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
   ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
   ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, true));
-  band = heap_caps_malloc(UI_W * BAND_ROWS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  band = heap_caps_malloc(PANEL * BAND_ROWS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
   assert(band);
-  static const uint16_t black[UI_W * 8];
-  for (int y = 0; y < UI_H; y += 8) send_rows(y, 8, black);
+  static const uint16_t black[PANEL * 8];
+  for (int y = 0; y < PANEL; y += 8) board_send(black, y, 8, 0, PANEL);
   ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
   backlight_init();
   return i2c;
 }
 
-static void send_rows(int y0, int rows, const uint16_t *src) {
-  while (rows > 0) {
-    int n = rows < BAND_ROWS ? rows : BAND_ROWS;
-    for (int i = 0; i < n * UI_W; i++) band[i] = (uint16_t)(src[i] << 8 | src[i] >> 8);  // the panel wants big-endian
-    ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel, 0, y0, UI_W, y0 + n, band));
+void board_send(const uint16_t *px, int y0, int rows, int x0, int x1) {
+  for (int w = x1 - x0; rows > 0;) {
+    int n = PANEL * BAND_ROWS / w < rows ? PANEL * BAND_ROWS / w : rows;
+    uint16_t *out = band;
+    for (int y = 0; y < n; y++)
+      for (int x = x0; x < x1; x++) {
+        uint16_t c = px[y * PANEL + x];
+        *out++ = (uint16_t)(c << 8 | c >> 8);  // the panel wants big-endian
+      }
+    ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel, x0, y0, x1, y0 + n, band));
     xSemaphoreTake(sent, portMAX_DELAY);
-    y0 += n, rows -= n, src += n * UI_W;
+    y0 += n, rows -= n, px += n * PANEL;
   }
 }
-
-void board_send(const uint16_t *picture, int y0, int rows) { send_rows(y0, rows, picture + y0 * UI_W); }
 
 // The eye sees light about as the square of the duty: 10 % reads dim but readable, 100 % is full. 0 is dark (the
 // screen off); anything else keeps a little light.

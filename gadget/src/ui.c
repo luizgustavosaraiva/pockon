@@ -1,17 +1,29 @@
-// Pockon's screens. Layout numbers come from design/build.py: change them there first, then here.
+// Pockon's screens. Layout numbers come from design/build.py (square) and design/round.py (round): change them there
+// first, then here. They are written for the reference screen (240 x 240 at 8.66 px/mm) and pass through P() and D()
+// (pockon/layout.h), so one code draws every board at its own resolution; ALT() picks between the two shapes.
 #include "pockon/ui.h"
 
 #include <stdio.h>
 #include <string.h>
 
-#define W 240
-#define MARGIN 12
-#define GAP 12
-#define ROW_H 62
-#define ROW_STEP 66
-#define LIST_Y 40
-#define TOUCH_SLOP 12  // px a finger may move and still tap
-#define SWIPE_MIN 40
+static pk_panel_t L;  // the board's screen
+#define W L.w
+#define H L.h
+#define P(n) pk_px(&L, n)
+#define D(n) pk_dot(&L, n)
+#define FONT(style) L.fonts->f##style
+#define ALT(square, round_) (L.round ? (round_) : (square))
+#define ICON 9  // a system icon's side, in dots
+
+#define MARGIN P(12)
+#define GAP P(12)
+#define ROW_H P(62)
+#define ROW_STEP ALT(P(66), P(68))
+#define LIST_Y ALT(P(40), P(74))
+#define TOUCH_SLOP P(12)  // px a finger may move and still tap
+#define SWIPE_MIN P(40)
+#define TOUCH P(61)  // the smallest target, 7 mm
+#define PAGES ALT(3, 2)   // Home and the app pages: a round screen shows every app on one
 
 #define C(name) pk_palette[PK_##name]
 
@@ -30,7 +42,7 @@ typedef enum { INFO_ASSISTANT, INFO_ALARM, INFO_REMINDERS } info_t;
 
 static const pk_ui_host_t *host;
 static screen_t screen = S_PAGER, stack[6];
-static int depth, page;  // pager page: 0 Home, 1 and 2 the apps
+static int depth, page;  // pager page: 0 Home, then the apps
 static info_t info;
 static char net_pick[33];  // the saved network a Wi-Fi row opened
 static int brightness = 70, volume = 60;
@@ -50,7 +62,9 @@ static void opt_words(char *out, size_t n, int secs);
 static target_t targets[24];
 static int ntargets, pressed = -1;
 
-static struct { bool down, moved, scrolling; int x0, y0, x, y, scroll0; uint32_t t0; } touch;
+static struct { bool down, moved, scrolling, held; int x0, y0, x, y, scroll0; uint32_t t0; } touch;
+// Holding - or + repeats it, faster and faster: the next repeat, and how many so far (see hold_step).
+static struct { uint32_t next; int count; } hold;
 static int scroll, scroll_max;  // Settings list offset, px
 
 static struct { char text[40]; const char *icon; uint32_t until; } toast;
@@ -85,7 +99,10 @@ static void leaving(screen_t s) {
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(false);
 }
 
+static void hold_save(void);
+
 static void go(screen_t s) {
+  hold_save();
   if (depth < (int)(sizeof stack / sizeof stack[0])) stack[depth++] = screen;
   screen = s, scroll = 0, pressed = -1;
   entering(s);
@@ -101,6 +118,7 @@ static bool message_holds(void) {
 }
 
 static void back(void) {
+  hold_save();
   pressed = -1;
   if (message_holds()) return;
   if (depth) leaving(screen), screen = stack[--depth];
@@ -109,6 +127,7 @@ static void back(void) {
 }
 
 static void home(void) {
+  hold_save();
   if (message_holds()) return;
   leaving(screen);
   depth = 0, screen = S_PAGER, page = 0, pressed = -1;
@@ -179,37 +198,75 @@ static void fmt_mmss(char *out, size_t n, uint32_t ms, bool round_up) {
   snprintf(out, n, "%02u:%02u", (unsigned)(s / 60 % 100), (unsigned)(s % 60));
 }
 
+// Pixel art centered across.
+static void art_mid(pk_fb_t *fb, const pk_art_t *art, int y, int dot, uint16_t color) {
+  if (art) pk_art(fb, art, W / 2 - art->w * dot / 2, y, dot, color);
+}
+
+static const char *battery_icon(const pk_ui_status_t *st) {
+  return st->charging ? "battery-charging" : st->battery < 0 ? NULL : st->battery <= 15 ? "battery-low"
+         : st->battery <= 60 ? "battery-half" : "battery-full";
+}
+
+static const char *wifi_icon(const pk_ui_status_t *st) {
+  return st->wifi == PK_WIFI_CONNECTED ? "wifi" : st->wifi == PK_WIFI_CONNECTING ? "wifi-searching" : "wifi-off";
+}
+
+// A newer version is out: the update icon, in yellow, until it is installed (Ajustes › Atualizar).
+// Not for a version that already failed to start here: Ajustes › Atualizar says so and offers to try again.
+static bool update_news(const pk_ui_status_t *st) {
+  bool tried = !strcmp(st->cloud.rolled_back, st->cloud.update_version);
+  return (st->cloud.update == PK_UPDATE_AVAILABLE && !tried) || st->cloud.update == PK_UPDATE_DOWNLOADING;
+}
+
 static void status_bar(pk_fb_t *fb, const pk_ui_status_t *st) {
+  const char *bat = battery_icon(st);
+  int side = ICON * D(2);
+  if (L.round) {  // the circle has no corners: the icons alone, centered (the clock below has the time)
+    int n = 1 + (bat != NULL) + update_news(st), x = W / 2 - (n * side + (n - 1) * P(10)) / 2, y = P(34);
+    if (update_news(st)) pk_art(fb, pk_icon("update"), x, y, D(2), C(YELLOW)), x += side + P(10);
+    pk_art(fb, pk_icon(wifi_icon(st)), x, y, D(2), C(PAPER)), x += side + P(10);
+    if (bat) pk_art(fb, pk_icon(bat), x, y, D(2), C(PAPER));
+    return;
+  }
   char t[8];
   if (st->time_ok) snprintf(t, sizeof t, "%02d:%02d", st->hour, st->min);
   else snprintf(t, sizeof t, "--:--");
-  pk_ptext(fb, t, MARGIN, 6, 2, C(PAPER), PK_LEFT);
-  int x = W - MARGIN - 18;
-  const char *bat = st->charging ? "battery-charging"
-                    : st->battery < 0 ? NULL
-                    : st->battery <= 15 ? "battery-low"
-                    : st->battery <= 60 ? "battery-half" : "battery-full";
-  if (bat) pk_art(fb, pk_icon(bat), x, 3, 2, C(PAPER)), x -= 22;
-  const char *wifi = st->wifi == PK_WIFI_CONNECTED ? "wifi" : st->wifi == PK_WIFI_CONNECTING ? "wifi-searching"
-                                                                                            : "wifi-off";
-  pk_art(fb, pk_icon(wifi), x, 3, 2, C(PAPER));
-  // A newer version is out: the update icon, in yellow, until it is installed (Ajustes › Atualizar).
-  // Not for a version that already failed to start here: Ajustes › Atualizar says so and offers to try again.
-  bool tried = !strcmp(st->cloud.rolled_back, st->cloud.update_version);
-  if ((st->cloud.update == PK_UPDATE_AVAILABLE && !tried) || st->cloud.update == PK_UPDATE_DOWNLOADING)
-    pk_art(fb, pk_icon("update"), x - 22, 3, 2, C(YELLOW));
+  pk_ptext(fb, t, MARGIN, P(6), D(2), C(PAPER), PK_LEFT);
+  int x = W - MARGIN - side;
+  if (bat) pk_art(fb, pk_icon(bat), x, P(3), D(2), C(PAPER)), x -= side + P(4);
+  pk_art(fb, pk_icon(wifi_icon(st)), x, P(3), D(2), C(PAPER));
+  if (update_news(st)) pk_art(fb, pk_icon("update"), x - side - P(4), P(3), D(2), C(YELLOW));
 }
 
+// Square: back on the left, the title in the middle, an action on the right. Round: back at the top, in the middle,
+// and the title under it. Drawn after a list, it covers the rows that went under it.
 static void title_bar(pk_fb_t *fb, const char *title, bool with_back, const char *right) {
+  if (L.round) {
+    pk_rect(fb, 0, 0, W, P(70), C(BLACK));
+    if (with_back) {
+      // centered by its ink, not by its grid
+      const pk_art_t *a = pk_icon("back");
+      int c0 = a->w, c1 = 0;
+      for (int i = 0; i < a->h; i++)
+        for (int c = 0; c < a->w; c++)
+          if (a->rows[i][c] != '.') c0 = c < c0 ? c : c0, c1 = c > c1 ? c : c1;
+      pk_art(fb, a, W / 2 - (c0 + c1 + 1) * D(2) / 2, P(20), D(2), C(PAPER));
+      target(W / 2 - P(60), 0, P(120), P(68), A_BACK, 0);
+    }
+    pk_ptext(fb, title, W / 2, P(50), D(2), C(PAPER), PK_CENTER);
+    return;
+  }
+  int side = ICON * D(3);
   pk_rect(fb, 0, 0, W, LIST_Y, C(BLACK));
   if (with_back) {
-    pk_art(fb, pk_icon("back"), 6, 7, 3, C(PAPER));
-    target(0, 0, 61, 40, A_BACK, 0);
+    pk_art(fb, pk_icon("back"), P(6), P(7), D(3), C(PAPER));
+    target(0, 0, TOUCH, LIST_Y, A_BACK, 0);
   }
-  pk_ptext(fb, title, W / 2, 13, 2, C(PAPER), PK_CENTER);
+  pk_ptext(fb, title, W / 2, P(13), D(2), C(PAPER), PK_CENTER);
   if (right) {
-    pk_art(fb, pk_icon(right), W - 6 - 27, 7, 3, C(PAPER));
-    target(W - 61, 0, 61, 40, A_BACK, 0);
+    pk_art(fb, pk_icon(right), W - P(6) - side, P(7), D(3), C(PAPER));
+    target(W - TOUCH, 0, TOUCH, LIST_Y, A_BACK, 0);
   }
 }
 
@@ -217,15 +274,39 @@ typedef enum { B_PRIMARY, B_SECONDARY, B_DANGER, B_DISABLED } bkind_t;
 
 static void button(pk_fb_t *fb, int x, int y, int w, const char *label, bkind_t kind, const char *icon,
                    action_t act, int arg) {
-  int h = 61;
+  int h = TOUCH, side = ICON * D(3);
   uint16_t bg = kind == B_PRIMARY ? C(YELLOW) : kind == B_DANGER ? C(RED) : C(GRAPHITE);
   uint16_t fg = kind == B_PRIMARY ? C(LEAD) : kind == B_DISABLED ? C(DIM) : C(PAPER);
   if (is_pressed(x, y) && kind != B_DISABLED) bg = kind == B_SECONDARY ? C(RAISED) : C(SILVER);
   pk_notched(fb, x, y, w, h, bg, 6);
-  if (icon && !label) pk_art(fb, pk_icon(icon), x + (w - 27) / 2, y + (h - 27) / 2, 3, fg);
-  else pk_text(fb, label, x + w / 2, y + h / 2 + 7, kind == B_DANGER ? &pk_font_19_650 : &pk_font_18_650, fg,
-               PK_CENTER);
+  if (icon && !label) pk_art(fb, pk_icon(icon), x + (w - side) / 2, y + (h - side) / 2, D(3), fg);
+  else pk_text(fb, label, x + w / 2, y + h / 2 + P(7), kind == B_DANGER ? FONT(19_650) : FONT(18_650), fg, PK_CENTER);
   if (kind != B_DISABLED) target(x, y, w, h, act, arg);
+}
+
+// Where the buttons at the bottom go: the whole width on a square screen, the chord on a round one (`inset`: further
+// in, clear of a ring).
+#define BUTTONS_Y ALT(P(167), P(256))
+typedef struct { const char *label; bkind_t kind; action_t act; int arg; } btn_t;
+
+static int half_width(int inset) {
+  int x, w;
+  pk_span(&L, BUTTONS_Y, BUTTONS_Y + TOUCH, ALT(0, inset), &x, &w);
+  return (w - GAP) / 2;
+}
+
+static void pair_in(pk_fb_t *fb, btn_t left, btn_t right, int inset) {
+  int x, w, bw = half_width(inset);
+  pk_span(&L, BUTTONS_Y, BUTTONS_Y + TOUCH, ALT(0, inset), &x, &w);
+  button(fb, x, BUTTONS_Y, bw, left.label, left.kind, NULL, left.act, left.arg);
+  button(fb, x + w - bw, BUTTONS_Y, bw, right.label, right.kind, NULL, right.act, right.arg);
+}
+
+static void pair(pk_fb_t *fb, btn_t left, btn_t right) { pair_in(fb, left, right, P(4)); }
+
+static int one_width(void) { return ALT(W - 2 * MARGIN, P(190)); }
+static void one(pk_fb_t *fb, const char *label, bkind_t kind, action_t act, int arg) {
+  button(fb, W / 2 - one_width() / 2, BUTTONS_Y, one_width(), label, kind, NULL, act, arg);
 }
 
 // The text cut to `width`, ending in "…" when it does not fit whole.
@@ -243,37 +324,63 @@ static const char *fit(char *out, size_t n, const char *s, const pk_font_t *f, i
 }
 
 static void toggle(pk_fb_t *fb, int x, int y, bool on) {
-  pk_notched(fb, x, y, 44, 24, on ? C(YELLOW) : C(RAISED), 3);
-  pk_rect(fb, x + (on ? 24 : 4), y + 4, 16, 16, on ? C(LEAD) : C(DIM));
+  pk_notched(fb, x, y, P(44), P(24), on ? C(YELLOW) : C(RAISED), 3);
+  pk_rect(fb, x + P(on ? 24 : 4), y + P(4), P(16), P(16), on ? C(LEAD) : C(DIM));
+}
+
+// Where a row of a list goes at the height y. On a round screen it is as wide as the circle there; one leaving at the
+// top or the bottom keeps a width that still reads, until its middle no longer has it: then false, it is not shown.
+static bool row_place(int y, int *x, int *w) {
+  pk_span(&L, y, y + ROW_H, ALT(0, P(8)), x, w);
+  if (!L.round || *w >= P(130)) return true;
+  pk_span(&L, y + ROW_H / 2, y + ROW_H / 2 + P(12), 0, x, w);
+  if (*w < P(130)) return false;
+  *w = P(130), *x = W / 2 - *w / 2;
+  return true;
+}
+
+// A row's plate and icon; returns where its words start.
+static int row_plate(pk_fb_t *fb, int x, int y, int w, const char *icon, uint16_t icon_color) {
+  pk_notched(fb, x, y, w, ROW_H, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
+  if (!icon) return x + P(12);
+  pk_art(fb, pk_icon(icon), x + P(12), y + (ROW_H - ICON * D(3)) / 2, D(3), icon_color);
+  return x + P(24) + ICON * D(3);
+}
+
+#define ROW_BASE(y) ((y) + ROW_H / 2 + P(6))  // the baseline of a row's words
+
+static void row_in(pk_fb_t *fb, int y, const char *label, uint16_t label_color, const char *icon, uint16_t icon_color,
+                   const char *value, uint16_t value_color, bool chevron, action_t act, int arg) {
+  int x0, w;
+  if (!row_place(y, &x0, &w)) return;
+  int x = row_plate(fb, x0, y, w, icon, icon_color), right = x0 + w - P(12), side = ICON * D(2);
+  if (w < P(190)) chevron = false;  // a short row keeps the room for its name
+  if (chevron) pk_art(fb, pk_icon("next"), right - side, y + (ROW_H - side) / 2, D(2), C(DIM)), right -= side + P(6);
+  // The label keeps its words; the value takes what is left, cut with "…" when it is longer.
+  char lb[64], vb[64];
+  const char *l = fit(lb, sizeof lb, label, FONT(17_600), right - x);
+  int lw = pk_text_width(l, FONT(17_600));
+  pk_text(fb, l, x, ROW_BASE(y), FONT(17_600), label_color, PK_LEFT);
+  if (value && right - x - lw - P(12) > P(16))
+    pk_text(fb, fit(vb, sizeof vb, value, FONT(15_500), right - x - lw - P(12)), right, ROW_BASE(y), FONT(15_500),
+            value_color, PK_RIGHT);
+  if (act) target(x0, y, w, ROW_H, act, arg);
 }
 
 static void row(pk_fb_t *fb, int y, const char *label, const char *icon, const char *value, uint16_t value_color,
                 bool chevron, action_t act, int arg) {
-  pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, is_pressed(MARGIN, y) ? C(RAISED) : C(GRAPHITE), 6);
-  int x = MARGIN + 12;
-  if (icon) pk_art(fb, pk_icon(icon), x, y + (ROW_H - 27) / 2, 3, C(PAPER)), x += 39;
-  int right = W - MARGIN - 12;
-  if (chevron) pk_art(fb, pk_icon("next"), right - 18, y + (ROW_H - 18) / 2, 2, C(DIM)), right -= 24;
-  // The label keeps its words; the value takes what is left, cut with "…" when it is longer.
-  char lb[64], vb[64];
-  const char *l = fit(lb, sizeof lb, label, &pk_font_17_600, right - x);
-  int lw = pk_text_width(l, &pk_font_17_600);
-  pk_text(fb, l, x, y + ROW_H / 2 + 6, &pk_font_17_600, C(PAPER), PK_LEFT);
-  if (value && right - x - lw - 12 > 16)
-    pk_text(fb, fit(vb, sizeof vb, value, &pk_font_15_500, right - x - lw - 12), right, y + ROW_H / 2 + 6,
-            &pk_font_15_500, value_color, PK_RIGHT);
-  if (act) target(MARGIN, y, W - 2 * MARGIN, ROW_H, act, arg);
+  row_in(fb, y, label, C(PAPER), icon, C(PAPER), value, value_color, chevron, act, arg);
 }
 
 static void row_toggle(pk_fb_t *fb, int y, const char *label, const char *icon, bool on, action_t act) {
-  pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, is_pressed(MARGIN, y) ? C(RAISED) : C(GRAPHITE), 6);
-  int x = MARGIN + 12, right = W - MARGIN - 12 - 44 - 12;  // the label stops before the toggle
-  if (icon) pk_art(fb, pk_icon(icon), x, y + (ROW_H - 27) / 2, 3, C(PAPER)), x += 39;
-  char lb[64];
-  pk_text(fb, fit(lb, sizeof lb, label, &pk_font_17_600, right - x), x, y + ROW_H / 2 + 6, &pk_font_17_600, C(PAPER),
+  int x0, w;
+  if (!row_place(y, &x0, &w)) return;
+  int x = row_plate(fb, x0, y, w, icon, C(PAPER)), knob = x0 + w - P(12) - P(44);
+  char lb[64];  // the label stops before the toggle
+  pk_text(fb, fit(lb, sizeof lb, label, FONT(17_600), knob - P(12) - x), x, ROW_BASE(y), FONT(17_600), C(PAPER),
           PK_LEFT);
-  toggle(fb, W - MARGIN - 12 - 44, y + (ROW_H - 24) / 2, on);
-  target(MARGIN, y, W - 2 * MARGIN, ROW_H, act, 0);
+  toggle(fb, knob, y + (ROW_H - P(24)) / 2, on);
+  target(x0, y, w, ROW_H, act, 0);
 }
 
 static void segments(pk_fb_t *fb, int x, int y, int w, int count, int filled, uint16_t color, int h, int gap) {
@@ -283,9 +390,44 @@ static void segments(pk_fb_t *fb, int x, int y, int w, int count, int filled, ui
   }
 }
 
-static void page_dots(pk_fb_t *fb, int n, int active) {
-  int x = W / 2 - (n * 6 + (n - 1) * 6) / 2;
-  for (int i = 0; i < n; i++) pk_rect(fb, x + i * 12, 228, 6, 6, i == active ? C(PAPER) : C(RAISED));
+// A level on a round screen: `n` square blocks along the edge, `edge` px from it, from the angle `start` (degrees, 0
+// at the right, clockwise) over `sweep`; the ones from `on0` to `on1` lit. The blocks stay upright, as pixel art.
+static void ring(pk_fb_t *fb, int n, int on0, int on1, uint16_t color, float start, float sweep, int block, int edge) {
+  float r = (W < H ? W : H) / 2 - edge - block / 2.0f, step = sweep / (sweep < 360 ? n - 1 : n);
+  for (int i = 0; i < n; i++) {
+    float a = (start + step * i) * 0.017453293f;
+    int x = (int)lroundf(W / 2 + r * cosf(a) - block / 2.0f), y = (int)lroundf(H / 2 + r * sinf(a) - block / 2.0f);
+    pk_rect(fb, x, y, block, block, i >= on0 && i < on1 ? color : C(RAISED));
+  }
+}
+
+#define RING_BLOCKS 40    // over 270 degrees, open at the bottom
+#define RING_START 135
+#define RING_SWEEP 270
+
+// How far something is, `on` parts of `of`: a bar at `y` with that many segments, or the ring.
+static void progress(pk_fb_t *fb, int y, int on, int of, uint16_t color, int gap) {
+  if (L.round)
+    ring(fb, RING_BLOCKS, 0, (on * RING_BLOCKS + of / 2) / of, color, RING_START, RING_SWEEP, 3 * D(3), P(6));
+  else segments(fb, MARGIN, y, W - 2 * MARGIN, of, on, color, P(12), gap);
+}
+
+// One of `n` choices, the chosen and the ones before it lit: a segment each, or an arc each.
+static void choices(pk_fb_t *fb, int y, int index, int n) {
+  if (!L.round) {
+    segments(fb, MARGIN, y, W - 2 * MARGIN, n, index + 1, C(YELLOW), P(12), P(3));
+    return;
+  }
+  const float gap = 14;  // degrees between arcs, clearly more than between blocks
+  float sweep = (RING_SWEEP - (n - 1) * gap) / n;
+  int per = RING_BLOCKS / n - 1;
+  for (int i = 0; i < n; i++)
+    ring(fb, per, 0, i <= index ? per : 0, C(YELLOW), RING_START + i * (sweep + gap), sweep, 3 * D(3), P(6));
+}
+
+static void page_dots(pk_fb_t *fb, int n, int active, int y) {
+  int d = P(6), x = W / 2 - (n * d + (n - 1) * d) / 2;
+  for (int i = 0; i < n; i++) pk_rect(fb, x + i * 2 * d, y, d, d, i == active ? C(PAPER) : C(RAISED));
 }
 
 static void big_time(pk_fb_t *fb, const char *text, int y, int dot, uint16_t color, const char *small) {
@@ -340,7 +482,7 @@ static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk
     }
     memcpy(line, s, fitlen), line[fitlen] = 0;
     int base = y + lines * step;
-    if (fb && base - step + 4 >= top && base + 5 <= bottom)
+    if (fb && base - step + P(4) >= top && base + P(5) <= bottom)
       pk_text(fb, line, anchor == PK_CENTER ? x + width / 2 : x, base, f, color, anchor);
     lines++;
     s += fitlen;
@@ -349,12 +491,27 @@ static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk
   return lines;
 }
 
+// Centered words between the heights y - 14 and y + `lines` * step, as wide as the screen is there.
+static int wrapped_mid(pk_fb_t *fb, const char *s, int y, int lines, const pk_font_t *f, uint16_t color, int step) {
+  int x, w;
+  pk_span(&L, y - P(14), y + lines * step, 0, &x, &w);
+  return wrapped(fb, s, x, y, w, f, color, step, PK_CENTER);
+}
+
+// The part of a list on screen: a bar in the right margin, or a short arc on the edge.
 static void scrollbar(pk_fb_t *fb, int y, int h, int offset, int content) {
   if (content <= h) return;
-  pk_rect(fb, W - 6, y, 3, h, C(RAISED));
+  if (L.round) {
+    int n = 10, shown = (n * h + content / 2) / content;
+    if (shown < 3) shown = 3;
+    int at = ((n - shown) * offset + (content - h) / 2) / (content - h);
+    ring(fb, n, at, at + shown, C(SILVER), -24, 48, D(3) + 2, P(4));
+    return;
+  }
+  pk_rect(fb, W - P(6), y, P(3), h, C(RAISED));
   int th = h * h / content;
-  if (th < 12) th = 12;
-  pk_rect(fb, W - 6, y + (h - th) * offset / (content - h), 3, th, C(SILVER));
+  if (th < P(12)) th = P(12);
+  pk_rect(fb, W - P(6), y + (h - th) * offset / (content - h), P(3), th, C(SILVER));
 }
 
 // ---------------------------------------------------------------- screens
@@ -381,29 +538,32 @@ static void running_card(pk_fb_t *fb, uint32_t now) {
   } else {
     return;
   }
-  int y = 150;
-  pk_notched(fb, MARGIN, y, W - 2 * MARGIN, 62, is_pressed(MARGIN, y) ? C(RAISED) : C(GRAPHITE), 6);
-  target(MARGIN, y, W - 2 * MARGIN - 61, 62, A_OPEN, opens);
-  pk_art(fb, pk_app(art), MARGIN + 10, y + 7, 3, C(PAPER));
-  pk_text(fb, label, MARGIN + 70, y + 26, &pk_font_15_500, C(SILVER), PK_LEFT);
-  pk_ptext(fb, t, MARGIN + 70, y + 36, 2, color, PK_LEFT);
-  pk_art(fb, pk_icon(paused ? "play" : "pause"), W - MARGIN - 39, y + 17, 3, C(PAPER));
-  target(W - MARGIN - 61, y, 61, 62, A_CARD, opens);
+  int x, w, y = ALT(P(150), P(214)), h = ALT(P(62), P(66)), side = ICON * D(3);
+  pk_span(&L, y, y + h, ALT(0, P(22)), &x, &w);
+  pk_notched(fb, x, y, w, h, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
+  target(x, y, w - TOUCH, h, A_OPEN, opens);
+  pk_art(fb, pk_app(art), x + ALT(P(10), P(14)), y + (h - 16 * D(3)) / 2, D(3), C(PAPER));
+  int tx = x + ALT(P(70), P(82));
+  pk_text(fb, label, tx, y + ALT(P(26), P(28)), FONT(15_500), C(SILVER), PK_LEFT);
+  pk_ptext(fb, t, tx, y + ALT(P(36), P(38)), D(2), color, PK_LEFT);
+  pk_art(fb, pk_icon(paused ? "play" : "pause"), x + w - ALT(P(12), P(18)) - side, y + (h - side) / 2, D(3), C(PAPER));
+  target(x + w - TOUCH, y, TOUCH, h, A_CARD, opens);
 }
 
 static void scr_home(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   status_bar(fb, st);
+  int y = ALT(P(52), P(84)), dot = ALT(P(7), P(11)), date = ALT(P(126), P(188));
   if (st->time_ok) {
     char t[8], d[40];
     snprintf(t, sizeof t, "%02d:%02d", st->hour, st->min);
-    big_time(fb, t, 52, 7, C(PAPER), NULL);
+    big_time(fb, t, y, dot, C(PAPER), NULL);
     snprintf(d, sizeof d, "%s, %d de %s", WDAY[st->wday % 7], st->mday, MONTH[st->mon % 12]);
-    pk_text(fb, d, W / 2, 126, &pk_font_16_600, C(SILVER), PK_CENTER);
+    pk_text(fb, d, W / 2, date, ALT(FONT(16_600), FONT(17_500)), C(SILVER), PK_CENTER);
   } else {
-    big_time(fb, "--:--", 52, 7, C(DIM), NULL);
+    big_time(fb, "--:--", y, dot, C(DIM), NULL);
     pk_text(fb, st->wifi == PK_WIFI_CONNECTING || st->wifi == PK_WIFI_CONNECTED ? "Acertando a hora…"
-                                                                           : "Sem hora: conecte o Wi-Fi", W / 2, 126,
-            &pk_font_15_500, C(SILVER), PK_CENTER);
+                                                                           : "Sem hora: conecte o Wi-Fi", W / 2, date,
+            FONT(15_500), C(SILVER), PK_CENTER);
   }
   running_card(fb, now);
 }
@@ -415,16 +575,38 @@ static const tile_t TILES[2][4] = {
     {{"timer", "Timer", S_TIMER, 0}, {"alarm", "Alarme", S_INFO, INFO_ALARM},
      {"reminders", "Lembretes", S_INFO, INFO_REMINDERS}, {"settings", "Ajustes", S_SETTINGS, 0}}};
 
+// Every app on one round page: the Assistant in the middle and the others in a circle around it, straight on black.
+// A finger on one shows a plate under it.
+static void round_app(pk_fb_t *fb, const tile_t *t, const pk_art_t *art, int cx, int top, int dot, int name_y,
+                      const pk_font_t *f) {
+  int w = P(92), h = name_y + P(12) - top, x = cx - w / 2, y = top - P(4);
+  if (is_pressed(x, y)) pk_notched(fb, x, y, w, h, C(GRAPHITE), 6);
+  pk_art(fb, art, cx - art->w * dot / 2, top, dot, C(PAPER));
+  pk_text(fb, t->label, cx, name_y, f, C(PAPER), PK_CENTER);
+  target(x, y, w, h, A_OPEN, (int)t->opens | (int)t->info << 8);
+}
+
+static void scr_apps_round(pk_fb_t *fb) {
+  int cx = W / 2, cy = H / 2;
+  round_app(fb, &TILES[0][0], &pk_logo, cx, cy - P(40), P(7), cy + P(46), FONT(15_600));
+  for (int i = 0; i < 7; i++) {
+    const tile_t *t = &TILES[(i + 1) / 4][(i + 1) % 4];
+    float a = (-90 + i * 360 / 7.0f) * 0.017453293f;
+    int x = cx + (int)lroundf(P(130) * cosf(a)), y = cy + (int)lroundf(P(126) * sinf(a));
+    round_app(fb, t, pk_app(t->art), x, y - P(35), D(3), y + P(33), FONT(13_600));
+  }
+}
+
 static void scr_apps(pk_fb_t *fb, const pk_ui_status_t *st, int p) {
   status_bar(fb, st);
-  int tw = (W - 2 * MARGIN - GAP) / 2, th = 92;
+  int tw = (W - 2 * MARGIN - GAP) / 2, th = P(92);
   for (int i = 0; i < 4; i++) {
     const tile_t *t = &TILES[p][i];
-    int x = MARGIN + (i % 2) * (tw + GAP), y = 30 + (i / 2) * (th + 6);
+    int x = MARGIN + (i % 2) * (tw + GAP), y = P(30) + (i / 2) * (th + P(6));
     pk_notched(fb, x, y, tw, th, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
-    if (!strcmp(t->art, "assistant")) pk_art(fb, &pk_logo, x + (tw - 32) / 2, y + 8, 4, C(PAPER));
-    else pk_art(fb, pk_app(t->art), x + (tw - 48) / 2, y + 10, 3, C(PAPER));
-    pk_text(fb, t->label, x + tw / 2, y + th - 10, &pk_font_14_600, C(PAPER), PK_CENTER);
+    if (!strcmp(t->art, "assistant")) pk_art(fb, &pk_logo, x + (tw - pk_logo.w * D(4)) / 2, y + P(8), D(4), C(PAPER));
+    else pk_art(fb, pk_app(t->art), x + (tw - 16 * D(3)) / 2, y + P(10), D(3), C(PAPER));
+    pk_text(fb, t->label, x + tw / 2, y + th - P(10), FONT(14_600), C(PAPER), PK_CENTER);
     target(x, y, tw, th, A_OPEN, (int)t->opens | (int)t->info << 8);
   }
 }
@@ -444,16 +626,30 @@ static const srow_t SETTINGS[] = {{"Wi-Fi", "wifi", S_WIFI, A_NONE},
                                   {"Desligar", "power", S_POWER, A_NONE}};
 #define NSETTINGS (int)(sizeof SETTINGS / sizeof SETTINGS[0])
 
-static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
-  int view = W - LIST_Y, content = NSETTINGS * ROW_STEP - 4 + 6;
+// The list of a scrolling screen: everything below the title moves with `scroll`. On a round screen the last row can
+// come up to where the circle is wide.
+#define LIST_END ALT(P(6), P(70))
+static void list_begin(pk_fb_t *fb, int content) {
+  int view = H - LIST_Y;
   scroll_max = content > view ? content - view : 0;
   if (scroll > scroll_max) scroll = scroll_max;
   if (scroll < 0) scroll = 0;
   pk_clip(fb, 0, LIST_Y, W, view);
+}
+
+static void list_end(pk_fb_t *fb, int content, const char *title) {
+  pk_unclip(fb);
+  scrollbar(fb, LIST_Y, H - LIST_Y, scroll, content);
+  title_bar(fb, title, true, NULL);  // drawn and hit last: a row under the title never takes its taps
+}
+
+static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
+  int content = NSETTINGS * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
+  list_begin(fb, content);
   char v[24];
   for (int i = 0; i < NSETTINGS; i++) {
     int y = LIST_Y + i * ROW_STEP - scroll;
-    if (y > W || y + ROW_H < LIST_Y) continue;
+    if (y > H || y + ROW_H < LIST_Y) continue;
     const char *value = NULL;
     uint16_t vc = C(SILVER);
     if (SETTINGS[i].opens == S_WIFI)
@@ -481,25 +677,7 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
                  SETTINGS[i].toggle);
     else row(fb, y, SETTINGS[i].label, SETTINGS[i].icon, value, vc, true, A_OPEN, SETTINGS[i].opens);
   }
-  pk_unclip(fb);
-  // A row cut by the title must not take taps meant for the back button: the title is drawn (and hit) last.
-  scrollbar(fb, LIST_Y, view, scroll, content);
-  title_bar(fb, "AJUSTES", true, NULL);
-}
-
-// The list of a scrolling screen: everything below the title moves with `scroll`.
-static void list_begin(pk_fb_t *fb, int content) {
-  int view = W - LIST_Y;
-  scroll_max = content > view ? content - view : 0;
-  if (scroll > scroll_max) scroll = scroll_max;
-  if (scroll < 0) scroll = 0;
-  pk_clip(fb, 0, LIST_Y, W, view);
-}
-
-static void list_end(pk_fb_t *fb, int content, const char *title) {
-  pk_unclip(fb);
-  scrollbar(fb, LIST_Y, W - LIST_Y, scroll, content);
-  title_bar(fb, title, true, NULL);  // drawn and hit last: a row under the title never takes its taps
+  list_end(fb, content, "AJUSTES");
 }
 
 static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
@@ -512,37 +690,31 @@ static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
   const char *why = NULL;
   if (st->wifi == PK_WIFI_FAILED && st->wifi_why[0]) why = st->wifi_why;
   else if (!st->saved) why = "Toque em Adicionar rede e siga os passos no celular.";
-  int why_h = why ? 20 * 3 + 8 : 0;  // up to three lines
-  int content = ROW_STEP + 22 + (st->saved + 1) * ROW_STEP + why_h + 6;
+  int why_h = why ? P(20) * 3 + P(8) : 0;  // up to three lines
+  int content = ROW_STEP + P(22) + (st->saved + 1) * ROW_STEP + why_h + LIST_END;
   list_begin(fb, content);
   int y = LIST_Y - scroll;
   // The state in a card of its own; names never share a line with another text.
-  pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, C(GRAPHITE), 6);
-  pk_art(fb, pk_icon(icon), MARGIN + 12, y + (ROW_H - 27) / 2, 3, C(PAPER));
-  pk_text(fb, state, MARGIN + 51, y + ROW_H / 2 + 6, &pk_font_17_600, sc, PK_LEFT);
+  row_in(fb, y, state, sc, icon, C(PAPER), NULL, 0, false, A_NONE, 0);
   y += ROW_STEP;
-  if (why) y += wrapped(fb, why, MARGIN, y + 14, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_LEFT) * 20 + 8;
-  pk_text(fb, st->saved ? "REDES SALVAS" : "", MARGIN, y + 14, &pk_font_14_600, C(DIM), PK_LEFT);
-  y += 22;
+  if (why) {
+    int x, w;
+    pk_span(&L, ALT(y, P(130)), ALT(y, P(250)), 0, &x, &w);
+    y += wrapped(fb, why, x, y + P(14), w, FONT(15_500), C(SILVER), P(20), ALT(PK_LEFT, PK_CENTER)) * P(20) + P(8);
+  }
+  pk_text(fb, st->saved ? "REDES SALVAS" : "", ALT(MARGIN, W / 2), y + P(14), FONT(14_600), C(DIM),
+          ALT(PK_LEFT, PK_CENTER));
+  y += P(22);
   for (int i = 0; i < st->saved; i++, y += ROW_STEP) {
     // The network in use has its icon in yellow; the name takes the whole row.
     bool on = st->wifi == PK_WIFI_CONNECTED && !strcmp(st->saved_ssid[i], st->ssid);
-    char lb[64];
-    pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, is_pressed(MARGIN, y) ? C(RAISED) : C(GRAPHITE), 6);
-    pk_art(fb, pk_icon("wifi"), MARGIN + 12, y + (ROW_H - 27) / 2, 3, on ? C(YELLOW) : C(DIM));
-    pk_text(fb, fit(lb, sizeof lb, st->saved_ssid[i], &pk_font_17_600, W - 2 * MARGIN - 51 - 36), MARGIN + 51,
-            y + ROW_H / 2 + 6, &pk_font_17_600, C(PAPER), PK_LEFT);
-    pk_art(fb, pk_icon("next"), W - MARGIN - 12 - 18, y + (ROW_H - 18) / 2, 2, C(DIM));
-    target(MARGIN, y, W - 2 * MARGIN, ROW_H, A_NET, i);
+    row_in(fb, y, st->saved_ssid[i], C(PAPER), "wifi", on ? C(YELLOW) : C(DIM), NULL, 0, true, A_NET, i);
   }
   if (st->saved < PK_WIFI_MAX) {
     row(fb, y, "Adicionar rede", "plus", NULL, 0, true, A_OPEN, S_WIFI_ADD);
   } else {
     snprintf(buf, sizeof buf, "%d de %d", st->saved, PK_WIFI_MAX);
-    pk_notched(fb, MARGIN, y, W - 2 * MARGIN, ROW_H, C(GRAPHITE), 6);
-    pk_art(fb, pk_icon("plus"), MARGIN + 12, y + (ROW_H - 27) / 2, 3, C(DIM));
-    pk_text(fb, "Limite de redes", MARGIN + 51, y + ROW_H / 2 + 6, &pk_font_17_600, C(DIM), PK_LEFT);
-    pk_text(fb, buf, W - MARGIN - 12, y + ROW_H / 2 + 6, &pk_font_15_500, C(DIM), PK_RIGHT);
+    row_in(fb, y, "Limite de redes", C(DIM), "plus", C(DIM), buf, C(DIM), false, A_NONE, 0);
   }
   list_end(fb, content, "WI-FI");
 }
@@ -550,12 +722,19 @@ static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
 static void scr_wifi_net(pk_fb_t *fb, const pk_ui_status_t *st) {
   title_bar(fb, "REDE", true, NULL);
   bool on = st->wifi == PK_WIFI_CONNECTED && !strcmp(net_pick, st->ssid);
-  int lines = wrapped(fb, net_pick, MARGIN, 72, W - 2 * MARGIN, &pk_font_19_650, C(PAPER), 24, PK_LEFT);
   char buf[48];
   if (on) snprintf(buf, sizeof buf, "Em uso · %s", st->ip);
   else snprintf(buf, sizeof buf, "Salva");
-  pk_text(fb, buf, MARGIN, 72 + lines * 24 + 4, &pk_font_15_500, on ? C(YELLOW) : C(SILVER), PK_LEFT);
-  button(fb, MARGIN, 167, W - 2 * MARGIN, "Esquecer rede", B_DANGER, NULL, A_FORGET, 0);
+  uint16_t color = on ? C(YELLOW) : C(SILVER);
+  if (L.round) {
+    art_mid(fb, pk_icon("wifi"), P(88), D(6), on ? C(YELLOW) : C(DIM));
+    int lines = wrapped_mid(fb, net_pick, P(172), 2, FONT(22_650), C(PAPER), P(26));
+    pk_text(fb, buf, W / 2, P(172) + lines * P(26), FONT(16_500), color, PK_CENTER);
+  } else {
+    int lines = wrapped(fb, net_pick, MARGIN, P(72), W - 2 * MARGIN, FONT(19_650), C(PAPER), P(24), PK_LEFT);
+    pk_text(fb, buf, MARGIN, P(72) + lines * P(24) + P(4), FONT(15_500), color, PK_LEFT);
+  }
+  one(fb, "Esquecer rede", B_DANGER, A_FORGET, 0);
 }
 
 static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot, const char *head,
@@ -594,12 +773,18 @@ static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
       break;
     case PK_SETUP_WAITING: {
       snprintf(buf, sizeof buf, "WIFI:T:WPA;S:%s;P:%s;;", su->ap_ssid, su->ap_pass);
-      int module = 4, side = (qr_prepare(buf) + 4) * module;
-      if (side > 140) module = 3, side = (qr_side + 4) * module;  // a long network name makes a bigger code
-      draw_qr(fb, (W - side) / 2, 44, module);
-      pk_text(fb, "Aponte a câmera do celular", W / 2, 44 + side + 22, &pk_font_15_600, C(PAPER), PK_CENTER);
-      snprintf(buf, sizeof buf, "%s · senha %s", su->ap_ssid, su->ap_pass);
-      pk_text(fb, buf, W / 2, 44 + side + 42, &pk_font_14_500, C(SILVER), PK_CENTER);
+      // The biggest whole blocks that leave room for the words; a long network name makes a code of more blocks.
+      int n = qr_prepare(buf) + 4, module = ALT(P(140), P(176)) / n;
+      if (!L.round && module > D(4)) module = D(4);
+      int y = ALT(P(44), P(70)), side = n * module;
+      draw_qr(fb, (W - side) / 2, y, module);
+      pk_text(fb, "Aponte a câmera do celular", W / 2, y + side + P(22), FONT(15_600), C(PAPER), PK_CENTER);
+      snprintf(buf, sizeof buf, ALT("%s · senha %s", "%s"), su->ap_ssid, su->ap_pass);
+      pk_text(fb, buf, W / 2, y + side + P(42), FONT(14_500), C(SILVER), PK_CENTER);
+      if (L.round) {  // the circle is narrow there: the password takes a line of its own
+        snprintf(buf, sizeof buf, "senha %s", su->ap_pass);
+        pk_text(fb, buf, W / 2, y + side + P(60), FONT(14_500), C(SILVER), PK_CENTER);
+      }
       break;
     }
     case PK_SETUP_PHONE:
@@ -612,12 +797,14 @@ static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
       break;
     case PK_SETUP_DONE: {  // compact: the icon, the result, two lines of detail, the button
       char hb[64];
-      pk_art(fb, pk_icon(su->ok ? "check" : "wifi-off"), W / 2 - 18, 48, 4, su->ok ? C(YELLOW) : C(RED));
-      pk_text(fb, fit(hb, sizeof hb, su->message, &pk_font_18_650, W - 2 * MARGIN), W / 2, 112, &pk_font_18_650,
-              C(PAPER), PK_CENTER);
-      wrapped(fb, su->detail, MARGIN, 136, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 19, PK_CENTER);
+      art_mid(fb, pk_icon(su->ok ? "check" : "wifi-off"), ALT(P(48), P(84)), ALT(D(4), D(6)),
+              su->ok ? C(YELLOW) : C(RED));
+      const pk_font_t *hf = ALT(FONT(18_650), FONT(22_650));
+      pk_text(fb, fit(hb, sizeof hb, su->message, hf, W - 2 * MARGIN), W / 2, ALT(P(112), P(172)), hf, C(PAPER),
+              PK_CENTER);
+      wrapped_mid(fb, su->detail, ALT(P(136), P(200)), ALT(2, 4), FONT(15_500), C(SILVER), P(19));
       // A failure is tried again from the page on the phone, which stays open: the detail says so.
-      if (su->ok) button(fb, MARGIN, 167, W - 2 * MARGIN, "OK", B_PRIMARY, NULL, A_BACK, 0);
+      if (su->ok) one(fb, "OK", B_PRIMARY, A_BACK, 0);
       break;
     }
   }
@@ -638,31 +825,40 @@ static int opt_index(const int *opts, int n, int value) {
   return -1;
 }
 
+// Minus and plus: at the bottom of a square screen, beside the value on a round one, where it is widest.
+static void steps(pk_fb_t *fb, bool less, bool more, int step) {
+  int x = MARGIN, w = W - 2 * MARGIN, y = ALT(P(171), P(161)), bw = (w - GAP) / 2;
+  if (L.round) pk_span(&L, y, y + TOUCH, P(10), &x, &w), bw = TOUCH;
+  button(fb, x, y, bw, NULL, less ? B_SECONDARY : B_DISABLED, "minus", A_STEP, -step);
+  button(fb, x + w - bw, y, bw, NULL, more ? B_SECONDARY : B_DISABLED, "plus", A_STEP, step);
+}
+
+// The icon and the value in pixel type of a screen that sets one thing.
+static void setting_head(pk_fb_t *fb, const char *title, const char *icon, const char *value, uint16_t icon_color) {
+  title_bar(fb, title, true, NULL);
+  art_mid(fb, pk_icon(icon), ALT(P(50), P(82)), D(6), icon_color);
+  pk_ptext(fb, value, W / 2, ALT(P(108), P(172)), ALT(D(4), P(6)), C(PAPER), PK_CENTER);
+}
+
 // Picking one of a few times: the design system's level screen (Brilho), with the time in pixel type and one segment
 // per choice; minus and plus step through them, "Nunca" last.
 static void option_screen(pk_fb_t *fb, const char *title, const char *icon, const int *opts, int n, int value) {
-  title_bar(fb, title, true, NULL);
-  pk_art(fb, pk_icon(icon), W / 2 - 27, 50, 6, C(YELLOW));
   char v[16];
   opt_words(v, sizeof v, value);
   for (char *p = v; *p; p++)
     if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 32);  // the pixel type is capitals
   int i = opt_index(opts, n, value);
-  pk_ptext(fb, v, W / 2, 108, 4, C(PAPER), PK_CENTER);
-  segments(fb, MARGIN, 150, W - 2 * MARGIN, n, i + 1, C(YELLOW), 12, 3);
-  button(fb, MARGIN, 171, 102, NULL, i > 0 ? B_SECONDARY : B_DISABLED, "minus", A_STEP, -1);
-  button(fb, W - MARGIN - 102, 171, 102, NULL, i < n - 1 ? B_SECONDARY : B_DISABLED, "plus", A_STEP, 1);
+  setting_head(fb, title, icon, v, C(YELLOW));
+  choices(fb, P(150), i, n);
+  steps(fb, i > 0, i < n - 1, 1);
 }
 
 static void level_screen(pk_fb_t *fb, const char *title, const char *icon, int value, uint16_t icon_color) {
-  title_bar(fb, title, true, NULL);
-  pk_art(fb, pk_icon(icon), W / 2 - 27, 50, 6, icon_color);
   char v[8];
   snprintf(v, sizeof v, "%d%%", value);
-  pk_ptext(fb, v, W / 2, 108, 4, C(PAPER), PK_CENTER);
-  segments(fb, MARGIN, 150, W - 2 * MARGIN, 10, (value + 5) / 10, C(YELLOW), 12, 3);
-  button(fb, MARGIN, 171, 102, NULL, B_SECONDARY, "minus", A_STEP, -10);
-  button(fb, W - MARGIN - 102, 171, 102, NULL, B_SECONDARY, "plus", A_STEP, 10);
+  setting_head(fb, title, icon, v, icon_color);
+  progress(fb, P(150), (value + 5) / 10, 10, C(YELLOW), P(3));
+  steps(fb, true, true, 10);
 }
 
 static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
@@ -691,13 +887,13 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
       }
       // The code, big, in two groups of three; then where to type it.
       snprintf(buf, sizeof buf, "%.3s %.3s", cl->code, cl->code + 3);
-      pk_ptext(fb, buf, W / 2, 62, 5, C(PAPER), PK_CENTER);
-      pk_text(fb, cl->host, W / 2, 132, &pk_font_15_600, C(YELLOW), PK_CENTER);
-      wrapped(fb, "Toque em Adicionar gadget e digite este código.", MARGIN, 156, W - 2 * MARGIN, &pk_font_15_500,
-              C(SILVER), 20, PK_CENTER);
+      pk_ptext(fb, buf, W / 2, ALT(P(62), P(106)), ALT(D(5), P(6)), C(PAPER), PK_CENTER);
+      pk_text(fb, cl->host, W / 2, ALT(P(132), P(182)), FONT(15_600), C(YELLOW), PK_CENTER);
+      wrapped_mid(fb, "Toque em Adicionar gadget e digite este código.", ALT(P(156), P(210)), 3, FONT(15_500),
+                  C(SILVER), P(20));
       snprintf(buf, sizeof buf, cl->code_left_min > 1 ? "Vale por %d minutos" : "Vale por mais 1 minuto",
                cl->code_left_min);
-      pk_text(fb, buf, W / 2, 222, &pk_font_14_500, C(DIM), PK_CENTER);
+      pk_text(fb, buf, W / 2, ALT(P(222), P(276)), FONT(14_500), C(DIM), PK_CENTER);
       break;
   }
 }
@@ -708,6 +904,18 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
 static void size_words(char *out, size_t n, int bytes) {
   if (bytes >= 1000 * 1000) snprintf(out, n, "%d,%d MB", bytes / 1000000, bytes / 100000 % 10);
   else snprintf(out, n, "%d KB", (bytes + 999) / 1000);
+}
+
+// Who or what a screen is about, small, over its title: an icon and a few words. On the left, or centered on a round
+// screen.
+static void kicker(pk_fb_t *fb, const char *icon, uint16_t icon_color, const char *text, uint16_t color, int y) {
+  char buf[160];
+  int side = ICON * D(2), gap = P(8), x = MARGIN, room = W - 2 * MARGIN;
+  if (L.round) pk_span(&L, P(84), P(110), 0, &x, &room);
+  text = fit(buf, sizeof buf, text, FONT(14_500), room - side - gap);
+  if (L.round) x = W / 2 - (side + gap + pk_text_width(text, FONT(14_500))) / 2;
+  pk_art(fb, pk_icon(icon), x, y, D(2), icon_color);
+  pk_text(fb, text, x + side + gap, y + P(14), FONT(14_500), color, PK_LEFT);
 }
 
 // The design system's screens 15 (Versão nova) and 16 (Atualizando): design/build.py scr_update_found and
@@ -722,48 +930,46 @@ static void scr_update(pk_fb_t *fb, const pk_ui_status_t *st) {
       // Failed now, or this very version started before and did not work (the gadget went back).
       bool tried = !strcmp(cl->rolled_back, cl->update_version);
       bool failed = cl->update == PK_UPDATE_FAILED || tried;
-      pk_art(fb, pk_icon(failed ? "error" : "update"), MARGIN, 50, 2, failed ? C(RED) : C(YELLOW));
-      pk_text(fb, tried ? "Não ligou" : failed ? "Não atualizou" : "Versão nova", MARGIN + 26, 64, &pk_font_14_500,
-              failed ? C(RED) : C(SILVER), PK_LEFT);
+      kicker(fb, failed ? "error" : "update", failed ? C(RED) : C(YELLOW), tried ? "Não ligou" : failed ? "Não atualizou"
+             : "Versão nova", failed ? C(RED) : C(SILVER), ALT(P(50), P(88)));
+      int x, w, head = ALT(P(96), P(142)), text = failed ? head : ALT(P(122), P(176)), step = ALT(P(20), P(22));
+      pk_span(&L, ALT(0, P(100)), ALT(0, P(250)), 0, &x, &w);
+      pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
       if (failed) {
         if (tried) snprintf(buf, sizeof buf, "A %s não ligou e voltei para a %s. Nada se perdeu.", cl->update_version,
                             st->version);
         else snprintf(buf, sizeof buf, "%s", cl->update_why);
-        wrapped(fb, buf, MARGIN, 96, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_LEFT);
       } else {
         snprintf(buf, sizeof buf, "Pockon %s", cl->update_version);
-        pk_text(fb, buf, MARGIN, 96, &pk_font_19_650, C(PAPER), PK_LEFT);
+        pk_text(fb, buf, ALT(x, W / 2), head, ALT(FONT(19_650), FONT(22_650)), C(PAPER), at);
         size_words(size, sizeof size, cl->update_size);
         int secs = cl->update_size / 100000 + 15;  // about 100 KB a second over Wi-Fi, and the restart
         if (secs < 90) snprintf(buf, sizeof buf, "Você tem a %s. São %s, leva cerca de 1 minuto.", st->version, size);
         else snprintf(buf, sizeof buf, "Você tem a %s. São %s, leva cerca de %d minutos.", st->version, size,
                       (secs + 59) / 60);
-        wrapped(fb, buf, MARGIN, 122, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_LEFT);
       }
-      button(fb, MARGIN, 167, 102, "Depois", B_SECONDARY, NULL, A_BACK, 0);
-      button(fb, W - MARGIN - 102, 167, 102, failed ? "Tentar" : "Atualizar",
-             cl->state == PK_CLOUD_OFFLINE ? B_DISABLED : B_PRIMARY, NULL, A_UPDATE, 0);
+      wrapped(fb, buf, x, text, w, ALT(FONT(15_500), FONT(16_500)), C(SILVER), step, at);
+      pair(fb, (btn_t){"Depois", B_SECONDARY, A_BACK, 0},
+           (btn_t){failed ? "Tentar" : "Atualizar", cl->state == PK_CLOUD_OFFLINE ? B_DISABLED : B_PRIMARY, A_UPDATE, 0});
       break;
     }
     case PK_UPDATE_DOWNLOADING:
+    case PK_UPDATE_RESTARTING: {
+      bool done = cl->update == PK_UPDATE_RESTARTING;
+      int pct = done ? 100 : cl->update_pct;
       title_bar(fb, "ATUALIZANDO", false, NULL);
-      pk_art(fb, pk_icon("update"), W / 2 - 27, 48, 6, C(YELLOW));
-      snprintf(buf, sizeof buf, "%d%%", cl->update_pct);
-      pk_ptext(fb, buf, W / 2, 112, 4, C(PAPER), PK_CENTER);
-      segments(fb, MARGIN, 150, W - 2 * MARGIN, 25, cl->update_pct * 25 / 100, C(YELLOW), 12, 2);
-      snprintf(buf, sizeof buf, "Baixando %s", cl->update_version);
-      pk_text(fb, buf, W / 2, 188, &pk_font_15_600, C(PAPER), PK_CENTER);
-      pk_text(fb, "Não desligue o Pockon", W / 2, 210, &pk_font_14_500, C(DIM), PK_CENTER);
+      art_mid(fb, pk_icon("update"), ALT(P(48), P(86)), D(6), C(YELLOW));
+      snprintf(buf, sizeof buf, "%d%%", pct);
+      pk_ptext(fb, buf, W / 2, ALT(P(112), P(172)), ALT(D(4), P(6)), C(PAPER), PK_CENTER);
+      progress(fb, P(150), pct * 25 / 100, 25, C(YELLOW), P(2));
+      if (done) snprintf(buf, sizeof buf, "Reiniciando");
+      else snprintf(buf, sizeof buf, "Baixando %s", cl->update_version);
+      pk_text(fb, buf, W / 2, ALT(P(188), P(250)), FONT(15_600), C(PAPER), PK_CENTER);
+      if (done) snprintf(buf, sizeof buf, "A %s foi baixada e conferida", cl->update_version);
+      else snprintf(buf, sizeof buf, "Não desligue o Pockon");
+      pk_text(fb, buf, W / 2, ALT(P(210), P(274)), FONT(14_500), C(DIM), PK_CENTER);
       break;
-    case PK_UPDATE_RESTARTING:
-      title_bar(fb, "ATUALIZANDO", false, NULL);
-      pk_art(fb, pk_icon("update"), W / 2 - 27, 48, 6, C(YELLOW));
-      pk_ptext(fb, "100%", W / 2, 112, 4, C(PAPER), PK_CENTER);
-      segments(fb, MARGIN, 150, W - 2 * MARGIN, 25, 25, C(YELLOW), 12, 2);
-      pk_text(fb, "Reiniciando", W / 2, 188, &pk_font_15_600, C(PAPER), PK_CENTER);
-      snprintf(buf, sizeof buf, "A %s foi baixada e conferida", cl->update_version);
-      pk_text(fb, buf, W / 2, 210, &pk_font_14_500, C(DIM), PK_CENTER);
-      break;
+    }
     case PK_UPDATE_NONE:
       title_bar(fb, "ATUALIZAR", true, NULL);
       if (cl->rolled_back[0]) {
@@ -820,12 +1026,12 @@ static void find_check(const pk_cloud_t *cl, uint32_t now) {
 static void scr_find(pk_fb_t *fb, uint32_t now) {
   title_bar(fb, "ENCONTRAR", false, NULL);
   bool lit = (now - find.since) / 500 % 2 == 0;  // the bell blinks with the ringing
-  pk_art(fb, pk_icon("bell"), W / 2 - 27, 52, 6, lit ? C(YELLOW) : C(DIM));
-  pk_text(fb, "Estou aqui!", W / 2, 132, &pk_font_18_650, C(PAPER), PK_CENTER);
+  art_mid(fb, pk_icon("bell"), ALT(P(52), P(88)), D(6), lit ? C(YELLOW) : C(DIM));
+  pk_text(fb, "Estou aqui!", W / 2, ALT(P(132), P(178)), ALT(FONT(18_650), FONT(22_650)), C(PAPER), PK_CENTER);
   char buf[96];
   snprintf(buf, sizeof buf, "%s está procurando este Pockon pelo painel.", find.by);
-  wrapped(fb, buf, MARGIN, 158, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_CENTER);
-  pk_text(fb, "Toque na tela para parar", W / 2, 222, &pk_font_15_600, C(YELLOW), PK_CENTER);
+  wrapped_mid(fb, buf, ALT(P(158), P(208)), 3, ALT(FONT(15_500), FONT(16_500)), C(SILVER), ALT(P(20), P(22)));
+  pk_text(fb, "Toque na tela para parar", W / 2, ALT(P(222), P(290)), FONT(15_600), C(YELLOW), PK_CENTER);
 }
 
 // ---------------------------------------------------------------- notices and approvals (docs/api.md)
@@ -867,68 +1073,73 @@ static void message_check(const pk_cloud_t *cl, uint32_t now) {
 
 // As the design system's screens 10 and 11: who sent it, the title, the text (scrolling when long), the buttons.
 static void scr_message(pk_fb_t *fb) {
-  const int top = LIST_Y, bottom = 162;
-  int y0 = top - scroll;
+  const int top = LIST_Y, bottom = ALT(P(162), P(252));
+  // From the top of the scrolling part: who sent it, the title's first baseline, the steps between lines.
+  const int who = ALT(P(10), P(14)), title = ALT(P(56), P(68)), tstep = ALT(P(24), P(27)), bstep = ALT(P(20), P(22)),
+            gap = ALT(P(26), P(31));
+  const pk_font_t *tf = ALT(FONT(19_650), FONT(22_650)), *bf = ALT(FONT(15_500), FONT(16_500));
+  const pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
+  int x, width, tl = 0, bl = 0;
   if (shown.ask) title_bar(fb, "APROVAR?", false, NULL);
   else title_bar(fb, shown.urgent ? "URGENTE" : "AVISO", true, "close");
-  char buf[160];
-  if (y0 + 10 >= top) {
-    pk_art(fb, pk_icon(shown.ask ? "lock" : "bell"), MARGIN, y0 + 10, 2, shown.ask ? C(YELLOW) : C(ORANGE));
-    pk_text(fb, fit(buf, sizeof buf, shown.from, &pk_font_14_500, W - 2 * MARGIN - 26), MARGIN + 26, y0 + 24,
-            &pk_font_14_500, C(SILVER), PK_LEFT);
-  }
-  // The whole width, unless it scrolls: then room for the scroll bar.
-  int width = W - 2 * MARGIN;
+  // The whole width, unless it scrolls: then room for the scroll bar. A round screen has that room outside the text.
+  pk_span(&L, top, bottom, 0, &x, &width);
+  int view = bottom - top, content = 0;
   for (int pass = 0; pass < 2; pass++) {
-    int t = wrap_in(NULL, shown.title, MARGIN, 0, width, &pk_font_19_650, 0, 24, PK_LEFT, 0, 0);
-    int b = shown.text[0] ? wrap_in(NULL, shown.text, MARGIN, 0, width, &pk_font_15_500, 0, 20, PK_LEFT, 0, 0) : 0;
-    if (56 + (t - 1) * 24 + (b ? 26 + (b - 1) * 20 : 0) + 8 <= bottom - top) break;
-    width = W - 2 * MARGIN - 6;
+    tl = wrap_in(NULL, shown.title, x, 0, width, tf, 0, tstep, at, 0, 0);
+    bl = shown.text[0] ? wrap_in(NULL, shown.text, x, 0, width, bf, 0, bstep, at, 0, 0) : 0;
+    content = title + (tl - 1) * tstep + (bl ? gap + (bl - 1) * bstep : 0) + P(8);
+    if (content <= view || L.round || pass) break;
+    width -= P(6);
   }
-  int tl = wrap_in(fb, shown.title, MARGIN, y0 + 56, width, &pk_font_19_650, C(PAPER), 24, PK_LEFT, top, bottom);
-  int ty = y0 + 56 + (tl - 1) * 24 + 26;
-  int bl = shown.text[0] ? wrap_in(fb, shown.text, MARGIN, ty, width, &pk_font_15_500, C(SILVER), 20, PK_LEFT, top,
-                                   bottom)
-                         : 0;
-  int end = (bl ? ty + (bl - 1) * 20 : y0 + 56 + (tl - 1) * 24) + 8;
-  int content = end - y0, view = bottom - top;
   scroll_max = content > view ? content - view : 0;
   if (scroll > scroll_max) scroll = scroll_max;
   if (scroll < 0) scroll = 0;
+  int y0 = top - scroll, ty = y0 + title + (tl - 1) * tstep + gap;
+  char buf[160];
+  if (y0 + who >= top)
+    kicker(fb, shown.ask ? "lock" : "bell", shown.ask ? C(YELLOW) : C(ORANGE), shown.from, C(SILVER), y0 + who);
+  wrap_in(fb, shown.title, x, y0 + title, width, tf, C(PAPER), tstep, at, top, bottom);
+  if (bl) wrap_in(fb, shown.text, x, ty, width, bf, C(SILVER), bstep, at, top, bottom);
   scrollbar(fb, top, view, scroll, content);
-  int y = 167, half = (W - 3 * MARGIN) / 2;
   if (!shown.ask) {
-    button(fb, MARGIN, y, W - 2 * MARGIN, "OK", B_PRIMARY, NULL, A_MSG, -1);
+    one(fb, "OK", B_PRIMARY, A_MSG, -1);
   } else if (shown.noptions == 1) {
-    button(fb, MARGIN, y, W - 2 * MARGIN, fit(buf, sizeof buf, shown.options[0], &pk_font_18_650, W - 2 * MARGIN - 16),
-           B_PRIMARY, NULL, A_MSG, 0);
+    one(fb, fit(buf, sizeof buf, shown.options[0], FONT(18_650), one_width() - P(16)), B_PRIMARY, A_MSG, 0);
   } else {
     char b2[48];
-    button(fb, MARGIN, y, half, fit(buf, sizeof buf, shown.options[0], &pk_font_18_650, half - 12), B_SECONDARY, NULL,
-           A_MSG, 0);
-    button(fb, W - MARGIN - half, y, half, fit(b2, sizeof b2, shown.options[1], &pk_font_18_650, half - 12), B_PRIMARY,
-           NULL, A_MSG, 1);
+    int room = half_width(P(4)) - P(12);
+    pair(fb, (btn_t){fit(buf, sizeof buf, shown.options[0], FONT(18_650), room), B_SECONDARY, A_MSG, 0},
+         (btn_t){fit(b2, sizeof b2, shown.options[1], FONT(18_650), room), B_PRIMARY, A_MSG, 1});
   }
 }
 
 static void scr_about(pk_fb_t *fb, const pk_ui_status_t *st) {
   title_bar(fb, "SOBRE", true, NULL);
-  pk_art(fb, &pk_logo, MARGIN, 52, 4, C(PAPER));
-  pk_text(fb, "Pockon", MARGIN + 48, 72, &pk_font_19_650, C(PAPER), PK_LEFT);
   char v[48];
   snprintf(v, sizeof v, "Versão %s", st->version);
-  pk_text(fb, v, MARGIN + 48, 94, &pk_font_15_500, C(SILVER), PK_LEFT);
-  int lines = wrapped(fb, st->board, MARGIN, 130, W - 2 * MARGIN, &pk_font_14_500, C(DIM), 18, PK_LEFT);
-  wrapped(fb, "Versões novas chegam pela internet, em Ajustes.", MARGIN, 130 + lines * 18 + 16, W - 2 * MARGIN,
-          &pk_font_15_500, C(SILVER), 20, PK_LEFT);
+  const char *news = "Versões novas chegam pela internet, em Ajustes.";
+  if (L.round) {
+    art_mid(fb, &pk_logo, P(80), D(5), C(PAPER));
+    pk_text(fb, "Pockon", W / 2, P(166), FONT(22_650), C(PAPER), PK_CENTER);
+    pk_text(fb, v, W / 2, P(188), FONT(16_500), C(SILVER), PK_CENTER);
+    int lines = wrapped_mid(fb, st->board, P(214), 2, FONT(14_500), C(DIM), P(18));
+    wrapped_mid(fb, news, P(214) + lines * P(18) + P(12), 2, FONT(15_500), C(SILVER), P(20));
+    return;
+  }
+  pk_art(fb, &pk_logo, MARGIN, P(52), D(4), C(PAPER));
+  pk_text(fb, "Pockon", MARGIN + P(48), P(72), FONT(19_650), C(PAPER), PK_LEFT);
+  pk_text(fb, v, MARGIN + P(48), P(94), FONT(15_500), C(SILVER), PK_LEFT);
+  int lines = wrapped(fb, st->board, MARGIN, P(130), W - 2 * MARGIN, FONT(14_500), C(DIM), P(18), PK_LEFT);
+  wrapped(fb, news, MARGIN, P(130) + lines * P(18) + P(16), W - 2 * MARGIN, FONT(15_500), C(SILVER), P(20), PK_LEFT);
 }
 
 static void scr_power(pk_fb_t *fb) {
   title_bar(fb, "DESLIGAR?", false, NULL);
-  pk_art(fb, pk_icon("power"), W / 2 - 27, 52, 6, C(RED));
-  pk_text(fb, "O Pockon vai desligar.", W / 2, 140, &pk_font_15_500, C(SILVER), PK_CENTER);
-  button(fb, MARGIN, 167, 102, "Cancelar", B_SECONDARY, NULL, A_BACK, 0);
-  button(fb, W - MARGIN - 102, 167, 102, "Desligar", B_DANGER, NULL, A_CONFIRM, 0);
+  art_mid(fb, pk_icon("power"), ALT(P(52), P(88)), D(6), C(RED));
+  pk_text(fb, "O Pockon vai desligar.", W / 2, ALT(P(140), P(192)), ALT(FONT(15_500), FONT(17_500)), C(SILVER),
+          PK_CENTER);
+  pair(fb, (btn_t){"Cancelar", B_SECONDARY, A_BACK, 0}, (btn_t){"Desligar", B_DANGER, A_CONFIRM, 0});
 }
 
 static void scr_stopwatch(pk_fb_t *fb, uint32_t now) {
@@ -937,41 +1148,50 @@ static void scr_stopwatch(pk_fb_t *fb, uint32_t now) {
   char t[8], cs[4], lap[48];
   fmt_mmss(t, sizeof t, ms, false);
   snprintf(cs, sizeof cs, "%02u", (unsigned)(ms / 10 % 100));
-  big_time(fb, t, 62, 6, C(PAPER), cs);
+  if (L.round) ring(fb, 60, 0, ms ? (int)(ms / 1000 % 60) + 1 : 0, C(YELLOW), -90, 360, 2 * D(3), P(6));  // the seconds
+  big_time(fb, t, ALT(P(62), P(118)), ALT(D(6), P(8)), C(PAPER), cs);
   if (sw.laps) {
     uint32_t l = sw.last_lap;
     snprintf(lap, sizeof lap, "Volta %d · %02u:%02u,%02u", sw.laps, (unsigned)(l / 60000 % 100),
              (unsigned)(l / 1000 % 60), (unsigned)(l / 10 % 100));
-    pk_text(fb, lap, W / 2, 138, &pk_font_15_500, C(SILVER), PK_CENTER);
+    pk_text(fb, lap, W / 2, ALT(P(138), P(214)), ALT(FONT(15_500), FONT(16_500)), C(SILVER), PK_CENTER);
   }
-  if (sw.running) button(fb, MARGIN, 167, 102, "Volta", B_SECONDARY, NULL, A_LAP, 0);
-  else button(fb, MARGIN, 167, 102, "Zerar", ms ? B_SECONDARY : B_DISABLED, NULL, A_RESET, 0);
-  button(fb, W - MARGIN - 102, 167, 102, sw.running ? "Pausar" : ms ? "Continuar" : "Iniciar", B_PRIMARY, NULL,
-         A_TOGGLE, 0);
+  pair_in(fb, sw.running ? (btn_t){"Volta", B_SECONDARY, A_LAP, 0}
+                         : (btn_t){"Zerar", ms ? B_SECONDARY : B_DISABLED, A_RESET, 0},
+          (btn_t){sw.running ? "Pausar" : ms ? "Continuar" : "Iniciar", B_PRIMARY, A_TOGGLE, 0}, P(14));
 }
 
 static void scr_timer(pk_fb_t *fb, uint32_t now) {
   char t[8];
   if (tm_.st == T_DONE) {
     title_bar(fb, "TEMPO!", false, NULL);
-    pk_art(fb, pk_app("timer"), W / 2 - 48, 46, 6, C(PAPER));
-    button(fb, MARGIN, 167, W - 2 * MARGIN, "OK", B_PRIMARY, NULL, A_RESET, 0);
+    art_mid(fb, pk_app("timer"), ALT(P(46), P(92)), D(6), C(PAPER));
+    one(fb, "OK", B_PRIMARY, A_RESET, 0);
     return;
   }
   title_bar(fb, "TIMER", true, NULL);
   fmt_mmss(t, sizeof t, timer_left(now), true);
-  big_time(fb, t, 62, 6, C(PAPER), NULL);
+  if (tm_.st == T_IDLE && L.round) {  // the minutes on the ring, - and + beside the time
+    progress(fb, 0, tm_.minutes > 60 ? 60 : tm_.minutes, 60, C(YELLOW), 0);
+    art_mid(fb, pk_icon("timer"), P(84), D(6), C(YELLOW));
+    big_time(fb, t, P(172), P(6), C(PAPER), NULL);
+    pk_text(fb, "minutos", W / 2, P(232), FONT(15_500), C(SILVER), PK_CENTER);
+    steps(fb, tm_.minutes > 1, tm_.minutes < 99, 1);
+    button(fb, W / 2 - P(65), P(254), P(130), "Iniciar", B_PRIMARY, NULL, A_TOGGLE, 0);
+    return;
+  }
+  big_time(fb, t, ALT(P(62), P(126)), ALT(D(6), P(9)), C(PAPER), NULL);
   if (tm_.st == T_IDLE) {
-    pk_text(fb, "minutos", W / 2, 136, &pk_font_15_500, C(SILVER), PK_CENTER);
-    button(fb, MARGIN, 167, 61, NULL, tm_.minutes > 1 ? B_SECONDARY : B_DISABLED, "minus", A_STEP, -1);
-    button(fb, MARGIN + 67, 167, W - 2 * MARGIN - 134, "Iniciar", B_PRIMARY, NULL, A_TOGGLE, 0);
-    button(fb, W - MARGIN - 61, 167, 61, NULL, tm_.minutes < 99 ? B_SECONDARY : B_DISABLED, "plus", A_STEP, 1);
+    int y = BUTTONS_Y, gap = P(6);
+    pk_text(fb, "minutos", W / 2, P(136), FONT(15_500), C(SILVER), PK_CENTER);
+    button(fb, MARGIN, y, TOUCH, NULL, tm_.minutes > 1 ? B_SECONDARY : B_DISABLED, "minus", A_STEP, -1);
+    button(fb, MARGIN + TOUCH + gap, y, W - 2 * (MARGIN + TOUCH + gap), "Iniciar", B_PRIMARY, NULL, A_TOGGLE, 0);
+    button(fb, W - MARGIN - TOUCH, y, TOUCH, NULL, tm_.minutes < 99 ? B_SECONDARY : B_DISABLED, "plus", A_STEP, 1);
   } else {
     uint32_t total = (uint32_t)tm_.minutes * 60000, left = timer_left(now);
-    segments(fb, MARGIN, 128, W - 2 * MARGIN, 20, (int)((total - left) * 20 / total), C(YELLOW), 12, 2);
-    button(fb, MARGIN, 167, 102, "Cancelar", B_SECONDARY, NULL, A_RESET, 0);
-    button(fb, W - MARGIN - 102, 167, 102, tm_.st == T_RUNNING ? "Pausar" : "Continuar", B_PRIMARY, NULL, A_TOGGLE,
-           0);
+    progress(fb, P(128), (int)((total - left) * 20 / total), 20, C(YELLOW), P(2));
+    pair_in(fb, (btn_t){"Cancelar", B_SECONDARY, A_RESET, 0},
+            (btn_t){tm_.st == T_RUNNING ? "Pausar" : "Continuar", B_PRIMARY, A_TOGGLE, 0}, P(14));
   }
 }
 
@@ -981,28 +1201,30 @@ static void scr_pomodoro(pk_fb_t *fb, uint32_t now) {
   if (pomo.phase == P_FOCUS) snprintf(label, sizeof label, "FOCO · %d DE 4", pomo.round);
   else snprintf(label, sizeof label, pomo.phase == P_LONG ? "PAUSA LONGA" : "PAUSA");
   uint16_t color = pomo.phase == P_FOCUS ? C(ORANGE) : C(YELLOW);
-  pk_ptext(fb, label, W / 2, 46, 2, color, PK_CENTER);
+  pk_ptext(fb, label, W / 2, ALT(P(46), P(90)), D(2), color, PK_CENTER);
   uint32_t left = pomo_left(now), total = (uint32_t)POMO_MIN[pomo.phase] * 60000;
   fmt_mmss(t, sizeof t, left, true);
-  big_time(fb, t, 70, 6, C(PAPER), NULL);
+  big_time(fb, t, ALT(P(70), P(126)), ALT(D(6), P(9)), C(PAPER), NULL);
   int count = POMO_MIN[pomo.phase];
-  segments(fb, MARGIN, 128, W - 2 * MARGIN, count, (int)((total - left) * count / total), color, 12, 2);
-  button(fb, MARGIN, 167, 102, pomo.started ? "Pular" : "Zerar", pomo.started ? B_SECONDARY : B_DISABLED, NULL,
-         A_SKIP, 0);
-  button(fb, W - MARGIN - 102, 167, 102, pomo.running ? "Pausar" : pomo.started ? "Continuar" : "Iniciar",
-         B_PRIMARY, NULL, A_TOGGLE, 0);
+  progress(fb, P(128), (int)((total - left) * count / total), count, color, P(2));
+  pair_in(fb, (btn_t){pomo.started ? "Pular" : "Zerar", pomo.started ? B_SECONDARY : B_DISABLED, A_SKIP, 0},
+          (btn_t){pomo.running ? "Pausar" : pomo.started ? "Continuar" : "Iniciar", B_PRIMARY, A_TOGGLE, 0}, P(14));
 }
 
-// An icon or picture, a heading and a sentence or two. With a NULL title, the caller drew the title bar.
+// An icon or picture (`dot`: its dot at the reference), a heading and a sentence or two. With a NULL title, the caller drew the title bar.
 static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot, const char *head,
                     const char *body) {
   if (title) title_bar(fb, title, true, NULL);
   uint16_t color = art && art->w == 9 ? C(YELLOW) : C(DIM);  // a system icon speaks; an app picture stays quiet
-  if (art) pk_art(fb, art, W / 2 - art->w * dot / 2, 52 + (54 - art->h * dot) / 2, dot, color);
+  dot = D(dot);
+  if (art) art_mid(fb, art, ALT(P(52), P(90)) + (P(54) - art->h * dot) / 2, dot, color);
   char hb[64];
-  pk_text(fb, fit(hb, sizeof hb, head, &pk_font_18_650, W - 2 * MARGIN), W / 2, 132, &pk_font_18_650, C(PAPER),
-          PK_CENTER);
-  wrapped(fb, body, MARGIN, 158, W - 2 * MARGIN, &pk_font_15_500, C(SILVER), 20, PK_CENTER);
+  const pk_font_t *hf = ALT(FONT(18_650), FONT(22_650));
+  int y = ALT(P(132), P(178)), x, w;
+  pk_span(&L, y - P(18), y, 0, &x, &w);
+  if (L.round && pk_text_width(head, hf) > w) hf = FONT(18_650);
+  pk_text(fb, fit(hb, sizeof hb, head, hf, w), W / 2, y, hf, C(PAPER), PK_CENTER);
+  wrapped_mid(fb, body, ALT(P(158), P(208)), 4, ALT(FONT(15_500), FONT(16_500)), C(SILVER), ALT(P(20), P(22)));
 }
 
 static void scr_notices(pk_fb_t *fb) {
@@ -1022,10 +1244,11 @@ static void scr_info(pk_fb_t *fb) {
 
 static void draw_toast(pk_fb_t *fb, uint32_t now) {
   if (!toast.text[0] || now >= toast.until) return;
-  int y = 176;
-  pk_notched(fb, MARGIN, y, W - 2 * MARGIN, 52, C(RAISED), 6);
-  pk_art(fb, pk_icon(toast.icon ? toast.icon : "check"), MARGIN + 12, y + 12, 3, C(YELLOW));
-  pk_text(fb, toast.text, MARGIN + 51, y + 32, &pk_font_16_600, C(PAPER), PK_LEFT);
+  int x, w, y = ALT(P(176), P(212)), h = P(52), side = ICON * D(3);
+  pk_span(&L, y, y + h, 0, &x, &w);
+  pk_notched(fb, x, y, w, h, C(RAISED), 6);
+  pk_art(fb, pk_icon(toast.icon ? toast.icon : "check"), x + P(12), y + (h - side) / 2, D(3), C(YELLOW));
+  pk_text(fb, toast.text, x + P(24) + side, y + P(32), FONT(16_600), C(PAPER), PK_LEFT);
 }
 
 // ---------------------------------------------------------------- input
@@ -1075,6 +1298,65 @@ static bool run_power(const pk_ui_status_t *st, uint32_t now) {
   return relit;
 }
 
+// - or + on the screen shown: a level, a choice, or the timer's minutes. step_save keeps the result across restarts.
+static void step(int by) {
+  if (screen == S_BRIGHT) {
+    brightness += by;
+    if (brightness < 10) brightness = 10;
+    if (brightness > 100) brightness = 100;
+    if (host && host->set_brightness) host->set_brightness(brightness);
+  } else if (screen == S_VOLUME) {
+    volume += by;
+    if (volume < 0) volume = 0;
+    if (volume > 100) volume = 100;
+    if (host && host->set_volume) host->set_volume(volume);
+    if (host && host->sound) host->sound(PK_SOUND_TICK);
+  } else if (screen == S_SCREEN_TIME || screen == S_AUTO_OFF) {
+    bool scr = screen == S_SCREEN_TIME;
+    const int *opts = scr ? SCREEN_OPTS : OFF_OPTS;
+    int n = scr ? NOPTS(SCREEN_OPTS) : NOPTS(OFF_OPTS), i = opt_index(opts, n, scr ? screen_s : off_s) + by;
+    if (i < 0 || i >= n) return;
+    if (scr) screen_s = opts[i];
+    else off_s = opts[i];
+  } else if (screen == S_TIMER) {
+    tm_.minutes += by;
+    if (tm_.minutes < 1) tm_.minutes = 1;
+    if (tm_.minutes > 99) tm_.minutes = 99;
+  }
+}
+
+static void step_save(void) {
+  if (!host || !host->save) return;
+  if (screen == S_BRIGHT) host->save("bright", brightness);
+  else if (screen == S_VOLUME) host->save("volume", volume);
+  else if (screen == S_SCREEN_TIME) host->save("screen_s", screen_s);
+  else if (screen == S_AUTO_OFF) host->save("off_s", off_s);
+}
+
+// What the hold changed, saved once: when the finger leaves, or before that when something else takes the screen.
+static void hold_save(void) {
+  if (hold.count) step_save();
+  hold.count = 0;
+}
+
+// A finger held on - or +: after a moment it repeats until the finger leaves or the end is reached. The timer goes by
+// 1, then through the fives, then through the tens (an hour in about 2.5 s); a level keeps its step of 10; a choice
+// goes slower, to be read.
+#define HOLD_FIRST_MS 450
+static void hold_step(uint32_t now) {
+  if (!touch.down || touch.moved || pressed < 0 || targets[pressed].act != A_STEP || (int32_t)(now - hold.next) < 0)
+    return;
+  int by = targets[pressed].arg;
+  if (screen == S_TIMER) {
+    int size = hold.count < 5 ? 1 : hold.count < 12 ? 5 : 10, m = tm_.minutes;
+    by = by > 0 ? (m / size + 1) * size - m : (m - 1) / size * size - m;
+  }
+  step(by);
+  if (screen != S_VOLUME && sounds_on && host && host->sound) host->sound(PK_SOUND_CLICK);  // Volume plays its own
+  touch.held = true, hold.count++;
+  hold.next = now + (screen == S_SCREEN_TIME || screen == S_AUTO_OFF ? 450 : screen == S_TIMER ? 150 : 200);
+}
+
 static void act(const target_t *t, uint32_t now) {
   switch (t->act) {
     case A_NONE: break;
@@ -1088,32 +1370,8 @@ static void act(const target_t *t, uint32_t now) {
       if (t->arg == S_TIMER) goto toggle_timer;
       goto toggle_sw;
     case A_STEP:
-      if (screen == S_BRIGHT) {
-        brightness += t->arg;
-        if (brightness < 10) brightness = 10;
-        if (brightness > 100) brightness = 100;
-        if (host && host->set_brightness) host->set_brightness(brightness);
-        if (host && host->save) host->save("bright", brightness);
-      } else if (screen == S_VOLUME) {
-        volume += t->arg;
-        if (volume < 0) volume = 0;
-        if (volume > 100) volume = 100;
-        if (host && host->set_volume) host->set_volume(volume);
-        if (host && host->save) host->save("volume", volume);
-        if (host && host->sound) host->sound(PK_SOUND_TICK);
-      } else if (screen == S_SCREEN_TIME || screen == S_AUTO_OFF) {
-        bool scr = screen == S_SCREEN_TIME;
-        const int *opts = scr ? SCREEN_OPTS : OFF_OPTS;
-        int n = scr ? NOPTS(SCREEN_OPTS) : NOPTS(OFF_OPTS), i = opt_index(opts, n, scr ? screen_s : off_s) + t->arg;
-        if (i < 0 || i >= n) break;
-        if (scr) screen_s = opts[i];
-        else off_s = opts[i];
-        if (host && host->save) host->save(scr ? "screen_s" : "off_s", opts[i]);
-      } else if (screen == S_TIMER) {
-        tm_.minutes += t->arg;
-        if (tm_.minutes < 1) tm_.minutes = 1;
-        if (tm_.minutes > 99) tm_.minutes = 99;
-      }
+      step(t->arg);
+      step_save();
       break;
     case A_SOUNDS:
       sounds_on = !sounds_on;
@@ -1205,6 +1463,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   if (down && !touch.down) {
     touch = (typeof(touch)){.down = true, .x0 = x, .y0 = y, .x = x, .y = y, .t0 = now, .scroll0 = scroll};
     pressed = hit(x, y);
+    hold.next = now + HOLD_FIRST_MS, hold.count = 0;
     return;
   }
   if (down) {
@@ -1221,7 +1480,9 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   touch.down = false;
   int dx = touch.x - touch.x0, dy = touch.y - touch.y0;
   int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
-  if (!touch.moved) {
+  if (touch.held) {
+    hold_save();  // the steps were done while it was held: this is not one more tap
+  } else if (!touch.moved) {
     int i = hit(touch.x0, touch.y0);
     pressed = -1;
     if (i >= 0) {
@@ -1233,7 +1494,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     }
   } else if (!touch.scrolling && adx > SWIPE_MIN && adx > ady) {
     if (screen == S_PAGER) {
-      if (dx < 0 && page < 2) page++;
+      if (dx < 0 && page < PAGES - 1) page++;
       else if (dx > 0 && page > 0) page--;
     } else if (dx > 0 && screen != S_POWER && !(screen == S_TIMER && tm_.st == T_DONE)) {
       back();  // a swipe to the right goes back, like the < button
@@ -1261,7 +1522,8 @@ void pk_ui_button(pk_button_t b, uint32_t now) {
 
 // ---------------------------------------------------------------- frame
 
-void pk_ui_init(const pk_ui_host_t *h, int bright, int vol, bool sounds) {
+void pk_ui_init(const pk_ui_host_t *h, const pk_panel_t *panel, int bright, int vol, bool sounds) {
+  L = *panel;
   host = h, brightness = bright, volume = vol, sounds_on = sounds;
   if (host && host->load) {
     int sc = host->load("screen_s", screen_s), off = host->load("off_s", off_s);
@@ -1275,6 +1537,7 @@ static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 
 bool pk_ui_tick(uint32_t now) {
   run_clocks(now);
+  hold_step(now);
   pk_ui_status_t st = {0};
   if (host && host->status) host->status(&st);
   bool was_ringing = find.on;
@@ -1328,12 +1591,14 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
   target_t was = keep >= 0 ? targets[keep] : (target_t){0};
   ntargets = 0;
   pk_unclip(fb);
+  fb->step = D(3);  // the corners' steps
   pk_fill(fb, C(BLACK));  // black is off on an AMOLED (decision #41)
   switch (screen) {
     case S_PAGER:
       if (page == 0) scr_home(fb, &st, now);
+      else if (L.round) scr_apps_round(fb);
       else scr_apps(fb, &st, page - 1);
-      page_dots(fb, 3, page);
+      if (!L.round || page == 0) page_dots(fb, PAGES, page, ALT(P(228), P(312)));
       break;
     case S_SETTINGS: scr_settings(fb, &st); break;
     case S_WIFI: scr_wifi(fb, &st); break;
@@ -1379,7 +1644,7 @@ bool pk_ui_open(const char *name, uint32_t now) {
   for (size_t i = 0; i < sizeof SCREENS / sizeof SCREENS[0]; i++)
     if (SCREENS[i].opens && !strcmp(SCREENS[i].name, name)) {
       leaving(screen);
-      depth = 0, screen = SCREENS[i].s, page = SCREENS[i].page, scroll = 0, info = INFO_ASSISTANT;
+      depth = 0, screen = SCREENS[i].s, page = SCREENS[i].page < PAGES ? SCREENS[i].page : PAGES - 1, scroll = 0, info = INFO_ASSISTANT;
       entering(screen);
       return true;
     }
@@ -1394,3 +1659,5 @@ const char *pk_ui_screen_name(void) {
 }
 
 pk_screen_t pk_ui_screen_state(void) { return lit; }
+
+int pk_ui_timer_minutes(void) { return tm_.minutes; }

@@ -6,12 +6,12 @@ after the frame it caused is on the panel.
 
   shot out.png [scale]        a screenshot (PNG with ImageMagick, else PPM); scale 2 doubles the pixels, unsmoothed
   open <screen>               home, apps1, apps2, settings, wifi, brightness, screen-time, ...
-  tap <x> <y>                 a short touch, in the panel's 240x240 pixels
+  tap <x> <y>                 a short touch, in the panel's pixels (state says its size)
   drag <x1> <y1> <x2> <y2> [ms]   a finger moved (scrolls a list, swipes the Home pages)
   scroll up|down              a drag up or down the middle of the screen
   swipe left|right            a drag across the screen (the Home pages)
   press home|back             the BOOT and PWR buttons' short press
-  state                       prints the screen shown and whether it is lit (on, dim or off)
+  state                       prints the screen shown, whether it is lit (on, dim or off) and the panel's size
   wait <ms>                   a pause
 
 Example: python3 pockon.py "open settings; scroll down; shot settings.png 2; tap 120 150; state"
@@ -21,11 +21,11 @@ import pathlib, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from screenshot import rgb565_to_ppm, shot_on, write_image  # noqa: E402
 
-DRAGS = {
-    "scroll down": (120, 190, 120, 60),  # the finger goes up: the list shows what is below
-    "scroll up": (120, 60, 120, 190),
-    "swipe left": (200, 120, 40, 120),  # the next Home page
-    "swipe right": (40, 120, 200, 120),
+DRAGS = {  # in parts of the screen's width and height
+    "scroll down": (.5, .8, .5, .25),  # the finger goes up: the list shows what is below
+    "scroll up": (.5, .25, .5, .8),
+    "swipe left": (.83, .5, .17, .5),  # the next Home page
+    "swipe right": (.17, .5, .83, .5),
 }
 
 
@@ -51,7 +51,7 @@ def ask(s, line, timeout=8):
 
 
 def run(port, commands):
-    s = open_port(port)
+    s, size = open_port(port), None
     try:
         for cmd in commands:
             words = cmd.split()
@@ -68,7 +68,10 @@ def run(port, commands):
                 time.sleep(int(words[1]) / 1000)
                 continue
             key = " ".join(words[:2])
-            line = "drag %d %d %d %d" % DRAGS[key] if key in DRAGS else cmd
+            line = cmd
+            if key in DRAGS:
+                size = size or tuple(map(int, ask(s, "state").split()[-1].split("x")))
+                line = "drag %d %d %d %d" % tuple(round(p * size[i % 2]) for i, p in enumerate(DRAGS[key]))
             answer = ask(s, line)
             if answer.startswith("ERR"):
                 sys.exit(f"{cmd}: {answer[4:]}")

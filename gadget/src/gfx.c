@@ -3,40 +3,48 @@
 #include <string.h>
 
 void pk_fb_init(pk_fb_t *fb, uint16_t *px, int w, int h) {
-  fb->px = px, fb->w = w, fb->h = h;
+  fb->px = px, fb->w = w, fb->h = h, fb->step = 3;
+  pk_fb_strip(fb, px, 0, h);
+}
+
+void pk_fb_strip(pk_fb_t *fb, uint16_t *px, int y0, int rows) {
+  fb->px = px, fb->y0 = y0, fb->y1 = y0 + rows;
   pk_unclip(fb);
 }
 
+static inline uint16_t *row_px(pk_fb_t *fb, int y) { return fb->px + (y - fb->y0) * fb->w; }
+
 void pk_clip(pk_fb_t *fb, int x, int y, int w, int h) {
-  fb->cx0 = x < 0 ? 0 : x, fb->cy0 = y < 0 ? 0 : y;
-  fb->cx1 = x + w > fb->w ? fb->w : x + w, fb->cy1 = y + h > fb->h ? fb->h : y + h;
+  fb->cx0 = x < 0 ? 0 : x, fb->cy0 = y < fb->y0 ? fb->y0 : y;
+  fb->cx1 = x + w > fb->w ? fb->w : x + w, fb->cy1 = y + h > fb->y1 ? fb->y1 : y + h;
 }
 
-void pk_unclip(pk_fb_t *fb) { fb->cx0 = 0, fb->cy0 = 0, fb->cx1 = fb->w, fb->cy1 = fb->h; }
+void pk_unclip(pk_fb_t *fb) { fb->cx0 = 0, fb->cy0 = fb->y0, fb->cx1 = fb->w, fb->cy1 = fb->y1; }
 
 void pk_fill(pk_fb_t *fb, uint16_t color) {
-  for (int i = 0; i < fb->w * fb->h; i++) fb->px[i] = color;
+  for (int i = 0, n = fb->w * (fb->y1 - fb->y0); i < n; i++) fb->px[i] = color;
 }
 
 void pk_rect(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color) {
   int x0 = x < fb->cx0 ? fb->cx0 : x, y0 = y < fb->cy0 ? fb->cy0 : y;
   int x1 = x + w > fb->cx1 ? fb->cx1 : x + w, y1 = y + h > fb->cy1 ? fb->cy1 : y + h;
   for (int yy = y0; yy < y1; yy++) {
-    uint16_t *p = fb->px + yy * fb->w;
+    uint16_t *p = row_px(fb, yy);
     for (int xx = x0; xx < x1; xx++) p[xx] = color;
   }
 }
 
 void pk_notched(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color, int notch) {
+  int s = fb->step;
   if (notch <= 0) {
     pk_rect(fb, x, y, w, h, color);
-  } else if (notch >= 6) {  // two steps: 6 px then 3 px in
-    pk_rect(fb, x + 6, y, w - 12, h, color);
-    pk_rect(fb, x + 3, y + 3, w - 6, h - 6, color);
-    pk_rect(fb, x, y + 6, w, h - 12, color);
+  } else if (notch >= 6) {  // two steps
+    pk_rect(fb, x + 2 * s, y, w - 4 * s, h, color);
+    pk_rect(fb, x + s, y + s, w - 2 * s, h - 2 * s, color);
+    pk_rect(fb, x, y + 2 * s, w, h - 4 * s, color);
   } else {
-    pk_rect(fb, x + notch, y, w - 2 * notch, h, color);
-    pk_rect(fb, x, y + notch, w, h - 2 * notch, color);
+    pk_rect(fb, x + s, y, w - 2 * s, h, color);
+    pk_rect(fb, x, y + s, w, h - 2 * s, color);
   }
 }
 
@@ -63,6 +71,7 @@ static uint16_t letter_color(char ch, uint16_t base) {
 }
 
 static void rows_at(pk_fb_t *fb, const char *const *rows, int n, int x, int y, int dot, uint16_t color) {
+  if (y >= fb->cy1 || y + n * dot <= fb->cy0) return;
   for (int r = 0; r < n; r++)
     for (int c = 0; rows[r][c]; c++)
       if (rows[r][c] != '.') pk_rect(fb, x + c * dot, y + r * dot, dot, dot, letter_color(rows[r][c], color));
@@ -162,6 +171,7 @@ int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16
   int w = pk_text_width(s, f);
   if (anchor == PK_CENTER) x -= w / 2;
   else if (anchor == PK_RIGHT) x -= w;
+  if (y - 2 * f->size >= fb->cy1 || y + f->size <= fb->cy0) return w;  // nothing of it here
   int pen16 = x * 16;
   uint32_t cp;
   while ((cp = pk_utf8_next(&s))) {
@@ -172,7 +182,7 @@ int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16
     for (int r = 0; r < g->h; r++) {
       int yy = gy + r;
       if (yy < fb->cy0 || yy >= fb->cy1) continue;
-      uint16_t *row = fb->px + yy * fb->w;
+      uint16_t *row = row_px(fb, yy);
       for (int c = 0; c < g->w; c++) {
         int xx = gx + c, i = r * g->w + c;
         if (xx < fb->cx0 || xx >= fb->cx1) continue;

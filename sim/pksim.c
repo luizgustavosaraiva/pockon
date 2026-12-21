@@ -394,7 +394,8 @@ static const pk_ui_host_t HOST = {
 
 static void fill_status(pk_ui_status_t *st) { ui_status(st); }
 
-int pksim_start(const char *state, const char *server, const char *title, const char *id, int w, int h) {
+int pksim_start(const char *state, const char *server, const char *title, const char *id, int w, int h, int density,
+                int round) {
   snprintf(state_dir, sizeof state_dir, "%s", state);
   snprintf(board_title, sizeof board_title, "%s", title);
   snprintf(model, sizeof model, "%s", id);
@@ -410,7 +411,10 @@ int pksim_start(const char *state, const char *server, const char *title, const 
   curl_global_init(CURL_GLOBAL_DEFAULT);
   brightness_pct = setting("bright", 70), volume_pct = setting("volume", 60);
   power_now.backlight = brightness_pct;
-  pk_ui_init(&HOST, brightness_pct, volume_pct, setting("sounds", 1));
+  // The fonts drawn for this density (design/c_export.py makes a set for each one among the boards).
+  static pk_panel_t panel;
+  panel = (pk_panel_t){.w = w, .h = h, .density = density, .round = round, .fonts = density == PK_REFERENCE_DENSITY ? &pk_fonts_100 : &pk_fonts_121};
+  pk_ui_init(&HOST, &panel, brightness_pct, volume_pct, setting("sounds", 1));
   pk_cloud_init(server, version, board_title, model, fill_status);  // the core keeps the pointers: our copies
   pthread_t t;
   if (pthread_create(&t, NULL, cloud_thread, NULL)) return -1;

@@ -2,9 +2,7 @@
 // (CO5300 on QSPI) with its light set by a command, CST9217 touch, and an AXP2101 that holds the battery, measures it
 // and owns the PWR key. Pins and the panel's start commands come from Waveshare's own board package (BSP 3.0.1).
 //
-// The core draws 240 x 240. Here that picture is shown 4/3 bigger, 320 x 320, in the middle of the circle: the
-// biggest square that fits in it. Every 3 pixels become 4 by weight (a, (a+2b)/3, (2b+c)/3, c), across and down, so
-// lines keep one thickness and text stays smooth. Around it the panel stays black, which on an AMOLED is light off.
+// The core draws at the panel's 466 x 466, on black, which on an AMOLED is light off.
 // PWR: a press goes back, held 2.5 s it turns the gadget off (the AXP2101 cuts the power; a press turns it on).
 #include <assert.h>
 #include <stdio.h>
@@ -42,11 +40,9 @@ const char *const BOARD_MODEL = "waveshare-amoled-175c";
 #define PMU_ADDR 0x34  // AXP2101
 
 #define PANEL 466
-#define SHOW 320                   // the picture's side on the panel: UI_W * 4 / 3
-#define AT 72                      // where it starts, across and down: even, as the panel wants
-#define BAND 8                     // panel rows sent at a time (6 of the core's), in two buffers: one is filled
-#define BAND_SRC (BAND * 3 / 4)    // while the other goes out
+#define BAND 16                    // whole rows in a buffer, of two: one is filled while the other goes out
 
+const pk_panel_t BOARD_PANEL = {.w = PANEL, .h = PANEL, .density = 1048, .round = true, .fonts = &pk_fonts_121};
 const board_audio_t BOARD_AUDIO = {.mclk = 16, .bclk = 9, .ws = 45, .dout = 8, .pa = 46, .pa_voltage = 5.0f};
 
 static const co5300_lcd_init_cmd_t INIT[] = {  // the BSP's: RGB565, the light at full, the panel's window
@@ -139,7 +135,7 @@ i2c_master_bus_handle_t board_init(void) {
   ESP_ERROR_CHECK(i2c_master_bus_add_device(i2c, &pc, &pmu));
 
   spi_bus_config_t sb = CO5300_PANEL_BUS_QSPI_CONFIG(LCD_PCLK, LCD_D0, LCD_D1, LCD_D2, LCD_D3,
-                                                     SHOW * BAND * sizeof(uint16_t));
+                                                     PANEL * BAND * sizeof(uint16_t));
   ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &sb, SPI_DMA_CH_AUTO));
   sent = xSemaphoreCreateBinary();
   esp_lcd_panel_io_spi_config_t io_cfg = CO5300_PANEL_IO_QSPI_CONFIG(LCD_CS, on_sent, NULL);
@@ -155,7 +151,7 @@ i2c_master_bus_handle_t board_init(void) {
   ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
 
   for (int i = 0; i < 2; i++) {
-    bands[i] = heap_caps_calloc(SHOW * BAND, sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    bands[i] = heap_caps_calloc(PANEL * BAND, sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     assert(bands[i]);
   }
   clear_panel();  // all black first
@@ -163,47 +159,26 @@ i2c_master_bus_handle_t board_init(void) {
   return i2c;
 }
 
-// ---------------------------------------------------------------- the picture, 4/3 bigger
+// ---------------------------------------------------------------- the picture
 
-// a, (a+2b)/3, (2b+c)/3, c for each colour of RGB565.
-static inline uint16_t mix(uint16_t a, uint16_t b) {  // (a + 2b) / 3
-  if (a == b) return a;  // most of a screen is flat colour
-  int r = ((a >> 11) + 2 * (b >> 11) + 1) / 3, g = (((a >> 5) & 63) + 2 * ((b >> 5) & 63) + 1) / 3,
-      bl = ((a & 31) + 2 * (b & 31) + 1) / 3;
-  return (uint16_t)(r << 11 | g << 5 | bl);
-}
-
-static inline uint16_t be(uint16_t c) { return (uint16_t)(c << 8 | c >> 8); }  // the panel wants big-endian
-
-static void widen(const uint16_t *src, uint16_t *dst) {  // a row of 240 to one of 320
-  for (int i = 0; i < UI_W; i += 3, src += 3, dst += 4) {
-    uint16_t a = src[0], b = src[1], c = src[2];
-    dst[0] = a, dst[1] = mix(a, b), dst[2] = mix(c, b), dst[3] = c;
-  }
-}
-
-static uint16_t row_a[SHOW], row_b[SHOW], row_c[SHOW];
-
-void board_send(const uint16_t *picture, int y0, int rows) {
-  int from = y0 / 3 * 3, to = (y0 + rows + 2) / 3 * 3;  // whole groups of 3 rows: 4 on the panel
-  for (int k = 0; from < to; k ^= 1) {
-    int n = to - from < BAND_SRC ? to - from : BAND_SRC;
-    uint16_t *out = bands[k];
-    for (int g = 0; g < n; g += 3) {
-      widen(picture + (from + g) * UI_W, row_a);
-      widen(picture + (from + g + 1) * UI_W, row_b);
-      widen(picture + (from + g + 2) * UI_W, row_c);
-      for (int x = 0; x < SHOW; x++) {
-        uint16_t a = row_a[x], b = row_b[x], c = row_c[x];
-        out[x] = be(a), out[SHOW + x] = be(mix(a, b)), out[2 * SHOW + x] = be(mix(c, b)), out[3 * SHOW + x] = be(c);
+void board_send(const uint16_t *px, int y0, int rows, int x0, int x1) {
+  int from = y0 & ~1, to = (y0 + rows + 1) & ~1, w = x1 - x0;  // the panel takes even rows
+  static int k;  // the buffer to fill: the other may still be going out
+  for (; from < to; k ^= 1) {
+    int n = PANEL * BAND / w & ~1;  // as many rows as fit in a buffer
+    if (n > to - from) n = to - from;
+    // The panel wants big-endian: two pixels at a time, their bytes swapped.
+    uint32_t *out = (uint32_t *)bands[k];
+    for (int y = from; y < from + n; y++) {
+      const uint32_t *in = (const uint32_t *)(px + (y - y0) * PANEL + x0);
+      for (int i = 0; i < w / 2; i++) {
+        uint32_t v = in[i];
+        *out++ = (v & 0x00FF00FF) << 8 | (v >> 8 & 0x00FF00FF);
       }
-      out += 4 * SHOW;
     }
-    int y = AT + from * 4 / 3;
-    draw(AT, y, AT + SHOW, y + n * 4 / 3, bands[k]);
+    draw(x0, from, x1, from + n, bands[k]);
     from += n;
   }
-  drawn();
 }
 
 // The panel's own light, 0..255 by a command. An AMOLED's brightness reads about as the square of it too; 0 is dark.
@@ -218,12 +193,8 @@ void board_light(int pct) {
 // panel woke green with only the changed rows drawn). Asleep it spends little and keeps its memory; on waking the
 // panel is cleared and the whole frame sent again all the same, so no rest of an old picture can stay.
 static void clear_panel(void) {
-  memset(bands[0], 0, SHOW * BAND * sizeof(uint16_t));
-  for (int y = 0; y < PANEL; y += BAND)
-    for (int x = 0; x < PANEL; x += SHOW) {
-      int w = PANEL - x < SHOW ? PANEL - x : SHOW, h = PANEL - y < BAND ? PANEL - y : BAND;
-      draw(x, y, x + w, y + h, bands[0]);
-    }
+  memset(bands[0], 0, PANEL * BAND * sizeof(uint16_t));
+  for (int y = 0; y < PANEL; y += BAND) draw(0, y, PANEL, y + BAND < PANEL ? y + BAND : PANEL, bands[0]);
   drawn();
 }
 
@@ -250,15 +221,13 @@ void board_touch_init(void) {
   printf("UI touch %s\n", ok ? "ready" : "did not answer");
 }
 
-// The panel's point to the core's: a finger a little outside the picture still counts, at its edge.
 bool board_touch(int *x, int *y) {
   if (!touch || esp_lcd_touch_read_data(touch) != ESP_OK) return false;
   esp_lcd_touch_point_data_t p[1];
   uint8_t n = 0;
   if (esp_lcd_touch_get_data(touch, p, &n, 1) != ESP_OK || !n) return false;
-  int cx = (p[0].x - AT) * 3 / 4, cy = (p[0].y - AT) * 3 / 4;
-  *x = cx < 0 ? 0 : cx >= UI_W ? UI_W - 1 : cx;
-  *y = cy < 0 ? 0 : cy >= UI_H ? UI_H - 1 : cy;
+  *x = p[0].x < PANEL ? p[0].x : PANEL - 1;
+  *y = p[0].y < PANEL ? p[0].y : PANEL - 1;
   return true;
 }
 

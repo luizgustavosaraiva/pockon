@@ -53,7 +53,6 @@ type Board = {
     round: boolean;
     px_per_mm: number;
     touch: unknown;
-    ui?: { width_px: number; height_px: number; scale: number };  // a bigger panel shows the core's picture scaled up
   };
   buttons: { name: string; gpio: number | null }[];
 };
@@ -82,9 +81,9 @@ if (!board) {
   console.error(`Placa "${boardId}" não existe. Placas: ${boards().map((b) => b.id).join(", ")}`);
   process.exit(2);
 }
-// The core draws W x H: the panel, or the smaller picture a bigger panel shows scaled up (board.json screen.ui).
-const W = board.screen.ui?.width_px ?? board.screen.width_px;
-const H = board.screen.ui?.height_px ?? board.screen.height_px;
+// The core draws at the panel's own resolution, laid out for its density and shape.
+const W = board.screen.width_px;
+const H = board.screen.height_px;
 const buttons = board.buttons.filter((b) => b.gpio !== null && ROLES[b.name]).map((b) => ({ name: b.name, ...ROLES[b.name]! }));
 
 const port = Number(arg("port", "3399"));
@@ -100,7 +99,7 @@ if (!existsSync(libPath)) {
   process.exit(2);
 }
 const { symbols: sim } = dlopen(libPath, {
-  pksim_start: { args: [FFIType.cstring, FFIType.cstring, FFIType.cstring, FFIType.cstring, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  pksim_start: { args: [FFIType.cstring, FFIType.cstring, FFIType.cstring, FFIType.cstring, FFIType.i32, FFIType.i32, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
   pksim_restart_asked: { args: [], returns: FFIType.i32 },
   pksim_version: { args: [], returns: FFIType.cstring },
   pksim_frame: { args: [FFIType.ptr], returns: FFIType.i32 },
@@ -126,7 +125,7 @@ const { symbols: sim } = dlopen(libPath, {
 
 const cstr = (s: string) => Buffer.from(`${s}\0`, "utf8");
 mkdirSync(stateDir, { recursive: true });
-if (sim.pksim_start(cstr(stateDir), cstr(server), cstr(board.title), cstr(board.id), W, H) !== 0) {
+if (sim.pksim_start(cstr(stateDir), cstr(server), cstr(board.title), cstr(board.id), W, H, Math.round(board.screen.px_per_mm * 100), board.screen.round ? 1 : 0) !== 0) {
   console.error("O núcleo não iniciou (sem memória?).");
   process.exit(1);
 }
@@ -258,7 +257,7 @@ const http = Bun.serve<undefined>({
   websocket: {
     open(ws) {
       clients.add(ws);
-      ws.send(JSON.stringify({ t: "hello", board: { id: board.id, title: board.title, w: W, h: H, panelW: board.screen.width_px, panelH: board.screen.height_px, scale: board.screen.ui?.scale ?? 1, round: board.screen.round, pxPerMm: board.screen.px_per_mm, touch: !!board.screen.touch }, buttons, server }));
+      ws.send(JSON.stringify({ t: "hello", board: { id: board.id, title: board.title, w: W, h: H, round: board.screen.round, pxPerMm: board.screen.px_per_mm, touch: !!board.screen.touch }, buttons, server }));
       ws.send(JSON.stringify({ t: "state", ...state() }));
       ws.send(new Uint8Array(frame.buffer.slice(0)));
     },

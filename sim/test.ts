@@ -17,6 +17,23 @@ const arg = (name: string, fallback: string) => {
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1]! : fallback;
 };
 const board = arg("board", "waveshare-154");
+// Where a person taps for each thing: the square boards and the round one lay their screens out differently.
+const boards = resolve(here, "../boards");
+const files = [...new Bun.Glob("*/*/board.json").scanSync(boards)].map((f) => require(join(boards, f)));
+const round: boolean = files.find((b) => b.id === board).screen.round;
+const spot = (square: [number, number], onRound: [number, number]) => {
+  const [x, y] = round ? onRound : square;
+  return { x, y };
+};
+const SPOT = {
+  middle: spot([120, 120], [233, 233]),
+  left: spot([60, 197], [160, 345]),
+  right: spot([176, 197], [306, 345]),
+  ok: spot([120, 197], [233, 345]),
+  minus: spot([60, 200], [70, 232]),
+  plus: spot([180, 200], [396, 232]),
+  secondRow: spot([120, 137], [233, 210]),
+};
 const out = resolve(arg("out", join(here, "out", board)));
 rmSync(out, { recursive: true, force: true });  // only this run's screenshots
 mkdirSync(out, { recursive: true });
@@ -32,7 +49,7 @@ const freePort = () => {
 // ---------------------------------------------------------------- the service, on a fresh database
 
 const base = new URL(process.env.TEST_DATABASE_URL ?? "postgres://postgres:proto@127.0.0.1:55432/postgres");
-const dbName = "pockon_sim";
+const dbName = `pockon_sim_${board.replaceAll("-", "_")}`;  // one per board: they can run at the same time
 const admin = new SQL({ url: base.toString() });
 await admin.unsafe(`drop database if exists ${dbName} with (force)`);
 await admin.unsafe(`create database ${dbName}`);
@@ -183,7 +200,7 @@ await step("encontrar: o pedido chega em menos de 2 s e o gadget toca alto", asy
 });
 
 await step("um toque na tela para o som e o painel fica sabendo", async () => {
-  await sim("/api/tap", { x: 120, y: 120 });
+  await sim("/api/tap", SPOT.middle);
   await until("o painel", card, (d) => d.find?.endedHow === "touch", 5000);
   const s = await state();
   expect(!s.cloud.find, "o gadget ainda toca");
@@ -255,7 +272,7 @@ await step("um arquivo que não confere é recusado na tela do gadget, e nada mu
   });
   await until("o aviso", state, (s) => s.cloud.update.version === "0.3.0", 10000);
   await sim("/api/open", { screen: "update" });
-  await sim("/api/tap", { x: 169, y: 197 });  // Tentar (the right button, design system screen 15)
+  await sim("/api/tap", SPOT.right);  // Tentar (the right button, design system screen 15)
   const s = await until("a falha", state, (s) => s.cloud.update.state === "failed", 20000);
   expect(s.cloud.update.why.includes("não confere"), s.cloud.update.why);
   expect(s.version === "0.2.0", `versão ${s.version}`);
@@ -301,7 +318,7 @@ await step("um aviso pela API abre na tela com som, e o OK avisa o serviço", as
   expect(Date.now() - t < 2000, `levou ${Date.now() - t} ms`);
   await Bun.sleep(100);
   await shot("notice");
-  await sim("/api/tap", { x: 120, y: 197 });  // OK
+  await sim("/api/tap", SPOT.ok);  // OK
   await until("sair da tela", state, (s) => s.cloud.view !== "message" && s.cloud.messages === 0, 5000);
 });
 
@@ -311,7 +328,7 @@ await step("uma aprovação pela API espera o toque e devolve a escolha", async 
   await Bun.sleep(100);
   await shot("approval");
   const t = Date.now();
-  await sim("/api/tap", { x: 183, y: 197 });  // Aprovar
+  await sim("/api/tap", SPOT.right);  // Aprovar
   const r = await asking;
   expect(r.body.status === "answered" && r.body.choice === "Aprovar", JSON.stringify(r.body));
   expect(Date.now() - t < 3000, `a resposta levou ${Date.now() - t} ms`);
@@ -326,7 +343,7 @@ await step("com a tela apagada, uma aprovação acende e a tela fica acesa até 
   await sim("/api/advance", { ms: 60_000 });
   await Bun.sleep(300);
   expect((await state()).screen === "on", "a tela apagou com a aprovação aberta");
-  await sim("/api/tap", { x: 60, y: 197 });  // Negar
+  await sim("/api/tap", SPOT.left);  // Negar
   await until("a resposta", () => v1(`/ask/${r.body.id}`), (x) => x.body.status === "answered" && x.body.index === 0, 5000);
 });
 
@@ -355,7 +372,7 @@ await step("com a tela apagada, o primeiro toque só acende", async () => {
   await Bun.sleep(100);
   const before = await screenshot();
   await darkAndDozing();
-  await sim("/api/tap", { x: 120, y: 137 });  // on the Brilho row
+  await sim("/api/tap", SPOT.secondRow);  // on the Brilho row
   await until("acesa", state, (s) => s.screen === "on" && !s.doze, 5000);
   await Bun.sleep(100);
   expect(Buffer.from(await screenshot()).equals(Buffer.from(before)), "o toque que acendeu também abriu uma tela");
@@ -383,7 +400,7 @@ await step("no cabo a tela apaga, mas o chip não cochila", async () => {
 await step("Desligamento: só na bateria, depois do tempo escolhido sem uso", async () => {
   await sim("/api/button", { name: "BOOT" });
   await sim("/api/open", { screen: "auto-off" });
-  for (let i = 0; i < 4; i++) await sim("/api/tap", { x: 60, y: 200 });  // Nunca, 1 h, 30, 15, 5 min
+  for (let i = 0; i < 4; i++) await sim("/api/tap", SPOT.minus);  // Nunca, 1 h, 30, 15, 5 min
   await Bun.sleep(100);
   await shot("auto-off");
   await sim("/api/advance", { ms: 301_000 });
@@ -395,7 +412,7 @@ await step("Desligamento: só na bateria, depois do tempo escolhido sem uso", as
   await sim("/api/button", { name: "BOOT" });  // any button turns the simulator on (muma has no PWR to read)
   await until("ligar de novo", state, (s) => s.ready, 10000);
   await sim("/api/open", { screen: "auto-off" });
-  for (let i = 0; i < 4; i++) await sim("/api/tap", { x: 180, y: 200 });  // back to Nunca
+  for (let i = 0; i < 4; i++) await sim("/api/tap", SPOT.plus);  // back to Nunca
   await sim("/api/battery", { percent: 76, charging: true });
 });
 

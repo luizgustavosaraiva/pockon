@@ -2,17 +2,16 @@
 // buttons and turning off. main.c does the rest the same way on every board: the core's screens, sound, Wi-Fi,
 // the service, saving power and the debug console. One board_<id>.c is built, picked by POCKON_BOARD (CMakeLists.txt).
 //
-// The core draws 240 x 240 (UI_W x UI_H). A board with a bigger panel shows that picture scaled up; a round one,
-// inside its circle.
+// The core lays its screens out for BOARD_PANEL (pockon/layout.h) and draws them at the panel's own resolution: a
+// board only says what its screen is and sends the rows it is given.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
 #include "driver/i2c_master.h"
+#include "pockon/layout.h"
 
-#define UI_W 240
-#define UI_H 240
-
+extern const pk_panel_t BOARD_PANEL;   // the screen: boards/*/board.json "screen"
 extern const char *const BOARD_TITLE;  // for people: "Waveshare ESP32-S3-Touch-LCD-1.54"
 extern const char *const BOARD_MODEL;  // boards/*/board.json "id": picks the board's file in each release
 
@@ -28,9 +27,11 @@ typedef enum { PWR_NONE, PWR_SHORT, PWR_LONG } pwr_event_t;
 
 void board_early(void);                             // first thing at start: what keeps the power on, the buttons
 i2c_master_bus_handle_t board_init(void);           // the I2C bus and the panel, dark and blank
-// Rows y0..y0+rows of the core's picture (UI_W x UI_H, RGB565 little-endian) changed: show them. A board that scales
-// may read the rows around them.
-void board_send(const uint16_t *picture, int y0, int rows);
+// The columns x0..x1 of the rows y0..y0+rows of the picture changed: show them. `px` is the start of the first of those
+// rows, each as wide as the panel, RGB565 little-endian; x0 and x1 are even.
+// When y0 is odd the row before is there too, and when the end is odd the row after, for a panel that takes only even
+// ones. It may return with the last rows still on their way, not needing `px` any more.
+void board_send(const uint16_t *px, int y0, int rows, int x0, int x1);
 void board_light(int pct);                          // the screen's light, 0 = dark
 // The panel sleeps or wakes. Waking returns true when the panel lost its picture: the whole frame is sent again.
 bool board_panel_sleep(bool sleep);

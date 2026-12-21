@@ -37,13 +37,8 @@ typedef struct { uint32_t cp; uint16_t adv16; int8_t x, y; uint8_t w, h; uint32_
 typedef struct { uint8_t size; uint16_t weight; uint16_t count; const pk_glyph_t *glyphs;
                  const uint8_t *bits; } pk_font_t;
 
-extern const pk_font_t pk_font_12_500;
-extern const pk_font_t pk_font_14_500;
-extern const pk_font_t pk_font_14_600;
-extern const pk_font_t pk_font_15_500;
-extern const pk_font_t pk_font_15_600;
-extern const pk_font_t pk_font_15_650;
-extern const pk_font_t pk_font_16_600;
-extern const pk_font_t pk_font_17_600;
-extern const pk_font_t pk_font_18_650;
-extern const pk_font_t pk_font_19_650;
+// Every Inter style of the screens at one screen density. Named by the size on the reference screen: f17_600 is
+// 17 px there and 21 px on a panel 1.21 times as dense. The linker keeps only the set the board points at.
+typedef struct { const pk_font_t *f12_500, *f13_600, *f14_500, *f14_600, *f15_500, *f15_600, *f15_650, *f16_500, *f16_600, *f17_500, *f17_600, *f18_650, *f19_650, *f22_650; } pk_fontset_t;
+extern const pk_fontset_t pk_fonts_100;  // 8.66 px/mm
+extern const pk_fontset_t pk_fonts_121;  // 10.48 px/mm

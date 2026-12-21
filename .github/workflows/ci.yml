@@ -247,8 +247,9 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -Igadget/include gadget/src/boot.c gadget/tests/test_boot.c -lm -o test_boot
           ./test_boot
           cc -std=gnu11 -Wall -Wextra -Werror -Igadget/include gadget/src/ui.c gadget/src/gfx.c gadget/src/ui_assets.c \
-            gadget/tests/render_ui.c -o render_ui
-          mkdir -p ui-screens && ./render_ui ui-screens && test "$(ls ui-screens | wc -l)" -ge 30
+            gadget/tests/render_ui.c -lm -o render_ui
+          mkdir -p ui-screens ui-round && ./render_ui ui-screens && ./render_ui ui-round round
+          test "$(ls ui-screens | wc -l)" -ge 30 && test "$(ls ui-round | wc -l)" -ge 30
           cc -std=c11 -Wall -Wextra -Werror -Igadget/include gadget/src/sha256.c gadget/tests/test_sha256.c -o test_sha256
           ./test_sha256
 

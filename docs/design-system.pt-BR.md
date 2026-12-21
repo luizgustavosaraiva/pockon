@@ -97,6 +97,7 @@ espessura. O script recusa ícone que não seja quadrado.
 |---|---|---|
 | Botão | 61 px de altura, cantos em degrau de 6 px | primário amarelo (um por tela), secundário grafite, destrutivo vermelho, desativado grafite com texto dim |
 | Botão de ícone | 61 × 61 ou maior | ícone de 9 × 9 a 3 px |
+| Menos e mais | botões de ícone | um toque é um passo; segurando, repete e acelera. O timer vai de 1 em 1, depois 5, depois 10 |
 | Linha de lista | 216 × 62 | ícone, rótulo, valor em prata, e `>` quando abre outra tela; ou um interruptor |
 | Interruptor | 44 × 24 dentro da linha | ligado: trilho amarelo, botão Chumbo à direita |
 | Barra em segmentos | 9 a 12 px | nível (brilho, volume) em amarelo, progresso (pomodoro) em laranja, uso colorido pelo quanto está cheio |
@@ -157,6 +158,12 @@ O que muda na tela redonda:
 ![As telas num painel redondo](../design/preview/board-round.png)
 
 Gerar: `python3 design/round.py`.
+
+No firmware as mesmas regras estão em [`pockon/layout.h`](../gadget/include/pockon/layout.h), e cada tela em
+[`ui.c`](../gadget/src/ui.c) é escrita uma vez, para a tela de referência. **Para uma placa nova:** escreva o
+`board.json`, rode `python3 design/c_export.py` (desenha as fontes da densidade dela, se ainda não existirem) e preencha
+o `BOARD_PANEL` no `board_<id>.c`. O [`render_ui`](../gadget/tests/render_ui.c) desenha todas as telas nos dois
+formatos e falha quando uma palavra sai do vidro redondo. Uma tela larga e baixa ainda não tem layout próprio.
 
 ## Para quem faz plugin
 

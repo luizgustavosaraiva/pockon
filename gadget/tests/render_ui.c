@@ -1,5 +1,6 @@
 // Renders Pockon's screens on the host, as the gadget would draw them, to PPM files: for checking them against the
-// design previews (design/out/) without a gadget. Usage: render_ui <out dir>
+// design previews (design/out/) without a gadget. Every screen is drawn and every flow is driven on the square panel, or
+// on the round one with "round". Usage: render_ui <out dir> [round]
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,17 +76,47 @@ static pk_power_t power;
 static int offs;  // times the core asked to turn off
 static void on_power(const pk_power_t *p) { power = *p; }
 static void power_off(void) { offs++; }
-static const pk_ui_host_t HOST = {.status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
+static int saves, saved_bright;
+static void save_setting(const char *key, int v) {
+  if (!strcmp(key, "bright")) saves++, saved_bright = v;
+}
+static const pk_ui_host_t HOST = {.save = save_setting, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
                                   .message_done = message_done};
 
 #define EXPECT(cond, ...) \
   if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
-static uint16_t px[240 * 240];
+static const pk_panel_t SQUARE = {240, 240, 866, false, &pk_fonts_100};   // the 1.54" boards
+static const pk_panel_t ROUND = {466, 466, 1048, true, &pk_fonts_121};    // Waveshare AMOLED 1.75C
+static const pk_panel_t *panel = &SQUARE;
+static uint16_t px[466 * 466];
+
+// Where a person taps for each thing, on the square panel and on the round one.
+typedef enum { LEFT_BTN, RIGHT_BTN, OK_BTN, MINUS, FIRST_NET, MIDDLE, SPOTS } spot_t;
+static const struct { int x, y, rx, ry; } SPOT[SPOTS] = {
+    [LEFT_BTN] = {60, 197, 160, 345}, [RIGHT_BTN] = {170, 197, 306, 345}, [OK_BTN] = {120, 197, 233, 345},
+    [MINUS] = {60, 200, 70, 232},     [FIRST_NET] = {120, 158, 233, 236}, [MIDDLE] = {120, 120, 233, 233}};
+
+// Words and icons (pixels of paper) where the round glass does not show them. A plate's corner may reach there, in a
+// list on its way in or out.
+static int hidden_paper(const pk_fb_t *fb) {
+  int n = 0, r = fb->w / 2;
+  for (int y = 0; y < fb->h; y++)
+    for (int x = 0; x < fb->w; x++) {
+      int dx = 2 * x + 1 - fb->w, dy = 2 * y + 1 - fb->h;
+      if (dx * dx + dy * dy > 4 * r * r && fb->px[y * fb->w + x] == pk_palette[PK_PAPER]) n++;
+    }
+  return n;
+}
 
 static void save(pk_fb_t *fb, const char *dir, const char *name) {
   if (pk_missing_glyph) {  // a character the fonts don't have shows as "?" on the gadget
     fprintf(stderr, "%s: the fonts have no U+%04X\n", name, (unsigned)pk_missing_glyph);
+    exit(1);
+  }
+  int hidden = panel->round ? hidden_paper(fb) : 0;
+  if (hidden) {
+    fprintf(stderr, "%s: %d pixels of words or icons outside the round glass\n", name, hidden);
     exit(1);
   }
   char path[256];
@@ -102,86 +133,111 @@ static void save(pk_fb_t *fb, const char *dir, const char *name) {
   fclose(f);
 }
 
-static void tap(int x, int y, uint32_t t) { pk_ui_touch(true, x, y, t), pk_ui_touch(false, 0, 0, t + 50); }
+// Draws a screen whole, and again in strips of 70 rows as a board with a big panel does: both must be the same.
+static void draw(pk_fb_t *fb, uint32_t now) {
+  static uint16_t strip[466 * 70];
+  pk_ui_draw(fb, now);
+  pk_fb_t part;
+  pk_fb_init(&part, strip, fb->w, fb->h);
+  for (int y = 0; y < fb->h; y += 70) {
+    int rows = y + 70 < fb->h ? 70 : fb->h - y;
+    pk_fb_strip(&part, strip, y, rows);
+    pk_ui_draw(&part, now);
+    if (memcmp(strip, fb->px + y * fb->w, (size_t)rows * fb->w * sizeof *strip)) {
+      fprintf(stderr, "%s: rows %d..%d differ when drawn as a strip\n", pk_ui_screen_name(), y, y + rows);
+      exit(1);
+    }
+  }
+}
+
+static void tap(spot_t s, uint32_t t) {
+  pk_ui_touch(true, panel->round ? SPOT[s].rx : SPOT[s].x, panel->round ? SPOT[s].ry : SPOT[s].y, t);
+  pk_ui_touch(false, 0, 0, t + 50);
+}
+// A finger down the middle of the screen, at a height of the square panel.
+static void slide(int y, uint32_t t) { pk_ui_touch(true, panel->w / 2, y * panel->h / 240, t); }
+
 
 int main(int argc, char **argv) {
   const char *dir = argc > 1 ? argv[1] : ".";
   pk_fb_t fb;
-  pk_fb_init(&fb, px, 240, 240);
-  pk_ui_init(&HOST, 70, 60, true);
+  if (argc > 2 && !strcmp(argv[2], "round")) panel = &ROUND;
+  pk_fb_init(&fb, px, panel->w, panel->h);
+  pk_ui_init(&HOST, panel, 70, 60, true);
   const char *names[] = {"home", "apps1", "apps2", "settings", "wifi", "brightness", "volume", "about", "power",
                          "stopwatch", "timer", "pomodoro", "notices", "assistant"};
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
     pk_ui_open(names[i], 0);
-    pk_ui_draw(&fb, 0);
+    draw(&fb, 0);
     save(&fb, dir, names[i]);
   }
   // Running states, driven by taps as a person would.
-  pk_ui_open("pomodoro", 0), pk_ui_draw(&fb, 0), tap(170, 190, 1000);
-  pk_ui_draw(&fb, 1000 + 400000), save(&fb, dir, "pomodoro-running");
-  pk_ui_open("stopwatch", 0), pk_ui_draw(&fb, 0), tap(170, 190, 2000), pk_ui_draw(&fb, 30000), tap(60, 190, 30000);
-  pk_ui_draw(&fb, 134370), save(&fb, dir, "stopwatch-running");
-  pk_ui_open("home", 0), pk_ui_draw(&fb, 401000), save(&fb, dir, "home-card");
-  pk_ui_open("settings", 0), pk_ui_draw(&fb, 0);
-  pk_ui_touch(true, 120, 200, 0), pk_ui_touch(true, 120, 150, 50), pk_ui_touch(true, 120, 80, 100);
-  pk_ui_draw(&fb, 100), save(&fb, dir, "settings-scrolled"), pk_ui_touch(false, 0, 0, 150);
-  pk_ui_open("wifi-add", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "wifi-add");
-  phase = PK_SETUP_DONE, pk_ui_draw(&fb, 0), save(&fb, dir, "wifi-add-done");
-  fail = true, pk_ui_draw(&fb, 0), save(&fb, dir, "wifi-add-failed"), fail = false;
-  pk_ui_open("wifi", 0), pk_ui_draw(&fb, 0), tap(120, 40 + 66 + 22 + 30, 0), pk_ui_draw(&fb, 0);
+  pk_ui_open("pomodoro", 0), draw(&fb, 0), tap(RIGHT_BTN, 1000);
+  draw(&fb, 1000 + 400000), save(&fb, dir, "pomodoro-running");
+  pk_ui_open("stopwatch", 0), draw(&fb, 0), tap(RIGHT_BTN, 2000), draw(&fb, 30000), tap(LEFT_BTN, 30000);
+  draw(&fb, 134370), save(&fb, dir, "stopwatch-running");
+  pk_ui_open("home", 0), draw(&fb, 401000), save(&fb, dir, "home-card");
+  pk_ui_open("settings", 0), draw(&fb, 0);
+  slide(200, 0), slide(150, 50), slide(80, 100);
+  draw(&fb, 100), save(&fb, dir, "settings-scrolled"), pk_ui_touch(false, 0, 0, 150);
+  pk_ui_open("wifi-add", 0), draw(&fb, 0), save(&fb, dir, "wifi-add");
+  phase = PK_SETUP_DONE, draw(&fb, 0), save(&fb, dir, "wifi-add-done");
+  fail = true, draw(&fb, 0), save(&fb, dir, "wifi-add-failed"), fail = false;
+  pk_ui_open("wifi", 0), draw(&fb, 0), tap(FIRST_NET, 0), draw(&fb, 0);
   save(&fb, dir, "wifi-net");
-  pk_ui_open("cloud", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-code");
+  pk_ui_open("cloud", 0), draw(&fb, 0), save(&fb, dir, "cloud-code");
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .name = "Mesa do escritório",
                        .host = "pockon.cubo.company"};
-  pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-paired");
+  draw(&fb, 0), save(&fb, dir, "cloud-paired");
   cloud = (pk_cloud_t){.state = PK_CLOUD_FAILED, .host = "pockon.cubo.company",
                        .why = "pockon.cubo.company não respondeu (tempo esgotado). Tento de novo em 1 minuto."};
-  pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-failed");
+  draw(&fb, 0), save(&fb, dir, "cloud-failed");
   cloud = (pk_cloud_t){.state = PK_CLOUD_OFFLINE, .host = "pockon.cubo.company"};
-  pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-offline");
+  draw(&fb, 0), save(&fb, dir, "cloud-offline");
   cloud = (pk_cloud_t){.state = PK_CLOUD_CONNECTING, .host = "pockon.cubo.company"};
-  pk_ui_draw(&fb, 0), save(&fb, dir, "cloud-connecting");
-  pk_ui_open("settings", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "settings-cloud");
+  draw(&fb, 0), save(&fb, dir, "cloud-connecting");
+  pk_ui_open("settings", 0), draw(&fb, 0), save(&fb, dir, "settings-cloud");
   // Updates: offered (icon on Home, row in Settings), downloading, restarting, failed, rolled back, up to date.
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .update = PK_UPDATE_AVAILABLE,
                        .update_version = "0.2.0", .update_size = 1234567};
-  pk_ui_open("home", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "home-update");
+  pk_ui_open("home", 0), draw(&fb, 0), save(&fb, dir, "home-update");
   // The Atualizar row, scrolled into view as a finger does.
-  pk_ui_open("settings", 0), pk_ui_draw(&fb, 0);
-  pk_ui_touch(true, 120, 230, 0), pk_ui_touch(true, 120, 130, 50), pk_ui_touch(true, 120, 45, 100);
+  pk_ui_open("settings", 0), draw(&fb, 0);
+  slide(230, 0), slide(130, 50), slide(45, 100);
   pk_ui_touch(false, 0, 0, 150);
-  pk_ui_touch(true, 120, 230, 200), pk_ui_touch(true, 120, 130, 250), pk_ui_touch(true, 120, 45, 300);
-  pk_ui_draw(&fb, 300), save(&fb, dir, "settings-update"), pk_ui_touch(false, 0, 0, 350);
-  pk_ui_open("update", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "update-available");
+  slide(230, 200), slide(130, 250), slide(45, 300);
+  draw(&fb, 300), save(&fb, dir, "settings-update"), pk_ui_touch(false, 0, 0, 350);
+  pk_ui_open("update", 0), draw(&fb, 0), save(&fb, dir, "update-available");
   cloud.update = PK_UPDATE_DOWNLOADING, cloud.update_pct = 42;
-  pk_ui_draw(&fb, 0), save(&fb, dir, "update-downloading");
+  draw(&fb, 0), save(&fb, dir, "update-downloading");
   cloud.update = PK_UPDATE_RESTARTING;
-  pk_ui_draw(&fb, 0), save(&fb, dir, "update-restarting");
+  draw(&fb, 0), save(&fb, dir, "update-restarting");
   cloud.update = PK_UPDATE_FAILED;
   snprintf(cloud.update_why, sizeof cloud.update_why, "O arquivo baixado não confere com a versão publicada. Nada foi trocado.");
-  pk_ui_draw(&fb, 0), save(&fb, dir, "update-failed");
+  draw(&fb, 0), save(&fb, dir, "update-failed");
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .rolled_back = "0.2.0"};
-  pk_ui_draw(&fb, 0), save(&fb, dir, "update-rolled-back");
+  draw(&fb, 0), save(&fb, dir, "update-rolled-back");
   // Still offered after going back: it says so, and offers to try again quietly.
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .rolled_back = "0.2.0", .update = PK_UPDATE_AVAILABLE,
                        .update_version = "0.2.0", .update_size = 1234567};
-  pk_ui_draw(&fb, 0), save(&fb, dir, "update-rolled-back-offered");
+  draw(&fb, 0), save(&fb, dir, "update-rolled-back-offered");
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED};
-  pk_ui_draw(&fb, 0), save(&fb, dir, "update-none");
+  draw(&fb, 0), save(&fb, dir, "update-none");
   // Find the gadget: the dashboard asks, the screen opens over anything and rings; a touch stops it and reports.
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .find_id = "f1", .find_by = "Luiz"};
-  pk_ui_open("home", 0), pk_ui_tick(1000), pk_ui_draw(&fb, 1000), save(&fb, dir, "find");
+  pk_ui_open("home", 0), pk_ui_tick(1000), draw(&fb, 1000), save(&fb, dir, "find");
   if (rings != 1) return fprintf(stderr, "find: expected one ring, got %d\n", rings), 1;
-  pk_ui_touch(true, 120, 120, 1200), pk_ui_touch(false, 120, 120, 1250);
+  slide(120, 1200), pk_ui_touch(false, 120, 120, 1250);
   if (strcmp(found_how, "touch")) return fprintf(stderr, "find: the touch was not reported\n"), 1;
   cloud.find_id[0] = 0, pk_ui_tick(1300);
-  pk_ui_draw(&fb, 1300), save(&fb, dir, "find-stopped");
+  draw(&fb, 1300), save(&fb, dir, "find-stopped");
 
   // Every screen pk_ui_open takes is named back the same (the debug console's "state", docs/debug.md).
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
   {
     pk_ui_open(names[i], 0);
-    EXPECT(!strcmp(pk_ui_screen_name(), names[i]), "screen name %s", names[i]);
+    bool one_page = panel->round && !strcmp(names[i], "apps2");  // every app is on the first there
+    EXPECT(!strcmp(pk_ui_screen_name(), one_page ? "apps1" : names[i]), "screen name %s", names[i]);
   }
   EXPECT(!pk_ui_open("find", 0) && !pk_ui_open("nada", 0), "only screens a person can open");
 
@@ -195,29 +251,29 @@ int main(int argc, char **argv) {
                             .text = "142 passaram, nenhum falhou, em 2 min 10 s."});
     pk_ui_tick(m);
     EXPECT(!strcmp(pk_ui_screen_name(), "message") && notice_sounds == 1, "a notice opens with its sound");
-    pk_ui_draw(&fb, m), save(&fb, dir, "notice");
-    tap(120, 197, m + 100);
+    draw(&fb, m), save(&fb, dir, "notice");
+    tap(OK_BTN, m + 100);
     EXPECT(!strcmp(done_id, "n1") && done_choice == -1 && !strcmp(pk_ui_screen_name(), "apps1"), "OK marks it seen");
     push_message((pk_msg_t){.id = "a1", .ask = true, .from = "Claude Code", .title = "Rodar npm publish?",
                             .text = "Publica a versão 1.4.0 do pacote no registro.", .options = {"Negar", "Aprovar"},
                             .noptions = 2});
-    pk_ui_tick(m + 1000), pk_ui_draw(&fb, m + 1000), save(&fb, dir, "approval");
+    pk_ui_tick(m + 1000), draw(&fb, m + 1000), save(&fb, dir, "approval");
     EXPECT(ask_sounds == 1, "an approval has its own sound");
     pk_ui_button(PK_BTN_BACK, m + 1100), pk_ui_button(PK_BTN_HOME, m + 1200);
     EXPECT(!strcmp(pk_ui_screen_name(), "message"), "an approval waits for a choice");
-    pk_ui_draw(&fb, m + 1300), tap(183, 197, m + 1300);
+    draw(&fb, m + 1300), tap(RIGHT_BTN, m + 1300);
     EXPECT(!strcmp(done_id, "a1") && done_choice == 1, "Aprovar answers 1");
-    pk_ui_tick(m + 1400), pk_ui_draw(&fb, m + 1400), save(&fb, dir, "approval-answered");
+    pk_ui_tick(m + 1400), draw(&fb, m + 1400), save(&fb, dir, "approval-answered");
     // Long text scrolls between the title bar and the buttons, which stay.
     push_message((pk_msg_t){.id = "a2", .ask = true, .from = "ERP", .title = "Liberar o pedido 4812 da Distribuidora Sul?",
                             .text = "Cliente novo, 38 itens, R$ 12.480,00 à vista. O limite de crédito aprovado é de "
                                     "R$ 10.000,00 e o pedido passa dele em R$ 2.480,00. O vendedor pediu a liberação "
                                     "para faturar ainda hoje.",
                             .options = {"Recusar", "Liberar"}, .noptions = 2});
-    pk_ui_tick(m + 2000), pk_ui_draw(&fb, m + 2000), save(&fb, dir, "approval-long");
+    pk_ui_tick(m + 2000), draw(&fb, m + 2000), save(&fb, dir, "approval-long");
     for (int i = 0; i <= 10; i++) pk_ui_touch(true, 120, 150 - i * 10, m + 2100 + i * 20);
     pk_ui_touch(false, 0, 0, m + 2400);
-    pk_ui_draw(&fb, m + 2400), save(&fb, dir, "approval-long-scrolled");
+    draw(&fb, m + 2400), save(&fb, dir, "approval-long-scrolled");
     // Answered on another gadget: it leaves this one.
     inbox_n = 0, sync_inbox();
     pk_ui_tick(m + 3000);
@@ -231,15 +287,61 @@ int main(int argc, char **argv) {
     EXPECT(power.screen == PK_SCREEN_ON, "an approval lights the screen");
     pk_ui_tick(m + 120000);
     EXPECT(power.screen == PK_SCREEN_ON, "and keeps it lit");
-    pk_ui_draw(&fb, m + 120000), tap(60, 197, m + 120000);
+    draw(&fb, m + 120000), tap(LEFT_BTN, m + 120000);
     EXPECT(!strcmp(done_id, "a3") && done_choice == 0, "Negar answers 0");
     cloud = (pk_cloud_t){.state = PK_CLOUD_UNPAIRED, .code = "820629", .code_left_min = 9, .host = "pockon.cubo.company"};
     pk_ui_open("home", m + 121000);
   }
 
   // Saving power (docs/power.md), with the default 30 s screen time, on the battery.
-  pk_ui_open("screen-time", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "screen-time");
-  pk_ui_open("auto-off", 0), pk_ui_draw(&fb, 0), save(&fb, dir, "auto-off");
+  pk_ui_open("screen-time", 0), draw(&fb, 0), save(&fb, dir, "screen-time");
+  pk_ui_open("auto-off", 0), draw(&fb, 0), save(&fb, dir, "auto-off");
+  // Holding - or +: it repeats and speeds up, and the end of the hold is not one more tap.
+  {
+    static const int HOLD_MS[] = {400, 1100, 2450};
+    static const int MINUTES[] = {6, 10, 60};  // from 5: a tap; by ones; then fives and tens, always on round numbers
+    uint32_t h = 20000;
+    for (int i = 0; i < 3; i++, h += 10000) {
+      pk_ui_open("timer", h), draw(&fb, h);
+      for (uint32_t at = 0; at <= (uint32_t)HOLD_MS[i]; at += 15) {
+        pk_ui_touch(true, panel->round ? 396 : 198, panel->round ? 232 : 197, h + at);
+        if (pk_ui_tick(h + at)) draw(&fb, h + at);
+      }
+      pk_ui_touch(false, 0, 0, h + HOLD_MS[i] + 15);
+      EXPECT(pk_ui_timer_minutes() == MINUTES[i], "held %d ms: %d minutes, not %d", HOLD_MS[i], pk_ui_timer_minutes(),
+             MINUTES[i]);
+      // Back down to 5, held long enough to reach the end, then up by taps.
+      for (uint32_t at = 0; at <= 6000; at += 15) {
+        pk_ui_touch(true, panel->round ? 70 : 42, panel->round ? 232 : 197, h + 4000 + at);
+        if (pk_ui_tick(h + 4000 + at)) draw(&fb, h + 4000 + at);
+      }
+      pk_ui_touch(false, 0, 0, h + 10015);
+      EXPECT(pk_ui_timer_minutes() == 1, "held -: stops at 1 minute, not %d", pk_ui_timer_minutes());
+      h += 5000;
+      for (int k = 0; k < 4; k++) {
+        draw(&fb, h + 6000 + k * 200);
+        pk_ui_touch(true, panel->round ? 396 : 198, panel->round ? 232 : 197, h + 6000 + k * 200);
+        pk_ui_touch(false, 0, 0, h + 6050 + k * 200);
+      }
+      EXPECT(pk_ui_timer_minutes() == 5, "taps still go one by one: %d", pk_ui_timer_minutes());
+    }
+  }
+  // A hold is saved once at its end, also when a button takes the screen away in the middle of it.
+  for (int button = 0; button < 2; button++) {
+    uint32_t h = 80000 + button * 5000;
+    saves = 0;
+    pk_ui_open("brightness", h), draw(&fb, h);
+    for (uint32_t at = 0; at <= 700; at += 15) {
+      pk_ui_touch(true, panel->round ? 70 : 60, panel->round ? 232 : 200, h + at);
+      if (pk_ui_tick(h + at)) draw(&fb, h + at);
+    }
+    EXPECT(saves == 0, "saved %d times while held", saves);
+    if (button) pk_ui_button(PK_BTN_HOME, h + 710);
+    pk_ui_touch(false, 0, 0, h + 720);
+    EXPECT(saves == 1 && saved_bright == (button ? 30 : 50), "held brightness: %d saves, %d%%", saves, saved_bright);
+    EXPECT(!button || !strcmp(pk_ui_screen_name(), "home"), "the finger that was holding opened %s", pk_ui_screen_name());
+  }
+  pk_ui_init(&HOST, panel, 70, 60, true);
   uint32_t t = 100000;
   pk_ui_open("home", t), pk_ui_tick(t);
   EXPECT(power.screen == PK_SCREEN_ON && power.backlight == 70 && power.radio == PK_RADIO_SAVE, "lit at first");
@@ -253,7 +355,7 @@ int main(int argc, char **argv) {
   EXPECT(pk_ui_tick(t + 31000) && power.screen == PK_SCREEN_ON && !power.doze, "a press lights it and redraws");
   pk_ui_open("settings", t + 32000), pk_ui_tick(t + 32000), pk_ui_tick(t + 63000);
   EXPECT(power.screen == PK_SCREEN_OFF, "off again");
-  tap(120, 100, t + 64000), pk_ui_tick(t + 64100), pk_ui_draw(&fb, t + 64100);
+  tap(MIDDLE, t + 64000), pk_ui_tick(t + 64100), draw(&fb, t + 64100);
   EXPECT(power.screen == PK_SCREEN_ON, "a touch lights it");
   save(&fb, dir, "power-lit-by-touch");  // still Ajustes: the touch that lit it did nothing else
   // News while off: "find the gadget" lights it at once, and the radio stays awake while it rings.
@@ -270,15 +372,15 @@ int main(int argc, char **argv) {
   EXPECT(power.screen == PK_SCREEN_OFF && !power.doze && power.radio == PK_RADIO_SAVE, "on a cable, no doze");
   pk_ui_open("auto-off", t + 201000), pk_ui_tick(t + 201000);
   for (int i = 0; i < 4; i++)  // Nunca -> 1 h -> 30 -> 15 -> 5 min
-    pk_ui_draw(&fb, t + 201000 + i * 200), tap(60, 200, t + 201000 + i * 200);
-  pk_ui_draw(&fb, t + 202000), save(&fb, dir, "auto-off-5");
+    draw(&fb, t + 201000 + i * 200), tap(MINUS, t + 201000 + i * 200);
+  draw(&fb, t + 202000), save(&fb, dir, "auto-off-5");
   pk_ui_tick(t + 202000 + 400000);
   EXPECT(offs == 0, "turned off on a cable");
   usb = false, pk_ui_tick(t + 202000 + 401000);
   EXPECT(offs == 0, "turned off with the pomodoro and the stopwatch running");
   uint32_t u = t + 700000;  // pause both (their right button), then a full 5 min without use
-  pk_ui_open("pomodoro", u), pk_ui_tick(u), pk_ui_draw(&fb, u), tap(170, 200, u);
-  pk_ui_open("stopwatch", u + 100), pk_ui_draw(&fb, u + 100), tap(170, 200, u + 100);
+  pk_ui_open("pomodoro", u), pk_ui_tick(u), draw(&fb, u), tap(RIGHT_BTN, u);
+  pk_ui_open("stopwatch", u + 100), draw(&fb, u + 100), tap(RIGHT_BTN, u + 100);
   pk_ui_tick(u + 200 + 299000);
   EXPECT(offs == 0, "turned off before 5 min");
   pk_ui_tick(u + 200 + 301000);

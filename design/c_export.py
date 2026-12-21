@@ -3,22 +3,39 @@
 
 The firmware draws from the same sources as the previews: the palette from tokens.py, the icons from icons.py, the
 Pockon Pixel font from pixfont.py, and Inter rasterized at the sizes and weights the screens use, by the same renderer
-(rsvg-convert) that draws the previews. Run: python3 design/c_export.py (needs rsvg-convert and ImageMagick)."""
-import pathlib, subprocess, tempfile
+(rsvg-convert) that draws the previews. Inter is drawn once per screen density among the boards (boards/*/*/board.json):
+a new board with another density gets its own set of fonts by running this again. Run: python3 design/c_export.py (needs rsvg-convert and ImageMagick)."""
+import json, pathlib, subprocess, tempfile
 
 import icons, pixfont
+from layout import Layout
 from tokens import COLOR
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT_C = ROOT / "gadget" / "src" / "ui_assets.c"
 OUT_H = ROOT / "gadget" / "include" / "pockon" / "ui_assets.h"
 
-# Inter as the screens use it: (size px, weight). The firmware names them PK_FONT_<size>_<weight>.
+# Inter as the screens use it: (size px on the reference screen, weight). The firmware names them by that size on
+# every board, f<size>_<weight> in a pk_fontset_t; each set holds them at its density's real size.
 STYLES = [(12, 500), (14, 500), (14, 600), (15, 500), (15, 600), (15, 650), (16, 600), (17, 600), (18, 650),
           (19, 650)]
+# Only the round layouts use these: a density with no round board points them at a near style, for no extra flash.
+ROUND_STYLES = {(13, 600): (14, 600), (16, 500): (16, 600), (17, 500): (17, 600), (22, 650): (19, 650)}
 CHARS = [chr(c) for c in range(32, 127)] + list("ÁÀÂÃÉÊÍÓÔÕÚÇáàâãéêíóôõúçü…·×°–")
 PALETTE = list(COLOR)  # index order of the palette in C
 LETTER = {"#": None, "d": "dim", "s": "silver", "y": "yellow", "o": "orange", "r": "red", "k": "lead", "g": "graphite"}
+
+
+def densities():
+    """{density ratio x 100: (Layout, any round board)} of the boards."""
+    out = {}
+    for f in sorted((ROOT / "boards").glob("*/*/board.json")):
+        b = json.loads(f.read_text())
+        sc = b["screen"]
+        L = Layout(b["id"], sc["width_px"], sc["height_px"], sc["px_per_mm"], sc["round"])
+        key = round(L.k * 100)
+        out[key] = (L, sc["round"] or key in out and out[key][1])
+    return out
 
 
 def rgb565(hexv):
@@ -139,21 +156,32 @@ def main():
         pg.append(f"{{{ord(ch)}, {top}, {len(full)}, {ident}}}")
     c += [f"const pk_pixglyph_t pk_pixfont[] = {{{', '.join(pg)}}};", f"const int pk_pixfont_count = {len(pg)};", ""]
 
-    h.append("")
+    styles = sorted(STYLES + list(ROUND_STYLES))
+    h += ["", "// Every Inter style of the screens at one screen density. Named by the size on the reference screen: f17_600 is",
+          "// 17 px there and 21 px on a panel 1.21 times as dense. The linker keeps only the set the board points at.",
+          "typedef struct { const pk_font_t *" + ", *".join(f"f{z}_{w}" for z, w in styles) + "; } pk_fontset_t;"]
     with tempfile.TemporaryDirectory() as td:
-        for size, weight in STYLES:
-            name = f"pk_font_{size}_{weight}"
-            gl = rasterize(size, weight, pathlib.Path(td))
-            bits, table, off = bytearray(), [], 0
-            for (ch, adv, x, y, w, hh, data) in sorted(gl, key=lambda g: ord(g[0])):
-                table.append(f"{{{ord(ch)}, {adv}, {x}, {y}, {w}, {hh}, {off}}}")
-                bits += data
-                off += len(data)
-            c += [f"static const pk_glyph_t {name}_g[] = {{{', '.join(table)}}};",
-                  f"static const uint8_t {name}_b[] = {{{c_bytes(bits)}}};",
-                  f"const pk_font_t {name} = {{{size}, {weight}, {len(table)}, {name}_g, {name}_b}};", ""]
-            h.append(f"extern const pk_font_t {name};")
-            print(f"{name}: {len(table)} glyphs, {len(bits)} bytes")
+        for key, (L, any_round) in sorted(densities().items()):
+            total, names = 0, {}
+            for size, weight in STYLES + (list(ROUND_STYLES) if any_round else []):
+                name = f"font{key}_{size}_{weight}"
+                gl = rasterize(L.font(size), weight, pathlib.Path(td))
+                bits, table, off = bytearray(), [], 0
+                for (ch, adv, x, y, w, hh, data) in sorted(gl, key=lambda g: ord(g[0])):
+                    table.append(f"{{{ord(ch)}, {adv}, {x}, {y}, {w}, {hh}, {off}}}")
+                    bits += data
+                    off += len(data)
+                c += [f"static const pk_glyph_t {name}_g[] = {{{', '.join(table)}}};",
+                      f"static const uint8_t {name}_b[] = {{{c_bytes(bits)}}};",
+                      f"static const pk_font_t {name} = {{{L.font(size)}, {weight}, {len(table)}, {name}_g, {name}_b}};", ""]
+                names[size, weight] = name
+                total += len(bits) + 16 * len(table)
+            for st, near in ROUND_STYLES.items():
+                names.setdefault(st, names[near])
+            c += [f"const pk_fontset_t pk_fonts_{key} = {{" + ", ".join(f".f{z}_{w} = &{names[z, w]}" for z, w in styles)
+                  + "};", ""]
+            h.append(f"extern const pk_fontset_t pk_fonts_{key};  // {L.px_per_mm:g} px/mm")
+            print(f"pk_fonts_{key}: {total // 1024} KiB")
     OUT_H.write_text("\n".join(h) + "\n")
     OUT_C.write_text("\n".join(c) + "\n")
     print(f"{OUT_C.relative_to(ROOT)}: {OUT_C.stat().st_size // 1024} KiB of source")

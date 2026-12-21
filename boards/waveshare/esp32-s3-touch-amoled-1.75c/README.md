@@ -35,9 +35,11 @@ board package, `waveshare/esp32_s3_touch_amoled_1_75c` 3.0.1.
 
 ## How the screen is used today
 
-The core still draws 240 × 240. This board shows that picture 4/3 bigger (320 × 320) in the middle of the circle,
-with black around it (an AMOLED pixel that is off). This is a first step: the core is moving to draw each screen at
-its own resolution (decision #41).
+The core draws at the panel's own 466 × 466, laid out for its circle and its density
+([Responsive](../../../docs/design-system.md#responsive)). The whole picture would only fit in the PSRAM, which is
+slow, so it is drawn in strips of 70 rows in the internal memory: each strip goes out while the next is drawn. Only
+the rows that changed are sent, and of them only the columns that have or had something: the rest is black, an AMOLED
+pixel that is off.
 
 ## How to flash
 
@@ -57,7 +59,7 @@ idf.py -B build-amoled -p /dev/ttyACM0 flash
 | Feature | State |
 |---|---|
 | Start, every screen of the core, sound, Wi-Fi | works (log and debug console) |
-| Free internal RAM at start | 80.7 KB; a full frame in 25.7 ms |
+| Free internal RAM at start | 106 KB; a new screen in 19 to 34 ms, a scrolling list at about 31 ms a frame |
 | Screen off and on again (whole picture sent again on waking); a tap lights it | works, checked by hand |
 | Touch, BOOT, PWR, power off and on | works, checked by hand |
 | Battery level and charging (AXP2101 fuel gauge) | to confirm with a battery |

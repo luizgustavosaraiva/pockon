@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "pockon/gfx.h"
+#include "pockon/layout.h"
 
 typedef enum { PK_WIFI_NONE, PK_WIFI_CONNECTING, PK_WIFI_CONNECTED, PK_WIFI_FAILED } pk_wifi_state_t;
 
@@ -151,7 +152,8 @@ typedef struct {
   int (*qr)(const char *text, uint8_t *modules, int max_side);
 } pk_ui_host_t;
 
-void pk_ui_init(const pk_ui_host_t *host, int brightness, int volume, bool touch_sounds);
+// `panel`: the board's screen, which every layout follows; the framebuffer given to pk_ui_draw has its size.
+void pk_ui_init(const pk_ui_host_t *host, const pk_panel_t *panel, int brightness, int volume, bool touch_sounds);
 void pk_ui_touch(bool down, int x, int y, uint32_t now_ms);  // every poll: down with the point, or up
 void pk_ui_button(pk_button_t b, uint32_t now_ms);
 bool pk_ui_tick(uint32_t now_ms);  // true when what the screen shows changed (never while the screen is off)
@@ -164,3 +166,4 @@ bool pk_ui_open(const char *name, uint32_t now_ms);
 // The screen shown now, by the same names ("settings", "find", "wifi-network"...), and whether it is lit.
 const char *pk_ui_screen_name(void);
 pk_screen_t pk_ui_screen_state(void);
+int pk_ui_timer_minutes(void);  // the minutes the Timer is set to

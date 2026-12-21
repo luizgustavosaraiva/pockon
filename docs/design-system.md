@@ -95,6 +95,7 @@ The script refuses an icon that is not square.
 |---|---|---|
 | Button | 61 px tall, 6 px stepped corners | primary yellow (one per screen), secondary graphite, destructive red, disabled graphite with dim text |
 | Icon button | 61 × 61 or larger | a 9 × 9 icon at 3 px |
+| Minus and plus | icon buttons | a tap is one step; held, it repeats and speeds up. The timer goes by 1, then 5, then 10 |
 | List row | 216 × 62 | icon, label, value in silver, and `>` when it opens another screen; or a toggle |
 | Toggle | 44 × 24 inside the row | on: yellow track, Lead knob on the right |
 | Segment bar | 9 to 12 px tall | a level (brightness, volume) in yellow, progress (pomodoro) in orange, a usage level colored by how full it is |
@@ -153,6 +154,12 @@ What a round screen changes:
 ![The screens on a round panel](../design/preview/board-round.png)
 
 Build: `python3 design/round.py`.
+
+In the firmware the same rules are in [`pockon/layout.h`](../gadget/include/pockon/layout.h), and every screen in
+[`ui.c`](../gadget/src/ui.c) is written once, for the reference screen. **For a new board:** write its `board.json`,
+run `python3 design/c_export.py` (it draws the fonts for its density if they do not exist yet) and fill `BOARD_PANEL`
+in its `board_<id>.c`. [`render_ui`](../gadget/tests/render_ui.c) draws every screen in both shapes and fails when a
+word leaves the round glass. A wide and short screen has no layout of its own yet.
 
 ## For plugin authors
 

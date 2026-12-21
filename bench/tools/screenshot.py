@@ -8,7 +8,7 @@ Writes a PNG (with ImageMagick) or, without it, a PPM. Each pixel stays one pixe
 
 Usage: python3 screenshot.py [--port /dev/ttyACM0] [--scale 2] [--open wifi] out.png
 Needs pyserial (the ESP-IDF Python has it)."""
-import argparse, base64, pathlib, shutil, subprocess, sys, time
+import argparse, base64, pathlib, re, shutil, subprocess, sys, time
 
 
 def rgb565_to_ppm(raw, w, h):
@@ -45,16 +45,21 @@ def read_shot(port, screen=None, timeout=20):
 def shot_on(s, timeout=20):
     """Asks an open port for a screenshot; returns the RGB565 bytes and (width, height)."""
     s.write(b"shot\n")
-    end, size, lines = time.time() + timeout, None, []
+    end, size, lines, buf = time.time() + timeout, None, [], b""
     while time.time() < end:
-        line = s.readline().decode(errors="replace").strip()
+        while b"\n" not in buf and time.time() < end:  # in big pieces: line by line pyserial is slower than the USB
+            buf += s.read(max(1, s.in_waiting))
+        line, _, buf = buf.partition(b"\n")
+        line = line.decode(errors="replace").strip()
         if line.startswith("SHOT END"):
             break
         if line.startswith("SHOT "):
             w, h = map(int, line.split()[1:3])
             size, lines = (w, h), []
-        elif size and line:
-            lines.append(line)
+        elif size and re.fullmatch(r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?", line):
+            total = -(-size[0] * size[1] * 2 // 3) * 4  # the picture's characters: 96 a line, then the rest
+            if len(line) == min(96, total - 96 * len(lines)):  # else a log line that came in between
+                lines.append(line)
     if not size:
         sys.exit("No answer: is a debug build of bench/ui running on the gadget, and the port right?")
     raw = base64.b64decode("".join(lines))

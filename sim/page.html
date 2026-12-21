@@ -67,16 +67,13 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const canvas = $("screen"), ctx = canvas.getContext("2d");
-let W = 240, H = 240, PW = 240, PH = 240, up = 1, pxPerMm = 8.66, image, ws, audio, brightness = 100, holdTimer;
+let W = 240, H = 240, pxPerMm = 8.66, image, ws, audio, brightness = 100, holdTimer;
 
-// The panel's size on the page: 480 px across, or its real size (1 CSS mm is 96 / 25.4 px). The core's picture sits
-// in its middle, `up` times bigger, as the board shows it (a round panel: inside the circle, black around).
+// The panel's size on the page: 480 px across, or its real size (1 CSS mm is 96 / 25.4 px).
 function size() {
-  const scale = $("real").checked ? (96 / 25.4) / pxPerMm : 480 / PW;
-  $("glass").style.width = `${PW * scale}px`;
-  $("glass").style.height = `${PH * scale}px`;
-  canvas.style.width = `${W * up * scale}px`;
-  canvas.style.height = `${H * up * scale}px`;
+  const scale = $("real").checked ? (96 / 25.4) / pxPerMm : 480 / W;
+  canvas.style.width = $("glass").style.width = `${W * scale}px`;
+  canvas.style.height = $("glass").style.height = `${H * scale}px`;
 }
 $("real").onchange = size;
 
@@ -132,7 +129,7 @@ function connect() {
     if (typeof e.data !== "string") return draw(e.data);
     const m = JSON.parse(e.data);
     if (m.t === "hello") {
-      W = m.board.w, H = m.board.h, PW = m.board.panelW, PH = m.board.panelH, up = m.board.scale;
+      W = m.board.w, H = m.board.h;
       pxPerMm = m.board.pxPerMm;
       canvas.width = W, canvas.height = H, image = ctx.createImageData(W, H);
       $("glass").classList.toggle("round", m.board.round);

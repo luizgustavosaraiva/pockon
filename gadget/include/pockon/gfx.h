@@ -9,18 +9,23 @@
 typedef struct {
   uint16_t *px;  // RGB565 in the CPU's byte order; the display port swaps bytes when it sends
   int w, h;
+  int y0, y1;    // the rows of the screen `px` holds, [y0, y1): all of them, or a strip (pk_fb_strip)
   int cx0, cy0, cx1, cy1;  // clip rectangle, [x0, x1) x [y0, y1)
+  int step;  // one step of a pixel-stepped corner: a dot of the screen's pixel art, 3 px on the reference screen
 } pk_fb_t;
 
 typedef enum { PK_LEFT, PK_CENTER, PK_RIGHT } pk_anchor_t;
 
 void pk_fb_init(pk_fb_t *fb, uint16_t *px, int w, int h);
+// `px` holds only the rows y0..y0+rows: the same drawing calls paint that part of the screen. A big screen is drawn
+// strip by strip in fast memory this way, where the whole picture would only fit in slow memory.
+void pk_fb_strip(pk_fb_t *fb, uint16_t *px, int y0, int rows);
 void pk_clip(pk_fb_t *fb, int x, int y, int w, int h);  // narrows drawing to this rectangle
 void pk_unclip(pk_fb_t *fb);
 
 void pk_fill(pk_fb_t *fb, uint16_t color);
 void pk_rect(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color);
-// A rectangle with pixel-stepped corners: notch 3 (one step) or 6 (two steps of 3).
+// A rectangle with pixel-stepped corners: notch 3 (one step of `fb->step` px) or 6 (two).
 void pk_notched(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color, int notch);
 
 const pk_art_t *pk_icon(const char *name);  // a 9 x 9 system icon by name, NULL if unknown

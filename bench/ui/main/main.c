@@ -43,14 +43,17 @@
 // The version is the release's (CMakeLists.txt: POCKON_VERSION at build time); the board's name and id come from
 // board_<id>.c.
 #define VERSION (esp_app_get_description()->version)
-#define LCD_W UI_W
-#define LCD_H UI_H
-#define BAND_ROWS 24  // rows sent to the panel at a time
+#define LCD_W BOARD_PANEL.w
+#define LCD_H BOARD_PANEL.h
+#define STRIP_BYTES (64 * 1024)  // a big panel's strip: more is hardly faster, and the RAM is for Wi-Fi and plugins
 #define RATE 16000
 #define TZ "<-03>3"   // Brasília time; a setting later
 
-static uint16_t *frame;           // what is drawn
-static uint64_t shown[LCD_H];     // a fingerprint of each row the panel shows
+static uint16_t *strip;           // where the picture is drawn, `strip_rows` rows at a time (all of them on a small panel)
+static int strip_rows;
+// A row as a fingerprint of what is on it and where that is: the columns x0..x1 (even), the rest is black.
+typedef struct { uint32_t a, b; int16_t x0, x1; } row_t;
+static row_t *shown, *drawn;      // each row on the panel, and as just drawn
 static bool send_all;             // the panel woke without its picture: the next frame goes whole
 static i2c_master_bus_handle_t i2c;
 static esp_codec_dev_handle_t speaker;
@@ -81,32 +84,80 @@ static void save_setting(const char *key, int value) {
 
 // ---------------------------------------------------------------- display
 
-// FNV-1a over a row: two rows with the same fingerprint are taken as the same picture.
-static uint64_t row_print(const uint16_t *row) {
-  uint64_t h = 1469598103934665603ULL;
+// Two rows with the same fingerprint are taken as the same picture. Two 32-bit hashes side by side, each step
+// undoable, so one changed pixel always shows; a 64-bit multiply is several times slower on this chip.
+static row_t row_print(const uint16_t *row) {
   const uint32_t *p = (const uint32_t *)row;
-  for (int i = 0; i < LCD_W / 2; i++) h = (h ^ p[i]) * 1099511628211ULL;
-  return h;
+  int i = 0, n = LCD_W / 2;
+  while (n && !p[n - 1]) n--;
+  while (i < n && !p[i]) i++;
+  row_t r = {2166136261u, 0x9E3779B9u, (int16_t)(2 * i), (int16_t)(2 * n)};
+  for (; i < n; i++) {
+    r.a = (r.a ^ p[i]) * 16777619u;
+    r.b = ((r.b << 5 | r.b >> 27) ^ p[i]) * 0x85EBCA6Bu;
+  }
+  return r;
 }
 
-// Sends only the rows that changed since the last frame, in bands. Returns the rows sent.
-static int push_frame(bool all) {
+static bool same_row(const row_t *a, const row_t *b) {
+  return a->a == b->a && a->b == b->b && a->x0 == b->x0 && a->x1 == b->x1;
+}
+
+// Draws the picture strip by strip and sends only the rows that changed since the last one, and of them only the
+// columns that have or had something: the black around is already there. The last rows go out while the next strip is
+// drawn. `paint` draws the rows y0..y0+rows into `px`. Returns the rows sent.
+typedef void (*paint_t)(uint16_t *px, int y0, int rows, void *arg);
+
+static int64_t paint_us;  // of the last picture, for the log
+
+static int show(paint_t paint, void *arg, bool all) {
   if (send_all) all = true, send_all = false;
-  static uint64_t now_print[LCD_H];
-  for (int y = 0; y < LCD_H; y++) now_print[y] = row_print(frame + y * LCD_W);
   int count = 0;
-  for (int y = 0; y < LCD_H;) {
-    if (!all && now_print[y] == shown[y]) {
-      y++;
-      continue;
+  paint_us = 0;
+  for (int top = 0; top < LCD_H; top += strip_rows) {
+    int end = top + strip_rows < LCD_H ? top + strip_rows : LCD_H;
+    int64_t t0 = esp_timer_get_time();
+    paint(strip, top, end - top, arg);
+    paint_us += esp_timer_get_time() - t0;
+    for (int y = top; y < end; y++) drawn[y] = row_print(strip + (y - top) * LCD_W);
+    for (int y = top; y < end;) {
+      if (!all && same_row(&drawn[y], &shown[y])) {
+        y++;
+        continue;
+      }
+      // A run of changed rows whose columns are much the same goes as one block.
+      int rows = 0, x0 = LCD_W, x1 = 0;
+      for (; y + rows < end; rows++) {
+        const row_t *d = &drawn[y + rows], *w = &shown[y + rows];
+        if (!all && same_row(d, w)) break;
+        int r0 = all ? 0 : d->x0 < w->x0 ? d->x0 : w->x0, r1 = all ? LCD_W : d->x1 > w->x1 ? d->x1 : w->x1;
+        if (d->x0 >= d->x1 && !all) r0 = w->x0, r1 = w->x1;        // now black: what was there goes
+        else if (w->x0 >= w->x1 && !all) r0 = d->x0, r1 = d->x1;   // was black
+        int u0 = r0 < x0 ? r0 : x0, u1 = r1 > x1 ? r1 : x1;
+        if (rows && (u1 - u0) - (x1 - x0) + (u1 - u0) - (r1 - r0) > LCD_W / 3) break;
+        x0 = u0, x1 = u1;
+      }
+      board_send(strip + (y - top) * LCD_W, y, rows, x0, x1);
+      memcpy(shown + y, drawn + y, rows * sizeof shown[0]);
+      y += rows, count += rows;
     }
-    int rows = 1;
-    while (y + rows < LCD_H && rows < BAND_ROWS && (all || now_print[y + rows] != shown[y + rows])) rows++;
-    board_send(frame, y, rows);
-    memcpy(shown + y, now_print + y, rows * sizeof shown[0]);
-    y += rows, count += rows;
   }
   return count;
+}
+
+static void paint_black(uint16_t *px, int y0, int rows, void *arg) { memset(px, 0, rows * LCD_W * sizeof *px); }
+
+typedef struct { pk_fb_t fb; uint32_t now; } ui_paint_t;
+static void paint_ui(uint16_t *px, int y0, int rows, void *arg) {
+  ui_paint_t *u = arg;
+  pk_fb_strip(&u->fb, px, y0, rows);
+  pk_ui_draw(&u->fb, u->now);
+}
+
+typedef struct { pk_boot_mode_t mode; pk_boot_layout_t l; uint32_t at; } boot_paint_t;
+static void paint_boot(uint16_t *px, int y0, int rows, void *arg) {
+  boot_paint_t *b = arg;
+  pk_boot_render_rows(b->mode, px, LCD_W, y0, rows, &b->l, b->at, false);
 }
 
 static void backlight(int pct) { board_light(pct); }
@@ -209,43 +260,64 @@ static void set_volume(int pct) { volume = pct; }
 
 // Debug builds only (a build of your own; the releases leave it out): the USB serial port takes one command a line
 // and answers it, so a person or a tool drives the gadget as a finger would.
-//   shot                      what the panel shows: "SHOT 240 240", RGB565 in base64 lines, "SHOT END"
+//   shot                      what the panel shows: "SHOT <width> <height>", RGB565 in base64 lines, "SHOT END"
 //   open <screen>             opens a screen by name ("OK open" or "ERR no screen <name>")
 //   tap <x> <y>               a short touch there
 //   drag <x1> <y1> <x2> <y2> [ms]   a finger moved from one point to another (scrolls, swipes pages); 300 ms by default
 //   press home|back           the BOOT and PWR buttons' short press
-//   state                     "STATE <screen> on|dim|off"
+//   state                     "STATE <screen> on|dim|off <width>x<height>"
 // Touch and buttons go through the same paths as the real ones: with the screen off the first one only lights it.
 // Each answer comes after the frame it caused is on the panel, so a "shot" right after shows it.
-static SemaphoreHandle_t frame_lock;
 #if POCKON_DEBUG
 typedef struct {
-  char op;  // o open, t tap or drag, p press, s state
+  char op;  // o open, t tap or drag, p press, s state, h shot
   int x0, y0, x1, y1, ms;
   char name[24];
 } cmd_t;
 static QueueHandle_t cmds;  // from the console, applied by the main loop
 
-static void dump_screen(const uint16_t *src) {  // the frame: after each push it is what the panel shows
+static struct {
+  uint8_t left[72];  // bytes waiting for a whole line
+  int n;
+} b64;
+
+static void b64_line(const uint8_t *p, int n) {
   static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  xSemaphoreTake(frame_lock, portMAX_DELAY);
-  const uint8_t *p = (const uint8_t *)src;
-  size_t n = LCD_W * LCD_H * sizeof(uint16_t);
-  printf("SHOT %d %d\n", LCD_W, LCD_H);
-  char line[97];
-  for (size_t i = 0; i < n;) {
-    int k = 0;
-    for (int j = 0; j < 24 && i < n; j++, i += 3) {  // 72 bytes a line; n is a multiple of 3 (115200)
-      uint32_t v = p[i] << 16 | p[i + 1] << 8 | p[i + 2];
-      line[k++] = B64[v >> 18], line[k++] = B64[(v >> 12) & 63], line[k++] = B64[(v >> 6) & 63],
-      line[k++] = B64[v & 63];
-    }
-    line[k] = 0;
-    puts(line);
+  char line[98];
+  int k = 0;
+  for (int i = 0; i < n; i += 3) {
+    int have = n - i < 3 ? n - i : 3;
+    uint32_t v = p[i] << 16 | (have > 1 ? p[i + 1] << 8 : 0) | (have > 2 ? p[i + 2] : 0);
+    line[k++] = B64[v >> 18], line[k++] = B64[(v >> 12) & 63];
+    line[k++] = have > 1 ? B64[(v >> 6) & 63] : '=', line[k++] = have > 2 ? B64[v & 63] : '=';
   }
+  line[k++] = '\n';
+  // Straight to the driver, a whole line at once: no log line lands inside it, and none is lost when the computer
+  // reads slowly (printf gives up after 50 ms). A computer that stopped reading costs at most this wait a line.
+  usb_serial_jtag_write_bytes(line, k, pdMS_TO_TICKS(200));
+}
+
+// What the panel shows, drawn again strip by strip (no whole picture is kept) and printed.
+static void dump_screen(uint32_t now) {
+  ui_paint_t u = {.now = now};
+  pk_fb_init(&u.fb, strip, LCD_W, LCD_H);
+  printf("SHOT %d %d\n", LCD_W, LCD_H);
+  fflush(stdout);
+  b64.n = 0;
+  for (int y = 0; y < LCD_H; y += strip_rows) {
+    int rows = y + strip_rows < LCD_H ? strip_rows : LCD_H - y;
+    paint_ui(strip, y, rows, &u);
+    const uint8_t *p = (const uint8_t *)strip;
+    for (size_t left = rows * LCD_W * sizeof *strip; left;) {
+      size_t take = sizeof b64.left - b64.n < left ? sizeof b64.left - b64.n : left;
+      memcpy(b64.left + b64.n, p, take);
+      b64.n += take, p += take, left -= take;
+      if (b64.n == sizeof b64.left) b64_line(b64.left, b64.n), b64.n = 0;
+    }
+  }
+  if (b64.n) b64_line(b64.left, b64.n);
   printf("SHOT END\n");
   fflush(stdout);
-  xSemaphoreGive(frame_lock);
 }
 
 static bool in_screen(int x, int y) { return x >= 0 && x < LCD_W && y >= 0 && y < LCD_H; }
@@ -256,8 +328,7 @@ static void run_command(char *line) {
   int n = sscanf(line, "%11s %23s", word, arg);
   if (n < 1) return;
   if (!strcmp(word, "shot")) {
-    dump_screen(frame);
-    return;
+    c.op = 'h';
   } else if (!strcmp(word, "open") && n == 2) {
     c.op = 'o', snprintf(c.name, sizeof c.name, "%s", arg);
   } else if (!strcmp(word, "tap") && sscanf(line, "tap %d %d", &c.x0, &c.y0) == 2 && in_screen(c.x0, c.y0)) {
@@ -342,11 +413,14 @@ static bool debug_step(uint32_t now) {
       break;
     case 's': {
       pk_screen_t l = pk_ui_screen_state();
-      snprintf(out, sizeof out, "STATE %s %s", pk_ui_screen_name(),
-               l == PK_SCREEN_ON ? "on" : l == PK_SCREEN_DIM ? "dim" : "off");
+      snprintf(out, sizeof out, "STATE %s %s %dx%d", pk_ui_screen_name(),
+               l == PK_SCREEN_ON ? "on" : l == PK_SCREEN_DIM ? "dim" : "off", LCD_W, LCD_H);
       answer = out;
       break;
     }
+    case 'h':
+      dump_screen(now);
+      break;
     case 't':
       finger.on = true, finger.c = c, finger.start = now;
       pk_ui_touch(true, c.x0, c.y0, now);
@@ -461,8 +535,7 @@ static void play_boot(pk_boot_mode_t mode) {
   uint32_t start = now_ms();
   for (uint32_t at = 0; at != UINT32_MAX; at = pk_boot_next_change(mode, at)) {
     while (now_ms() - start < at) vTaskDelay(1);
-    pk_boot_render_rows(mode, frame, LCD_W, 0, LCD_H, &l, at, false);
-    push_frame(false);
+    show(paint_boot, &(boot_paint_t){mode, l, at}, false);
   }
   while (now_ms() - start < pk_boot_end_ms(mode)) vTaskDelay(pdMS_TO_TICKS(10));
 }
@@ -476,8 +549,7 @@ static void power_off(void) {
   }
   backlight(brightness);
   pk_boot_layout_t l = pk_boot_layout(LCD_W, LCD_H);
-  pk_boot_render_rows(PK_BOOT_OFF, frame, LCD_W, 0, LCD_H, &l, 0, false);  // the whole logo first
-  push_frame(false);
+  show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, 0}, false);  // the whole logo first
   xQueueReset(sounds);
   xSemaphoreTake(audio_lock, portMAX_DELAY);  // the off tones, played here in step with the picture
   if (volume && codec_on(volume)) {
@@ -489,15 +561,13 @@ static void power_off(void) {
       write_mono(mono);
       uint32_t at = now_ms() - start;
       if (next != UINT32_MAX && at >= next) {
-        pk_boot_render_rows(PK_BOOT_OFF, frame, LCD_W, 0, LCD_H, &l, at, false);
-        push_frame(false);
+        show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, at}, false);
         next = pk_boot_next_change(PK_BOOT_OFF, at);
       }
     }
   }
   codec_off();
-  pk_boot_render_rows(PK_BOOT_OFF, frame, LCD_W, 0, LCD_H, &l, pk_boot_end_ms(PK_BOOT_OFF), false);
-  push_frame(false);
+  show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, pk_boot_end_ms(PK_BOOT_OFF)}, false);
   board_off();
 }
 
@@ -522,18 +592,21 @@ void app_main(void) {
   esp_event_loop_create_default();
 
   i2c = board_init();
-  frame = heap_caps_malloc(LCD_W * LCD_H * sizeof(uint16_t), MALLOC_CAP_INTERNAL);
-  assert(frame);
+  // The picture is drawn in the fast internal memory: whole when it is small (240 x 240), else in strips of even rows.
+  size_t row = LCD_W * sizeof(uint16_t);
+  strip_rows = LCD_H * row <= 128 * 1024 ? LCD_H : STRIP_BYTES / row & ~1;
+  strip = heap_caps_aligned_alloc(4, strip_rows * row, MALLOC_CAP_INTERNAL);
+  shown = heap_caps_calloc(LCD_H, sizeof *shown, MALLOC_CAP_INTERNAL);
+  drawn = heap_caps_calloc(LCD_H, sizeof *drawn, MALLOC_CAP_INTERNAL);
+  assert(strip && shown && drawn);
   audio_init();
   sounds = xQueueCreate(4, sizeof(pk_sound_t));
   audio_lock = xSemaphoreCreateMutex();
-  frame_lock = xSemaphoreCreateMutex();
   console_init();
   pm_init();
   xTaskCreatePinnedToCore(sound_task, "sound", 4096, NULL, 5, NULL, 1);
 
-  memset(frame, 0, LCD_W * LCD_H * sizeof(uint16_t));
-  push_frame(true);
+  show(paint_black, NULL, true);
   set_brightness(brightness);
   fast(true);
   play_boot(PK_BOOT_ON);
@@ -545,9 +618,9 @@ void app_main(void) {
   net_init(VERSION, BOARD_TITLE);
   port_cloud_start(VERSION, BOARD_TITLE, BOARD_MODEL, ui_status);
 
-  pk_ui_init(&HOST, brightness, volume, touch_sounds);
-  pk_fb_t fb;
-  pk_fb_init(&fb, frame, LCD_W, LCD_H);
+  pk_ui_init(&HOST, &BOARD_PANEL, brightness, volume, touch_sounds);
+  ui_paint_t ui;
+  pk_fb_init(&ui.fb, strip, LCD_W, LCD_H);
   printf("UI ready, version %s, free internal RAM %u bytes\n", VERSION,
          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
@@ -588,19 +661,18 @@ void app_main(void) {
     if (tick && (pk_ui_tick(now) || first) && !screen_dark) {
       fast(true);
       int64_t t0 = esp_timer_get_time();
-      pk_ui_draw(&fb, now);
-      int64_t t1 = esp_timer_get_time();
-      xSemaphoreTake(frame_lock, portMAX_DELAY);
-      int rows = push_frame(false);
-      xSemaphoreGive(frame_lock);
+      ui.now = now;
+      int rows = show(paint_ui, &ui, false);
       fast(false);
       if (light_after_push >= 0) backlight(light_after_push), light_after_push = -1;
-      if (rows > 120)  // big changes only: a new screen
-        printf("UI frame: draw %lld us, %d rows sent in %lld us\n", t1 - t0, rows, esp_timer_get_time() - t1);
+      if (rows > LCD_H / 2)  // big changes only: a new screen
+        printf("UI frame: %lld us, %lld of them drawing; %d rows sent\n", esp_timer_get_time() - t0, paint_us, rows);
     }
 #if POCKON_DEBUG
     debug_answer();
 #endif
-    vTaskDelay(pdMS_TO_TICKS(screen_dark ? 50 : 15));
+    // A pass every 15 ms while lit; one that took longer (a whole new picture) goes on at once, for a smooth scroll.
+    uint32_t took = now_ms() - now, wait = screen_dark ? 50 : took < 15 ? 15 - took : 0;
+    vTaskDelay(pdMS_TO_TICKS(wait) ? pdMS_TO_TICKS(wait) : 1);
   }
 }
