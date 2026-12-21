@@ -430,6 +430,7 @@ int pksim_frame(uint16_t *out) {
     uint32_t at = now - power_since;
     if (at >= pk_boot_end_ms(mode)) {
       power = power == BOOTING ? RUNNING : OFF, drawn = false;
+      if (power == RUNNING) pk_ui_wake(now);  // on a board turning on is a restart: the time without use starts again
       if (power == OFF) {
         memset(frame, 0, (size_t)W * H * sizeof *frame);
         memcpy(out, frame, (size_t)W * H * sizeof *frame);

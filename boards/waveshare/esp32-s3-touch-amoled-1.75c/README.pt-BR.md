@@ -58,7 +58,8 @@ idf.py -B build-amoled -p /dev/ttyACM0 flash
 |---|---|
 | Ligar, todas as telas do core, som, Wi-Fi | funciona (log e console de debug) |
 | RAM interna livre ao ligar | 80,7 KB; uma tela inteira em 25,7 ms |
-| Apagar e acender a tela (a imagem inteira volta ao acender); um toque acende | funciona (log); toque a confirmar na mão |
-| Toque, BOOT, PWR, desligar e ligar | a confirmar na mão |
+| Apagar e acender a tela (a imagem inteira volta ao acender); um toque acende | funciona, testado na mão |
+| Toque, BOOT, PWR, desligar e ligar | funciona, testado na mão |
 | Nível da bateria e carga (medidor do AXP2101) | a confirmar com bateria |
 | Gestos de movimento | ainda não |
+| Alcance do Wi-Fi | parece menor que na 1.54, no uso; talvez pela caixa de alumínio. Não medido |
