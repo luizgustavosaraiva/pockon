@@ -51,6 +51,7 @@
 
 static uint16_t *frame;           // what is drawn
 static uint64_t shown[LCD_H];     // a fingerprint of each row the panel shows
+static bool send_all;             // the panel woke without its picture: the next frame goes whole
 static i2c_master_bus_handle_t i2c;
 static esp_codec_dev_handle_t speaker;
 static int volume = 60, brightness = 70;
@@ -90,6 +91,7 @@ static uint64_t row_print(const uint16_t *row) {
 
 // Sends only the rows that changed since the last frame, in bands. Returns the rows sent.
 static int push_frame(bool all) {
+  if (send_all) all = true, send_all = false;
   static uint64_t now_print[LCD_H];
   for (int y = 0; y < LCD_H; y++) now_print[y] = row_print(frame + y * LCD_W);
   int count = 0;
@@ -397,7 +399,7 @@ static void ui_power(const pk_power_t *p) {
     board_panel_sleep(true);
     screen_dark = true;
   } else if (p->screen != PK_SCREEN_OFF && screen_dark) {
-    board_panel_sleep(false);  // the panel keeps its picture; light comes after the new frame
+    send_all = board_panel_sleep(false);  // light comes after the new frame
     screen_dark = false;
     light_after_push = p->backlight;
   } else if (p->screen != PK_SCREEN_OFF) {
@@ -469,7 +471,7 @@ static void play_boot(pk_boot_mode_t mode) {
 static void power_off(void) {
   fast(true);
   if (screen_dark) {  // turning off by itself after a long time without use: the panel was asleep
-    board_panel_sleep(false);
+    send_all = board_panel_sleep(false);
     screen_dark = false;
   }
   backlight(brightness);
@@ -560,10 +562,11 @@ void app_main(void) {
     bool real_touch = true;
 #endif
     // With the screen off touch is read only on a board whose touch chip has a line to wake it: else a button lights it.
+    bool finger_down = false;
     if ((!screen_dark || board_touch_dark()) && real_touch) {
       int x = 0, y = 0;
-      bool down = board_touch(&x, &y);
-      pk_ui_touch(down, x, y, now);
+      finger_down = board_touch(&x, &y);
+      pk_ui_touch(finger_down, x, y, now);
     }
 
     // PWR: a short press goes back; held, the gadget turns off.
@@ -577,7 +580,7 @@ void app_main(void) {
 
     if (now - last_bat >= 5000) board_battery_update(), last_bat = now;
     // Dark, the core is asked once a second (its clocks, news from the service); a button is seen within 50 ms.
-    bool tick = !screen_dark || now - last_tick >= 1000 || pwr_busy || pwr != PWR_NONE || boot;
+    bool tick = !screen_dark || now - last_tick >= 1000 || pwr_busy || pwr != PWR_NONE || boot || finger_down;
 #if POCKON_DEBUG
     tick = tick || finger.on || answer;  // a command is seen at once, dark or not
 #endif

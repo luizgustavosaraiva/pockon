@@ -58,6 +58,7 @@ idf.py -B build-amoled -p /dev/ttyACM0 flash
 |---|---|
 | Start, every screen of the core, sound, Wi-Fi | works (log and debug console) |
 | Free internal RAM at start | 80.7 KB; a full frame in 25.7 ms |
+| Screen off and on again (whole picture sent again on waking); a tap lights it | works (log); touch to confirm by hand |
 | Touch, BOOT, PWR, power off and on | to confirm by hand |
 | Battery level and charging (AXP2101 fuel gauge) | to confirm with a battery |
 | Motion gestures | not yet |

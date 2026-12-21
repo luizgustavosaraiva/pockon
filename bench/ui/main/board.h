@@ -32,7 +32,8 @@ i2c_master_bus_handle_t board_init(void);           // the I2C bus and the panel
 // may read the rows around them.
 void board_send(const uint16_t *picture, int y0, int rows);
 void board_light(int pct);                          // the screen's light, 0 = dark
-void board_panel_sleep(bool sleep);                 // the panel keeps its picture while asleep
+// The panel sleeps or wakes. Waking returns true when the panel lost its picture: the whole frame is sent again.
+bool board_panel_sleep(bool sleep);
 void board_touch_init(void);
 bool board_touch(int *x, int *y);                   // a finger, in the core's pixels
 bool board_touch_dark(void);                        // read touch with the screen off (a touch chip with a line)

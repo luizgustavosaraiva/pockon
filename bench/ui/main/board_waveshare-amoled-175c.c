@@ -127,6 +127,8 @@ static void drawn(void) {  // the last block is on the panel
   if (sending) xSemaphoreTake(sent, portMAX_DELAY), sending = false;
 }
 
+static void clear_panel(void);
+
 i2c_master_bus_handle_t board_init(void) {
   i2c_master_bus_config_t bus = {.i2c_port = I2C_NUM_0, .sda_io_num = I2C_SDA, .scl_io_num = I2C_SCL,
                                  .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7,
@@ -156,13 +158,7 @@ i2c_master_bus_handle_t board_init(void) {
     bands[i] = heap_caps_calloc(SHOW * BAND, sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     assert(bands[i]);
   }
-  // All black first, in blocks as wide as the buffer: 466 = 320 + 146 across, 8 rows at a time down.
-  for (int y = 0; y < PANEL; y += BAND)
-    for (int x = 0; x < PANEL; x += SHOW) {
-      int w = PANEL - x < SHOW ? PANEL - x : SHOW, h = PANEL - y < BAND ? PANEL - y : BAND;
-      draw(x, y, x + w, y + h, bands[0]);
-    }
-  drawn();
+  clear_panel();  // all black first
   ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
   return i2c;
 }
@@ -218,7 +214,26 @@ void board_light(int pct) {
   esp_lcd_panel_io_tx_param(io, 0x02 << 24 | 0x51 << 8, &p, 1);
 }
 
-void board_panel_sleep(bool sleep) { esp_lcd_panel_disp_sleep(panel, sleep); }
+// Sleep in and out by hand: the driver's own sleep puts the CO5300 in deep standby, which loses the picture (the
+// panel woke green with only the changed rows drawn). Asleep it spends little and keeps its memory; on waking the
+// panel is cleared and the whole frame sent again all the same, so no rest of an old picture can stay.
+static void clear_panel(void) {
+  memset(bands[0], 0, SHOW * BAND * sizeof(uint16_t));
+  for (int y = 0; y < PANEL; y += BAND)
+    for (int x = 0; x < PANEL; x += SHOW) {
+      int w = PANEL - x < SHOW ? PANEL - x : SHOW, h = PANEL - y < BAND ? PANEL - y : BAND;
+      draw(x, y, x + w, y + h, bands[0]);
+    }
+  drawn();
+}
+
+bool board_panel_sleep(bool sleep) {
+  esp_lcd_panel_io_tx_param(io, 0x02 << 24 | (sleep ? 0x10 : 0x11) << 8, NULL, 0);  // SLPIN, SLPOUT
+  vTaskDelay(pdMS_TO_TICKS(120));  // the chip's settle time after either
+  if (sleep) return false;
+  clear_panel();
+  return true;
+}
 
 // ---------------------------------------------------------------- touch (CST9217)
 
@@ -247,7 +262,9 @@ bool board_touch(int *x, int *y) {
   return true;
 }
 
-bool board_touch_dark(void) { return false; }  // dark, a button lights it, as on the other boards
+// Dark, touch is still read (the CST9217 keeps answering), so a tap lights the screen as a button does: on a round
+// watch-like board, reaching for a side button to see the time is a step too many.
+bool board_touch_dark(void) { return true; }
 
 // ---------------------------------------------------------------- battery (the AXP2101's fuel gauge)
 

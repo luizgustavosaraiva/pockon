@@ -131,7 +131,10 @@ void board_light(int pct) {
   ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 }
 
-void board_panel_sleep(bool sleep) { esp_lcd_panel_disp_sleep(panel, sleep); }
+bool board_panel_sleep(bool sleep) {  // the ST7789 keeps its picture asleep
+  esp_lcd_panel_disp_sleep(panel, sleep);
+  return false;
+}
 
 // ---------------------------------------------------------------- touch (CST816 on the codec's I2C)
 
