@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pockon simulado</title>
+<style>
+  /* The design system's colors and notched corners (design/tokens.json, service/web/src/design/theme.css). */
+  :root { --lead:#1A1B1E; --graphite:#2A2C31; --raised:#3A3D44; --dim:#858A93; --silver:#C3C7CC; --paper:#F4F4F2; --yellow:#FFC20E; --red:#E5241B; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; background: var(--lead); color: var(--paper); font: 15px/1.45 system-ui, sans-serif;
+         display: grid; place-items: center; padding: 24px; }
+  main { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+  .notch { clip-path: polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px)); }
+  .notch-sm { clip-path: polygon(0 3px,3px 3px,3px 0,calc(100% - 3px) 0,calc(100% - 3px) 3px,100% 3px,100% calc(100% - 3px),calc(100% - 3px) calc(100% - 3px),calc(100% - 3px) 100%,3px 100%,3px calc(100% - 3px),0 calc(100% - 3px)); }
+  .device { background: var(--graphite); padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  canvas { display: block; image-rendering: pixelated; background: #000; cursor: pointer; touch-action: none; }
+  canvas.round { border-radius: 50%; }
+  .buttons { display: flex; gap: 12px; }
+  button { font: inherit; font-weight: 600; color: var(--paper); background: var(--raised); border: 0; height: 40px; padding: 0 20px; cursor: pointer; }
+  button:hover { background: #474b53; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+  button:active { background: var(--yellow); color: var(--lead); }
+  aside { width: 300px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 18px; margin: 0; }
+  .muted { color: var(--silver); }
+  .panel { background: var(--graphite); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  label { display: flex; align-items: center; gap: 10px; }
+  input[type=range] { flex: 1; accent-color: var(--yellow); }
+  input[type=checkbox] { accent-color: var(--yellow); width: 18px; height: 18px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+  dt { color: var(--silver); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .yellow { color: var(--yellow); }
+  .red { color: var(--red); }
+  a { color: var(--yellow); }
+</style>
+</head>
+<body>
+<main>
+  <div class="device notch">
+    <canvas id="screen" aria-label="Tela do gadget: clique para tocar, arraste para deslizar"></canvas>
+    <div class="buttons" id="buttons"></div>
+  </div>
+  <aside>
+    <div>
+      <h1 id="title">Pockon simulado</h1>
+      <div class="muted" id="sub">Conectando ao simulador…</div>
+    </div>
+    <div class="panel notch">
+      <label><input type="checkbox" id="real"> Tamanho real na tela</label>
+      <label><input type="checkbox" id="wifi" checked> Wi-Fi ligado</label>
+      <label>Bateria <input type="range" id="battery" min="0" max="100" value="76"> <span id="batteryPct">76%</span></label>
+      <label><input type="checkbox" id="charging"> Carregando</label>
+    </div>
+    <div class="panel notch" aria-live="polite">
+      <dl>
+        <dt>Painel</dt><dd id="cloud">—</dd>
+        <dt>Volume</dt><dd id="volume">—</dd>
+        <dt>Sons</dt><dd id="sound">Clique na página uma vez para ouvir.</dd>
+      </dl>
+    </div>
+    <div class="muted"><a href="/api/screen.png" target="_blank">Print da tela</a> · <a href="/api/state" target="_blank">Estado em JSON</a></div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const canvas = $("screen"), ctx = canvas.getContext("2d");
+let W = 240, H = 240, pxPerMm = 8.66, image, ws, audio, brightness = 100, holdTimer;
+
+// The screen's size on the page: twice its pixels, or its real size (1 CSS mm is 96 / 25.4 px).
+function size() {
+  const scale = $("real").checked ? (96 / 25.4) / pxPerMm : 2;
+  canvas.style.width = `${W * scale}px`;
+  canvas.style.height = `${H * scale}px`;
+}
+$("real").onchange = size;
+
+function draw(buf) {
+  const px = new Uint16Array(buf), d = image.data;
+  for (let i = 0; i < px.length; i++) {
+    const c = px[i];
+    d[i * 4] = ((c >> 11) * 255) / 31;
+    d[i * 4 + 1] = (((c >> 5) & 63) * 255) / 63;
+    d[i * 4 + 2] = ((c & 31) * 255) / 31;
+    d[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+function play(m) {
+  if (!audio || !m.volume) return;
+  const bytes = Uint8Array.from(atob(m.pcm), (c) => c.charCodeAt(0));
+  const s = new Int16Array(bytes.buffer);
+  const buf = audio.createBuffer(1, s.length, m.rate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < s.length; i++) ch[i] = s[i] / 32768;
+  const src = audio.createBufferSource(), gain = audio.createGain();
+  gain.gain.value = m.volume / 100;
+  src.buffer = buf;
+  src.connect(gain).connect(audio.destination);
+  src.start();
+  $("sound").textContent = `Último: ${m.name}`;
+}
+addEventListener("pointerdown", () => { audio ??= new AudioContext(); if ($("sound").textContent.startsWith("Clique")) $("sound").textContent = "Ligados"; });
+
+const CLOUD = { offline: "Sem internet", connecting: "Conectando…", unpaired: "Sem dono", paired: "Ligado", failed: "Sem resposta" };
+function showState(s) {
+  const c = s.cloud;
+  let text = CLOUD[c.state] ?? c.state;
+  if (c.state === "paired") text = `Ligado à conta de ${c.owner}${c.name ? ` como ${c.name}` : ""}`;
+  if (c.state === "unpaired" && c.code) text = `Código ${c.code.slice(0, 3)} ${c.code.slice(3)} em ${c.host}`;
+  if (c.find) text += " · tocando para ser encontrado";
+  if (c.why) text += ` · ${c.why}`;
+  $("cloud").textContent = text;
+  $("cloud").className = c.state === "paired" ? "yellow" : c.state === "failed" ? "red" : "";
+  $("volume").textContent = `${s.volume}%`;
+  brightness = s.powered ? s.brightness : 0;
+  canvas.style.filter = `brightness(${0.25 + 0.75 * brightness / 100})`;
+  $("wifi").checked = s.wifi;
+}
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = (e) => {
+    if (typeof e.data !== "string") return draw(e.data);
+    const m = JSON.parse(e.data);
+    if (m.t === "hello") {
+      W = m.board.w, H = m.board.h, pxPerMm = m.board.pxPerMm;
+      canvas.width = W, canvas.height = H, image = ctx.createImageData(W, H);
+      canvas.classList.toggle("round", m.board.round);
+      $("title").textContent = m.board.title;
+      $("sub").textContent = `Firmware real · servidor ${m.server}`;
+      document.title = `${m.board.title} · Pockon simulado`;
+      $("buttons").replaceChildren(...m.buttons.map((b) => button(b)));
+      size();
+    } else if (m.t === "state") showState(m);
+    else if (m.t === "sound") play(m);
+  };
+  ws.onclose = () => { $("sub").textContent = "O simulador parou. Tentando de novo…"; setTimeout(connect, 1000); };
+}
+
+// A button as on the board: PWR held 2.5 s turns the gadget off, like the bench.
+function button(b) {
+  const el = document.createElement("button");
+  el.className = "notch-sm";
+  el.textContent = b.label;
+  el.title = b.role === "home" ? "Início" : "Voltar (segure 2,5 s para desligar)";
+  el.onpointerdown = () => {
+    if (b.role === "back") holdTimer = setTimeout(() => { holdTimer = null; send({ t: "power-off" }); }, 2500);
+    else send({ t: "button", name: b.name });
+  };
+  el.onpointerup = el.onpointerleave = () => {
+    if (b.role === "back" && holdTimer) { clearTimeout(holdTimer); holdTimer = null; send({ t: "button", name: b.name }); }
+  };
+  return el;
+}
+
+const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+function point(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+}
+let down = false;
+canvas.onpointerdown = (e) => { down = true; canvas.setPointerCapture(e.pointerId); send({ t: "touch", down: true, ...point(e) }); };
+canvas.onpointermove = (e) => { if (down) send({ t: "touch", down: true, ...point(e) }); };
+canvas.onpointerup = canvas.onpointercancel = (e) => { if (!down) return; down = false; send({ t: "touch", down: false, ...point(e) }); };
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "Escape" || e.key === "Backspace") send({ t: "button", name: "PWR" });
+  if (e.key === "Home" || e.key === " ") send({ t: "button", name: "BOOT" });
+});
+$("wifi").onchange = () => send({ t: "wifi", on: $("wifi").checked });
+$("battery").oninput = () => { $("batteryPct").textContent = `${$("battery").value}%`; send({ t: "battery", percent: +$("battery").value }); };
+$("charging").onchange = () => send({ t: "battery", charging: $("charging").checked });
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,385 @@
+// The Pockon simulator's native side: the real core (gadget/src) built for the computer, with this file as its port.
+// It plays the board's part (main.c on the bench) for host.ts, which drives it through Bun's FFI:
+//
+// - pockon/port.h: HTTP with libcurl to the real Pockon service, settings as files in the state folder, a thread for
+//   the link to the service.
+// - pk_ui_host_t: the clock, a battery and a Wi-Fi the page controls, sounds queued for the page, QR codes with
+//   libqrencode, power off with the boot animation.
+//
+// Every pksim_* function is called from one thread (host.ts's); the link's thread only touches the core's link.
+#include "cJSON.h"
+#include <curl/curl.h>
+#include <errno.h>
+#include <pthread.h>
+#include <qrencode.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+
+#include "pockon/boot.h"
+#include "pockon/cloud.h"
+#include "pockon/gfx.h"
+#include "pockon/port.h"
+#include "pockon/sound.h"
+#include "pockon/ui.h"
+
+#ifndef PKSIM_VERSION
+#define PKSIM_VERSION "0.1.0"
+#endif
+
+static char state_dir[512], board_title[96];
+static int W, H;
+static uint16_t *frame;
+static pk_fb_t fb;
+
+// ---------------------------------------------------------------- time
+
+static int64_t started_us, advanced_us;  // pksim_advance moves the clock forward for tests
+
+static int64_t mono_us(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (int64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
+
+int64_t pk_port_now_us(void) { return mono_us() - started_us + __atomic_load_n(&advanced_us, __ATOMIC_RELAXED); }
+static uint32_t now_ms(void) { return (uint32_t)(pk_port_now_us() / 1000); }
+
+// ---------------------------------------------------------------- settings: one file a key
+
+static void kv_path(char *out, size_t len, const char *key) { snprintf(out, len, "%s/kv/%s", state_dir, key); }
+
+bool pk_port_kv_get(const char *key, char *out, size_t len) {
+  char p[640];
+  kv_path(p, sizeof p, key);
+  FILE *f = fopen(p, "r");
+  if (!f) return false;
+  size_t n = fread(out, 1, len - 1, f);
+  fclose(f);
+  out[n] = 0;
+  return true;
+}
+
+void pk_port_kv_set(const char *key, const char *value) {
+  char p[640];
+  kv_path(p, sizeof p, key);
+  if (!value || !value[0]) {
+    remove(p);
+    return;
+  }
+  FILE *f = fopen(p, "w");
+  if (!f) return;
+  fputs(value, f);
+  fclose(f);
+}
+
+static int setting(const char *key, int fallback) {
+  char k[48], v[16];
+  snprintf(k, sizeof k, "set.%s", key);
+  return pk_port_kv_get(k, v, sizeof v) ? atoi(v) : fallback;
+}
+
+static void save_setting(const char *key, int value) {
+  char k[48], v[16];
+  snprintf(k, sizeof k, "set.%s", key);
+  snprintf(v, sizeof v, "%d", value);
+  pk_port_kv_set(k, v);
+}
+
+// ---------------------------------------------------------------- the network: a Wi-Fi switch on the page
+
+#define SIM_SSID "Rede do simulador"
+static volatile bool wifi_on = true, wifi_saved = true;
+
+bool pk_port_online(void) { return wifi_on && wifi_saved; }
+int pk_port_wifi_rssi(void) { return pk_port_online() ? -48 : 0; }
+
+typedef struct {
+  char *out;
+  size_t len, got;
+} sink_t;
+
+static size_t take(char *data, size_t size, size_t n, void *arg) {
+  sink_t *s = arg;
+  size_t all = size * n, room = s->len - 1 - s->got;
+  size_t keep = all < room ? all : room;
+  memcpy(s->out + s->got, data, keep);
+  s->got += keep;
+  s->out[s->got] = 0;
+  return all;  // the rest is dropped, like the board's buffer
+}
+
+int pk_port_http_post(const char *url, const char *bearer, const char *body, int timeout_ms, char *out, size_t out_len,
+                      char *why, size_t why_len) {
+  static CURL *curl;  // one connection kept open between requests, as on the board
+  if (!curl) curl = curl_easy_init();
+  if (!curl) return snprintf(why, why_len, "Sem memória para falar com o painel."), -1;
+  curl_easy_reset(curl);
+  struct curl_slist *head = curl_slist_append(NULL, "Content-Type: application/json");
+  char auth[96];
+  if (bearer && bearer[0]) {
+    snprintf(auth, sizeof auth, "Authorization: Bearer %s", bearer);
+    head = curl_slist_append(head, auth);
+    memset(auth, 0, sizeof auth);
+  }
+  sink_t sink = {out, out_len, 0};
+  out[0] = 0;
+  curl_easy_setopt(curl, CURLOPT_URL, url);
+  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, head);
+  curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body);
+  curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, (long)timeout_ms);
+  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, take);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+  curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+  CURLcode e = curl_easy_perform(curl);
+  curl_slist_free_all(head);
+  if (e != CURLE_OK) {
+    const char *h = strstr(url, "://") ? strstr(url, "://") + 3 : url;
+    int hl = (int)strcspn(h, "/");
+    if (e == CURLE_COULDNT_CONNECT || e == CURLE_COULDNT_RESOLVE_HOST || e == CURLE_OPERATION_TIMEDOUT)
+      snprintf(why, why_len, "%.*s não respondeu. Tento de novo em 1 minuto.", hl > 40 ? 40 : hl, h);
+    else
+      snprintf(why, why_len, "A conexão com %.*s falhou (%.30s).", hl > 40 ? 40 : hl, h, curl_easy_strerror(e));
+    return -1;
+  }
+  long status = 0;
+  curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+  return (int)status;
+}
+
+// ---------------------------------------------------------------- the link's thread
+
+static pthread_mutex_t cloud_mu = PTHREAD_MUTEX_INITIALIZER, wake_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t wake_cv = PTHREAD_COND_INITIALIZER;
+static bool woken;
+
+void pk_port_cloud_lock(void) { pthread_mutex_lock(&cloud_mu); }
+void pk_port_cloud_unlock(void) { pthread_mutex_unlock(&cloud_mu); }
+
+void pk_port_cloud_wake(void) {
+  pthread_mutex_lock(&wake_mu);
+  woken = true;
+  pthread_cond_signal(&wake_cv);
+  pthread_mutex_unlock(&wake_mu);
+}
+
+static void *cloud_thread(void *arg) {
+  (void)arg;
+  for (;;) {
+    uint32_t wait = pk_cloud_step();
+    if (!wait) continue;
+    struct timespec until;
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_sec += wait / 1000, until.tv_nsec += (long)(wait % 1000) * 1000000;
+    if (until.tv_nsec >= 1000000000) until.tv_sec++, until.tv_nsec -= 1000000000;
+    pthread_mutex_lock(&wake_mu);
+    while (!woken && pthread_cond_timedwait(&wake_cv, &wake_mu, &until) != ETIMEDOUT) {
+    }
+    woken = false;
+    pthread_mutex_unlock(&wake_mu);
+  }
+  return NULL;
+}
+
+// ---------------------------------------------------------------- the core's host
+
+static int battery = 76, volume_pct, brightness_pct;
+static bool charging;
+
+static void ui_status(pk_ui_status_t *st) {
+  time_t t = time(NULL);
+  struct tm lt;
+  localtime_r(&t, &lt);
+  *st = (pk_ui_status_t){.time_ok = true, .hour = lt.tm_hour, .min = lt.tm_min, .sec = lt.tm_sec, .wday = lt.tm_wday,
+                         .mday = lt.tm_mday, .mon = lt.tm_mon, .battery = battery, .charging = charging,
+                         .version = PKSIM_VERSION, .board = board_title};
+  if (wifi_saved) {
+    st->saved = 1;
+    snprintf(st->saved_ssid[0], sizeof st->saved_ssid[0], "%s", SIM_SSID);
+  }
+  if (pk_port_online()) {
+    st->wifi = PK_WIFI_CONNECTED;
+    snprintf(st->ssid, sizeof st->ssid, "%s", SIM_SSID);
+    snprintf(st->ip, sizeof st->ip, "127.0.0.1");
+  } else if (wifi_saved) {
+    st->wifi = PK_WIFI_FAILED;
+    snprintf(st->wifi_why, sizeof st->wifi_why, "O Wi-Fi do simulador está desligado na página. Ligue para conectar.");
+  }
+  // The simulator has no radio for a network of its own: the screen says so instead of waiting for a phone.
+  static const pk_setup_t no_ap = {.phase = PK_SETUP_DONE, .ok = false, .message = "Sem rede própria no simulador",
+                                   .detail = "O simulador usa a rede do computador. Use a caixa Wi-Fi da página."};
+  st->setup = no_ap;
+  pk_cloud_status(&st->cloud);
+}
+
+#define SOUNDS 16
+static int sounds[SOUNDS], sounds_n;
+
+static void ui_sound(pk_sound_t s) {
+  if (sounds_n < SOUNDS) sounds[sounds_n++] = s;
+}
+
+static void set_brightness(int pct) { brightness_pct = pct; }
+static void set_volume(int pct) { volume_pct = pct; }
+
+static int ui_qr(const char *text, uint8_t *modules, int max_side) {
+  QRcode *q = QRcode_encodeString(text, 0, QR_ECLEVEL_L, QR_MODE_8, 1);
+  if (!q) return 0;
+  int n = q->width <= max_side ? q->width : 0;
+  for (int i = 0; i < n * n; i++) modules[i] = q->data[i] & 1;
+  QRcode_free(q);
+  return n;
+}
+
+// Power: the board plays the off animation and sleeps until PWR; here it waits for any button.
+static enum { BOOTING, RUNNING, TURNING_OFF, OFF } power = BOOTING;
+static uint32_t power_since;
+
+static void power_off(void) {
+  power = TURNING_OFF, power_since = now_ms();
+  sounds_n = 0;
+}
+
+static void ui_wifi_setup(bool on) { (void)on; }
+static void ui_wifi_forget(const char *ssid) {
+  if (!strcmp(ssid, SIM_SSID)) wifi_saved = false;
+}
+
+static const pk_ui_host_t HOST = {
+    .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound,
+    .power_off = power_off, .save = save_setting, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget,
+    .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr};
+
+// ---------------------------------------------------------------- the API for host.ts
+
+static void fill_status(pk_ui_status_t *st) { ui_status(st); }
+
+int pksim_start(const char *state, const char *server, const char *title, int w, int h) {
+  snprintf(state_dir, sizeof state_dir, "%s", state);
+  snprintf(board_title, sizeof board_title, "%s", title);
+  char kv[600];
+  snprintf(kv, sizeof kv, "%s/kv", state_dir);
+  mkdir(state_dir, 0755), mkdir(kv, 0755);
+  W = w, H = h;
+  frame = calloc((size_t)w * h, sizeof *frame);
+  if (!frame) return -1;
+  pk_fb_init(&fb, frame, w, h);
+  started_us = mono_us();
+  curl_global_init(CURL_GLOBAL_DEFAULT);
+  brightness_pct = setting("bright", 70), volume_pct = setting("volume", 60);
+  pk_ui_init(&HOST, brightness_pct, volume_pct, setting("sounds", 1));
+  pk_cloud_init(server, PKSIM_VERSION, board_title, fill_status);  // the core keeps the pointer: our copy
+  pthread_t t;
+  if (pthread_create(&t, NULL, cloud_thread, NULL)) return -1;
+  pthread_detach(t);
+  ui_sound(PK_SOUND_DONE);  // the boot sound, with the boot animation
+  return 0;
+}
+
+// The picture now: copies it to `out` (w * h RGB565) and returns 1 when it changed since the last call.
+int pksim_frame(uint16_t *out) {
+  uint32_t now = now_ms();
+  static bool drawn;
+  static uint32_t last_boot = UINT32_MAX;
+  pk_boot_layout_t l = pk_boot_layout(W, H);
+  if (power == BOOTING || power == TURNING_OFF) {
+    pk_boot_mode_t mode = power == BOOTING ? PK_BOOT_ON : PK_BOOT_OFF;
+    uint32_t at = now - power_since;
+    if (at >= pk_boot_end_ms(mode)) {
+      power = power == BOOTING ? RUNNING : OFF, drawn = false;
+      if (power == OFF) {
+        memset(frame, 0, (size_t)W * H * sizeof *frame);
+        memcpy(out, frame, (size_t)W * H * sizeof *frame);
+        return 1;
+      }
+    } else {
+      if (at == last_boot) return 0;
+      last_boot = at;
+      pk_boot_render_rows(mode, frame, W, 0, H, &l, at, false);
+      memcpy(out, frame, (size_t)W * H * sizeof *frame);
+      return 1;
+    }
+  }
+  if (power == OFF) return 0;
+  if (pk_ui_tick(now) || !drawn) {
+    pk_ui_draw(&fb, now);
+    drawn = true;
+    memcpy(out, frame, (size_t)W * H * sizeof *frame);
+    return 1;
+  }
+  return 0;
+}
+
+static bool wake_if_off(void) {
+  if (power != OFF) return false;
+  power = BOOTING, power_since = now_ms();
+  ui_sound(PK_SOUND_DONE);
+  return true;
+}
+
+void pksim_touch(int down, int x, int y) {
+  if (power == RUNNING) pk_ui_touch(down, x, y, now_ms());
+}
+
+void pksim_button(int home) {
+  if (wake_if_off() || power != RUNNING) return;
+  pk_ui_button(home ? PK_BTN_HOME : PK_BTN_BACK, now_ms());
+}
+
+void pksim_power_off(void) {
+  if (power == RUNNING) power_off();
+}
+
+int pksim_open(const char *name) { return power == RUNNING && pk_ui_open(name, now_ms()); }
+
+void pksim_wifi(int on) {
+  wifi_on = on;
+  if (on) wifi_saved = true;
+  pk_port_cloud_wake();
+}
+
+void pksim_battery(int pct, int on_charge) { battery = pct, charging = on_charge; }
+void pksim_advance(int ms) { __atomic_add_fetch(&advanced_us, (int64_t)ms * 1000, __ATOMIC_RELAXED); }
+int pksim_brightness(void) { return power == OFF ? 0 : brightness_pct; }
+int pksim_volume(void) { return volume_pct; }
+int pksim_powered(void) { return power != OFF; }
+int pksim_ready(void) { return power == RUNNING; }  // booted: touch, buttons and screens work
+
+// The next sound the core played, or -1.
+int pksim_sound(void) {
+  if (!sounds_n) return -1;
+  int s = sounds[0];
+  memmove(sounds, sounds + 1, (size_t)--sounds_n * sizeof *sounds);
+  return s;
+}
+
+int pksim_sound_loud(int s) { return pk_sound_loud((pk_sound_t)s); }
+
+// The whole sound `s` as mono samples at `rate`; returns how many (at most `max`).
+int pksim_sound_pcm(int s, int16_t *out, int max, int rate) {
+  int n = 0;
+  for (bool more = true; more && n + 160 <= max; n += 160) more = pk_sound_audio((pk_sound_t)s, out + n, 160, rate, n);
+  return n;
+}
+
+// The link's state as JSON, for the page and the tests (never the token).
+int pksim_cloud(char *out, int len) {
+  pk_cloud_t c;
+  pk_cloud_status(&c);
+  static const char *STATES[] = {"offline", "connecting", "unpaired", "paired", "failed"};
+  cJSON *j = cJSON_CreateObject();
+  cJSON_AddStringToObject(j, "state", STATES[c.state]);
+  cJSON_AddStringToObject(j, "code", c.code);
+  cJSON_AddNumberToObject(j, "codeLeftMin", c.code_left_min);
+  cJSON_AddStringToObject(j, "owner", c.owner);
+  cJSON_AddStringToObject(j, "name", c.name);
+  cJSON_AddStringToObject(j, "host", c.host);
+  cJSON_AddStringToObject(j, "why", c.why);
+  cJSON_AddStringToObject(j, "find", c.find_id);
+  int n = cJSON_PrintPreallocated(j, out, len, false) ? (int)strlen(out) : -1;
+  cJSON_Delete(j);
+  return n;
+}

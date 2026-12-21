@@ -206,20 +206,19 @@ tools/build.sh <build-id>
 The script checks that the core doesn't touch the hardware directly, builds `build/<build-id>/`, and checks that
 the binary carries `AGBOARD=<build-id>`. Build every other board too: your change must not break them.
 
-## 6. Run the simulator and the profile tests
+## 6. Run the simulator and its test
 
-The simulator builds the real core for the computer and reads the same pin header, so it shows your screen at its
-real size and shape, with only the buttons your board has.
+The [simulator](../sim/README.md) builds the real core for the computer and reads your `board.json`, so it shows your
+screen at its real size and shape, with only the buttons your board wires to the chip.
 
 ```sh
 sim/build.sh
-bun sim/host.ts --board <build-id>              # open the page it prints and use the gadget
-bun sim/test.ts --fake --board <build-id>       # every test step against the test server
+bun sim/host.ts --board <id>        # open the page it prints and use the gadget
+bun sim/test.ts --board <id>        # every step against the real service, on a test database
 ```
 
-All steps must pass: pairing, talking, calls, apps, menus, Wi-Fi, the self test, the screens and updates. Tests
-press buttons by name, so they work at any screen size. Look at the screenshots in `sim/out/<build-id>/`: nothing
-cut, nothing outside a round screen, text readable in both languages.
+All steps must pass. Look at the screenshots in `sim/out/<id>/`: nothing cut, nothing outside a round screen, no "?"
+where a character should be.
 
 The simulator doesn't cover the drivers, sleep, power use or real timing. That is the next step.
 

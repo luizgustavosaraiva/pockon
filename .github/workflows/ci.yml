@@ -195,6 +195,18 @@ jobs:
       - name: Build the dashboard
         run: bun run build
 
+      # The simulator: the real firmware core on the computer, against this service, on every board.
+      - name: Simulator libraries
+        run: sudo apt-get update -q && sudo apt-get install -yq libcurl4-openssl-dev libcjson-dev libqrencode-dev
+
+      - name: Simulator test (real core, real service)
+        working-directory: .
+        env:
+          TEST_DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+        run: |
+          sim/build.sh
+          for board in $(jq -r .id boards/*/*/board.json); do bun sim/test.ts --board "$board"; done
+
       - name: Build the container
         run: docker build -t pockon-service .
 

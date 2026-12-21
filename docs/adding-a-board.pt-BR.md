@@ -208,20 +208,19 @@ tools/build.sh <build-id>
 O script confere que o core não mexe direto no hardware, compila em `build/<build-id>/` e confere que o binário traz
 `AGBOARD=<build-id>`. Compile também todas as outras placas: a sua mudança não pode quebrá-las.
 
-## 6. Rode o simulador e os testes de perfil
+## 6. Rode o simulador e o teste dele
 
-O simulador compila o core de verdade para o computador e lê o mesmo cabeçalho de pinos, então mostra a sua tela no
-tamanho e no formato reais, só com os botões que a sua placa tem.
+O [simulador](../sim/README.pt-BR.md) compila o núcleo de verdade para o computador e lê o seu `board.json`, então
+mostra a sua tela no tamanho e no formato reais, só com os botões que a sua placa liga ao chip.
 
 ```sh
 sim/build.sh
-bun sim/host.ts --board <build-id>              # abra a página que ele mostra e use o gadget
-bun sim/test.ts --fake --board <build-id>       # todos os passos de teste contra o servidor de teste
+bun sim/host.ts --board <id>        # abra a página que ele mostra e use o gadget
+bun sim/test.ts --board <id>        # todos os passos contra o serviço de verdade, num banco de teste
 ```
 
-Todos os passos têm de passar: pareamento, falar, ligações, apps, menus, Wi-Fi, o autoteste, as telas e as
-atualizações. Os testes apertam os botões pelo nome, então funcionam em qualquer tamanho de tela. Olhe os prints em
-`sim/out/<build-id>/`: nada cortado, nada fora de uma tela redonda, texto legível nos dois idiomas.
+Todos os passos têm de passar. Olhe os prints em `sim/out/<id>/`: nada cortado, nada fora de uma tela redonda, nenhum
+"?" no lugar de uma letra.
 
 O simulador não cobre os drivers, o sono, o consumo nem o tempo real. Isso é o próximo passo.
 

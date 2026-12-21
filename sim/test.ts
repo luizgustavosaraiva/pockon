@@ -1,0 +1,238 @@
+// End-to-end test: the real core in the simulator against the real Pockon service (service/server) on a database made
+// for the run. It pairs the gadget with the code on its screen, then finds it from the dashboard and stops it in every
+// way, and checks what each side shows.
+//
+//   bun sim/test.ts [--board waveshare-154] [--out sim/out]
+//
+// Needs sim/build.sh first, and a Postgres: TEST_DATABASE_URL names the server (the database in it is replaced, as in
+// the service's tests); the default is the local one in service/README.md.
+import { SQL } from "bun";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const here = import.meta.dir;
+const arg = (name: string, fallback: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 && process.argv[i + 1] ? process.argv[i + 1]! : fallback;
+};
+const board = arg("board", "waveshare-154");
+const out = resolve(arg("out", join(here, "out", board)));
+rmSync(out, { recursive: true, force: true });  // only this run's screenshots
+mkdirSync(out, { recursive: true });
+
+// Free ports picked by the system.
+const freePort = () => {
+  const s = Bun.serve({ port: 0, fetch: () => new Response() });
+  const p = s.port;
+  s.stop(true);
+  return p;
+};
+
+// ---------------------------------------------------------------- the service, on a fresh database
+
+const base = new URL(process.env.TEST_DATABASE_URL ?? "postgres://postgres:proto@127.0.0.1:55432/postgres");
+const dbName = "pockon_sim";
+const admin = new SQL({ url: base.toString() });
+await admin.unsafe(`drop database if exists ${dbName} with (force)`);
+await admin.unsafe(`create database ${dbName}`);
+await admin.close();
+base.pathname = `/${dbName}`;
+
+const servicePort = freePort();
+const service = `http://127.0.0.1:${servicePort}`;
+const children: Bun.Subprocess[] = [];
+const stateDir = mkdtempSync(join(tmpdir(), "pockon-sim-"));
+const cleanup = () => {
+  for (const c of children) c.kill();
+  rmSync(stateDir, { recursive: true, force: true });
+};
+process.on("exit", cleanup);
+
+children.push(
+  Bun.spawn(["bun", "src/index.ts"], {
+    cwd: resolve(here, "../service/server"),
+    env: {
+      ...process.env,
+      PORT: String(servicePort),
+      DATABASE_URL: base.toString(),
+      PUBLIC_URL: service,
+      BETTER_AUTH_SECRET: "sim-test-secret-sim-test-secret-1234",
+      SETUP_CODE: "sim-setup",
+      NODE_ENV: "test",
+    },
+    stdout: "ignore",
+    stderr: "inherit",
+  }),
+);
+
+// ---------------------------------------------------------------- helpers
+
+let failures = 0;
+const results: string[] = [];
+let gadget = "";
+async function step(name: string, run: () => Promise<void>) {
+  const t = Date.now();
+  try {
+    await run();
+    results.push(`ok   ${name} (${Date.now() - t} ms)`);
+  } catch (e) {
+    failures++;
+    results.push(`FAIL ${name}: ${(e as Error).message}`);
+    await shot(`fail-${name.replace(/\W+/g, "-")}`).catch(() => {});
+  }
+  console.log(results.at(-1));
+}
+
+function expect(ok: unknown, what: string) {
+  if (!ok) throw new Error(what);
+}
+
+async function until<T>(what: string, get: () => Promise<T>, ok: (v: T) => boolean, ms = 15000): Promise<T> {
+  const end = Date.now() + ms;
+  let last: T | undefined;
+  while (Date.now() < end) {
+    try {
+      last = await get();
+      if (ok(last)) return last;
+    } catch {}
+    await Bun.sleep(100);
+  }
+  throw new Error(`esperei ${what}; último: ${JSON.stringify(last)}`);
+}
+
+let cookie = "";
+const api = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+  const res = await fetch(service + path, {
+    method: init.method ?? (init.body ? "POST" : "GET"),
+    headers: { "content-type": "application/json", origin: service, cookie },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+  return { status: res.status, body: await res.json().catch(() => ({})), res };
+};
+const sim = async (path: string, body?: unknown) => {
+  const res = await fetch(gadget + path, body ? { method: "POST", body: JSON.stringify(body) } : {});
+  const data = await res.json();
+  if (!res.ok) throw new Error(`simulador ${path}: ${data.error}`);
+  return data;
+};
+const state = () => sim("/api/state");
+const shot = async (name: string) => Bun.write(join(out, `${name}.png`), await (await fetch(`${gadget}/api/screen.png`)).arrayBuffer());
+const card = async () => (await api("/api/devices")).body.devices[0];
+
+// ---------------------------------------------------------------- the steps
+
+await until("o serviço", () => fetch(`${service}/api/health`).then((r) => r.ok), Boolean, 30000);
+// The gadget starts once the service answers: a gadget that finds no service waits a minute before trying again.
+const simPort = freePort();
+gadget = `http://127.0.0.1:${simPort}`;
+children.push(
+  Bun.spawn(["bun", join(here, "host.ts"), "--board", board, "--server", service, "--state", stateDir, "--port", String(simPort), "--headless"], {
+    stdout: "ignore",
+    stderr: "inherit",
+  }),
+);
+
+await until("o simulador", () => state(), (s) => !!s.board, 30000);
+
+await step("o gadget liga e se registra sozinho", async () => {
+  const s = await until("o registro", state, (s) => s.cloud.state === "unpaired" && s.ready);
+  expect(s.cloud.host === `127.0.0.1:${servicePort}`, `host ${s.cloud.host}`);
+  await shot("home");
+});
+
+await step("a tela Painel mostra um código", async () => {
+  await sim("/api/open", { screen: "cloud" });
+  const s = await until("o código", state, (s) => /^\d{6}$/.test(s.cloud.code));
+  expect(s.cloud.codeLeftMin === 10, `vale ${s.cloud.codeLeftMin} min`);
+  await Bun.sleep(100);
+  await shot("cloud-code");
+});
+
+await step("o painel liga o gadget com esse código", async () => {
+  const up = await api("/api/auth/sign-up/email", {
+    body: { name: "Dona", email: "dona@example.com", password: "uma-senha-longa-1", setupCode: "sim-setup" },
+  });
+  expect(up.status === 200, `cadastro ${up.status}`);
+  cookie = up.res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const { code } = (await state()).cloud;
+  const paired = await api("/api/devices/pair", { body: { code, name: "Mochila" } });
+  expect(paired.status === 200, `pareamento ${paired.status} ${JSON.stringify(paired.body)}`);
+  await until("o gadget saber", state, (s) => s.cloud.state === "paired" && s.cloud.owner === "Dona");
+  await Bun.sleep(100);
+  await shot("cloud-paired");
+  const d = await card();
+  expect(d.online && d.battery === 76 && d.version, `card ${JSON.stringify(d)}`);
+});
+
+await step("encontrar: o pedido chega em menos de 2 s e o gadget toca alto", async () => {
+  await sim("/api/button", { name: "BOOT" });
+  const before = (await state()).played.find ?? 0;
+  const t = Date.now();
+  const r = await api(`/api/devices/${(await card()).id}/find`, { method: "POST" });
+  expect(r.status === 200, `pedido ${r.status}`);
+  await until("o toque", state, (s) => (s.played.find ?? 0) > before, 5000);
+  expect(Date.now() - t < 2000, `levou ${Date.now() - t} ms`);
+  await shot("find");
+});
+
+await step("um toque na tela para o som e o painel fica sabendo", async () => {
+  await sim("/api/tap", { x: 120, y: 120 });
+  await until("o painel", card, (d) => d.find?.endedHow === "touch", 5000);
+  const s = await state();
+  expect(!s.cloud.find, "o gadget ainda toca");
+  const rings = s.played.find;
+  await Bun.sleep(2000);
+  expect((await state()).played.find === rings, "continuou tocando depois do toque");
+  await shot("find-stopped");
+});
+
+await step("Parar no painel para o gadget", async () => {
+  const id = (await card()).id;
+  await api(`/api/devices/${id}/find`, { method: "POST" });
+  await until("tocar", state, (s) => !!s.cloud.find, 5000);
+  await api(`/api/devices/${id}/find`, { method: "DELETE" });
+  await until("parar", state, (s) => !s.cloud.find, 5000);
+  expect((await card()).find?.endedHow === "dashboard", "o painel não registrou");
+});
+
+await step("um botão para o som", async () => {
+  const id = (await card()).id;
+  await api(`/api/devices/${id}/find`, { method: "POST" });
+  await until("tocar", state, (s) => !!s.cloud.find, 5000);
+  await sim("/api/button", { name: "BOOT" });  // every board has BOOT
+  await until("o painel", card, (d) => d.find?.endedHow === "button", 5000);
+});
+
+await step("sozinho, para depois de 2 minutos", async () => {
+  const id = (await card()).id;
+  await api(`/api/devices/${id}/find`, { method: "POST" });
+  await until("tocar", state, (s) => !!s.cloud.find, 5000);
+  await sim("/api/advance", { ms: 121_000 });
+  await until("o painel", card, (d) => d.find?.endedHow === "timeout", 5000);
+});
+
+await step("sem Wi-Fi a tela diz por quê, e volta sozinha", async () => {
+  await sim("/api/wifi", { on: false });
+  await until("offline", state, (s) => s.cloud.state === "offline", 5000);
+  await sim("/api/open", { screen: "cloud" });
+  await Bun.sleep(100);
+  await shot("cloud-offline");
+  await sim("/api/wifi", { on: true });
+  await until("voltar", state, (s) => s.cloud.state === "paired", 10000);
+});
+
+await step("removido da conta, o gadget fica sem dono na hora", async () => {
+  await sim("/api/button", { name: "BOOT" });
+  await api(`/api/devices/${(await card()).id}`, { method: "DELETE" });
+  await until("sem dono", state, (s) => s.cloud.state === "unpaired", 5000);
+});
+
+await step("o estado sobrevive a reiniciar (o token fica guardado)", async () => {
+  const files = await Array.fromAsync(new Bun.Glob("*").scan(join(stateDir, "kv")));
+  expect(files.includes("dev_token"), `arquivos ${files}`);
+});
+
+console.log(`\n${results.length - failures} de ${results.length} passos ok · prints em ${out}`);
+cleanup();
+process.exit(failures ? 1 : 0);
