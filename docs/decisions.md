@@ -42,6 +42,10 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 31 | Repository | `luizgustavosaraiva/pockon` on GitHub, the maintainer's personal account. | 2026-12-20 |
 | 32 | Contribution rules | Today's performance is the floor (measurements before and after), CI must be green, core changes only when an extension can't do it, tests with every change, English code with two-language docs, Conventional Commits with DCO sign-off. See [CONTRIBUTING.md](../CONTRIBUTING.md). | 2026-12-20 |
 | 33 | Boards | One folder per maker and model under `boards/`, with pinout, schematic links, specs and a machine-readable `board.json`. | 2026-12-20 |
+| 34 | Service and dashboard | One container from `service/`: Hono on Bun serves the API and the dashboard. The dashboard is React with Vite, Tailwind CSS and shadcn/ui, themed from the design system (colors, Pockon Pixel titles, pixel corners). Login with better-auth; database with Drizzle ORM on Postgres. The landing page is a separate static site (`site/`) later. Same model as Keyhall, with Bun and Postgres. | 2026-12-21 |
+| 35 | Who logs in | E-mail and password. The first account is the owner's; after it, no more sign-ups. Inviting others later. | 2026-12-21 |
+| 36 | Addresses | `pockon.cubo.company` on VPS3 (Dokploy) for now; later `app.pockon.io` for the app and `pockon.io` for the landing page. | 2026-12-21 |
+| 37 | Versions | The latest release of every tool and library (Bun, Hono, Vite, Tailwind, shadcn, React…), kept current. | 2026-12-21 |
 
 ## Later
 

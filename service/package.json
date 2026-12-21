@@ -1,0 +1,14 @@
+{
+  "name": "pockon-service",
+  "private": true,
+  "type": "module",
+  "workspaces": ["server", "web"],
+  "scripts": {
+    "dev:server": "bun --filter server dev",
+    "dev:web": "bun --filter web dev",
+    "build": "bun --filter web build",
+    "start": "bun --filter server start",
+    "test": "bun --filter server test",
+    "typecheck": "bun --filter '*' typecheck"
+  }
+}

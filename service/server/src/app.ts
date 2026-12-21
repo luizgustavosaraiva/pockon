@@ -1,0 +1,45 @@
+// The HTTP routes: the login's, the dashboard's API and the built dashboard itself.
+import { Hono } from "hono";
+import { auth, hasOwner, type Session } from "./auth";
+import { env } from "./env";
+
+type Vars = { Variables: { user: Session["user"] | null; session: Session["session"] | null } };
+
+export const app = new Hono<Vars>();
+
+app.use("/api/*", async (c, next) => {
+  const s = await auth.api.getSession({ headers: c.req.raw.headers });
+  c.set("user", s?.user ?? null);
+  c.set("session", s?.session ?? null);
+  await next();
+});
+
+app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+
+app.get("/api/health", (c) => c.json({ ok: true }));
+
+// What the login screen needs before anyone is in: whether to ask for an account or for the owner's first one.
+app.get("/api/state", async (c) => c.json({ hasOwner: await hasOwner() }));
+
+app.get("/api/me", (c) => {
+  const user = c.get("user");
+  if (!user) return c.json({ error: "Entre para continuar." }, 401);
+  return c.json({ id: user.id, name: user.name, email: user.email });
+});
+
+app.all("/api/*", (c) => c.json({ error: "Esse caminho não existe." }, 404));
+
+// The dashboard: files from web/dist, and index.html for any other path, so its own routes open on reload.
+app.get("*", async (c) => {
+  const path = decodeURIComponent(new URL(c.req.url).pathname);
+  if (!path.includes("..") && path !== "/") {
+    const file = Bun.file(env.webDir + path);
+    if (await file.exists()) {
+      const cache = path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
+      return new Response(file, { headers: { "Cache-Control": cache } });
+    }
+  }
+  const index = Bun.file(`${env.webDir}/index.html`);
+  if (!(await index.exists())) return c.text("O painel ainda não foi construído: rode `bun run build` em service/.", 503);
+  return new Response(index, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } });
+});

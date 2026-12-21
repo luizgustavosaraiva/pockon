@@ -42,6 +42,10 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 31 | Repositório | `luizgustavosaraiva/pockon` no GitHub, a conta pessoal do mantenedor. | 20/12/2026 |
 | 32 | Regras de contribuição | O desempenho de hoje é o piso (medidas de antes e depois), o CI tem de passar, o core só muda quando uma extension não resolve, testes junto com cada mudança, código em inglês com documentação nos dois idiomas, Conventional Commits com assinatura DCO. Veja [CONTRIBUTING.pt-BR.md](../CONTRIBUTING.pt-BR.md). | 20/12/2026 |
 | 33 | Placas | Uma pasta por fabricante e modelo em `boards/`, com pinagem, links do esquema, especificações e um `board.json` legível por máquina. | 20/12/2026 |
+| 34 | Serviço e painel | Um container a partir de `service/`: o Hono no Bun serve a API e o painel. O painel é React com Vite, Tailwind CSS e shadcn/ui, com o tema do design system (cores, títulos em Pockon Pixel, cantos de pixel). Login com better-auth; banco com Drizzle ORM no Postgres. A landing page é um site estático separado (`site/`), depois. O mesmo modelo do Keyhall, com Bun e Postgres. | 21/12/2026 |
+| 35 | Quem entra | E-mail e senha. A primeira conta é a do dono; depois dela, sem novos cadastros. Convidar outras pessoas depois. | 21/12/2026 |
+| 36 | Endereços | `pockon.cubo.company` na VPS3 (Dokploy) por enquanto; depois `app.pockon.io` para o app e `pockon.io` para a landing page. | 21/12/2026 |
+| 37 | Versões | A versão mais recente de cada ferramenta e biblioteca (Bun, Hono, Vite, Tailwind, shadcn, React…), mantidas em dia. | 21/12/2026 |
 
 ## Para depois
 

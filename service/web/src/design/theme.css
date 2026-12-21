@@ -1,0 +1,100 @@
+/* Made by design/dashboard.py from design/tokens.py: change the tokens, not this file. */
+
+@theme inline {
+  --color-lead: var(--pk-lead);
+  --color-graphite: var(--pk-graphite);
+  --color-raised: var(--pk-raised);
+  --color-dim: var(--pk-dim);
+  --color-silver: var(--pk-silver);
+  --color-paper: var(--pk-paper);
+  --color-yellow: var(--pk-yellow);
+  --color-orange: var(--pk-orange);
+  --color-red: var(--pk-red);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+}
+
+:root {
+  --pk-lead: #1A1B1E;
+  --pk-graphite: #2A2C31;
+  --pk-raised: #3A3D44;
+  --pk-dim: #858A93;
+  --pk-silver: #C3C7CC;
+  --pk-paper: #F4F4F2;
+  --pk-yellow: #FFC20E;
+  --pk-orange: #FF5A1F;
+  --pk-red: #E5241B;
+  --background: var(--pk-lead);
+  --foreground: var(--pk-paper);
+  --card: var(--pk-graphite);
+  --card-foreground: var(--pk-paper);
+  --popover: var(--pk-graphite);
+  --popover-foreground: var(--pk-paper);
+  --primary: var(--pk-yellow);
+  --primary-foreground: var(--pk-lead);
+  --secondary: var(--pk-raised);
+  --secondary-foreground: var(--pk-paper);
+  --muted: var(--pk-graphite);
+  --muted-foreground: var(--pk-silver);
+  --accent: var(--pk-raised);
+  --accent-foreground: var(--pk-paper);
+  --destructive: var(--pk-red);
+  --destructive-foreground: var(--pk-paper);
+  --border: var(--pk-raised);
+  --input: var(--pk-raised);
+  --ring: var(--pk-yellow);
+  --chart-1: var(--pk-yellow);
+  --chart-2: var(--pk-orange);
+  --chart-3: var(--pk-red);
+  --chart-4: var(--pk-silver);
+  --chart-5: var(--pk-dim);
+  --sidebar: var(--pk-lead);
+  --sidebar-foreground: var(--pk-paper);
+  --sidebar-primary: var(--pk-yellow);
+  --sidebar-primary-foreground: var(--pk-lead);
+  --sidebar-accent: var(--pk-graphite);
+  --sidebar-accent-foreground: var(--pk-paper);
+  --sidebar-border: var(--pk-graphite);
+  --sidebar-ring: var(--pk-yellow);
+  --radius: 0px;
+  color-scheme: dark;
+}
+
+/* Pixel corners, as on the gadget: 1 or 2 dots of 3 px cut at each corner. */
+@utility notch { clip-path: polygon(0px 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0px, calc(100% - 6px) 0px, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0px calc(100% - 6px)); }
+@utility notch-sm { clip-path: polygon(0px 3px, 3px 3px, 3px 0px, calc(100% - 3px) 0px, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0px calc(100% - 3px)); }
