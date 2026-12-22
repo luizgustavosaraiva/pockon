@@ -1,6 +1,7 @@
 // Wi-Fi for the bench (net.h). Passwords never go to the log, and their buffers are cleared after use.
 #include "net.h"
 #include "pockon/cloud.h"
+#include "pockon/wifi.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -25,15 +26,14 @@
 #define TZ "<-03>3"  // Brasília time; a setting later
 #define AP_IP "192.168.4.1"
 
-typedef struct { char ssid[33]; char pass[65]; } network_t;  // the Charm firmware's layout, so its networks carry over
-
 static const char *version_, *board_;
-static network_t saved[PK_WIFI_MAX];
+static pk_network_t saved[PK_WIFI_MAX];
 static int saved_n;
 
 static struct {
   pk_wifi_state_t state;
-  char ssid[33], ip[16], why[96];
+  char ssid[33], ip[16];
+  pk_note_t why;
   int reason;
   pk_setup_t setup;
 } net;
@@ -42,13 +42,15 @@ static EventGroupHandle_t ev;
 #define UP BIT0
 #define DOWN BIT1
 #define KICK BIT2   // the saved list changed: start over
-#define PAUSE BIT3  // the setup is trying a network: leave the station alone
-#define TRY BIT4    // a network from the phone waits to be tried
+#define TRY BIT3    // a network from the phone waits to be tried
 
 static volatile bool radio_off;  // asked by net_power; station_task turns the radio off and on
 
-static network_t trying;  // the network the phone sent
-static bool typed;         // its name was typed on the page, not picked from the list
+static pk_network_t trying;  // the network the phone sent
+static bool typed;            // its name was typed on the page, not picked from the list
+// From opening the setup until its network closes. A station that is not connected waits meanwhile: looking for a saved
+// network takes the radio to other channels, which drops the phone and leaves the page's scan empty.
+static volatile bool setting_up;
 static QueueHandle_t setup_q;  // opens and closes the setup (setup_task)
 typedef enum { SETUP_OPEN, SETUP_CLOSE, SETUP_DONE } setup_cmd_t;
 static httpd_handle_t http;
@@ -93,25 +95,9 @@ static void load(void) {
   printf("UI wifi: %d network(s) brought from the Charm settings\n", saved_n);
 }
 
-// The newest first; the same name replaces the old entry; past the limit the oldest goes.
-static void remember(const network_t *n) {
-  int at = saved_n < PK_WIFI_MAX ? saved_n : PK_WIFI_MAX - 1;
-  for (int i = 0; i < saved_n; i++)
-    if (!strcmp(saved[i].ssid, n->ssid)) at = i;
-  memmove(&saved[1], &saved[0], at * sizeof saved[0]);
-  saved[0] = *n;
-  if (saved_n < PK_WIFI_MAX && at == saved_n) saved_n++;
-  store();
-}
-
 void net_forget(const char *ssid) {
   xSemaphoreTake(lock, portMAX_DELAY);
-  for (int i = 0; i < saved_n; i++)
-    if (!strcmp(saved[i].ssid, ssid)) {
-      memmove(&saved[i], &saved[i + 1], (saved_n - i - 1) * sizeof saved[0]);
-      memset(&saved[--saved_n], 0, sizeof saved[0]);
-      break;
-    }
+  saved_n = pk_wifi_forget(saved, saved_n, ssid);
   store();
   xSemaphoreGive(lock);
   xEventGroupSetBits(ev, KICK | DOWN);
@@ -124,22 +110,25 @@ void net_power(bool on) {
 
 // ---------------------------------------------------------------- the station
 
-static void set_state(pk_wifi_state_t st, const char *ssid, const char *why) {
+static void set_state(pk_wifi_state_t st, const char *ssid, const pk_note_t *why) {
   xSemaphoreTake(lock, portMAX_DELAY);
   net.state = st;
   if (ssid) snprintf(net.ssid, sizeof net.ssid, "%s", ssid);
-  snprintf(net.why, sizeof net.why, "%s", why ? why : "");
+  net.why = why ? *why : (pk_note_t){0};
   xSemaphoreGive(lock);
 }
 
-static void reason_words(char *out, size_t n, const char *ssid, int reason) {
-  if (reason == WIFI_REASON_AUTH_FAIL || reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
-      reason == WIFI_REASON_HANDSHAKE_TIMEOUT)
-    snprintf(out, n, "A senha de %s não foi aceita.", ssid);
-  else if (reason == WIFI_REASON_NO_AP_FOUND)
-    snprintf(out, n, "A rede %s não está ao alcance.", ssid);
-  else
-    snprintf(out, n, "%s recusou a conexão (motivo %d).", ssid, reason);
+static pk_join_t refusal(int reason) {
+  switch (reason) {
+    case WIFI_REASON_AUTH_FAIL:
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_HANDSHAKE_TIMEOUT: return PK_JOIN_PASSWORD;
+    case WIFI_REASON_NO_AP_FOUND: return PK_JOIN_ABSENT;
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
+    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD: return PK_JOIN_SECURITY;
+    case 0: return PK_JOIN_SILENT;  // woken by a change in the list, not by the radio
+    default: return PK_JOIN_REFUSED;
+  }
 }
 
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
@@ -159,63 +148,65 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
   }
 }
 
-// Joins one network and waits up to 15 s. Returns UP, DOWN (refused) or 0 (no answer).
-static EventBits_t join(const network_t *n) {
+// Leaves the network in use, if any, and waits for the radio to say so: that event arriving later would look like the
+// next network refusing.
+static void leave(void) {
+  wifi_ap_record_t ap;
+  bool in = esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
+  xEventGroupClearBits(ev, DOWN);
+  esp_wifi_disconnect();
+  if (in) xEventGroupWaitBits(ev, DOWN, false, false, pdMS_TO_TICKS(1000));
+}
+
+// Joins one network and waits up to 15 s.
+static pk_join_t join(const pk_network_t *n) {
+  leave();
   wifi_config_t wc = {0};
-  strlcpy((char *)wc.sta.ssid, n->ssid, sizeof wc.sta.ssid);
-  strlcpy((char *)wc.sta.password, n->pass, sizeof wc.sta.password);
+  // The driver's fields are full at 32 and 64 characters, with no end mark.
+  memcpy(wc.sta.ssid, n->ssid, strnlen(n->ssid, sizeof wc.sta.ssid));
+  memcpy(wc.sta.password, n->pass, strnlen(n->pass, sizeof wc.sta.password));
   // Only the deepest radio saving uses it (docs/power.md): about 300 ms between wake-ups while dozing, and the
   // service still reaches the gadget.
   wc.sta.listen_interval = 3;
-  esp_wifi_disconnect();
-  esp_wifi_set_config(WIFI_IF_STA, &wc);
+  esp_err_t e = esp_wifi_set_config(WIFI_IF_STA, &wc);
   memset(&wc, 0, sizeof wc);
+  if (e != ESP_OK) return PK_JOIN_PASSWORD;  // the driver kept the network before this one: do not join that
+  net.reason = 0;
   xEventGroupClearBits(ev, UP | DOWN);
   esp_wifi_connect();
-  return xEventGroupWaitBits(ev, UP | DOWN, false, false, pdMS_TO_TICKS(15000)) & (UP | DOWN);
+  EventBits_t b = xEventGroupWaitBits(ev, UP | DOWN, false, false, pdMS_TO_TICKS(15000));
+  if (b & UP) return PK_JOIN_OK;
+  int reason = net.reason;
+  if (b & DOWN) return refusal(reason);
+  leave();
+  return PK_JOIN_SILENT;
 }
 
-// Tries the network the phone sent and saves it when it works. A typed one that is not there now is saved too: it may
-// be the hotspot of the very phone that is on this page, which only turns on after it leaves. Returns true when joined.
+// Tries the network the phone sent, and saves it when it is good (pk_setup_result). Returns true when joined.
 static bool try_from_phone(void) {
-  char why[96];
   xSemaphoreTake(lock, portMAX_DELAY);
+  pk_network_t one = trying;
+  bool by_name = typed;
+  memset(trying.pass, 0, sizeof trying.pass);
   net.setup.phase = PK_SETUP_TRYING;
-  snprintf(net.setup.ssid, sizeof net.setup.ssid, "%s", trying.ssid);
+  memcpy(net.setup.ssid, one.ssid, sizeof net.setup.ssid);
   xSemaphoreGive(lock);
-  set_state(PK_WIFI_CONNECTING, trying.ssid, NULL);
-  EventBits_t b = join(&trying);
-  bool absent = !b || ((b & DOWN) && net.reason == WIFI_REASON_NO_AP_FOUND);
-  bool later = typed && !(b & UP) && absent, keep = (b & UP) || later;
+  set_state(PK_WIFI_CONNECTING, one.ssid, NULL);
+  pk_join_t how = join(&one);
+  int reason = net.reason;
   xSemaphoreTake(lock, portMAX_DELAY);
-  net.setup.phase = PK_SETUP_DONE, net.setup.ok = keep;
-  if (b & UP) {
-    snprintf(net.setup.message, sizeof net.setup.message, "Conectado");
-    snprintf(net.setup.detail, sizeof net.setup.detail,
-             "%s foi salva. A rede do Pockon fecha e o celular volta para a dele.", trying.ssid);
-    net.state = PK_WIFI_CONNECTED, net.why[0] = 0;
-  } else if (later) {
-    snprintf(net.setup.message, sizeof net.setup.message, "Rede salva");
-    snprintf(net.setup.detail, sizeof net.setup.detail,
-             "%s não está ao alcance agora. O Pockon entra nela assim que ela ligar.", trying.ssid);
-  } else {
-    if (b & DOWN) reason_words(why, sizeof why, trying.ssid, net.reason);
-    else snprintf(why, sizeof why, "%s não respondeu.", trying.ssid);
-    snprintf(net.setup.message, sizeof net.setup.message, "Não conectou");
-    snprintf(net.setup.detail, sizeof net.setup.detail, "%s Tente de novo pela página no celular.", why);
-    net.state = PK_WIFI_FAILED;
-  }
+  bool keep = pk_setup_result(&net.setup, how, reason, by_name);
+  net.state = how == PK_JOIN_OK ? PK_WIFI_CONNECTED : PK_WIFI_FAILED;
+  pk_join_why(&net.why, how, one.ssid, reason);
+  if (keep) saved_n = pk_wifi_remember(saved, saved_n, &one), store();
   xSemaphoreGive(lock);
+  memset(one.pass, 0, sizeof one.pass);
   if (keep) {
-    xSemaphoreTake(lock, portMAX_DELAY);
-    remember(&trying);
-    xSemaphoreGive(lock);
-    printf("UI wifi: added %s%s\n", trying.ssid, later ? " (not in range now)" : "");
+    printf("UI wifi: added %s%s\n", one.ssid, how == PK_JOIN_OK ? "" : " (not in range now)");
     setup_cmd_t done = SETUP_DONE;
     xQueueSend(setup_q, &done, 0);
   }
-  memset(trying.pass, 0, sizeof trying.pass);
-  return b & UP;
+  return how == PK_JOIN_OK;
 }
 
 static void station_task(void *arg) {
@@ -227,6 +218,7 @@ static void station_task(void *arg) {
     if (xEventGroupGetBits(ev) & TRY) {
       xEventGroupClearBits(ev, TRY);
       if (try_from_phone()) goto connected;
+      i = 0;  // the list starts with the newest
       continue;
     }
     xEventGroupClearBits(ev, KICK);
@@ -245,17 +237,18 @@ static void station_task(void *arg) {
     }
     xSemaphoreTake(lock, portMAX_DELAY);
     int n = saved_n;
-    network_t one = n ? saved[i % n] : (network_t){0};
+    pk_network_t one = n ? saved[i % n] : (pk_network_t){0};
     xSemaphoreGive(lock);
-    if (!n || (xEventGroupGetBits(ev) & PAUSE)) {
+    if (!n || setting_up) {
+      memset(one.pass, 0, sizeof one.pass);
       if (!n) set_state(PK_WIFI_NONE, "", NULL);
       xEventGroupWaitBits(ev, KICK | TRY, false, false, pdMS_TO_TICKS(1000));
       continue;
     }
     set_state(PK_WIFI_CONNECTING, one.ssid, NULL);
-    EventBits_t b = join(&one);
+    pk_join_t how = join(&one);
     memset(one.pass, 0, sizeof one.pass);
-    if (b & UP) {
+    if (how == PK_JOIN_OK) {
       set_state(PK_WIFI_CONNECTED, one.ssid, NULL);
       printf("UI wifi: joined %s, free internal RAM %u bytes\n", one.ssid,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
@@ -265,17 +258,15 @@ static void station_task(void *arg) {
       EventBits_t w = xEventGroupWaitBits(ev, DOWN | TRY | KICK, false, false, portMAX_DELAY);
       if (w & (TRY | KICK)) continue;  // the setup wants the station, or the list changed
       printf("UI wifi: dropped (reason %d)\n", net.reason);
-      char why[96];
-      snprintf(why, sizeof why, "A conexão com %s caiu. Tentando de novo.", net.ssid);
-      set_state(PK_WIFI_FAILED, NULL, why);
+      pk_note_t why;
+      pk_note(&why, TX_WIFI_DROPPED, net.ssid);
+      set_state(PK_WIFI_FAILED, NULL, &why);
       i = 0;
       continue;
     }
-    char why[96];
-    if (b & DOWN) reason_words(why, sizeof why, one.ssid, net.reason);
-    else snprintf(why, sizeof why, "%s não respondeu.", one.ssid);
-    esp_wifi_disconnect();
-    set_state(PK_WIFI_FAILED, one.ssid, why);
+    pk_note_t why;
+    pk_join_why(&why, how, one.ssid, net.reason);
+    set_state(PK_WIFI_FAILED, one.ssid, &why);
     i++;
     // A pause after trying every network; a change in the list or the setup ends it.
     xEventGroupWaitBits(ev, KICK | TRY, false, false, pdMS_TO_TICKS(i % n == 0 ? 10000 : 1000));
@@ -330,17 +321,29 @@ static void json_str(char *out, size_t n, const char *s) {  // a JSON string, qu
 static esp_err_t page_get(httpd_req_t *req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_send(req, setup_html_start, setup_html_end - setup_html_start - 1);  // without the added NUL
+  // The page is in every language and shows the one of its lang="…": the gadget's goes there.
+  const char *from = strstr(setup_html_start, "lang=\"") + 6, *to = strchr(from, '"');
+  if (httpd_resp_send_chunk(req, setup_html_start, from - setup_html_start) != ESP_OK ||
+      httpd_resp_sendstr_chunk(req, pk_language_codes[pk_language()]) != ESP_OK ||
+      httpd_resp_send_chunk(req, to, setup_html_end - to - 1) != ESP_OK)  // without the added NUL
+    return ESP_FAIL;
+  return httpd_resp_send_chunk(req, NULL, 0);
 }
 
 static esp_err_t setup_get(httpd_req_t *req) {
   static wifi_ap_record_t seen[16];
   uint16_t count = 16;
   wifi_scan_config_t sc = {.show_hidden = false};
-  if (esp_wifi_scan_start(&sc, true) != ESP_OK || esp_wifi_scan_get_ap_records(&count, seen) != ESP_OK) count = 0;
+  // The radio may be ending a try of its own (the setup just opened): it cannot scan until then.
+  esp_err_t scan = esp_wifi_scan_start(&sc, true);
+  for (int i = 0; i < 8 && scan == ESP_ERR_WIFI_STATE; i++) {
+    vTaskDelay(pdMS_TO_TICKS(500));
+    scan = esp_wifi_scan_start(&sc, true);
+  }
+  if (scan != ESP_OK || esp_wifi_scan_get_ap_records(&count, seen) != ESP_OK) count = 0;
   char *out = malloc(4096), item[160], name[80];
   if (!out) return httpd_resp_send_500(req);
-  int k = snprintf(out, 4096, "{\"device\":{\"name\":");
+  int k = snprintf(out, 4096, "{\"language\":\"%s\",\"device\":{\"name\":", pk_language_codes[pk_language()]);
   json_str(name, sizeof name, net.setup.ap_ssid);
   k += snprintf(out + k, 4096 - k, "%s,\"version\":\"%s\",\"board\":\"%s\"},\"networks\":[", name, version_, board_);
   int listed = 0;
@@ -352,17 +355,20 @@ static esp_err_t setup_get(httpd_req_t *req) {
     json_str(name, sizeof name, (char *)seen[i].ssid);
     int len = snprintf(item, sizeof item, "%s{\"ssid\":%s,\"rssi\":%d,\"secure\":%s}", listed ? "," : "", name,
                        seen[i].rssi, seen[i].authmode == WIFI_AUTH_OPEN ? "false" : "true");
-    if (k + len + 512 >= 4096) break;  // room for the sections
+    if (k + len + 768 >= 4096) break;  // room for the sections
     memcpy(out + k, item, len + 1), k += len, listed++;
   }
   char at[96], url[112];
   pk_cloud_server(at, sizeof at);
   json_str(url, sizeof url, at);
   // Sections of the page beyond the Wi-Fi: plugins add theirs here.
+  char label[48], hint[256];
+  json_str(name, sizeof name, pk_t(TX_SETUP_PANEL));
+  json_str(label, sizeof label, pk_t(TX_SETUP_PANEL_ADDRESS));
+  json_str(hint, sizeof hint, pk_t(TX_SETUP_PANEL_HINT));
   k += snprintf(out + k, 4096 - k,
-                "],\"sections\":[{\"id\":\"panel\",\"title\":\"Painel\",\"fields\":[{\"id\":\"server\",\"label\":\"Endereço do "
-                "painel\",\"type\":\"url\",\"value\":%s,\"hint\":\"Mude só se você usa um painel próprio. Trocar o endereço "
-                "desliga o Pockon da conta atual. Vazio volta ao original.\"}]}]}", url);
+                "],\"sections\":[{\"id\":\"panel\",\"title\":%s,\"fields\":[{\"id\":\"server\",\"label\":%s,"
+                "\"type\":\"url\",\"value\":%s,\"hint\":%s}]}]}", name, label, url, hint);
   httpd_resp_set_type(req, "application/json");
   esp_err_t e = httpd_resp_send(req, out, k);
   free(out);
@@ -384,7 +390,7 @@ static esp_err_t setup_post(httpd_req_t *req) {
   int n = req->content_len < (int)sizeof body - 1 ? req->content_len : (int)sizeof body - 1, got = 0;
   while (got < n) {
     int r = httpd_req_recv(req, body + got, n - got);
-    if (r <= 0) return answer(req, false, false, "O pedido chegou pela metade.", "Tente de novo.");
+    if (r <= 0) return answer(req, false, false, pk_t(TX_SETUP_CUT), pk_t(TX_SETUP_TRY_AGAIN));
     got += r;
   }
   body[got] = 0;
@@ -394,25 +400,26 @@ static esp_err_t setup_post(httpd_req_t *req) {
   const char *ssid = cJSON_GetStringValue(cJSON_GetObjectItem(wifi, "ssid"));
   const char *pass = cJSON_GetStringValue(cJSON_GetObjectItem(wifi, "password"));
   const char *server = cJSON_GetStringValue(cJSON_GetObjectItem(cJSON_GetObjectItem(j, "values"), "panel.server"));
-  const char *why = NULL;
+  pk_tx_t why = TX_NONE;
   esp_err_t e;
-  if (!ssid || !ssid[0] || strlen(ssid) > 32 || (pass && strlen(pass) > 64)) {
-    e = answer(req, false, false, "Rede inválida.", "Escolha uma rede da lista ou digite o nome dela.");
+  if (!ssid || !ssid[0] || strlen(ssid) > 32) {
+    e = answer(req, false, false, pk_t(TX_SETUP_BAD_NETWORK), pk_t(TX_SETUP_BAD_NETWORK_HELP));
+  } else if (!pk_wifi_password_ok(pass)) {
+    e = answer(req, false, false, pk_t(TX_SETUP_BAD_PASSWORD), pk_t(TX_SETUP_BAD_PASSWORD_HELP));
   } else if (net.setup.phase == PK_SETUP_TRYING) {
-    e = answer(req, false, false, "Já estou testando uma rede.", "Espere o resultado e tente de novo.");
+    e = answer(req, false, false, pk_t(TX_SETUP_BUSY), pk_t(TX_SETUP_BUSY_HELP));
   } else if (server && !pk_cloud_set_server(server, &why)) {
-    e = answer(req, false, false, "Endereço do painel inválido.", why);
+    e = answer(req, false, false, pk_t(TX_SETUP_BAD_ADDRESS), pk_t(why));
   } else {
+    xSemaphoreTake(lock, portMAX_DELAY);
     memset(&trying, 0, sizeof trying);
     strlcpy(trying.ssid, ssid, sizeof trying.ssid);
     if (pass) strlcpy(trying.pass, pass, sizeof trying.pass);
     typed = cJSON_IsTrue(cJSON_GetObjectItem(wifi, "typed"));
-    char msg[96];
-    snprintf(msg, sizeof msg, "Conectando em %s…", ssid);
-    e = answer(req, true, true, msg, "O Pockon mostra o resultado na tela dele também.");
-    xSemaphoreTake(lock, portMAX_DELAY);
     net.setup.phase = PK_SETUP_TRYING;  // at once, so the status call below never sees the old phase
     xSemaphoreGive(lock);
+    char msg[96];
+    e = answer(req, true, true, pk_say(msg, sizeof msg, TX_SETUP_CONNECTING, ssid), pk_t(TX_SETUP_CONNECTING_HELP));
     xEventGroupSetBits(ev, TRY);
   }
   if (pass) memset((char *)pass, 0, strlen(pass));
@@ -421,11 +428,12 @@ static esp_err_t setup_post(httpd_req_t *req) {
 }
 
 static esp_err_t status_get(httpd_req_t *req) {
+  char detail[192];
   xSemaphoreTake(lock, portMAX_DELAY);
   pk_setup_t s = net.setup;
   xSemaphoreGive(lock);
-  if (s.phase == PK_SETUP_DONE) return answer(req, s.ok, false, s.message, s.detail);
-  return answer(req, false, true, "Conectando…", NULL);
+  if (s.phase == PK_SETUP_DONE) return answer(req, s.ok, false, pk_t(s.message), pk_note_words(&s.detail, detail, sizeof detail));
+  return answer(req, false, true, pk_t(TX_WIFI_CONNECTING), NULL);
 }
 
 // Anything else (the phone's captive-portal checks among them) is sent to the page.
@@ -438,6 +446,7 @@ static esp_err_t to_page(httpd_req_t *req, httpd_err_code_t err) {
 // ---------------------------------------------------------------- opening and closing the setup
 
 static void setup_start(void) {
+  setting_up = true;
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
   static const char ALPHA[] = "abcdefghjkmnpqrstuvwxyz23456789";  // no 0/o, 1/l/i
@@ -485,6 +494,7 @@ static void setup_stop(bool keep_result) {
   if (http) httpd_stop(http), http = NULL;
   if (dns_sock >= 0) shutdown(dns_sock, SHUT_RDWR), close(dns_sock), dns_sock = -1;
   esp_wifi_set_mode(WIFI_MODE_STA);
+  setting_up = false;  // the station goes on within a second
   if (!keep_result) {
     xSemaphoreTake(lock, portMAX_DELAY);
     memset(&net.setup, 0, sizeof net.setup);
@@ -493,24 +503,32 @@ static void setup_stop(bool keep_result) {
   printf("UI setup: closed%s\n", keep_result ? " (network added)" : "");
 }
 
-#define CLOSE_AFTER_OK_MS 5000  // the page on the phone shows "Conectado" (it asks every second), then the network
+#define CLOSE_AFTER_OK_MS 5000  // the page on the phone shows "Connected" (it asks every second), then the network
                                 // closes and the phone goes back to its own
 
 // The setup opens and closes in its own task: starting the server and the access point takes a moment, and the
 // screen must not wait for it.
 static void setup_task(void *arg) {
   setup_cmd_t cmd;
-  for (;;)
-    if (xQueueReceive(setup_q, &cmd, portMAX_DELAY)) {
-      if (cmd == SETUP_OPEN && !http) setup_start();
-      else if (cmd == SETUP_CLOSE && http) setup_stop(false);
-      else if (cmd == SETUP_DONE && http) {
-        vTaskDelay(pdMS_TO_TICKS(CLOSE_AFTER_OK_MS));
-        setup_cmd_t next;  // left the screen meanwhile: forget it all; opened again: leave it open
-        if (xQueuePeek(setup_q, &next, 0) && next == SETUP_OPEN) continue;
-        if (http) setup_stop(true);
-      }
+  for (;;) {
+    xQueueReceive(setup_q, &cmd, portMAX_DELAY);
+    if (cmd == SETUP_OPEN && !setting_up) {
+      setup_start();
+    } else if (cmd == SETUP_OPEN) {  // still open from before: the screen goes back to its code
+      xSemaphoreTake(lock, portMAX_DELAY);
+      if (net.setup.phase == PK_SETUP_STARTING) net.setup.phase = PK_SETUP_WAITING;
+      xSemaphoreGive(lock);
+    } else if (cmd == SETUP_CLOSE && setting_up) {
+      setup_stop(false);
+    } else if (cmd == SETUP_DONE && setting_up) {
+      setup_cmd_t next;  // left the screen or opened it again meanwhile: that decides
+      if (xQueuePeek(setup_q, &next, pdMS_TO_TICKS(CLOSE_AFTER_OK_MS))) continue;
+      xSemaphoreTake(lock, portMAX_DELAY);
+      bool another = net.setup.phase == PK_SETUP_TRYING;  // the phone sent one more network: its result decides
+      xSemaphoreGive(lock);
+      if (!another) setup_stop(true);
     }
+  }
 }
 
 void net_setup(bool on) {
@@ -530,7 +548,7 @@ void net_status(pk_ui_status_t *st) {
   st->wifi = net.state;
   memcpy(st->ssid, net.ssid, sizeof st->ssid);
   memcpy(st->ip, net.ip, sizeof st->ip);
-  memcpy(st->wifi_why, net.why, sizeof st->wifi_why);
+  st->wifi_why = net.why;
   st->saved = saved_n;
   for (int i = 0; i < saved_n; i++) memcpy(st->saved_ssid[i], saved[i].ssid, sizeof st->saved_ssid[i]);
   st->setup = net.setup;

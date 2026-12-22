@@ -91,7 +91,7 @@ static void save_setting(const char *key, int value) {
 
 // ---------------------------------------------------------------- the network: a Wi-Fi switch on the page
 
-#define SIM_SSID "Rede do simulador"
+#define SIM_SSID "Simulator Wi-Fi"
 static volatile bool wifi_on = true, wifi_saved = true, radio_on = true;  // the page's switch, a network, the gadget's own
 
 bool pk_port_online(void) { return wifi_on && wifi_saved && radio_on; }
@@ -114,10 +114,10 @@ static size_t take(char *data, size_t size, size_t n, void *arg) {
 }
 
 int pk_port_http_post(const char *url, const char *bearer, const char *body, int timeout_ms, char *out, size_t out_len,
-                      char *why, size_t why_len) {
+                      pk_note_t *why) {
   static CURL *curl;  // one connection kept open between requests, as on the board
   if (!curl) curl = curl_easy_init();
-  if (!curl) return snprintf(why, why_len, "Sem memória para falar com o painel."), -1;
+  if (!curl) return pk_note_plain(why, TX_CLOUD_NO_MEMORY), -1;
   curl_easy_reset(curl);
   struct curl_slist *head = curl_slist_append(NULL, "Content-Type: application/json");
   char auth[96];
@@ -140,11 +140,12 @@ int pk_port_http_post(const char *url, const char *bearer, const char *body, int
   curl_slist_free_all(head);
   if (e != CURLE_OK) {
     const char *h = strstr(url, "://") ? strstr(url, "://") + 3 : url;
-    int hl = (int)strcspn(h, "/");
+    char host[41];
+    snprintf(host, sizeof host, "%.*s", (int)strcspn(h, "/"), h);
     if (e == CURLE_COULDNT_CONNECT || e == CURLE_COULDNT_RESOLVE_HOST || e == CURLE_OPERATION_TIMEDOUT)
-      snprintf(why, why_len, "%.*s não respondeu. Tento de novo em 1 minuto.", hl > 40 ? 40 : hl, h);
+      pk_note(why, TX_CLOUD_SILENT, host);
     else
-      snprintf(why, why_len, "A conexão com %.*s falhou (%.30s).", hl > 40 ? 40 : hl, h, curl_easy_strerror(e));
+      pk_note(why, TX_CLOUD_BROKEN, host, curl_easy_strerror(e));
     return -1;
   }
   long status = 0;
@@ -169,10 +170,10 @@ static size_t give(char *data, size_t size, size_t n, void *arg) {
   return size * n;
 }
 
-int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length, char *why,
-                     size_t why_len) {
+int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
+                     pk_note_t *why) {
   CURL *c = curl_easy_init();
-  if (!c) return snprintf(why, why_len, "Sem memória para baixar a atualização."), -1;
+  if (!c) return pk_note_plain(why, TX_UPDATE_NO_MEMORY), -1;
   get_t g = {chunk, arg, false};
   curl_easy_setopt(c, CURLOPT_URL, url);
   curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
@@ -191,7 +192,7 @@ int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, vo
   if (length) *length = len;
   if (g.stopped) return (int)status;
   if (e != CURLE_OK) {
-    snprintf(why, why_len, "O download falhou (%.30s). Confira o Wi-Fi e tente de novo.", curl_easy_strerror(e));
+    pk_note(why, TX_UPDATE_BROKEN, curl_easy_strerror(e));
     return -1;
   }
   return (int)status;
@@ -206,25 +207,25 @@ static bool restart_asked;
 
 static void slot_path(char *out, size_t len) { snprintf(out, len, "%s/ota.bin", state_dir); }
 
-bool pk_port_ota_begin(size_t size, const char *v, char *why, size_t why_len) {
+bool pk_port_ota_begin(size_t size, const char *v, pk_note_t *why) {
   char p[640];
   slot_path(p, sizeof p);
   slot = fopen(p, "wb");
-  if (!slot) return snprintf(why, why_len, "Não deu para preparar a memória."), false;
+  if (!slot) return pk_note(why, TX_UPDATE_PREPARE, strerror(errno)), false;
   snprintf(slot_version, sizeof slot_version, "%s", v);
   slot_size = size, slot_got = 0;
   return true;
 }
 
-bool pk_port_ota_write(const uint8_t *data, size_t len, char *why, size_t why_len) {
-  if (fwrite(data, 1, len, slot) != len) return snprintf(why, why_len, "Não deu para gravar na memória."), false;
+bool pk_port_ota_write(const uint8_t *data, size_t len, pk_note_t *why) {
+  if (fwrite(data, 1, len, slot) != len) return pk_note(why, TX_UPDATE_WRITE, strerror(errno)), false;
   slot_got += len;
   return true;
 }
 
-bool pk_port_ota_end(char *why, size_t why_len) {
+bool pk_port_ota_end(pk_note_t *why) {
   fclose(slot), slot = NULL;
-  if (slot_got != slot_size) return snprintf(why, why_len, "O firmware baixado está incompleto."), false;
+  if (slot_got != slot_size) return pk_note_plain(why, TX_SIM_INCOMPLETE), false;
   pk_port_kv_set("sim.next", slot_version);  // starts next, on trial
   return true;
 }
@@ -338,11 +339,11 @@ static void ui_status(pk_ui_status_t *st) {
     st->wifi = PK_WIFI_OFF;
   } else if (wifi_saved) {
     st->wifi = PK_WIFI_FAILED;
-    snprintf(st->wifi_why, sizeof st->wifi_why, "O Wi-Fi do simulador está desligado na página. Ligue para conectar.");
+    pk_note_plain(&st->wifi_why, TX_SIM_WIFI_OFF);
   }
   // The simulator has no radio for a network of its own: the screen says so instead of waiting for a phone.
-  static const pk_setup_t no_ap = {.phase = PK_SETUP_DONE, .ok = false, .message = "Sem rede própria no simulador",
-                                   .detail = "O simulador usa a rede do computador. Use a caixa Wi-Fi da página."};
+  static const pk_setup_t no_ap = {.phase = PK_SETUP_DONE, .ok = false, .message = TX_SIM_NO_AP,
+                                   .detail = {.id = TX_SIM_NO_AP_HELP}};
   st->setup = no_ap;
   pk_cloud_status(&st->cloud);
 }
@@ -397,6 +398,9 @@ static const pk_ui_host_t HOST = {
 
 static void fill_status(pk_ui_status_t *st) { ui_status(st); }
 
+// Before pksim_start: a gadget out of the box, with no network saved.
+void pksim_new(void) { wifi_saved = false; }
+
 int pksim_start(const char *state, const char *server, const char *title, const char *id, int w, int h, int density,
                 int round) {
   snprintf(state_dir, sizeof state_dir, "%s", state);
@@ -417,8 +421,9 @@ int pksim_start(const char *state, const char *server, const char *title, const 
   // The fonts drawn for this density (design/c_export.py makes a set for each one among the boards).
   static pk_panel_t panel;
   panel = (pk_panel_t){.w = w, .h = h, .density = density, .round = round, .fonts = density == PK_REFERENCE_DENSITY ? &pk_fonts_100 : &pk_fonts_121};
-  pk_ui_init(&HOST, &panel, brightness_pct, volume_pct, setting("sounds", 1));
+  pk_set_language(setting("lang", PK_LANG_PT_BR));
   pk_cloud_init(server, version, board_title, model, fill_status);  // the core keeps the pointers: our copies
+  pk_ui_init(&HOST, &panel, brightness_pct, volume_pct, setting("sounds", 1));
   pthread_t t;
   if (pthread_create(&t, NULL, cloud_thread, NULL)) return -1;
   pthread_detach(t);
@@ -484,8 +489,8 @@ void pksim_key(int boot, int down) {
 
 // The address typed on the Wi-Fi page; returns why it was refused, or "".
 const char *pksim_server(const char *url) {
-  const char *why = NULL;
-  return pk_cloud_set_server(url, &why) ? "" : why;
+  pk_tx_t why = TX_NONE;
+  return pk_cloud_set_server(url, &why) ? "" : pk_t(why);
 }
 
 void pksim_power_off(void) {
@@ -534,6 +539,7 @@ int pksim_cloud(char *out, int len) {
   pk_cloud_t c;
   pk_cloud_status(&c);
   static const char *STATES[] = {"offline", "connecting", "unpaired", "paired", "failed"};
+  char words[192];
   cJSON *j = cJSON_CreateObject();
   cJSON_AddStringToObject(j, "state", STATES[c.state]);
   cJSON_AddStringToObject(j, "code", c.code);
@@ -541,7 +547,7 @@ int pksim_cloud(char *out, int len) {
   cJSON_AddStringToObject(j, "owner", c.owner);
   cJSON_AddStringToObject(j, "name", c.name);
   cJSON_AddStringToObject(j, "host", c.host);
-  cJSON_AddStringToObject(j, "why", c.why);
+  cJSON_AddStringToObject(j, "why", pk_note_words(&c.why, words, sizeof words));
   cJSON_AddStringToObject(j, "find", c.find_id);
   static const char *UPDATES[] = {"none", "available", "downloading", "restarting", "failed"};
   cJSON *u = cJSON_AddObjectToObject(j, "update");
@@ -549,10 +555,11 @@ int pksim_cloud(char *out, int len) {
   cJSON_AddStringToObject(u, "version", c.update_version);
   cJSON_AddNumberToObject(u, "size", c.update_size);
   cJSON_AddNumberToObject(u, "percent", c.update_pct);
-  cJSON_AddStringToObject(u, "why", c.update_why);
+  cJSON_AddStringToObject(u, "why", pk_note_words(&c.update_why, words, sizeof words));
   cJSON_AddStringToObject(u, "rolledBack", c.rolled_back);
   cJSON_AddNumberToObject(j, "messages", c.messages);
   cJSON_AddStringToObject(j, "view", pk_ui_screen_name());  // the screen shown
+  cJSON_AddStringToObject(j, "language", pk_language_codes[pk_language()]);
   int n = cJSON_PrintPreallocated(j, out, len, false) ? (int)strlen(out) : -1;
   cJSON_Delete(j);
   return n;

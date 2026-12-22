@@ -5,10 +5,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "pockon/text.h"
+
 // HTTP POST of a JSON body, with "Authorization: Bearer <bearer>" when bearer is not empty. Writes the answer's body
-// into `out` (cut to out_len - 1) and returns the HTTP status, or -1 with `why` in words when no answer came.
+// into `out` (cut to out_len - 1) and returns the HTTP status, or -1 with `why` when no answer came.
 int pk_port_http_post(const char *url, const char *bearer, const char *body, int timeout_ms, char *out, size_t out_len,
-                      char *why, size_t why_len);
+                      pk_note_t *why);
 
 // Small settings that survive a restart (NVS on the board, files in the simulator). Empty value erases.
 bool pk_port_kv_get(const char *key, char *out, size_t len);
@@ -32,16 +34,16 @@ void pk_port_cloud_wake(void);
 
 // GET `url`, following redirects, giving the body of the final answer to `chunk` piece by piece (it returns false
 // to stop). `length` gets the body's size when the answer says it, else -1. Returns the final HTTP status, or -1 with
-// `why` in words when no answer came.
+// `why` when no answer came.
 typedef bool (*pk_port_chunk_fn)(const uint8_t *data, size_t len, void *arg);
-int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length, char *why,
-                     size_t why_len);
+int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
+                     pk_note_t *why);
 
 // Writing a firmware into the slot not running: begin, write in order, end (the port checks the image and makes it
 // the one that starts next) or abort. `version` is what the image says it is.
-bool pk_port_ota_begin(size_t size, const char *version, char *why, size_t why_len);
-bool pk_port_ota_write(const uint8_t *data, size_t len, char *why, size_t why_len);
-bool pk_port_ota_end(char *why, size_t why_len);
+bool pk_port_ota_begin(size_t size, const char *version, pk_note_t *why);
+bool pk_port_ota_write(const uint8_t *data, size_t len, pk_note_t *why);
+bool pk_port_ota_end(pk_note_t *why);
 void pk_port_ota_abort(void);
 void pk_port_restart(void);
 void pk_port_sleep_ms(uint32_t ms);  // in the link's task

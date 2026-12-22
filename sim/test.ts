@@ -34,6 +34,8 @@ const SPOT = {
   plus: spot([180, 200], [396, 232]),
   quickWifi: spot([45, 64], [154, 103]),
   secondRow: spot([120, 137], [233, 210]),
+  firstEnglish: spot([120, 202], [233, 288]),
+  portuguese: spot([120, 86], [233, 163]),
 };
 const out = resolve(arg("out", join(here, "out", board)));
 rmSync(out, { recursive: true, force: true });  // only this run's screenshots
@@ -151,13 +153,26 @@ await until("o serviço", () => fetch(`${service}/api/health`).then((r) => r.ok)
 const simPort = freePort();
 gadget = `http://127.0.0.1:${simPort}`;
 children.push(
-  Bun.spawn(["bun", join(here, "host.ts"), "--board", board, "--server", service, "--state", stateDir, "--port", String(simPort), "--headless"], {
+  Bun.spawn(["bun", join(here, "host.ts"), "--board", board, "--server", service, "--state", stateDir, "--port", String(simPort), "--new", "--headless"], {
     stdout: "ignore",
     stderr: "inherit",
   }),
 );
 
 await until("o simulador", () => state(), (s) => !!s.board, 30000);
+
+await step("fora da caixa, o gadget pergunta o idioma antes de tudo, e muda na hora", async () => {
+  await until("a tela do idioma", state, (s) => s.ready && s.cloud.view === "language");
+  await shot("first-start");
+  await sim("/api/swipe", { x0: SPOT.middle.x, y0: SPOT.middle.y * 1.95, x1: SPOT.middle.x, y1: SPOT.middle.y });
+  expect((await state()).cloud.view === "language", "saiu da pergunta sem escolher");
+  await sim("/api/tap", SPOT.firstEnglish);
+  const s = await until("a tela inicial", state, (s) => s.cloud.view === "home");
+  expect(s.cloud.language === "en", `idioma ${s.cloud.language}`);
+  await Bun.sleep(100);
+  await shot("home-en");
+  await sim("/api/wifi", { on: true });  // a network, from the page
+});
 
 await step("o gadget liga e se registra sozinho", async () => {
   const s = await until("o registro", state, (s) => s.cloud.state === "unpaired" && s.ready);
@@ -187,6 +202,37 @@ await step("o painel liga o gadget com esse código", async () => {
   await shot("cloud-paired");
   const d = await card();
   expect(d.online && d.battery === 76 && d.version, `card ${JSON.stringify(d)}`);
+});
+
+// The API programs use, with a key from the dashboard.
+let apiKey = "";
+const v1 = async (path: string, body?: unknown) => {
+  const res = await fetch(`${service}/api/v1${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: await res.json().catch(() => ({})) };
+};
+
+await step("o idioma muda em Ajustes, e o serviço diz aos agentes em qual escrever", async () => {
+  const made = await api("/api/keys", { body: { name: "Idioma" } });
+  apiKey = made.body.key;
+  const language = async () => (await v1("/gadgets")).body.gadgets[0].language;
+  expect((await language()) === "en", `o serviço diz ${await language()}`);
+  await sim("/api/open", { screen: "settings" });
+  await Bun.sleep(100);
+  await shot("settings-en");
+  await sim("/api/tap", SPOT.secondRow);
+  await until("a tela do idioma", state, (s) => s.cloud.view === "language", 3000);
+  await Bun.sleep(400);
+  await shot("language-en");
+  await sim("/api/tap", SPOT.portuguese);
+  const s = await state();
+  expect(s.cloud.language === "pt-BR" && s.cloud.view === "language", JSON.stringify(s.cloud));
+  await Bun.sleep(100);
+  await shot("language-pt");
+  await until("o serviço saber", language, (l) => l === "pt-BR", 30000);
 });
 
 await step("encontrar: o pedido chega em menos de 2 s e o gadget toca alto", async () => {
@@ -311,17 +357,7 @@ await step("uma versão que não liga volta sozinha para a anterior, e os dois l
   setRelease(null);
 });
 
-// Notices and approvals (docs/api.md): an API key from the dashboard, a notice and an approval through the API.
-let apiKey = "";
-const v1 = async (path: string, body?: unknown) => {
-  const res = await fetch(`${service}/api/v1${path}`, {
-    method: body ? "POST" : "GET",
-    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: res.status, body: await res.json().catch(() => ({})) };
-};
-
+// Notices and approvals (docs/api.md).
 await step("um aviso pela API abre na tela com som, e o OK avisa o serviço", async () => {
   await sim("/api/button", { name: "BOOT" });
   const made = await api("/api/keys", { body: { name: "Claude Code" } });
@@ -389,7 +425,7 @@ await step("com a tela apagada, o primeiro toque só acende", async () => {
   await Bun.sleep(100);
   const before = await screenshot();
   await darkAndDozing();
-  await sim("/api/tap", SPOT.secondRow);  // on the Brilho row
+  await sim("/api/tap", SPOT.secondRow);  // on the Idioma row
   await until("acesa", state, (s) => s.screen === "on" && !s.doze, 5000);
   await Bun.sleep(100);
   expect((await state()).cloud.view === "lock", "o toque que acendeu também abriu uma tela");

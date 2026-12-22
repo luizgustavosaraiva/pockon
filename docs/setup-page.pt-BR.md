@@ -17,7 +17,9 @@ tem a cara do gadget.
 3. A pessoa escolhe a rede, digita a senha e toca em **Conectar**.
 4. O gadget tenta a rede e mostra o resultado na página e na tela dele. Se der certo, fecha a rede própria 5 segundos
    depois, quando a página já mostrou "Conectado", e o celular volta sozinho para o Wi-Fi dele; a tela do gadget
-   mostra o resultado até o OK. Se falhar, diz o motivo (senha errada, rede fora de alcance, sem internet) e mantém a página aberta.
+   mostra o resultado até o OK. Se falhar, diz o motivo (senha errada, rede fora de alcance, outro tipo de segurança) e mantém a página
+   aberta. Enquanto a rede própria está aberta, o gadget não procura outra sozinho, para o celular não cair; sair da tela,
+   ou a tela apagar, fecha.
 
 ## O que é do core e o que o plugin acrescenta
 
@@ -34,6 +36,7 @@ duas chamadas:
 
 ```json
 {
+  "language": "pt-BR",
   "device": {"name": "Pockon-4F2A", "version": "1.0.0", "board": "Waveshare ESP32-S3-Touch-LCD-1.54"},
   "networks": [{"ssid": "Casa", "rssi": -48, "secure": true}],
   "sections": [{"id": "agentes", "title": "agentes.chat", "fields": [
@@ -51,21 +54,24 @@ duas chamadas:
 A resposta é `{"ok": true|false, "message": "…", "detail": "…"}`: uma frase do que houve e uma de como resolver.
 Testar uma rede leva até 15 segundos, então o gadget pode responder `{"pending": true, …}` na hora; a página pergunta
 `GET /api/setup/status` a cada segundo, que responde do mesmo jeito até sair o resultado. O
-`type` de um campo é `text`, `url`, `password` ou `number`; rótulos e dicas vêm no idioma do gadget. Uma senha nunca
-volta no `GET`.
+`type` de um campo é `text`, `url`, `password` ou `number`; rótulos e dicas vêm no idioma do gadget. A senha
+de um Wi-Fi é vazia ou tem de 8 a 64 caracteres; outra coisa é recusada na hora. Uma senha nunca volta no `GET`.
 
 ## Mudar a página
 
 Edite [`design/setup.template.html`](../design/setup.template.html) e rode `python3 design/web.py`: ele coloca na
-página os tokens, o logo e os ícones em pixel. Abra `gadget/web/setup.html?demo` no navegador para ver com dados de
-exemplo, sem gadget.
+página os tokens, o logo, os ícones em pixel e os textos (as chaves `page.` de
+[`gadget/translations/`](languages.pt-BR.md)). A página tem todos os idiomas; o gadget escreve o dele em `<html lang>` ao
+servir. Abra `gadget/web/setup.html?demo` no navegador para ver com dados de exemplo, sem gadget, e `?demo&lang=en` em
+inglês.
 
 ## Uma rede que não está na lista
 
 **Outra rede** recebe um nome e uma senha (vazia numa rede aberta). É por onde entra uma rede oculta, e o hotspot do
 próprio celular que está na página: esse só pode ligar depois que o celular sai da rede do gadget. Por isso uma rede
 digitada (`"typed": true` em `wifi`) que não está ao alcance é salva mesmo assim, a resposta é "Rede salva", e o gadget
-entra nela assim que ela ligar. Uma senha errada continua sendo recusada quando a rede responde.
+procura por ela, junto com as outras salvas, sempre que estiver sem rede. Ele não larga uma rede que funciona para entrar
+nessa. Uma senha errada continua sendo recusada quando a rede responde.
 
 ## O endereço do painel
 

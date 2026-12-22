@@ -37,6 +37,7 @@ bun sim/host.ts --board spotpear-154-muma --server https://pockon.cubo.company
 | `--server` | `http://127.0.0.1:3000`, the service running on your computer ([service docs](../docs/service.md)) |
 | `--state` | `~/.pockon-sim/<board>` |
 | `--port` | `3399` |
+| `--new` | with an empty `--state`: a gadget out of the box, with no Wi-Fi saved and the language still to be picked |
 | `--headless` | no page, only the API |
 
 `PKSIM_VERSION=0.0.1 sim/build.sh` makes the gadget say it runs that version (for update tests).
@@ -59,7 +60,7 @@ Run one simulator at a time per board: two on the same `--state` would share one
 ## Test
 
 [`test.ts`](test.ts) runs the simulator against the **real service** on a database made for the run, and goes through
-every step a person does: the gadget registers, shows a code, the dashboard pairs it, finds it, and it stops by a
+every step a person does: out of the box the gadget asks the language; it registers, shows a code, the dashboard pairs it, finds it, and it stops by a
 touch, a button, the dashboard's Stop and its 2-minute limit; without Wi-Fi the screen says why; it updates from a fake GitHub release,
 refuses a file whose hash does not match and goes back by itself from a version that does not start
 ([updates](../docs/updates.md)); removed from the account it has no owner at once. CI runs it on every push.

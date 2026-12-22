@@ -10,6 +10,7 @@ endif()
 
 idf_component_register(SRCS "main.c" "board_${board}.c" "net.c" "port.c" "../../../gadget/src/cloud.c" "../../../gadget/src/sound.c" "../../../gadget/src/sha256.c" "../../../gadget/src/boot.c" "../../../gadget/src/gfx.c"
                             "../../../gadget/src/ui.c" "../../../gadget/src/ui_assets.c"
+                            "../../../gadget/src/text.c" "../../../gadget/src/text_table.c" "../../../gadget/src/wifi.c"
                        INCLUDE_DIRS "../../../gadget/include"
                        PRIV_REQUIRES esp_lcd esp_driver_spi esp_driver_gpio esp_driver_i2s esp_driver_i2c
                                      esp_driver_ledc esp_driver_usb_serial_jtag esp_adc esp_timer esp_hw_support esp_wifi esp_netif esp_event

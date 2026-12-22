@@ -17,7 +17,7 @@ uint32_t pk_cloud_step(void);
 // the reason in `why` when it is not an address. Another service is another account: the link to the old one is dropped
 // and its token erased before anything is sent to the new one.
 void pk_cloud_server(char *out, size_t len);
-bool pk_cloud_set_server(const char *url, const char **why);
+bool pk_cloud_set_server(const char *url, pk_tx_t *why);
 void pk_cloud_status(pk_cloud_t *out);
 void pk_cloud_pairing(bool on);
 // The person stopped "find the gadget" on the gadget (`how`: "touch", "button" or "timeout"): the service is told.

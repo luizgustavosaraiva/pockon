@@ -1,0 +1,29 @@
+// The Wi-Fi's decisions that need no radio: the list of saved networks and what a try from the setup page means
+// (docs/setup-page.md). The port has the radio (bench/ui/main/net.c); gadget/tests/test_wifi.c tests this part.
+#pragma once
+#include <stdbool.h>
+
+#include "pockon/ui.h"
+
+typedef struct { char ssid[33]; char pass[65]; } pk_network_t;  // as saved in the flash: never change it
+
+// The newest first; the same name replaces the old entry; past PK_WIFI_MAX the oldest goes. Returns how many there are.
+int pk_wifi_remember(pk_network_t *list, int n, const pk_network_t *add);
+int pk_wifi_forget(pk_network_t *list, int n, const char *ssid);
+// Whether a Wi-Fi may have this password: none, or 8 to 64 characters.
+bool pk_wifi_password_ok(const char *pass);
+
+typedef enum {
+  PK_JOIN_OK,
+  PK_JOIN_ABSENT,    // no network with this name answered
+  PK_JOIN_PASSWORD,  // it is there and did not take the password
+  PK_JOIN_SECURITY,  // it is there with a security this password cannot be for (none given, or one too many)
+  PK_JOIN_REFUSED,   // it is there and said no: `reason` is the radio's number
+  PK_JOIN_SILENT,    // no answer, or no address, in time
+} pk_join_t;
+
+void pk_join_why(pk_note_t *why, pk_join_t how, const char *ssid, int reason);
+// The result of trying the network a phone sent, for the screen and the page. A typed name that is not there now is
+// good too: it may be the hotspot of that very phone, which only turns on after it leaves the gadget's network.
+// Returns true when the network is to be saved.
+bool pk_setup_result(pk_setup_t *setup, pk_join_t how, int reason, bool typed);

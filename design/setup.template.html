@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pockon · Configurar</title>
+<title>Pockon</title>
 <style>
 :root{/*TOKENS*/--m:16px;--notch:6px}
 *{box-sizing:border-box}
@@ -43,42 +43,50 @@ footer{margin-top:36px;color:var(--dim);font-size:13px;text-align:center}
 <main>
   <header>
     <!--LOGO-->
-    <div class="who"><!--WORDMARK--><span class="dev" id="dev">Procurando o gadget…</span></div>
+    <div class="who"><!--WORDMARK--><span class="dev" id="dev" data-t="looking"></span></div>
   </header>
 
   <form id="form" novalidate>
-    <h2>Rede Wi-Fi</h2>
+    <h2 data-t="network"></h2>
     <div class="list" id="nets" role="list"></div>
     <div id="manual" hidden>
-      <label for="ssid">Nome da rede</label>
-      <div class="field notch"><input id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+      <label for="ssid" data-t="name"></label>
+      <div class="field notch"><input id="ssid" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
     </div>
-    <label for="pass">Senha</label>
+    <label for="pass" data-t="password"></label>
     <div class="field notch">
-      <input id="pass" type="password" autocomplete="current-password" placeholder="Senha do Wi-Fi">
-      <button class="show" type="button" id="show">Mostrar</button>
+      <input id="pass" type="password" maxlength="64" autocomplete="current-password">
+      <button class="show" type="button" id="show" data-t="show"></button>
     </div>
-    <p class="hint">Use a rede de 2,4&nbsp;GHz: o Pockon não enxerga redes de 5&nbsp;GHz.</p>
-    <p class="hint" id="later" hidden>Pode ser o hotspot deste mesmo celular: ele não aparece agora, então o Pockon salva a rede e entra quando ela ligar. No iPhone, ligue "Maximizar Compatibilidade" no Acesso Pessoal.</p>
+    <p class="hint" data-t="band"></p>
+    <p class="hint" id="later" data-t="later" hidden></p>
 
     <div id="sections"></div>
 
-    <button class="btn notch" id="go" type="submit" disabled>Conectar</button>
+    <button class="btn notch" id="go" type="submit" data-t="connect" disabled></button>
     <div class="status notch" id="status" role="status" aria-live="polite"><span id="sicon"></span><div><p id="smsg"></p><p class="why" id="swhy"></p></div></div>
   </form>
   <footer id="foot">Pockon</footer>
 </main>
 <script>
 const ICONS = /*ICONS*/;
+const TEXTS = /*TEXTS*/;
 const $ = id => document.getElementById(id);
 const DEMO = new URLSearchParams(location.search).has("demo");
+// The gadget writes its language in <html lang> as it serves the page; ?demo&lang=en shows the other one.
+const LANG = DEMO && new URLSearchParams(location.search).get("lang") || document.documentElement.lang;
+const t = (key, values = {}) => (TEXTS[LANG] || TEXTS.en)[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
+document.documentElement.lang = LANG;
+document.title = t("title");
+for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+$("pass").placeholder = t("password_hint");
 const DEMO_DATA = {
   device: {name: "Pockon-4F2A", version: "1.0.0", board: "Waveshare ESP32-S3-Touch-LCD-1.54"},
   networks: [{ssid: "Casa", rssi: -48, secure: true}, {ssid: "Casa_Visitas", rssi: -61, secure: true},
              {ssid: "Escritório", rssi: -79, secure: true}, {ssid: "Café Aberto", rssi: -83, secure: false}],
   sections: [{id: "agentes", title: "agentes.chat", fields: [
-    {id: "base_url", label: "Endereço do servidor", type: "url", placeholder: "https://agentes.chat", required: true,
-     hint: "O endereço que você abre no navegador para usar o agentes.chat."}]}]
+    {id: "base_url", label: t("demo_server"), type: "url", placeholder: "https://agentes.chat", required: true,
+     hint: t("demo_server_help")}]}]
 };
 let chosen = null, data = null;
 
@@ -103,27 +111,27 @@ function pick(row, net) {
   $("manual").hidden = net !== null;
   $("later").hidden = net !== null;
   $("pass").disabled = net !== null && !net.secure;
-  $("pass").placeholder = net && !net.secure ? "Rede aberta, sem senha" : net ? "Senha do Wi-Fi" : "Vazio se a rede for aberta";
+  $("pass").placeholder = net && !net.secure ? t("password_open") : t(net ? "password_hint" : "password_typed");
   ready();
   (net === null ? $("ssid") : $("pass")).focus();
 }
 
 function render() {
-  $("dev").textContent = `${data.device.name} · versão ${data.device.version}`;
+  $("dev").textContent = `${data.device.name} · ${t("version", data.device)}`;
   $("foot").textContent = data.device.board || "Pockon";
   const nets = $("nets");
   nets.replaceChildren();
-  if (!data.networks.length) nets.append(el("div", {class: "empty notch"}, "Nenhuma rede encontrada. Aproxime o Pockon do roteador e recarregue a página."));
+  if (!data.networks.length) nets.append(el("div", {class: "empty notch"}, t("none")));
   for (const n of data.networks) {
     const weak = n.rssi < -75;
     const row = el("button", {type: "button", class: "row notch" + (weak ? " weak" : ""), role: "listitem", "aria-pressed": "false"},
       el("span", {class: "sig", html: ICONS.wifi}), el("span", {class: "name"}, n.ssid),
-      el("span", {class: "meta", html: (weak ? "Sinal fraco " : "") + (n.secure ? ICONS.lock : "")}));
+      el("span", {class: "meta", html: (weak ? t("weak") + " " : "") + (n.secure ? ICONS.lock : "")}));
     row.onclick = () => pick(row, n);
     nets.append(row);
   }
   const other = el("button", {type: "button", class: "row notch", role: "listitem", "aria-pressed": "false"},
-    el("span", {html: ICONS.plus}), el("span", {class: "name"}, "Outra rede"), el("span", {class: "meta", html: ICONS.next}));
+    el("span", {html: ICONS.plus}), el("span", {class: "name"}, t("other")), el("span", {class: "meta", html: ICONS.next}));
   other.onclick = () => pick(other, null);
   nets.append(other);
 
@@ -159,7 +167,7 @@ $("pass").oninput = ready;
 $("show").onclick = () => {
   const p = $("pass"), hidden = p.type === "password";
   p.type = hidden ? "text" : "password";
-  $("show").textContent = hidden ? "Esconder" : "Mostrar";
+  $("show").textContent = t(hidden ? "hide" : "show");
 };
 
 $("form").onsubmit = async ev => {
@@ -168,21 +176,21 @@ $("form").onsubmit = async ev => {
   for (const i of $("sections").querySelectorAll("input")) values[i.name] = i.value.trim();
   const body = {wifi: {ssid: chosen ? chosen.ssid : $("ssid").value.trim(), password: $("pass").value, typed: !chosen}, values};
   $("go").disabled = true;
-  show("warn", `Conectando em ${body.wifi.ssid}…`, "Isto leva até 20 segundos. O Pockon mostra o resultado na tela dele também.");
+  show("warn", t("connecting", body.wifi), t("connecting_help"));
   try {
     let res;
-    if (DEMO) res = await new Promise(r => setTimeout(() => r({ok: true, message: "Conectado. Pode fechar esta página.", detail: "O Pockon voltou para a tela inicial."}), 900));
+    if (DEMO) res = await new Promise(r => setTimeout(() => r({ok: true, message: t("demo_done"), detail: t("demo_done_help")}), 900));
     else res = await (await fetch("/api/setup", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})).json();
     // Trying a network takes a while: the gadget answers "pending" at once, and the page asks for the result. The
     // radio may change channel while it tries, so a missed answer is retried for up to 40 seconds.
-    for (let t = 0; res.pending && t < 40; t++) {
+    for (let i = 0; res.pending && i < 40; i++) {
       await new Promise(r => setTimeout(r, 1000));
       try { res = await (await fetch("/api/setup/status")).json(); } catch (e) { /* the phone is rejoining */ }
     }
     if (res.pending) throw new Error("no result");
     show(res.ok ? "ok" : "error", res.message, res.detail);
   } catch (e) {
-    show("error", "O Pockon não respondeu.", "Confira se o celular ainda está na rede do Pockon e tente de novo.");
+    show("error", t("silent"), t("silent_help"));
   }
   ready();
 };
@@ -192,8 +200,8 @@ $("form").onsubmit = async ev => {
     data = DEMO ? DEMO_DATA : await (await fetch("/api/setup")).json();
     render();
   } catch (e) {
-    $("dev").textContent = "Sem resposta do gadget";
-    show("error", "Não consegui falar com o Pockon.", "Entre na rede Wi-Fi do Pockon (o nome está na tela dele) e abra esta página de novo.");
+    $("dev").textContent = t("no_gadget");
+    show("error", t("unreachable"), t("unreachable_help"));
   }
 })();
 </script>

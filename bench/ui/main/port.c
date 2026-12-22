@@ -36,7 +36,7 @@ static const char *host_of(const char *url) {
 }
 
 int pk_port_http_post(const char *url, const char *bearer, const char *body, int timeout_ms, char *out, size_t out_len,
-                      char *why, size_t why_len) {
+                      pk_note_t *why) {
   // One client per service; a different address (a changed setting) starts a new one.
   const char *h = host_of(url);
   size_t hl = strcspn(h, "/");
@@ -49,7 +49,7 @@ int pk_port_http_post(const char *url, const char *bearer, const char *body, int
                                     .crt_bundle_attach = esp_crt_bundle_attach, .buffer_size = 1024,
                                     .keep_alive_enable = true};
     client = esp_http_client_init(&cfg);
-    if (!client) return snprintf(why, why_len, "Sem memória para falar com o painel."), -1;
+    if (!client) return pk_note_plain(why, TX_CLOUD_NO_MEMORY), -1;
     snprintf(client_host, sizeof client_host, "%.*s", (int)(hl < sizeof client_host ? hl : sizeof client_host - 1), h);
   }
   esp_http_client_set_url(client, url);
@@ -74,9 +74,9 @@ int pk_port_http_post(const char *url, const char *bearer, const char *body, int
     esp_http_client_flush_response(client, NULL);
   } else {
     if (e == ESP_ERR_HTTP_CONNECT)
-      snprintf(why, why_len, "%.40s não respondeu. Tento de novo em 1 minuto.", client_host);
+      pk_note(why, TX_CLOUD_SILENT, client_host);
     else
-      snprintf(why, why_len, "A conexão com %.40s falhou (%.24s).", client_host, esp_err_to_name(e ? e : ESP_FAIL));
+      pk_note(why, TX_CLOUD_BROKEN, client_host, esp_err_to_name(e ? e : ESP_FAIL));
     // A broken connection is not reused.
     esp_http_client_cleanup(client);
     client = NULL;
@@ -138,22 +138,22 @@ static esp_err_t on_get(esp_http_client_event_t *e) {
   return ESP_OK;
 }
 
-int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length, char *why,
-                     size_t why_len) {
+int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
+                     pk_note_t *why) {
   get_t g = {chunk, arg, false};
   // The storage address GitHub redirects to is long: room for it in the request line.
   esp_http_client_config_t cfg = {.url = url, .timeout_ms = timeout_ms, .crt_bundle_attach = esp_crt_bundle_attach,
                                   .buffer_size = 4096, .buffer_size_tx = 2048, .max_redirection_count = 5,
                                   .event_handler = on_get, .user_data = &g};
   esp_http_client_handle_t c = esp_http_client_init(&cfg);
-  if (!c) return snprintf(why, why_len, "Sem memória para baixar a atualização."), -1;
+  if (!c) return pk_note_plain(why, TX_UPDATE_NO_MEMORY), -1;
   esp_err_t e = esp_http_client_perform(c);
   int status = esp_http_client_get_status_code(c);
   if (length) *length = esp_http_client_get_content_length(c);
   esp_http_client_cleanup(c);
   if (g.stopped) return status;  // the receiver stopped it and wrote why
   if (e != ESP_OK) {
-    snprintf(why, why_len, "O download falhou (%.24s). Confira o Wi-Fi e tente de novo.", esp_err_to_name(e));
+    pk_note(why, TX_UPDATE_BROKEN, esp_err_to_name(e));
     return -1;
   }
   return status;
@@ -162,33 +162,30 @@ int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, vo
 static esp_ota_handle_t ota;
 static const esp_partition_t *ota_to;
 
-bool pk_port_ota_begin(size_t size, const char *version, char *why, size_t why_len) {
+bool pk_port_ota_begin(size_t size, const char *version, pk_note_t *why) {
   ota_to = esp_ota_get_next_update_partition(NULL);
-  if (!ota_to) return snprintf(why, why_len, "Este Pockon não tem espaço para atualizar pela internet."), false;
-  if (size > ota_to->size)
-    return snprintf(why, why_len, "A versão %s não cabe na memória deste Pockon.", version), false;
+  if (!ota_to) return pk_note_plain(why, TX_UPDATE_NO_SLOT), false;
+  if (size > ota_to->size) return pk_note(why, TX_UPDATE_TOO_BIG, version), false;
   esp_err_t e = esp_ota_begin(ota_to, size, &ota);
-  if (e != ESP_OK) return snprintf(why, why_len, "Não deu para preparar a memória (%.24s).", esp_err_to_name(e)), false;
+  if (e != ESP_OK) return pk_note(why, TX_UPDATE_PREPARE, esp_err_to_name(e)), false;
   return true;
 }
 
-bool pk_port_ota_write(const uint8_t *data, size_t len, char *why, size_t why_len) {
+bool pk_port_ota_write(const uint8_t *data, size_t len, pk_note_t *why) {
   esp_err_t e = esp_ota_write(ota, data, len);
   if (e == ESP_OK) return true;
-  snprintf(why, why_len, e == ESP_ERR_OTA_VALIDATE_FAILED ? "O arquivo não é um firmware para esta placa."
-                                                          : "Não deu para gravar na memória (%.24s).",
-           esp_err_to_name(e));
+  if (e == ESP_ERR_OTA_VALIDATE_FAILED) pk_note_plain(why, TX_UPDATE_WRONG_BOARD);
+  else pk_note(why, TX_UPDATE_WRITE, esp_err_to_name(e));
   return false;
 }
 
-bool pk_port_ota_end(char *why, size_t why_len) {
+bool pk_port_ota_end(pk_note_t *why) {
   esp_err_t e = esp_ota_end(ota);
   if (e == ESP_OK) e = esp_ota_set_boot_partition(ota_to);
   ota = 0;
   if (e == ESP_OK) return true;
-  snprintf(why, why_len, e == ESP_ERR_OTA_VALIDATE_FAILED ? "O firmware baixado não passou na conferência da placa."
-                                                          : "Não deu para trocar de versão (%.24s).",
-           esp_err_to_name(e));
+  if (e == ESP_ERR_OTA_VALIDATE_FAILED) pk_note_plain(why, TX_UPDATE_BAD_IMAGE);
+  else pk_note(why, TX_UPDATE_SWITCH, esp_err_to_name(e));
   return false;
 }
 

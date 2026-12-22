@@ -1,11 +1,12 @@
 // The Pockon simulator: runs the real core (sim/build/libpksim.so, from sim/build.sh) and plays the board's part.
 //
-//   bun sim/host.ts [--board waveshare-154] [--server http://127.0.0.1:3000] [--state DIR] [--port 3399] [--headless]
+//   bun sim/host.ts [--board waveshare-154] [--server http://127.0.0.1:3000] [--state DIR] [--port 3399] [--new] [--headless]
 //
 // - The network is real: the gadget registers with the Pockon service given and pairs like a board does.
 // - The screen, touch and buttons are on a local page (http://127.0.0.1:<port>/): the mouse is the finger.
 // - Sounds play on the page, made by the same core code as on the board.
 // - What a board keeps in flash goes to files in the state folder, so pairing and settings survive a restart.
+// - With --new and an empty state folder it is out of the box: no Wi-Fi saved, and the language still to be picked.
 // - An HTTP API on the same port lets tests drive the gadget (sim/README.md).
 //
 // The board's screen size, shape and buttons come from boards/*/board.json, the files the firmware's boards share.
@@ -107,6 +108,7 @@ if (!existsSync(libPath)) {
 }
 const { symbols: sim } = dlopen(libPath, {
   pksim_start: { args: [FFIType.cstring, FFIType.cstring, FFIType.cstring, FFIType.cstring, FFIType.i32, FFIType.i32, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  pksim_new: { args: [], returns: FFIType.void },
   pksim_restart_asked: { args: [], returns: FFIType.i32 },
   pksim_version: { args: [], returns: FFIType.cstring },
   pksim_frame: { args: [FFIType.ptr], returns: FFIType.i32 },
@@ -134,6 +136,8 @@ const { symbols: sim } = dlopen(libPath, {
 
 const cstr = (s: string) => Buffer.from(`${s}\0`, "utf8");
 mkdirSync(stateDir, { recursive: true });
+const outOfTheBox = process.argv.includes("--new") && !existsSync(join(stateDir, "kv", "set.lang"));
+if (outOfTheBox) sim.pksim_new();
 if (sim.pksim_start(cstr(stateDir), cstr(server), cstr(board.title), cstr(board.id), W, H, Math.round(board.screen.px_per_mm * 100), board.screen.round ? 1 : 0) !== 0) {
   console.error("O núcleo não iniciou (sem memória?).");
   process.exit(1);
@@ -191,7 +195,7 @@ function png(): Uint8Array {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let battery = 76;
 let charging = false;
-let wifi = true;
+let wifi = !outOfTheBox;
 
 // A tap as a finger does it: down for a few frames, then up.
 async function tap(x: number, y: number) {

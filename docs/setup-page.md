@@ -16,9 +16,10 @@ looks like the gadget.
    gadget answers every address with it), or the person opens `http://192.168.4.1`.
 3. The person picks a network, types the password and taps **Connect**.
 4. The gadget tries the network and tells the result on the page and on its own screen. On success it closes its
-   network 5 seconds later, once the page has shown "Conectado", and the phone goes back to its own Wi-Fi by
-   itself; the gadget's screen keeps the result until OK. On failure it says why (wrong password, network out of reach, no internet) and
-   keeps the page open.
+   network 5 seconds later, once the page has shown "Connected", and the phone goes back to its own Wi-Fi by
+   itself; the gadget's screen keeps the result until OK. On failure it says why (wrong password, network out of reach, another kind of security) and
+   keeps the page open. While its own network is open the gadget looks for no other by itself, so the phone stays on it;
+   leaving the screen, or the screen going off, closes it.
 
 ## What the core gives, and what a plugin adds
 
@@ -35,6 +36,7 @@ through two calls:
 
 ```json
 {
+  "language": "en",
   "device": {"name": "Pockon-4F2A", "version": "1.0.0", "board": "Waveshare ESP32-S3-Touch-LCD-1.54"},
   "networks": [{"ssid": "Home", "rssi": -48, "secure": true}],
   "sections": [{"id": "agentes", "title": "agentes.chat", "fields": [
@@ -51,29 +53,32 @@ through two calls:
 
 The answer is `{"ok": true|false, "message": "…", "detail": "…"}`: one sentence of what happened, one of how to fix
 it. Trying a network takes up to 15 seconds, so the gadget may answer `{"pending": true, …}` at once; the page then
-asks `GET /api/setup/status` every second, which answers the same way until the result is in. A field's `type` is one of `text`, `url`, `password` or `number`; labels and hints come in the gadget's language.
+asks `GET /api/setup/status` every second, which answers the same way until the result is in. A field's `type` is one of `text`, `url`, `password` or `number`; labels and hints come in the
+gadget's language. A Wi-Fi password is empty or has 8 to 64 characters; anything else is refused at once.
 A password is never sent back in `GET`.
 
 ## Changing the page
 
 Edit [`design/setup.template.html`](../design/setup.template.html) and run `python3 design/web.py`: it puts the
-tokens, the logo and the pixel icons into the page. Open `gadget/web/setup.html?demo` in a browser to see it with
-sample data, without a gadget.
+tokens, the logo, the pixel icons and the texts (the `page.` keys of [`gadget/translations/`](languages.md)) into the
+page. The page has every language; the gadget writes its own in `<html lang>` as it serves it. Open
+`gadget/web/setup.html?demo` in a browser to see it with sample data, without a gadget, and `?demo&lang=en` in English.
 
 ## A network that is not in the list
 
-**Outra rede** takes a name and a password (empty for an open network). It is how a hidden network gets in, and the
+**Other network** takes a name and a password (empty for an open network). It is how a hidden network gets in, and the
 hotspot of the very phone that is on the page: that one can only turn on after the phone leaves the gadget's network.
-So a typed network (`"typed": true` in `wifi`) that is not there now is saved anyway, the answer is "Rede salva", and the
-gadget joins it as soon as it turns on. A wrong password is still refused when the network answers.
+So a typed network (`"typed": true` in `wifi`) that is not there now is saved anyway, the answer is "Network saved", and the
+gadget looks for it, with the other saved ones, every time it is without a network. It does not leave a network that
+works to join this one. A wrong password is still refused when the network answers.
 
 ## The dashboard's address
 
-The page has one section of its own, "Painel", with the address of the [service](service.md) the gadget talks to
+The page has one section of its own, "Dashboard", with the address of the [service](service.md) the gadget talks to
 (`panel.server`). It comes filled in; empty goes back to the firmware's own. For someone who runs their own service.
 
 - Only `name` or `name:port`, with `https://` or nothing before it. Plain `http` is accepted only at home (`localhost`,
   `*.local`, `10.*`, `127.*`, `172.16.*` to `172.31.*`, `192.168.*`), for the gadget's token goes with every request.
 - Another address is another account: the gadget erases its token **before** it says anything to the new service, drops
   the notices and the update it held, and shows a new code to link it.
-- Ajustes › Painel shows the address in use, linked or not.
+- Settings › Dashboard shows the address in use, linked or not.

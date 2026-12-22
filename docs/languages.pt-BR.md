@@ -8,11 +8,14 @@ registros são sempre em inglês, seja qual for o idioma que o gadget mostra.
 
 ## Quem decide
 
-- A pessoa escolhe o idioma no gadget (ajustes) ou no painel do serviço. No primeiro boot, o core usa o idioma
-  escolhido no site de instalação.
-- O core guarda a escolha e avisa todo mundo:
+- A pessoa escolhe o idioma no gadget, em **Ajustes › Idioma**: uma linha por idioma, cada um com as próprias palavras.
+  Muda na hora, sem reiniciar. Um gadget fora da caixa pergunta isso antes de tudo; um que já tem rede ou conta quando
+  recebe esta versão continua em português, o único idioma que havia.
+- O core guarda a escolha e avisa todo mundo (a parte dos plugins chega com os plugins):
   - o código de plugin lê com `language()` e recebe `PK_EV_LANGUAGE` quando muda;
-  - o serviço recebe no `hello` (`"language": "pt-BR"`) e numa mensagem `prefs` quando muda;
+  - o serviço recebe quando o gadget se registra e em todo estado (`"language": "pt-BR"`), guarda, e informa a quem
+    escreve para o gadget (`GET /api/v1/gadgets`, a ferramenta de MCP `pockon_gadgets`);
+  - a [página de configuração](setup-page.pt-BR.md) abre nele;
   - o serviço passa para a metade do client, que pede à plataforma respostas naquele idioma quando a plataforma
     permite.
 
@@ -46,6 +49,26 @@ translations/pt-BR.json
   a mesma chave.
 - Ao empacotar, a ferramenta compila cada arquivo numa tabela compacta, para o gadget achar as chaves sem ler JSON.
 
+## Os textos do core
+
+`gadget/translations/en.json` e `pt-BR.json`. O `python3 tools/translations.py` gera deles o `text_ids.h` (um id por
+chave) e o `text_table.c`: tabelas constantes que ficam na flash, então um idioma não gasta RAM e trocar é um byte. O
+código pede o texto pelo id:
+
+```c
+pk_text(fb, pk_t(TX_APP_TIMER), …);
+pk_say(buf, sizeof buf, TX_DATE, weekday, month, PK_NUM(day));  // a quantidade de valores é conferida ao compilar
+```
+
+- A ordem também muda, não só as palavras: "Sat, December 20" e "Sáb, 20 de dezembro" são a mesma chave, `date`.
+- O que é guardado para mostrar depois (por que uma rede falhou, por que uma atualização não entrou) é guardado como o id
+  e os valores (`pk_note_t`), nunca como frase: aparece sempre no idioma de quem lê agora.
+- As chaves `page.` são da página de configuração (o `design/web.py` coloca nela) e as `sim.`, do simulador. O firmware
+  não carrega nenhuma das duas.
+- O CI roda `python3 tools/translations.py --check`: texto faltando ou vazio, campos diferentes, caractere que as fontes
+  não têm, arquivo gerado desatualizado ou português escrito no código reprovam.
+- O `render_ui` desenha todas as telas em todos os idiomas nos dois formatos.
+
 ## Regras para quem faz plugin
 
 1. **Trazer todos os idiomas que o core suporta.** A ferramenta de empacotar recusa um plugin sem algum idioma, sem
@@ -72,6 +95,9 @@ translations/pt-BR.json
 
 ## Acrescentar um idioma
 
-Um idioma novo entra primeiro no core (o arquivo de tradução dele e fontes com os caracteres necessários). A partir
+Um idioma novo entra primeiro no core: o arquivo de tradução dele, o nome no **fim** de `LANGUAGES` em
+`tools/translations.py` (a posição nessa lista é o número que o gadget guarda), os caracteres necessários nas fontes
+(`design/c_export.py`), o código dele no serviço (`Language` em `service/server/src/devices.ts`) e a tela Idioma, que
+foi desenhada para dois. A partir
 da versão seguinte do core, a ferramenta de empacotar passa a exigir o idioma dos plugins novos. Os plugins feitos
 antes continuam funcionando e usam o inglês naquele idioma, com um alerta no painel do serviço.

@@ -45,7 +45,8 @@ static char found_id[40], found_how[12];  // a stop to report
 static char update_url[512], update_sha[65];
 static volatile bool install;  // asked to install (screen or dashboard)
 static bool on_trial;          // this firmware is new and not yet kept
-static char report_failed[24], report_why[128];  // an update that failed, to tell the service once
+static char report_failed[24];
+static pk_note_t report_why;  // an update that failed, to tell the service once
 
 // The notices and approvals held, in the big memory (pk_port_big), and what the person did with them, to tell.
 static pk_msg_t *inbox;
@@ -61,10 +62,10 @@ static const char *host_of(const char *url) {
   return url + (strncmp(url, "https://", 8) ? (strncmp(url, "http://", 7) ? 0 : 7) : 8);
 }
 
-static void set(pk_cloud_state_t s, const char *why) {
+static void set(pk_cloud_state_t s, const pk_note_t *why) {
   pk_port_cloud_lock();
   cloud.state = s;
-  snprintf(cloud.why, sizeof cloud.why, "%s", why ? why : "");
+  cloud.why = why ? *why : (pk_note_t){0};
   if (s != PK_CLOUD_UNPAIRED) cloud.code[0] = 0;
   if (s != PK_CLOUD_PAIRED) cloud.find_id[0] = 0;
   pk_port_cloud_unlock();
@@ -75,11 +76,11 @@ static void save_token(const char *t) {
   pk_port_kv_set("dev_token", t);
 }
 
-static int post(const char *path, const char *body, int timeout_ms, char *out, size_t out_len, char *why,
-                size_t why_len) {
+static int post(const char *path, const char *body, int timeout_ms, char *out, size_t out_len,
+                pk_note_t *why) {
   char url[160];
   snprintf(url, sizeof url, "%s%s", base, path);
-  return pk_port_http_post(url, token, body, timeout_ms, out, out_len, why, why_len);
+  return pk_port_http_post(url, token, body, timeout_ms, out, out_len, why);
 }
 
 static const char *str(cJSON *o, const char *k) {
@@ -87,19 +88,20 @@ static const char *str(cJSON *o, const char *k) {
   return v ? v : "";
 }
 
-static bool do_register(char *why, size_t why_len) {
-  char body[224], out[256];
-  snprintf(body, sizeof body, "{\"board\":\"%s\",\"model\":\"%s\",\"version\":\"%s\"}", board_, model_, version_);
-  int st = post("/api/device/register", body, 15000, out, sizeof out, why, why_len);
+static bool do_register(pk_note_t *why) {
+  char body[256], out[256];
+  snprintf(body, sizeof body, "{\"board\":\"%s\",\"model\":\"%s\",\"version\":\"%s\",\"language\":\"%s\"}",
+           board_, model_, version_, pk_language_codes[pk_language()]);
+  int st = post("/api/device/register", body, 15000, out, sizeof out, why);
   if (st != 201) {
-    if (st > 0) snprintf(why, why_len, "O painel recusou o registro (erro %d).", st);
+    if (st > 0) pk_note(why, TX_CLOUD_REFUSED, PK_NUM(st));
     return false;
   }
   cJSON *j = cJSON_Parse(out);
   const char *t = str(j, "token");
   bool ok = t[0] && strlen(t) < sizeof token;
   if (ok) save_token(t), printf("UI cloud: registered as %s\n", str(j, "id"));
-  else snprintf(why, why_len, "O painel respondeu algo que não entendi.");
+  else pk_note_plain(why, TX_CLOUD_STRANGE);
   memset(out, 0, sizeof out);
   cJSON_Delete(j);
   return ok;
@@ -142,7 +144,7 @@ static void take_messages(cJSON *list) {
 // Sends the status and reads what the service wants; returns how long to wait for the next exchange.
 static uint32_t send_status(void) {
   if (!reply || !inbox) {
-    set(PK_CLOUD_FAILED, "Sem memória para falar com o painel. Reinicie o Pockon.");
+    set(PK_CLOUD_FAILED, &(pk_note_t){.id = TX_CLOUD_NO_MEMORY_START});
     return RETRY_MS;
   }
   static pk_ui_status_t st;  // big: kept off the task's stack
@@ -157,10 +159,10 @@ static uint32_t send_status(void) {
   char found[40], how[12];
   snprintf(found, sizeof found, "%s", found_id);
   snprintf(how, sizeof how, "%s", found_how);
-  char updating[24] = "", failed[24], failed_why[128];
+  char updating[24] = "", failed[24], failed_why[160];
   if (install && cloud.update == PK_UPDATE_AVAILABLE) snprintf(updating, sizeof updating, "%s", cloud.update_version);
   snprintf(failed, sizeof failed, "%s", report_failed);
-  snprintf(failed_why, sizeof failed_why, "%s", report_why);
+  pk_note_words(&report_why, failed_why, sizeof failed_why);
   // What the person did, and what the gadget still holds.
   int told_n = ndone;
   bool asking = false;
@@ -181,6 +183,7 @@ static uint32_t send_status(void) {
   cJSON *b = cJSON_CreateObject();
   cJSON_AddStringToObject(b, "version", version_);
   cJSON_AddStringToObject(b, "model", model_);
+  cJSON_AddStringToObject(b, "language", pk_language_codes[pk_language()]);
   if (updating[0]) cJSON_AddStringToObject(b, "updating", updating);
   if (failed[0]) {
     cJSON *f = cJSON_AddObjectToObject(b, "updateFailed");
@@ -214,10 +217,10 @@ static uint32_t send_status(void) {
   if (wait) cJSON_AddNumberToObject(b, "wait", wait_s);
   char *body = cJSON_PrintUnformatted(b);
   cJSON_Delete(b);
-  char *out = reply, why[96] = "";
+  char *out = reply;
+  pk_note_t why = {0};
   int64_t sent = pk_port_now_us();
-  int code = body ? post("/api/device/status", body, (wait ? wait_s + 15 : 15) * 1000, out, REPLY_LEN, why, sizeof why)
-                  : -1;
+  int code = body ? post("/api/device/status", body, (wait ? wait_s + 15 : 15) * 1000, out, REPLY_LEN, &why) : -1;
   cJSON_free(body);
   if (code == 401) {  // the service no longer knows this gadget: register again
     save_token("");
@@ -225,8 +228,9 @@ static uint32_t send_status(void) {
     return 1000;
   }
   if (code != 200) {
-    if (code > 0) snprintf(why, sizeof why, "O painel respondeu erro %d. Tento de novo em 1 minuto.", code);
-    set(PK_CLOUD_FAILED, why);
+    if (code > 0) pk_note(&why, TX_CLOUD_ERROR, PK_NUM(code));
+    else if (!why.id) pk_note_plain(&why, TX_CLOUD_NO_MEMORY);
+    set(PK_CLOUD_FAILED, &why);
     return RETRY_MS;
   }
   cJSON *j = cJSON_Parse(out);
@@ -248,7 +252,7 @@ static uint32_t send_status(void) {
   if (!busy) {
     if (uv[0] && uu[0] && strlen(us) == 64 && strlen(uu) < sizeof update_url && cJSON_IsNumber(usize)) {
       bool same = !strcmp(uv, cloud.update_version);
-      if (!same || cloud.update == PK_UPDATE_NONE) cloud.update = PK_UPDATE_AVAILABLE, cloud.update_why[0] = 0;
+      if (!same || cloud.update == PK_UPDATE_NONE) cloud.update = PK_UPDATE_AVAILABLE, cloud.update_why.id = 0;
       snprintf(cloud.update_version, sizeof cloud.update_version, "%s", uv);
       snprintf(update_url, sizeof update_url, "%s", uu);
       snprintf(update_sha, sizeof update_sha, "%s", us);
@@ -258,7 +262,7 @@ static uint32_t send_status(void) {
       cloud.update = PK_UPDATE_NONE, cloud.update_version[0] = 0;
     }
   }
-  cloud.why[0] = 0;
+  cloud.why.id = 0;
   if (cJSON_IsTrue(cJSON_GetObjectItem(j, "paired"))) {
     cloud.state = PK_CLOUD_PAIRED, cloud.code[0] = 0;
     snprintf(cloud.owner, sizeof cloud.owner, "%s", str(j, "owner"));
@@ -303,16 +307,16 @@ static uint32_t send_status(void) {
 typedef struct {
   pk_sha256_t sha;
   size_t got, size;
-  char why[128];
+  pk_note_t why;
 } download_t;
 
 static bool take_piece(const uint8_t *data, size_t len, void *arg) {
   download_t *d = arg;
   if (d->got + len > d->size) {
-    snprintf(d->why, sizeof d->why, "O arquivo é maior do que a versão anunciou.");
+    pk_note_plain(&d->why, TX_UPDATE_TOO_LONG);
     return false;
   }
-  if (!pk_port_ota_write(data, len, d->why, sizeof d->why)) return false;
+  if (!pk_port_ota_write(data, len, &d->why)) return false;
   pk_sha256_update(&d->sha, data, len);
   d->got += len;
   pk_port_cloud_lock();
@@ -321,13 +325,13 @@ static bool take_piece(const uint8_t *data, size_t len, void *arg) {
   return true;
 }
 
-static void update_failed(const char *version, const char *why) {
-  printf("UI update: %s failed: %s\n", version, why);
+static void update_failed(const char *version, const pk_note_t *why) {
+  char words[160];
+  printf("UI update: %s failed: %s\n", version, pk_note_words_in(PK_LANG_EN, why, words, sizeof words));
   pk_port_cloud_lock();
   cloud.update = PK_UPDATE_FAILED;
-  snprintf(cloud.update_why, sizeof cloud.update_why, "%s", why);
+  cloud.update_why = report_why = *why;
   snprintf(report_failed, sizeof report_failed, "%s", version);
-  snprintf(report_why, sizeof report_why, "%s", why);
   pk_port_cloud_unlock();
 }
 
@@ -340,32 +344,31 @@ static void do_update(void) {
   snprintf(url, sizeof url, "%s", update_url);
   snprintf(want, sizeof want, "%s", update_sha);
   d = (download_t){.size = (size_t)cloud.update_size};
-  cloud.update = PK_UPDATE_DOWNLOADING, cloud.update_pct = 0, cloud.update_why[0] = 0;
+  cloud.update = PK_UPDATE_DOWNLOADING, cloud.update_pct = 0, cloud.update_why.id = 0;
   pk_port_cloud_unlock();
   printf("UI update: downloading %s (%u bytes)\n", version, (unsigned)d.size);
   pk_sha256_init(&d.sha);
-  if (!pk_port_ota_begin(d.size, version, d.why, sizeof d.why)) return update_failed(version, d.why);
+  if (!pk_port_ota_begin(d.size, version, &d.why)) return update_failed(version, &d.why);
   int64_t length = -1;
-  int st = pk_port_http_get(url, 30000, take_piece, &d, &length, d.why, sizeof d.why);
+  int st = pk_port_http_get(url, 30000, take_piece, &d, &length, &d.why);
   if (st != 200 || d.got != d.size) {
     pk_port_ota_abort();
-    if (st > 0 && st != 200) snprintf(d.why, sizeof d.why, "O GitHub respondeu erro %d ao baixar a versão %s.", st, version);
-    else if (!d.why[0]) snprintf(d.why, sizeof d.why, "O download parou no meio (%u de %u KB). Tente de novo.",
-                                 (unsigned)(d.got / 1024), (unsigned)(d.size / 1024));
-    return update_failed(version, d.why);
+    if (st > 0 && st != 200) pk_note(&d.why, TX_UPDATE_GITHUB, PK_NUM(st), version);
+    else if (!d.why.id) pk_note(&d.why, TX_UPDATE_STOPPED, PK_NUM((int)(d.got / 1024)), PK_NUM((int)(d.size / 1024)));
+    return update_failed(version, &d.why);
   }
   char got[65];
   pk_sha256_hex(&d.sha, got);
   if (strcmp(got, want)) {
     pk_port_ota_abort();
-    return update_failed(version, "O arquivo baixado não confere com a versão publicada. Nada foi trocado.");
+    return update_failed(version, &(pk_note_t){.id = TX_UPDATE_MISMATCH});
   }
-  if (!pk_port_ota_end(d.why, sizeof d.why)) return update_failed(version, d.why);
+  if (!pk_port_ota_end(&d.why)) return update_failed(version, &d.why);
   printf("UI update: %s written and checked, restarting\n", version);
   pk_port_cloud_lock();
   cloud.update = PK_UPDATE_RESTARTING;
   pk_port_cloud_unlock();
-  pk_port_sleep_ms(1500);  // the screen shows "Reiniciando" first
+  pk_port_sleep_ms(1500);  // the screen shows "Restarting" first
   pk_port_restart();
 }
 
@@ -382,7 +385,7 @@ static bool at_home(const char *host) {
   return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b < 32);
 }
 
-bool pk_cloud_set_server(const char *url, const char **why) {
+bool pk_cloud_set_server(const char *url, pk_tx_t *why) {
   char to[sizeof base], host[64];
   while (*url == ' ') url++;
   size_t n = strlen(url);
@@ -393,18 +396,18 @@ bool pk_cloud_set_server(const char *url, const char **why) {
     bool plain = n > 7 && !strncasecmp(url, "http://", 7), secure = n > 8 && !strncasecmp(url, "https://", 8);
     const char *h = url + (secure ? 8 : plain ? 7 : 0);
     n -= (size_t)(h - url);
-    *why = "Use só o endereço, como painel.exemplo.com.";
+    *why = TX_SERVER_ONLY_ADDRESS;
     if (n >= sizeof host || strspn(h, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-:") < n) return false;
     snprintf(host, sizeof host, "%.*s", (int)n, h);
     char *port = strchr(host, ':');
     if (!host[0] || port == host || (port && (!port[1] || strlen(port + 1) > 5 || strspn(port + 1, "0123456789") != strlen(port + 1)))) return false;
     bool home = at_home(host);
     if (!home && !strchr(host, '.')) return false;
-    *why = "Fora da rede de casa o endereço precisa ser https.";
+    *why = TX_SERVER_HTTPS;
     if (plain && !home) return false;
     snprintf(to, sizeof to, "%s://%s", secure || !home ? "https" : "http", host);
   }
-  *why = NULL;
+  *why = TX_NONE;
   pk_port_cloud_lock();
   snprintf(next_base, sizeof next_base, "%s", strcmp(to, base) ? to : "");
   pk_port_cloud_unlock();
@@ -449,9 +452,9 @@ uint32_t pk_cloud_step(void) {
   pk_port_cloud_lock();
   if (cloud.state == PK_CLOUD_OFFLINE) cloud.state = PK_CLOUD_CONNECTING;
   pk_port_cloud_unlock();
-  char why[96] = "";
-  if (!token[0] && !do_register(why, sizeof why)) {
-    set(PK_CLOUD_FAILED, why);
+  pk_note_t why = {0};
+  if (!token[0] && !do_register(&why)) {
+    set(PK_CLOUD_FAILED, &why);
     return RETRY_MS;
   }
   uint32_t next = send_status();
@@ -466,7 +469,7 @@ void pk_cloud_status(pk_cloud_t *out) {
   pk_port_cloud_lock();
   *out = cloud;
   // Without a network the screen says so at once, even while a request still waits at the service.
-  if (!pk_port_online()) out->state = PK_CLOUD_OFFLINE, out->code[0] = out->find_id[0] = out->why[0] = 0;
+  if (!pk_port_online()) out->state = PK_CLOUD_OFFLINE, out->code[0] = out->find_id[0] = 0, out->why.id = 0;
   int64_t left = code_until_us - pk_port_now_us();
   out->code_left_min = left > 0 ? (int)((left + 59999999) / 60000000) : 0;
   pk_port_cloud_unlock();
@@ -520,7 +523,7 @@ void pk_cloud_message_done(const char *id, int choice) {
 void pk_cloud_update_start(void) {
   pk_port_cloud_lock();
   if (cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED)
-    install = true, cloud.update = PK_UPDATE_AVAILABLE, cloud.update_why[0] = 0;
+    install = true, cloud.update = PK_UPDATE_AVAILABLE, cloud.update_why.id = 0;
   pk_port_cloud_unlock();
   pk_port_cloud_wake();
 }
@@ -538,12 +541,13 @@ void pk_cloud_init(const char *default_url, const char *version, const char *boa
     pk_port_kv_get("ota_told", told, sizeof told);
     if (strcmp(told, rb)) {
       snprintf(report_failed, sizeof report_failed, "%s", rb);
-      snprintf(report_why, sizeof report_why, "A versão %s não ligou direito e o gadget voltou para a %s.", rb, version);
+      pk_note(&report_why, TX_UPDATE_TOLD_BACK, rb, version);
     }
   }
   snprintf(own_base, sizeof own_base, "%s", default_url);
   if (!pk_port_kv_get("server", base, sizeof base) || !base[0]) snprintf(base, sizeof base, "%s", default_url);
   if (!pk_port_kv_get("dev_token", token, sizeof token)) token[0] = 0;
+  cloud.known = token[0] != 0;
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
   cloud.state = PK_CLOUD_OFFLINE;
 }

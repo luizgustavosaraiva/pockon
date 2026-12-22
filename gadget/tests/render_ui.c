@@ -1,31 +1,34 @@
 // Renders Pockon's screens on the host, as the gadget would draw them, to PPM files: for checking them against the
 // design previews (design/out/) without a gadget. Every screen is drawn and every flow is driven on the square panel, or
-// on the round one with "round". Usage: render_ui <out dir> [round]
+// on the round one with "round"; in Portuguese, or in the language given. Usage: render_ui <out dir> [square|round] [en]
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "pockon/ui.h"
+#include "pockon/wifi.h"
 
 static pk_setup_phase_t phase = PK_SETUP_WAITING;
 static bool usb;  // on a cable: no dozing, no turning off by itself
-static bool fail;
+static pk_join_t joined = PK_JOIN_OK;  // how the network from the phone went
+static bool typed;
+static int nets = 3, saved_lang;
+static pk_wifi_state_t wifi = PK_WIFI_CONNECTED;
+static pk_note_t wifi_why;
+static bool time_ok = true;
 static pk_cloud_t cloud = {.state = PK_CLOUD_UNPAIRED, .code = "820629", .code_left_min = 9,
                           .host = "pockon.cubo.company"};
 
 static void status(pk_ui_status_t *st) {
-  *st = (pk_ui_status_t){.time_ok = true, .hour = 9, .min = 41, .wday = 6, .mday = 20, .mon = 11, .battery = 80,
-                         .wifi = PK_WIFI_CONNECTED, .ssid = "Rede_da_Sala_5G", .ip = "192.168.0.42", .version = "0.1.0",
-                         .board = "Waveshare ESP32-S3-Touch-LCD-1.54", .saved = 3,
+  *st = (pk_ui_status_t){.time_ok = time_ok, .hour = 9, .min = 41, .wday = 6, .mday = 20, .mon = 11, .battery = 80,
+                         .wifi = wifi, .wifi_why = wifi_why, .ssid = "Rede_da_Sala_5G", .ip = "192.168.0.42", .version = "0.1.0",
+                         .board = "Waveshare ESP32-S3-Touch-LCD-1.54", .saved = nets,
                          .saved_ssid = {"Rede_da_Sala_5G", "Casa_Visitas", "Escritório"},
-                         .setup = {.phase = phase, .ok = !fail, .ap_ssid = "Pockon-AFC4", .ap_pass = "k7m2p9qx",
+                         .setup = {.phase = phase, .ap_ssid = "Pockon-AFC4", .ap_pass = "k7m2p9qx",
                                    .ssid = "Casa_Visitas"}};
   st->cloud = cloud;
   st->usb = usb;
-  snprintf(st->setup.message, sizeof st->setup.message, "%s", fail ? "Não conectou" : "Conectado");
-  snprintf(st->setup.detail, sizeof st->setup.detail, "%s",
-           fail ? "A senha de Casa_Visitas não foi aceita. Tente de novo pela página no celular."
-                : "Casa_Visitas foi salva. Pode fechar a página no celular.");
+  if (phase == PK_SETUP_DONE) pk_setup_result(&st->setup, joined, 8, typed);
 }
 
 // A stand-in for the board's QR encoder: a 29 x 29 pattern with the three finder squares, enough to check layout.
@@ -81,12 +84,18 @@ static void power_off(void) { offs++; }
 static int updates;
 static void update_start(void) { updates++; }
 static int radio = 1;
+static bool setup_open;
+static void wifi_setup(bool on) { setup_open = on; }
 static void wifi_power(bool on) { radio = on; }
 static int saves, saved_bright;
 static void save_setting(const char *key, int v) {
   if (!strcmp(key, "bright")) saves++, saved_bright = v;
+  if (!strcmp(key, "lang")) saved_lang = v;
 }
-static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .wifi_power = wifi_power, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
+static int load_setting(const char *key, int fallback) {
+  return strcmp(key, "lang") || saved_lang < 0 ? fallback : saved_lang;
+}
+static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
                                   .message_done = message_done};
 
@@ -187,9 +196,13 @@ int main(int argc, char **argv) {
   pk_fb_t fb;
   if (argc > 2 && !strcmp(argv[2], "round")) panel = &ROUND;
   pk_fb_init(&fb, px, panel->w, panel->h);
+  if (argc > 3)
+    for (int i = 0; i < PK_LANGS; i++)
+      if (!strcmp(argv[3], pk_language_codes[i])) saved_lang = i;
   pk_ui_init(&HOST, panel, 70, 60, true);
+  EXPECT((int)pk_language() == saved_lang, "the saved language is not in use");
   const char *names[] = {"home", "apps1", "apps2", "settings", "wifi", "brightness", "volume", "about", "power",
-                         "stopwatch", "timer", "pomodoro", "notices", "assistant"};
+                         "stopwatch", "timer", "pomodoro", "notices", "assistant", "language"};
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
     pk_ui_open(names[i], 0);
     draw(&fb, 0);
@@ -206,15 +219,32 @@ int main(int argc, char **argv) {
   draw(&fb, 100), save(&fb, dir, "settings-scrolled"), pk_ui_touch(false, 0, 0, 150);
   pk_ui_open("wifi-add", 0), draw(&fb, 0), save(&fb, dir, "wifi-add");
   phase = PK_SETUP_DONE, draw(&fb, 0), save(&fb, dir, "wifi-add-done");
-  fail = true, draw(&fb, 0), save(&fb, dir, "wifi-add-failed"), fail = false;
+  joined = PK_JOIN_PASSWORD, draw(&fb, 0), save(&fb, dir, "wifi-add-failed");
+  joined = PK_JOIN_SECURITY, draw(&fb, 0), save(&fb, dir, "wifi-add-security");
+  joined = PK_JOIN_ABSENT, typed = true, draw(&fb, 0), save(&fb, dir, "wifi-add-later");
+  joined = PK_JOIN_OK, typed = false;
   pk_ui_open("wifi", 0), draw(&fb, 0), tap(FIRST_NET, 0), draw(&fb, 0);
   save(&fb, dir, "wifi-net");
+  // Without a network: each reason on the Wi-Fi screen, and Home without the time.
+  static const struct { const char *name; pk_wifi_state_t wifi; int nets; pk_join_t how; } REASONS[] = {
+      {"wifi-none", PK_WIFI_NONE, 0, PK_JOIN_OK},          {"wifi-connecting", PK_WIFI_CONNECTING, 1, PK_JOIN_OK},
+      {"wifi-absent", PK_WIFI_FAILED, 1, PK_JOIN_ABSENT},  {"wifi-password", PK_WIFI_FAILED, 1, PK_JOIN_PASSWORD},
+      {"wifi-security", PK_WIFI_FAILED, 1, PK_JOIN_SECURITY}, {"wifi-refused", PK_WIFI_FAILED, 1, PK_JOIN_REFUSED},
+      {"wifi-silent", PK_WIFI_FAILED, 1, PK_JOIN_SILENT}, {"wifi-full", PK_WIFI_CONNECTED, PK_WIFI_MAX, PK_JOIN_OK}};
+  for (size_t i = 0; i < sizeof REASONS / sizeof REASONS[0]; i++) {
+    wifi = REASONS[i].wifi, nets = REASONS[i].nets;
+    pk_join_why(&wifi_why, REASONS[i].how, "Casa_Visitas", 8);
+    pk_ui_open("wifi", 0), draw(&fb, 0), save(&fb, dir, REASONS[i].name);
+  }
+  wifi = PK_WIFI_NONE, time_ok = false, pk_ui_open("home", 0), draw(&fb, 0), save(&fb, dir, "home-no-time");
+  wifi = PK_WIFI_CONNECTED, draw(&fb, 0), save(&fb, dir, "home-setting-clock");
+  time_ok = true, nets = 3, pk_note_plain(&wifi_why, TX_NONE);
   pk_ui_open("cloud", 0), draw(&fb, 0), save(&fb, dir, "cloud-code");
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .name = "Mesa do escritório",
                        .host = "pockon.cubo.company"};
   draw(&fb, 0), save(&fb, dir, "cloud-paired");
   cloud = (pk_cloud_t){.state = PK_CLOUD_FAILED, .host = "pockon.cubo.company",
-                       .why = "pockon.cubo.company não respondeu (tempo esgotado). Tento de novo em 1 minuto."};
+                       .why = {.id = TX_CLOUD_SILENT, .values = "pockon.cubo.company"}};
   draw(&fb, 0), save(&fb, dir, "cloud-failed");
   cloud = (pk_cloud_t){.state = PK_CLOUD_OFFLINE, .host = "pockon.cubo.company"};
   draw(&fb, 0), save(&fb, dir, "cloud-offline");
@@ -237,7 +267,7 @@ int main(int argc, char **argv) {
   cloud.update = PK_UPDATE_RESTARTING;
   draw(&fb, 0), save(&fb, dir, "update-restarting");
   cloud.update = PK_UPDATE_FAILED;
-  snprintf(cloud.update_why, sizeof cloud.update_why, "O arquivo baixado não confere com a versão publicada. Nada foi trocado.");
+  pk_note_plain(&cloud.update_why, TX_UPDATE_MISMATCH);
   draw(&fb, 0), save(&fb, dir, "update-failed");
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .rolled_back = "0.2.0"};
   draw(&fb, 0), save(&fb, dir, "update-rolled-back");
@@ -652,5 +682,70 @@ int main(int argc, char **argv) {
   EXPECT(offs == 0, "turned off before 5 min");
   pk_ui_tick(u + 200 + 301000);
   EXPECT(offs == 1, "turns off by itself on the battery after 5 min");
+
+  // A network that failed, and the screen goes off: the gadget's own network closes, or it would stay off the others.
+  uint32_t f = u + 1000000;
+  usb = true, phase = PK_SETUP_DONE, joined = PK_JOIN_PASSWORD;
+  pk_ui_open("wifi", f), pk_ui_tick(f), pk_ui_open("wifi-add", f += 100), pk_ui_tick(f), draw(&fb, f);
+  EXPECT(setup_open, "adding a network did not open the setup");
+  pk_ui_tick(f += 31000);
+  EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF && !setup_open, "the setup stays open with the screen off");
+  unlock(&fb, f += 1000);
+  ON("wifi");
+  phase = PK_SETUP_WAITING, joined = PK_JOIN_OK;
+  // The language: changed in Settings at once, by touch or by the buttons, staying there; the other row and back.
+  usb = true;  // it does not turn off by itself any more
+  uint32_t l = u + 2000000;
+  int was = pk_language(), row_y[2] = {panel->round ? 170 : 86, panel->round ? 245 : 154};
+  pk_ui_open("language", l), pk_ui_tick(l), draw(&fb, l);
+  pk_ui_touch(true, panel->w / 2, row_y[!was], l += 100), pk_ui_touch(false, 0, 0, l += 50);
+  EXPECT((int)pk_language() == !was && saved_lang == !was, "the language did not change");
+  EXPECT(pk_ui_tick(l += 50), "the new language is not drawn");
+  ON("language");
+  draw(&fb, l), press(PK_KEY_PLUS, 60, l += 200), draw(&fb, l += 100);
+  if (was) press(PK_KEY_PLUS, 60, l += 200), draw(&fb, l += 100);
+  save(&fb, dir, "keys-language");
+  press(PK_KEY_BOOT, 60, l += 200);
+  EXPECT((int)pk_language() == was && saved_lang == was, "BOOT did not pick the row in focus");
+  // Out of the box: it asks before anything else, and nothing leads around it.
+  for (int by_button = 0; by_button < 2; by_button++) {
+    saved_lang = -1, nets = 0, cloud = (pk_cloud_t){.state = PK_CLOUD_OFFLINE};
+    pk_ui_init(&HOST, panel, 70, 60, true);
+    pk_ui_wake(l += 5000), pk_ui_tick(l), draw(&fb, l);
+    ON("language");
+    save(&fb, dir, "first-start");
+    pk_ui_button(PK_BTN_HOME, l += 100), press(PK_KEY_BOOT, 700, l += 1000), press(PK_KEY_PLUS, 700, l += 1000);
+    draw(&fb, l += 800), drag(120, 4, 100, l += 100), drag(120, 236, 150, l += 1000);
+    for (int k = 0; k <= 10; k++) pk_ui_touch(true, panel->w * (k + 1) / 12, panel->h / 5, l + 1000 + k * 15);
+    pk_ui_touch(false, 0, 0, l += 1200);
+    ON("language");
+    pk_ui_button(PK_BTN_BACK, l += 500), pk_ui_tick(l);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "PWR did not turn the screen off");
+    pk_ui_button(PK_BTN_BACK, l += 500), pk_ui_tick(l), draw(&fb, l);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_ON, "PWR did not light the screen");
+    ON("language");  // no lock over it
+    pk_ui_tick(l += 40000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "the question keeps the screen lit");
+    tap(MIDDLE, l += 500), pk_ui_tick(l += 100), draw(&fb, l);
+    ON("language");  // the touch that lit it chose nothing
+    EXPECT(saved_lang == -1, "a language was saved before a person picked it");
+    if (by_button) {
+      press(PK_KEY_PLUS, 60, l += 200), draw(&fb, l += 100), save(&fb, dir, "first-start-keys");
+      press(PK_KEY_BOOT, 60, l += 200);
+    } else {
+      pk_ui_touch(true, panel->w / 2, panel->round ? 288 : 202, l += 200), pk_ui_touch(false, 0, 0, l += 50);
+    }
+    EXPECT(saved_lang == (by_button ? PK_LANG_PT_BR : PK_LANG_EN) && (int)pk_language() == saved_lang,
+           "picked %d on the first start", saved_lang);
+    ON("home");
+  }
+  // From before there was a choice: a network or an account, and no language. It goes on in Portuguese, unasked.
+  for (int account = 0; account < 2; account++) {
+    pk_set_language(PK_LANG_EN);
+    saved_lang = -1, nets = !account, cloud.known = account;
+    pk_ui_init(&HOST, panel, 70, 60, true);
+    ON("home");
+    EXPECT(saved_lang == PK_LANG_PT_BR && pk_language() == PK_LANG_PT_BR, "a gadget in use changed language");
+  }
   return 0;
 }

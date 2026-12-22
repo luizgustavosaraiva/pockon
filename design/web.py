@@ -6,10 +6,11 @@ gadget's screens. It is one self-contained file, with no fonts or scripts from t
 is on the gadget's network and has no internet.
 
 What it shows comes from the gadget (see docs/setup-page.md):
-  GET  /api/setup  -> {"device": {...}, "networks": [...], "sections": [...]}
+  GET  /api/setup  -> {"language": "en", "device": {...}, "networks": [...], "sections": [...]}
   POST /api/setup  <- {"wifi": {"ssid", "password"}, "values": {"<section>.<field>": "..."}}
 Plugins add sections (an agentes.chat plugin adds its server URL); the Wi-Fi part is the core's.
-Open the built file with ?demo to see it with sample data, without a gadget.
+It is in every language (the "page." keys of gadget/translations/): the gadget writes its own in <html lang>.
+Open the built file with ?demo to see it with sample data, without a gadget; ?demo&lang=en in English.
 
 Run: python3 design/web.py"""
 import json, pathlib, shutil, subprocess
@@ -41,17 +42,24 @@ def pixel_text_svg(text, dot, color=None):
             f'shape-rendering="crispEdges" role="img" aria-label="{text}">{"".join(s.parts)}</svg>')
 
 
-def main():
+def page():
+    """The built page (tools/translations.py checks the file is this)."""
     css_vars = "".join(f"--{k}:{v};" for k, v in C.items())
     icon_set = {name: pixel_svg(icons.SYSTEM[name], 3)
                 for name in ("wifi", "lock", "check", "error", "warning", "next", "plus")}
-    page = TEMPLATE.read_text()
-    page = (page.replace("/*TOKENS*/", css_vars)
+    texts = {f.stem: {k[5:]: v for k, v in json.loads(f.read_text()).items() if k.startswith("page.")}
+             for f in sorted((ROOT / "gadget/translations").glob("*.json"))}
+    return (TEMPLATE.read_text().replace("/*TOKENS*/", css_vars)
                 .replace("<!--LOGO-->", pixel_svg(icons.LOGO, 6, cls="logo"))
                 .replace("<!--WORDMARK-->", pixel_text_svg("POCKON", 3))
+                .replace("/*TEXTS*/", json.dumps(texts, ensure_ascii=False))
                 .replace("/*ICONS*/", json.dumps(icon_set)))
-    OUT.write_text(page)
-    print(f"{OUT.relative_to(ROOT)}: {len(page.encode()) / 1024:.1f} KiB")
+
+
+def main():
+    built = page()
+    OUT.write_text(built)
+    print(f"{OUT.relative_to(ROOT)}: {len(built.encode()) / 1024:.1f} KiB")
     chromium = shutil.which("chromium") or shutil.which("google-chrome")
     if not chromium:
         print("no Chromium found: design/preview/setup-page.png was not refreshed")

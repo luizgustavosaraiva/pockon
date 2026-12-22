@@ -612,6 +612,7 @@ void app_main(void) {
   if (e != ESP_OK) printf("UI settings storage unreadable (%s): using defaults\n", esp_err_to_name(e));
   brightness = setting("bright", 70), volume = setting("volume", 60);
   bool touch_sounds = setting("sounds", 1);
+  pk_set_language(setting("lang", PK_LANG_PT_BR));  // before the network and the link, which speak too
   esp_netif_init();
   esp_event_loop_create_default();
 

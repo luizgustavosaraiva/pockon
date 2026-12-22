@@ -37,6 +37,7 @@ bun sim/host.ts --board spotpear-154-muma --server https://pockon.cubo.company
 | `--server` | `http://127.0.0.1:3000`, o serviço rodando no seu computador ([docs do serviço](../docs/service.pt-BR.md)) |
 | `--state` | `~/.pockon-sim/<placa>` |
 | `--port` | `3399` |
+| `--new` | com um `--state` vazio: um gadget fora da caixa, sem Wi-Fi salvo e com o idioma por escolher |
 | `--headless` | sem página, só a API |
 
 `PKSIM_VERSION=0.0.1 sim/build.sh` faz o gadget dizer que roda essa versão (para testar atualizações).
@@ -59,7 +60,7 @@ Rode um simulador por vez para cada placa: dois no mesmo `--state` dividiriam a 
 ## Teste
 
 [`test.ts`](test.ts) roda o simulador contra o **serviço de verdade**, num banco criado para o teste, e passa por
-cada passo que uma pessoa faz: o gadget se registra, mostra um código, o painel liga ele, encontra, e ele para por um
+cada passo que uma pessoa faz: fora da caixa o gadget pergunta o idioma; ele se registra, mostra um código, o painel liga ele, encontra, e ele para por um
 toque, um botão, o Parar do painel e o limite de 2 minutos; sem Wi-Fi a tela diz por quê; ele atualiza a partir de uma release falsa do GitHub,
 recusa um arquivo cujo hash não confere e volta sozinho de uma versão que não liga
 ([atualizações](../docs/updates.pt-BR.md)); removido da conta, ele fica sem dono na hora. O CI roda em todo push.

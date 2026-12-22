@@ -7,6 +7,7 @@
 
 #include "pockon/gfx.h"
 #include "pockon/layout.h"
+#include "pockon/text.h"
 
 typedef enum { PK_WIFI_NONE, PK_WIFI_CONNECTING, PK_WIFI_CONNECTED, PK_WIFI_FAILED, PK_WIFI_OFF } pk_wifi_state_t;
 
@@ -28,7 +29,8 @@ typedef struct {
   bool ok;
   char ap_ssid[33], ap_pass[16];  // the gadget's own network, shown and in the QR
   char ssid[33];                  // the network being tried
-  char message[64], detail[160];  // the result, in words
+  pk_tx_t message;                // the result
+  pk_note_t detail;
 } pk_setup_t;
 
 // The link to the dashboard on the internet (docs/service.md): the gadget registers itself, then, while it belongs to
@@ -67,7 +69,8 @@ typedef struct {
   int code_left_min;   // minutes the code still works
   char owner[33], name[41];
   char host[48];       // the service's address, as people type it
-  char why[96];
+  pk_note_t why;
+  bool known;          // it registered with a service before: not out of the box
   // "Find the gadget" from the dashboard: while `find_id` is set the gadget rings until someone stops it.
   char find_id[40];
   char find_by[33];    // who asked, for the screen
@@ -77,7 +80,7 @@ typedef struct {
   char update_version[24];
   int update_size;      // bytes
   int update_pct;       // while downloading
-  char update_why[128]; // why it failed, in words
+  pk_note_t update_why; // why it failed
   char rolled_back[24]; // a version that did not start well, so the gadget went back to this one
   // Notices and approvals open on this gadget, and the first of them (host->message gives it whole).
   int messages;
@@ -93,7 +96,7 @@ typedef struct {
   pk_wifi_state_t wifi;
   char ssid[33];
   char ip[16];
-  char wifi_why[96];  // why the last try failed, in words
+  pk_note_t wifi_why;  // why the last try failed
   int saved;                   // networks saved, up to PK_WIFI_MAX
   char saved_ssid[5][33];
   pk_setup_t setup;
