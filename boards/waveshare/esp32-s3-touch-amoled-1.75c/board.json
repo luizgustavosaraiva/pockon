@@ -35,8 +35,8 @@
     "model": "QMI8658",
     "i2c_address": "0x6B",
     "axes": [
+      -2,
       1,
-      2,
       3
     ],
     "used_for": []

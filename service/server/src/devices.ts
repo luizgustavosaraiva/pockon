@@ -13,6 +13,7 @@ import { device, user } from "./db/schema";
 import { gadgetOf, sha256 } from "./gadget";
 import { forgetGadgetInKeys, fromGadget, GADGET_MAX, onMessagesChange, openFor } from "./messages";
 import { forgetGadgetInAgents } from "./oauth";
+import { forgetGadgetInPlugins, nextJob, onPluginsChange } from "./plugins";
 import { onReleaseChange, updateFor } from "./releases";
 import { canTalk, onVoiceChange } from "./voice/settings";
 import { talk } from "./voice/talk";
@@ -36,12 +37,20 @@ const FOUND_HOW = ["touch", "button", "timeout"] as const;
 // Status requests waiting for news, by gadget. One process serves the dashboard and the gadgets (docs/service.md).
 const waiting = new Map<string, Set<() => void>>();
 
+// How many times each gadget was woken. News that comes after a request looked, and before it waits, finds nobody
+// waiting: the request sees by this count that it has to look again.
+const wakes = new Map<string, number>();
+
 function wake(id: string) {
+  wakes.set(id, (wakes.get(id) ?? 0) + 1);
   for (const go of waiting.get(id) ?? []) go();
 }
 
 // A notice or an approval for a gadget, or one that left it: its waiting request answers now.
 onMessagesChange(wake);
+
+// A plugin to install or remove.
+onPluginsChange(wake);
 
 // A new release: every waiting gadget answers now, with the update it is offered.
 onReleaseChange(() => {
@@ -140,6 +149,7 @@ gadgetApi.post("/register", async (c) => {
 gadgetApi.post("/status", async (c) => {
   const d = await gadgetOf(c);
   if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+  const woken = wakes.get(d.id);
   const body = Status.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json(words("Estado inválido."), 400);
   const s = body.data;
@@ -199,12 +209,14 @@ gadgetApi.post("/status", async (c) => {
   const asked = (r: typeof fresh) => r.updateState === "requested" && !s.updating;
   const news = (r: typeof fresh) => (findOpen(r) ? r.findId : "") !== (s.ringing ?? "") || asked(r);
   const told = !fresh.ownerId || s.talks === undefined || s.talks === (await canTalk(fresh.ownerId));
-  if (fresh.ownerId && s.wait && !code && told && !news(fresh) && !changed(messages)) {
-    await waitForNews(d.id, s.wait, c.req.raw.signal);
+  let job = await nextJob(fresh);
+  if (fresh.ownerId && s.wait && !code && told && !job && !news(fresh) && !changed(messages)) {
+    if (wakes.get(d.id) === woken) await waitForNews(d.id, s.wait, c.req.raw.signal);
     const [again] = await db.select().from(device).where(eq(device.id, d.id));
     if (!again) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
     fresh = again;
     messages = fresh.ownerId ? await openFor(d.id) : [];
+    job = await nextJob(fresh);
   }
   const owner = fresh.ownerId
     ? (await db.select({ name: user.name }).from(user).where(eq(user.id, fresh.ownerId)))[0]?.name
@@ -216,6 +228,7 @@ gadgetApi.post("/status", async (c) => {
     ...(fresh.ownerId && findOpen(fresh) ? { find: { id: fresh.findId, by: fresh.findBy } } : {}),
     ...offer(fresh, s.version, asked(fresh)),
     ...(fresh.ownerId ? { messages: messages.slice(0, GADGET_MAX), voice: await canTalk(fresh.ownerId) } : {}),
+    ...(job ? { plugin: job } : {}),
     statusEvery: STATUS_EVERY_S,
   });
 });
@@ -383,7 +396,7 @@ dashboardApi.delete("/:id", async (c) => {
     .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, c.get("user")!.id)))
     .returning({ id: device.id });
   if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
-  await Promise.all([forgetGadgetInKeys(c.get("user")!.id, d.id), forgetGadgetInAgents(c.get("user")!.id, d.id)]);
+  await Promise.all([forgetGadgetInKeys(c.get("user")!.id, d.id), forgetGadgetInAgents(c.get("user")!.id, d.id), forgetGadgetInPlugins(d.id)]);
   wake(d.id);  // a waiting request answers at once: the gadget learns it has no owner
   return c.json({ ok: true });
 });

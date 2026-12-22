@@ -84,6 +84,11 @@ typedef struct {
   int update_pct;       // while downloading
   pk_note_t update_why; // why it failed
   char rolled_back[24]; // a version that did not start well, so the gadget went back to this one
+  // A plugin the dashboard asked to install or remove (docs/plugins.md): what is going on, once for each `job_n`.
+  enum { PK_JOB_NONE, PK_JOB_INSTALLING, PK_JOB_INSTALLED, PK_JOB_REMOVED, PK_JOB_FAILED } job;
+  uint32_t job_n;
+  char job_name[40];
+  pk_note_t job_why;    // FAILED
   // Notices and approvals open on this gadget, and the first of them (host->message gives it whole).
   int messages;
   char message_head[40];

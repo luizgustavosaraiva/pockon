@@ -942,12 +942,24 @@ int main(int argc, char **argv) {
   fclose(art);
   static const char EN[] = "name\0Dice\0title\0DICE\0roll\0Roll", PT[] = "name\0Dado\0title\0DADO\0roll\0Jogar";
   const t_part_t dice[] = {{PK_PART_CODE, "", "dice", 4}, {PK_PART_TEXT, "en", EN, sizeof EN}, {PK_PART_TEXT, "pt-BR", PT, sizeof PT},
-                           {PK_PART_ICON, "", icon, 256}};
+                           {PK_PART_ICON, "", icon, 256}, {PK_PART_PERMISSION, "home:replace", "", 0},
+                           {PK_PART_PERMISSION, "settings:add", "", 0}};
   const t_part_t weather[] = {{PK_PART_CODE, "", "other", 5}, {PK_PART_ICON, "", icon, 256}};
   t_code = PLUGINS, saved_lang = lang, nets = 1, l += 100000;
   memset(area, 0xFF, sizeof area);
-  t_seal(t_put(0, "dice", "?", dice, 4)), t_seal(t_put(PK_PACKAGE_STEP, "weather", "Clima", weather, 2));
+  t_sign(t_put(0, "dice", "?", dice, 6)), t_seal(t_put(PK_PACKAGE_STEP, "weather", "Clima", weather, 2));
 #define AT(ms) (l += (ms), clock_us = l * 1000LL, pk_ui_wake(l), pk_ui_tick(l), draw(&fb, l))
+  // Both ask first, one after the other; allowed, they are with the apps.
+  saved_apps = 1, pk_ui_init(&HOST, panel, 70, 60, true), AT(100);
+  ON("plugin-ask");
+  save(&fb, dir, "plugin-ask"), tap(LEFT_BTN, l), AT(100);
+  EXPECT(pk_plugins_count() == 1, "refused, and still here");
+  t_sign(t_put(0, "dice", "?", dice, 6)), memset(kv, 0, sizeof kv), pk_ui_init(&HOST, panel, 70, 60, true), AT(100);
+  tap(RIGHT_BTN, l);
+  ON("plugin");
+  AT(100);
+  ON("plugin-ask");  // the next one
+  save(&fb, dir, "plugin-ask-unsigned"), tap(RIGHT_BTN, l), AT(100);
   static const char *const STYLE[] = {"endless", "grid", "list"};
   for (saved_apps = 0; saved_apps < 3; saved_apps++) {
     pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("apps", l), AT(100);
@@ -990,37 +1002,66 @@ int main(int argc, char **argv) {
   touch_at(panel->w / 2, first_y, l), AT(100);
   ON("plugin");
   save(&fb, dir, "plugin-on");
-  tap(RIGHT_BTN, l), AT(100), save(&fb, dir, "plugin-off");
+#define ROW(n) panel->w / 2, panel->round ? 240 + 80 * (n) : 135 + 66 * (n)
   pk_plugin_info_t info;
+  touch_at(ROW(0), l), AT(100), save(&fb, dir, "plugin-off");
   EXPECT(pk_plugins_get(0, &info) && info.state == PK_PLUGIN_OFF, "it is not off");
-  tap(RIGHT_BTN, l), AT(100);
+  touch_at(ROW(0), l), AT(100);
   EXPECT(pk_plugins_get(0, &info) && info.state == PK_PLUGIN_ON, "it is not on again");
-  tap(LEFT_BTN, l), AT(100);
+  // In the place of Home, with its button working there, and back.
+  touch_at(ROW(1), l), AT(100);
+  EXPECT(pk_plugins_home() == 0, "it is not Home");
+  save(&fb, dir, "plugin-is-home"), pk_ui_open("home", l), AT(100), save(&fb, dir, "home-plugin");
+  tap(OK_BTN, l), AT(100);
+  EXPECT(turns, "its button does nothing on Home");
+  for (int i = 0; i < 100 && turns; i++) AT(20);
+  pk_ui_open("plugins", l), AT(100), touch_at(panel->w / 2, first_y, l), AT(100), touch_at(ROW(1), l), AT(100);
+  EXPECT(pk_plugins_home() == -1, "Home did not come back");
+  // The rest of its rows, scrolled: what it may use, its settings, and removing it.
+  for (int i = 0; i < 4; i++) drag(120, 180, 60, l), AT(500);
+  save(&fb, dir, "plugin-end");
+  int last = panel->round ? 336 : 193;
+  touch_at(panel->w / 2, last - (panel->round ? 160 : 132), l), AT(100);
+  ON("plugin-permissions");
+  save(&fb, dir, "plugin-permissions"), pk_ui_button(PK_BTN_BACK, l), AT(100);
+  touch_at(panel->w / 2, last - (panel->round ? 80 : 66), l), AT(100);
+  ON("plugin-app");
+  pk_ui_button(PK_BTN_BACK, l), AT(100);
+  EXPECT(pk_plugins_get(0, &info) && !info.loaded, "closed, and still in the memory");
+  touch_at(panel->w / 2, last, l), AT(100);
   ON("plugin-remove");
   save(&fb, dir, "plugin-remove");
   tap(LEFT_BTN, l), AT(100);
   ON("plugin");
   EXPECT(pk_plugins_count() == 2, "Cancelar removed it");
+  pk_ui_open("memory", l), AT(100), save(&fb, dir, "memory");
   // It hangs: the gadget starts again on its screen, with what to do. What each state says fits too.
-  pk_ui_open("home", l), AT(100), hangs = true;
+  pk_ui_open("home", l), AT(100), pk_plugins_open(0), hangs = true;
   pk_plugins_send(0, (pk_event_t){.kind = PK_EV_DRAW});
   EXPECT(restarted, "a plugin that hung did not restart the gadget");
   pk_ui_init(&HOST, panel, 70, 60, true), AT(100);
   ON("plugin");
   save(&fb, dir, "plugin-hung");
   pk_package_t *head = (pk_package_t *)area;
+#define NOT_NOW for (int k = 0; k < 2; k++) if (!strcmp(pk_ui_screen_name(), "plugin-ask")) pk_ui_button(PK_BTN_BACK, l), AT(100)
   static const char *const WHY[] = {"new", "chip", "damaged"};
   for (int i = 0; i < 3; i++) {
     memset(kv, 0, sizeof kv);
     head->api_minor = i == 0 ? PK_API_MINOR + 1 : 0, head->chip = i == 1 ? PK_CHIP_ESP32S3 : PK_CHIP_HOST;
     if (i == 2) area[head->size - 16] ^= 1;
     t_seal(head), pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("plugins", l), AT(100);
+    NOT_NOW;
     if (!i) save(&fb, dir, "plugins-failed");
-    touch_at(panel->w / 2, first_y, l), AT(100);
+    touch_at(panel->w / 2, first_y, l);
+    if (i == 2) AT(100), tap(RIGHT_BTN, l);
+    AT(100);
+    ON("plugin");
     char name[32];
     snprintf(name, sizeof name, "plugin-%s", WHY[i]), save(&fb, dir, name);
   }
-  tap(LEFT_BTN, l), AT(100), tap(RIGHT_BTN, l), AT(100);
+  for (int i = 0; i < 4; i++) drag(120, 180, 60, l), AT(500);
+  touch_at(panel->w / 2, last, l), AT(100), tap(RIGHT_BTN, l), AT(100);
+  NOT_NOW;
   ON("plugins");
   EXPECT(pk_plugins_count() == 1 && pk_plugins_get(0, &info) && !strcmp(info.id, "weather"), "the wrong one is gone");
   return 0;

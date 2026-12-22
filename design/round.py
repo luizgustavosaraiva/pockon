@@ -8,7 +8,7 @@ Run: python3 design/round.py. Output in design/out/round/, design/export/round/ 
 import math, pathlib, shutil, subprocess
 
 import icons, pixfont
-from build import (APPS, APP_STYLES, C, DICE, EXPORT, OUT, PREVIEW, REPLY, app_art, app_tile, back_mark, bars, big_time, button, card, die,
+from build import (APPS, MEMORY, NIVEL, can, level_dial, FACE, agent_row, APP_STYLES, C, DICE, EXPORT, OUT, PREVIEW, REPLY, app_art, app_tile, back_mark, bars, big_time, button, card, die,
                    honeycomb, language_row, page_dots, qr, qr_modules,
                    ring, row, scrollbar, segments, title_bar, toast)
 from draw import Svg
@@ -408,6 +408,18 @@ def scr_talk_setup():
     return s
 
 
+def bars_list(s, items):
+    y, h = p(80), p(72)
+    x, w = L.span(y, y + 3 * h, p(10))  # one width for all, so the bars compare
+    for name, used, note, color in items:
+        s.text(name, x, y + p(18), F(17), C["paper"], 600)
+        s.ptext(f"{used}%", x + w, y + p(4), D(2), C["paper"], "end")
+        segments(s, x, y + p(28), w, 20, round(used / 5), color, p(12), D(2))
+        s.text(note, x, y + p(58), F(14), C["silver"], 500)
+        y += h + p(6)
+    return s
+
+
 def scr_plugins():
     return rows_list("PLUGINS", [dict(label="Dado", icon="plugin", value="Ligado"),
                                  dict(label="Clima", icon="plugin", value="Desligado"),
@@ -419,7 +431,7 @@ def scr_plugins_none():
     title_bar(s, "PLUGINS")
     art(s, "plugin", p(90), D(6), C["yellow"])
     mid(s, "Nenhum plugin", p(178), 22, C["paper"], 650)
-    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "cabo USB."]):
+    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "painel."]):
         mid(s, line, p(208) + i * p(22), 16, C["silver"])
     return s
 
@@ -436,16 +448,74 @@ def plugin_head(s, name, version, lines, color=C["silver"]):
 
 def scr_plugin():
     s = screen()
-    plugin_head(s, "Dado", "1.0.0", ["Ligado. Está nos apps."])
-    pair(s, "Remover", "Desligar", "secondary")
+    title_bar(s, "PLUGIN")
+    s.pixels(DICE, L.cx - 8 * D(3), p(74), D(3))
+    mid(s, "Dado", p(142), 19, C["paper"], 650)
+    mid(s, "1.0.0 · 8 KB", p(161), 14, C["silver"])
+    for y, it in ((p(172), dict(label="Ligado", icon="power", on=True)), (p(240), dict(label="Tela inicial", icon="home", on=False))):
+        x, w = L.span(y, y + p(62), p(8))
+        row(s, y, x=x, w=w, **it)
+    scrollbar(s, 0, 0, 0, 3, 6)
     return s
+
+
+def scr_plugin_2():
+    return rows_list("PLUGIN", [dict(label="Permissões", icon="shield", value="2"), dict(label="Ajustes dele", icon="settings"),
+                                dict(label="Remover", icon="trash", chevron=False)], 3, 6)
 
 
 def scr_plugin_failed():
     s = screen()
-    plugin_head(s, "Dado", "1.0.0", ["Travou e foi desligado. Ligue de", "novo ou instale outra versão."], C["orange"])
-    pair(s, "Remover", "Ligar")
+    title_bar(s, "PLUGIN")
+    s.pixels(DICE, L.cx - 8 * D(3), p(74), D(3))
+    mid(s, "Dado", p(142), 19, C["paper"], 650)
+    mid(s, "1.0.0 · 8 KB", p(161), 14, C["silver"])
+    for i, line in enumerate(["Travou e foi desligado. Ligue de", "novo ou instale outra versão."]):
+        mid(s, line, p(188) + i * p(20), 15, C["orange"])
+    y = p(228)
+    x, w = L.span(y, y + p(62), p(8))
+    row(s, y, "Desligado", "power", on=False, x=x, w=w)
+    scrollbar(s, 0, 0, 0, 3, 6)
     return s
+
+
+def permissions_head(s, note, color):
+    title_bar(s, "PERMITIR?", back=False)
+    s.pixels(NIVEL, L.cx - 8 * D(3), p(70), D(3))
+    mid(s, "Nível", p(138), 19, C["paper"], 650)
+    mid(s, note, p(157), 14, color)
+
+
+def scr_permissions():
+    s = screen()
+    permissions_head(s, "Assinado pelo Pockon", C["silver"])
+    for i, (icon, words) in enumerate((("motion", "Sentir o movimento"), ("bell", "Mostrar avisos"), ("home", "Ser a tela inicial"))):
+        can(s, L.cx - p(88), p(188) + i * p(26), icon, words, D(2))
+    pair(s, "Recusar", "Permitir")
+    return s
+
+
+def scr_permissions_unsigned():
+    s = screen()
+    permissions_head(s, "Sem assinatura", C["orange"])
+    for i, line in enumerate(["Não dá para saber quem fez.", "Só permita se foi você ou", "alguém em quem confia."]):
+        mid(s, line, p(188) + i * p(22), 16, C["orange"])
+    pair(s, "Recusar", "Permitir", "danger")
+    return s
+
+
+def scr_level():
+    s = screen()
+    title_bar(s, "NÍVEL")
+    level_dial(s, L.cx - p(94), p(76), p(188), 5, -3, C["paper"])
+    s.ptext("4.2°", L.cx, p(276), D(4), C["paper"], "middle")
+    return s
+
+
+def scr_memory():
+    s = screen()
+    title_bar(s, "MEMÓRIA")
+    return bars_list(s, [(n, u, t, C[c]) for n, u, t, c in MEMORY])
 
 
 def scr_plugin_remove():
@@ -467,6 +537,40 @@ def scr_plugin_app():
     return s
 
 
+def scr_agent():
+    s = screen()
+    title_bar(s, "AGENTES")
+    y = p(74) + (p(256) - p(74) - p(118)) // 2
+    s.pixels(FACE, L.cx - 4 * D(5), y, D(5), C["paper"])
+    mid(s, "Lodi", y + p(66), 22, C["paper"], 650)
+    mid(s, "Braço direito", y + p(86), 14, C["silver"])
+    mid(s, "Responde ao segurar para falar", y + p(110), 14, C["yellow"])
+    one(s, "Trocar")
+    return s
+
+
+def scr_agent_list():
+    s = screen()
+    title_bar(s, "QUEM RESPONDE")
+    for i, (name, role) in enumerate([("Pockon", "O assistente do Pockon"), ("Lodi", "Braço direito")]):
+        y = p(74) + p(24) + i * p(67)
+        x, w = L.span(y, y + L.touch)
+        agent_row(s, x, y, w, L.touch, name, role, i == 1, F(14), F(16))
+    button(s, L.cx - p(80), p(256), p(160), "Mais", "secondary")
+    return s
+
+
+def scr_agent_off():
+    s = screen()
+    title_bar(s, "AGENTES")
+    y = p(74) + (p(256) - p(74)) // 3
+    mid(s, "Falta conectar", y, 22, C["paper"], 650)
+    for i, line in enumerate(["No painel, abra agentes.chat e aperte", "Conectar."]):
+        mid(s, line, y + p(24) + p(20) * i, 16, C["silver"])
+    one(s, "Tentar de novo")
+    return s
+
+
 def scr_power():
     s = screen()
     title_bar(s, "DESLIGAR?", back=False)
@@ -482,15 +586,7 @@ def scr_limits():
     title_bar(s, "LIMITES")
     items = [("Claude Code", 72, "Renova às 14:00", C["orange"]), ("Codex", 35, "Renova amanhã às 09:00", C["yellow"]),
              ("Gemini", 92, "Renova em 40 min", C["red"])]
-    y, h = p(80), p(72)
-    x, w = L.span(y, y + 3 * h, p(10))  # one width for all, so the bars compare
-    for name, used, note, color in items:
-        s.text(name, x, y + p(18), F(17), C["paper"], 600)
-        s.ptext(f"{used}%", x + w, y + p(4), D(2), C["paper"], "end")
-        segments(s, x, y + p(28), w, 20, round(used / 5), color, p(12), D(2))
-        s.text(note, x, y + p(58), F(14), C["silver"], 500)
-        y += h + p(6)
-    return s
+    return bars_list(s, items)
 
 
 def scr_toast():
@@ -508,6 +604,9 @@ SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("02b-apps-grid", scr_a
            ("12e-talk-failed", scr_talk_failed), ("12f-talk-setup", scr_talk_setup),
            ("21-plugins", scr_plugins), ("21a-plugins-none", scr_plugins_none), ("21b-plugin", scr_plugin),
            ("21c-plugin-failed", scr_plugin_failed), ("21d-plugin-remove", scr_plugin_remove), ("21e-plugin-app", scr_plugin_app),
+           ("21f-plugin-2", scr_plugin_2), ("21g-permissions", scr_permissions),
+           ("21h-permissions-unsigned", scr_permissions_unsigned), ("21i-level", scr_level), ("23-memory", scr_memory),
+           ("22-agent", scr_agent), ("22a-agent-list", scr_agent_list), ("22b-agent-off", scr_agent_off),
            ("13-power", scr_power), ("14-toast", scr_toast), ("15-update-found", scr_update_found),
            ("16-updating", scr_updating), ("17-limits", scr_limits), ("18-screen-time", scr_screen_time),
            ("19-auto-off", scr_auto_off), ("20-language", scr_language), ("20b-first-start", scr_first_start),

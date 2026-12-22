@@ -1,7 +1,7 @@
 // The API the Pockon core offers to plugins (docs/core-api.md). Version 0: it may still change without notice.
 //
 // A plugin is native code for the chip, built outside the firmware (tools/plugin.py), kept in its own part of the
-// flash and loaded into the external memory when the gadget starts. It includes only this file and the small part of
+// flash and loaded into the external memory when the person opens it. It includes only this file and the small part of
 // the C library that the core lends it (pockon/plugin_lent.h). Everything else goes through pk_api_t.
 //
 // A plugin runs only inside on_event, one event at a time, and must return fast: 33 ms to draw, 20 ms for the rest.
@@ -12,13 +12,13 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 3  // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 5  // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
 typedef enum {
-  PK_EV_START = 1,  // loaded: the gadget started, or the person turned the plugin on
-  PK_EV_STOP,       // about to be unloaded, or the gadget turns off: the last chance to save
+  PK_EV_START = 1,  // loaded: the person opened it, or something came for it
+  PK_EV_STOP,       // about to be unloaded, soon after its last screen left: the last chance to save
   PK_EV_OPEN,       // one of its screens came up (`screen`: 0 from the apps, others from push)
   PK_EV_CLOSE,      // and left
   PK_EV_DRAW,       // draw `screen` whole, on black. It may come several times for one picture (a big panel is drawn in
@@ -27,15 +27,23 @@ typedef enum {
   PK_EV_TAP,        // a tap at x, y, where there is no button or area
   PK_EV_TIMER,      // the timer `id`
   PK_EV_LANGUAGE,   // the gadget changed its language
+  PK_EV_ANSWER,     // to `ask`: `data`, `len`. `id` 0; else it did not work, and `data` is why, in words to show
+  PK_EV_MESSAGE,    // its platform sent something (messages:receive): `data`, `len`. It comes with the plugin closed too
 } pk_event_kind_t;
 
 typedef struct {
   pk_event_kind_t kind;
-  uint16_t id;      // PK_EV_ACTION, PK_EV_TIMER
+  uint16_t id;      // PK_EV_ACTION, PK_EV_TIMER, PK_EV_ANSWER
   uint16_t screen;  // PK_EV_OPEN, PK_EV_CLOSE, PK_EV_DRAW, PK_EV_ACTION, PK_EV_TAP
   int16_t x, y;     // PK_EV_TAP
   int64_t now_ms;   // since the gadget started
+  const char *data; // PK_EV_ANSWER, PK_EV_MESSAGE: only during the event, with a zero after it that `len` does not count
+  size_t len;
 } pk_event_t;
+
+// Screens the core opens, when the person allowed them; the plugin draws them as any other of its own.
+#define PK_SCREEN_HOME 0xFF00      // home:replace, and the person chose it: in the place of Home
+#define PK_SCREEN_SETTINGS 0xFF01  // settings:add: a row with the plugin's name in Settings
 
 // ---------------------------------------------------------------- the screen
 // Everything is in units: a 240 x 240 screen of 1.54 inches has 240 of them, and one with more pixels or another size
@@ -62,6 +70,10 @@ typedef enum { PK_BUTTON_MAIN, PK_BUTTON_PLAIN, PK_BUTTON_DANGER, PK_BUTTON_OFF 
 typedef enum { PK_PLACE_ONE, PK_PLACE_LEFT, PK_PLACE_RIGHT } pk_place_t;  // at the bottom: alone, or two side by side
 
 typedef enum { PK_CUE_CLICK, PK_CUE_DONE, PK_CUE_NOTICE } pk_cue_t;
+
+// Gravity and movement, in thousandths of g, as the person sees the screen: x to the right, y down, z into the glass.
+// A gadget flat on a table, screen up, has z near 1000; held upright, y.
+typedef struct { int16_t x, y, z; } pk_motion_t;
 
 typedef struct { uint8_t hour, min, sec, weekday, day, month; } pk_clock_t;  // weekday 0 = Sunday, month 0 = January
 
@@ -131,6 +143,17 @@ typedef struct {
   // nobody offers it; ask every time, never keep it: whoever offers it may be turned off.
   bool (*provide)(const char *name, uint16_t version, const void *functions);
   const void *(*capability)(const char *name, uint16_t version);
+
+  // Since 0.4. Asks the plugin's other half on the Pockon service (docs/core-api.md): up to 1024 bytes there, up to 4096
+  // back, in a PK_EV_ANSWER, seconds later on a bad network. One at a time in the whole gadget: false while another is on
+  // its way (try again with a timer), and it waits for the end of a talk.
+  // It takes messages:send.
+  bool (*ask)(const void *data, size_t len);
+
+  // Since 0.5. Each one works only with its permission allowed (docs/plugin-package.md); without it, false.
+  bool (*allowed)(const char *permission);           // "motion:read"
+  bool (*motion)(pk_motion_t *out);                  // motion:read. False too when this gadget has no sensor
+  bool (*notice)(const char *title, const char *text);  // notices:show: like the ones from the service, with its sound
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

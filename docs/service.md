@@ -78,6 +78,30 @@ service's memory: the service runs as one process (more than one would need a sh
 | `POST /api/devices/:id/find` | `{"device"}` with `find: {"ringing": true, "since"}`; `409 OFFLINE` when offline |
 | `DELETE /api/devices/:id/find` | `{"device"}` with `find: {"ringing": false, "endedHow": "dashboard", "endedAt"}` |
 
+## Plugins
+
+What each step is for is in [Plugins](plugins.md#installing-from-the-dashboard). A status answer may bring one thing to do:
+`"plugin": {"id", "do": "install", "plugin", "name", "size", "sha256", "allowed"}`, or `"do": "remove"`. It comes again until
+the gadget says how it went, so a restart in the middle loses nothing.
+
+| Call (gadget, with its token) | What it does |
+|---|---|
+| `POST /api/device/plugins` | The plugins it has, the free room, the chip and the API's version, whenever that changes. With `"done": {"id", "ok", "why"?}` after something asked |
+| `GET /api/device/plugins/:id` | The package of something it was asked to install; any other is a 404 |
+
+| Call (dashboard, with a session) | What it does |
+|---|---|
+| `GET /api/plugins` | The packages known, and each gadget's plugins and requests. The calls below answer the same |
+| `POST /api/plugins` (the file) | Adds a package of one's own, or its new version; `400 NOT_A_PACKAGE`, `413 TOO_BIG` |
+| `DELETE /api/plugins/:id` | Takes one's own package out of the dashboard; gadgets keep it |
+| `POST /api/plugins/:id/install` `{"gadgets": [ids]}` | Asks for it; `409 DOES_NOT_FIT` says why it can't go there |
+| `DELETE /api/plugins/on/:gadget/:plugin` | Asks the gadget to remove it |
+| `DELETE /api/plugins/jobs/:gadget/:plugin` | Gives up a request, or dismisses one that failed |
+
+The packages that come with the service are in [`service/server/library`](../service/server/library), each signed by the
+project. A new version of one is built and signed by hand, by who has the key:
+`python tools/plugin.py build plugins/level --key <the key>.pem -o service/server/library/level-1.0.0.pockon`.
+
 ## How it is made
 
 | Part | What | Where |
@@ -141,6 +165,7 @@ the new file in `server/drizzle/`. The server applies pending migrations when it
 | `BETTER_AUTH_SECRET` | in production | Signs sessions and encrypts the [voice](voice.md) keys. Make one with `openssl rand -base64 32`; keep it secret, and the same. |
 | `SETUP_CODE` | in production | Asked for when the owner's account is made. Any text, e.g. `openssl rand -hex 6`. Unused once the owner exists. |
 | `PORT` | no | Default 3000. |
+| `LIBRARY_DIR` | no | The plugins that come with the service. The container sets it. |
 | `RELEASES_API` | no | Where releases are read: a GitHub repository's API address. Default this project's. |
 | `RELEASES_EVERY_S` | no | How often, in seconds. Default 600. |
 

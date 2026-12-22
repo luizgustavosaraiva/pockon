@@ -1,5 +1,5 @@
 """tools/plugin.py: what it refuses to build, the package it writes, and where it puts one in the plugin area."""
-import json, shutil, struct, sys, tempfile, unittest, zlib
+import json, shutil, struct, subprocess, sys, tempfile, unittest, zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -8,8 +8,8 @@ import plugin  # noqa: E402
 DICE = plugin.ROOT / "plugins/dice"
 
 
-def package(name, size=4000, version="1.0.0", chip="host"):
-    return plugin.pack({"id": name, "version": version, "name": name}, chip, [(plugin.CODE, "", b"x" * size)])
+def package(name, size=3000, version="1.0.0", chip="host"):
+    return plugin.pack({"id": name, "version": version, "name": name, "author": "Test"}, chip, [(plugin.CODE, "", b"x" * size)])
 
 
 class Build(unittest.TestCase):
@@ -32,16 +32,38 @@ class Build(unittest.TestCase):
         (self.folder / "assets").mkdir()
         (self.folder / "assets/a.bin").write_bytes(b"12345")
         data = plugin.build(self.folder, "host").read_bytes()
-        self.assertEqual(plugin.read_head(data), ("dice", "1.0.0", len(data)))
-        head = list(struct.unpack(plugin.HEAD, data[:96]))
+        self.assertEqual(plugin.read_head(data), ("dice", json.loads((DICE / "manifest.json").read_text())["version"], len(data)))
+        head = list(struct.unpack(plugin.HEAD, data[:128]))
         crc, head[4] = head[4], 0
-        table = data[96:96 + 44 * head[2]]
+        table = data[128:128 + 44 * head[2]]
         self.assertEqual(crc, zlib.crc32(struct.pack(plugin.HEAD, *head) + table))
         parts = [struct.unpack_from(plugin.PART, table, i * 44) for i in range(head[2])]
         self.assertEqual([p[0] for p in parts], [plugin.CODE, plugin.TEXT, plugin.TEXT, plugin.ICON, plugin.ASSET])
         for _, _, at, size, part_crc in parts:
             self.assertEqual((at % 16, zlib.crc32(data[at:at + size])), (0, part_crc))
         self.assertEqual(data[parts[4][2]:][:5], b"12345")
+
+    def test_permissions(self):
+        self.change("manifest.json", permissions=["motion:read", "home:replace"])
+        data = plugin.build(self.folder, "host").read_bytes()
+        head = struct.unpack_from(plugin.HEAD, data)
+        parts = [struct.unpack_from(plugin.PART, data, 128 + i * 44) for i in range(head[2])]
+        self.assertEqual([p[1].rstrip(b"\0") for p in parts if p[0] == plugin.PERMISSION], [b"motion:read", b"home:replace"])
+        self.change("manifest.json", permissions=["teleport:use"])
+        self.refused("teleport")
+        self.change("manifest.json", permissions=["motion:read", "motion:read"])
+        self.refused("once")
+        self.change("manifest.json", permissions=[], author=None)
+        self.refused("author")
+
+    def test_no_head_inside(self):
+        (self.folder / "assets").mkdir()
+        (self.folder / "assets/a.bin").write_bytes(struct.pack("<I", plugin.MAGIC) * 4096)
+        self.refused("looks like a package")
+
+    def test_schema_and_core_list_the_same_permissions(self):
+        schema = json.loads((plugin.ROOT / "schemas/manifest.schema.json").read_text())
+        self.assertEqual(schema["properties"]["permissions"]["items"]["enum"], plugin.permissions())
 
     def test_refuses(self):
         self.change("manifest.json", id="Dice!")
@@ -62,6 +84,27 @@ class Build(unittest.TestCase):
         self.refused("icon")
 
 
+class Sign(unittest.TestCase):
+    def test_the_project_s(self):
+        data = (plugin.ROOT / "gadget/tests/signed.pockon").read_bytes()
+        self.assertTrue(plugin.signed(data))
+        self.assertFalse(plugin.signed(data[:300] + bytes([data[300] ^ 1]) + data[301:]))
+        self.assertFalse(plugin.signed(package("a")))
+
+    def test_another_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            key = f"{tmp}/k.pem"
+            run = lambda *a: subprocess.run(["openssl", *a], check=True, capture_output=True).stdout
+            run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key)
+            public = run("ec", "-in", key, "-pubout", "-outform", "DER")[-64:]
+            for size in range(100, 140):  # r and s come in every length
+                data = plugin.sign(package("a", size), key)
+                self.assertTrue(plugin.signed(data, public))
+                self.assertFalse(plugin.signed(data))
+            self.assertTrue(plugin.signed(plugin.sign(data, key), public))  # again: the one before is replaced
+            self.assertEqual(plugin.read_head(data), ("a", "1.0.0", len(data)))
+
+
 class Install(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -74,7 +117,7 @@ class Install(unittest.TestCase):
 
     def test_places(self):
         plugin.install(self.area, package("a"))
-        plugin.install(self.area, package("b", 70000))  # two steps
+        plugin.install(self.area, package("b", 5000))  # two steps
         plugin.install(self.area, package("c"))
         self.assertEqual(self.have(), [(0, "a", "1.0.0"), (1, "b", "1.0.0"), (3, "c", "1.0.0")])
         plugin.install(self.area, package("a", version="1.1.0"))  # next to the old one, which leaves after
@@ -86,12 +129,18 @@ class Install(unittest.TestCase):
         for data, words in (b"nothing", "package"), (package("a", chip="esp32s3"), "chip"), (package("a", 0x6E0000), "room|package"):
             with self.assertRaisesRegex(plugin.Refused, words):
                 plugin.install(self.area, data)
-        for i in range(8):
+        for i in range(40):  # as many as fit
             plugin.install(self.area, package(f"p{i}"))
-        with self.assertRaisesRegex(plugin.Refused, "8 plugins"):
-            plugin.install(self.area, package("p8"))
-        plugin.install(self.area, package("p0", version="2.0.0"))  # an update is always taken
-        self.assertEqual(len(self.have()), 8)
+        self.assertEqual(len(self.have()), 40)
+        with self.assertRaisesRegex(plugin.Refused, "KB are free"):
+            plugin.install(self.area, package("big", 0x6E0000 - 39 * plugin.STEP))
+        self.assertEqual(len(self.have()), 40)
+
+    def test_one_that_takes_it_all(self):
+        big = 0x6E0000 - 2 * plugin.STEP
+        plugin.install(self.area, package("a", big))
+        plugin.install(self.area, package("a", big, version="2.0.0"))  # the one before leaves first
+        self.assertEqual(self.have(), [(0, "a", "2.0.0")])
 
 
 if __name__ == "__main__":

@@ -30,7 +30,6 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 19 | Where the service runs | Self-hosted first; a managed server of ours later. | 2026-12-19 |
 | 20 | Reaching the service | HTTPS with any free domain; home networks (certificate fingerprint) and third-party tunnels are allowed. | 2026-12-19 |
 | 21 | Protocol | Today's protocol, with a version; heavy data in binary frames. | 2026-12-19 |
-| 22 | Where clients live | In our repository, one folder per client. | 2026-12-19 |
 | 23 | Which clients | Only open platforms. agentes.chat first, then the generic API and MCP, then tucano.sh, then OpenBot if its license allows. | 2026-12-19 |
 | 24 | agentes.chat client | Works with the official agentes.chat as it is; whatever is missing becomes a small pull request. | 2026-12-19 |
 | 25 | Choosing a client | On the install page together with the core, or later on the gadget over Wi-Fi. The package comes from our repository or from the platform, each one a backup for the other. | 2026-12-19 |
@@ -64,6 +63,20 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 53 | Voice is Opus at 24 kHz and 24 kbit/s | Compared with AAC, MP3, Speex and ADPCM: nothing else came close in the same 2.5 KB a second. The Charm's loss came from 16 kHz, not from the codec. In fixed point on the gadget. See [Voice](voice.md#the-codec). | 2026-12-21 |
 | 54 | How plugins are loaded | A plugin's package stays in a flash area of its own and is read there; only its code goes to the external memory, by Espressif's ELF loader, when the gadget turns on. No file system, no index, no internal RAM. See [Plugins](plugins.md). | 2026-12-22 |
 | 55 | A plugin sees only what the core lends | One header and a short list of C functions; the tool refuses anything else. Its code runs in a task of its own: one that freezes or breaks is turned off, and the screen says so. Signature not checked yet, so for now only by USB. See [Plugins](plugins.md#when-it-goes-wrong). | 2026-12-22 |
+| 57 | The gadget only asks about its own conversations | An approval opens on the gadget only when the conversation began there, and only when it fits whole on the screen. The gadget is a place to talk, not a mirror. | 2026-12-22 |
+| 58 | A plugin talks to the service through the core | `ask` lends the voice's connection: no extra task or internal RAM, and the plugin never sees a token. See [Core API](core-api.md#talking-to-the-service). | 2026-12-22 |
+| 59 | One firmware, one service, no platform inside | Everything of a platform (code, screens, looks, login, how its messages translate) lives in its plugin's package. The firmware, the service and the dashboard have only what is general. What several plugins need may enter the core as a function for all. Replaces 22 and 56. See [The plugin model](plugin-model.md). | 2026-12-22 |
+| 60 | Permissions like on Android | The manifest lists what a plugin wants to use, and the person accepts it when installing. The core does not lend, and the service does not deliver, what was not accepted. See [Permissions](plugin-model.md#permissions). | 2026-12-22 |
+| 61 | An icon, and a whole interface | A plugin has its own icon among the apps. Opening it enters its interface, which takes the whole gadget. Settings can make it the Home screen. | 2026-12-22 |
+| 62 | The service passes messages on | It knows which plugin each gadget has and delivers in the format that plugin declared: straight from the platform, or through a map in the package. It never runs code from a package. | 2026-12-22 |
+| 63 | Installing from the dashboard | A file or one from a library of known packages, by Wi-Fi. A platform may have its own button that leads there. | 2026-12-22 |
+| 64 | Memory within sight | Settings › Memory shows what is in use and free, and what each plugin takes. One that does not fit is refused, with how much is missing. | 2026-12-22 |
+| 65 | agentes.chat: one small pull request | It sends the conversation's events outside and takes the decisions back, after a permission screen, in the place of the Charm's five pull requests. The plugin does what the Charm does. Makes 24 more precise. | 2026-12-22 |
+| 66 | Permissions by area and action | As in AWS or Cloudflare: `motion:read`, `home:replace`, `settings:add`. One list, read by the core and the tool. The gadget itself asks, before the first run and again when a new version wants more. Makes 60 more precise. See [Permissions](plugin-package.md#permissions). | 2026-12-22 |
+| 67 | The free memory is the only limit | No fixed number of plugins: one may take the whole area. The room is checked when installing, and a refusal says how much is missing. | 2026-12-22 |
+| 68 | Signed packages | ECDSA P-256, checked on the gadget with the project's public key. One without a signature runs only after a red warning, so one's own plugins need no key. See [Signature](plugin-package.md#signature). | 2026-12-22 |
+| 69 | A plugin is in the memory only while in use | The package stays in the flash, and its texts, images and sounds are read there. The code goes to the external RAM when the plugin opens and leaves when it closes; the one used as Home and those with `background:run` stay. | 2026-12-22 |
+| 70 | Accepting in the dashboard | For a plugin signed by the project, the yes in the dashboard counts on the gadget too. One without a signature is asked about on the gadget as well, so that getting into an account is not enough to run code on it. See [Installing](plugins.md#installing-from-the-dashboard). | 2026-12-22 |
 
 ## Later
 
@@ -83,3 +96,6 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
   speed with no fixed-address linking (#7).
 - 2026-12-19: ~~Official plugins in C, with a Rust test plugin~~. Rust was measured and either language is accepted
   (#10).
+- 2026-12-22: ~~Clients live in our repository, one folder each (#22)~~. The package is separate and may live anywhere (#59).
+- 2026-12-22: ~~agentes.chat enters by its MCP server, with its code in our service and nothing changed upstream (#56)~~.
+  It coupled the service to one platform and gave no live events (#59, #65).

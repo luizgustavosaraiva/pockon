@@ -34,6 +34,7 @@
 #include "pockon/ui.h"
 #include "esp_app_desc.h"
 #include "board.h"
+#include "motion.h"
 #include "net.h"
 #include "pockon/cloud.h"
 #include "pockon/plugins.h"
@@ -700,6 +701,7 @@ void app_main(void) {
   esp_event_loop_create_default();
 
   i2c = board_init();
+  motion_init(i2c);
   // The picture is drawn in the fast internal memory: whole when it is small (240 x 240), else in strips of even rows.
   size_t row = LCD_W * sizeof(uint16_t);
   strip_rows = LCD_H * row <= 128 * 1024 ? LCD_H : STRIP_BYTES / row & ~1;
@@ -763,6 +765,7 @@ void app_main(void) {
     }
     if (button_changed(&plus_btn, plus, now)) pk_ui_key(PK_KEY_PLUS, plus, now);
 
+    motion_step();
     if (now - last_bat >= 5000) board_battery_update(), last_bat = now;
     // Dark, the core is asked once a second (its clocks, news from the service); a button is seen within 50 ms.
     bool tick = !screen_dark || now - last_tick >= 1000 || pwr_busy || pwr != PWR_NONE || boot || plus || finger_down;

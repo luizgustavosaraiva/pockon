@@ -49,9 +49,14 @@ to the gadget through the core's API. Which source each tool offers is to be stu
 A plugin lives in its own area of the flash. When the gadget turns on, the core loads it and it extends the firmware.
 Done, installed by USB: see [Plugins](plugins.md). Later: by Wi-Fi from the dashboard, and signed.
 
-## 8. The agentes.chat plugin
+## 8. Plugins as the plugin model says
 
-Next. The first integration, as a plugin, and a small "devices" pull request upstream.
+Permissions, a message channel, Home and Assistant, installing from the dashboard and Settings › Memory, all general. Next:
+the steps are in [Where we are](status.md), and the rules in [The plugin model](plugin-model.md).
+
+## 9. The agentes.chat plugin
+
+The Charm's whole interface in one package, and one small pull request on their side that sends the events.
 
 ## Later: people and workspaces (an idea, not started)
 

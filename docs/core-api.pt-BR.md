@@ -5,7 +5,7 @@
 O que o core oferece ao código de um plugin, e as regras que esse código segue. A API inteira é um cabeçalho comentado,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); esta página é o mapa.
 
-Versão 0.3. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
+Versão 0.5. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
 
 ## A forma de um plugin
 
@@ -17,13 +17,18 @@ PK_PLUGIN(init, on_event)
 
 | Evento | Quando |
 |---|---|
-| `PK_EV_START`, `PK_EV_STOP` | Foi carregado; vai sair, ou o gadget vai desligar: a última chance de guardar |
+| `PK_EV_START`, `PK_EV_STOP` | Foi carregado, porque a pessoa o abriu ou algo chegou para ele; vai sair: a última chance de guardar |
 | `PK_EV_OPEN`, `PK_EV_CLOSE` | Uma tela dele apareceu, ou saiu. A 0 é a que os apps abrem |
 | `PK_EV_DRAW` | Desenhar uma tela, inteira, sobre preto. Pode vir várias vezes para uma imagem só, então não muda nada |
 | `PK_EV_ACTION` | A pessoa usou um botão ou uma área, pelo toque ou pelos botões do gadget |
 | `PK_EV_TAP` | Um toque onde não havia nenhum dos dois |
 | `PK_EV_TIMER` | Um timer que ele pediu |
 | `PK_EV_LANGUAGE` | O gadget trocou de idioma |
+| `PK_EV_ANSWER` | O que o serviço respondeu ao `ask`, ou por que não respondeu |
+| `PK_EV_MESSAGE` | A plataforma dele mandou algo (`messages:receive`), também com o plugin fechado |
+
+Duas das telas dele são abertas pelo core, quando a pessoa permitiu: `PK_SCREEN_HOME` no lugar do Início, e
+`PK_SCREEN_SETTINGS` pela linha dele em Ajustes. Ele desenha as duas como qualquer outra.
 
 ## O que ele pode fazer
 
@@ -37,6 +42,10 @@ PK_PLUGIN(init, on_event)
 | Memória | `alloc`, `free`: memória externa, até o `ram_kb` do manifesto |
 | Lembrar | `get`, `set`: até 480 bytes, guardados por nome |
 | Seus textos e arquivos | `t`, `language`, `asset` (lido na flash, sem cópia) |
+| A outra metade dele, no serviço | `ask` ([abaixo](#falar-com-o-serviço)) |
+| O sensor de movimento | `motion`: a gravidade nos eixos da tela (`motion:read`) |
+| Chamar a pessoa | `notice` (`notices:show`) |
+| As permissões dele | `allowed` |
 | Outros plugins | `provide`, `capability` |
 | Outras | `random`, `log` (no console USB) |
 
@@ -45,6 +54,22 @@ pixels de cada painel. O mesmo pacote roda em todas as placas com o mesmo chip.
 
 Da biblioteca C, um plugin só pode chamar o que está em
 [`plugin_lent.h`](../gadget/include/pockon/plugin_lent.h).
+
+Sem a [permissão](plugin-package.pt-BR.md#permissões), uma função que precisa de uma devolve false e avisa no console.
+
+## Falar com o serviço
+
+`ask(data, len)` manda até 1024 bytes para a outra metade do plugin, no serviço do Pockon, e a resposta, de até 4096,
+chega num `PK_EV_ANSWER`. Com `id` 0 é a resposta. Senão não deu certo, e `data` é o motivo, já no idioma da pessoa e
+pronto para mostrar.
+
+- O que os bytes querem dizer é assunto do plugin e da outra metade dele.
+- Um pedido por vez no gadget inteiro: `false` quer dizer que outro está a caminho. Tente de novo com um timer.
+- Usa a conexão e a tarefa da voz, então não gasta RAM interna própria; quem quer falar passa na frente.
+- O plugin nunca vê o token do gadget.
+
+Precisa de `messages:send`. **O serviço ainda não responde:** o canal é o próximo passo
+([Onde estamos](status.pt-BR.md)), e até lá o `ask` termina com uma mensagem que diz isso.
 
 ## Regras do código de plugin
 

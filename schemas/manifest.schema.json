@@ -5,9 +5,15 @@
   "description": "The manifest.json at the root of a plugin's source folder. See docs/plugin-package.md.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "version"],
+  "required": [
+    "id",
+    "version",
+    "author"
+  ],
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": {
+      "type": "string"
+    },
     "id": {
       "description": "Unique id: lowercase letters, digits and dashes, 2 to 23 of them.",
       "type": "string",
@@ -25,6 +31,38 @@
       "minimum": 0,
       "maximum": 2048,
       "default": 0
+    },
+    "author": {
+      "description": "Who made it, as shown on the gadget: a person, a team or a company.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 27
+    },
+    "license": {
+      "description": "SPDX id of the source's license. Not read by the gadget.",
+      "type": "string"
+    },
+    "source": {
+      "description": "Where the source code is. Not read by the gadget.",
+      "type": "string",
+      "format": "uri"
+    },
+    "permissions": {
+      "description": "What the plugin uses of the gadget, as area:action. The person allows them before it runs; the core lends nothing that is not here. See docs/plugin-package.md.",
+      "type": "array",
+      "uniqueItems": true,
+      "default": [],
+      "items": {
+        "enum": [
+          "messages:send",
+          "messages:receive",
+          "notices:show",
+          "motion:read",
+          "home:replace",
+          "settings:add",
+          "background:run"
+        ]
+      }
     }
   }
 }

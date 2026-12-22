@@ -545,6 +545,7 @@ def scr_talk_setup():
 # ---- plugins (docs/plugins.md): what is installed, each one's switch, and the screen of the sample one
 
 DICE = (ROOT / "plugins/dice/icon.txt").read_text().split()
+NIVEL = (ROOT / "plugins/level/icon.txt").read_text().split()
 HUNG = ["Travou e foi desligado.", "Ligue de novo ou instale", "outra versão."]
 
 
@@ -562,7 +563,7 @@ def scr_plugins_none():
     title_bar(s, "PLUGINS")
     s.pixels(icons.SYSTEM["plugin"], W // 2 - 27, 52, 6, C["yellow"])
     s.text("Nenhum plugin", W // 2, 132, 18, C["paper"], 650, "middle")
-    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "cabo USB."]):
+    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "painel."]):
         s.text(line, W // 2, 158 + i * 20, 15, C["silver"], 500, "middle")
     return s
 
@@ -577,18 +578,80 @@ def plugin_head(s, name, version, lines, color=C["silver"]):
 
 
 def scr_plugin():
+    """A list, so what a plugin can do has room to grow: its state, what it may use, its place on Home."""
     s = Svg(W, W)
-    plugin_head(s, "Dado", "1.0.0", ["Ligado. Está nos apps."])
-    button(s, MARGIN, 167, 102, "Remover", "secondary")
-    button(s, W - MARGIN - 102, 167, 102, "Desligar", "secondary")
+    title_bar(s, "PLUGIN")
+    s.pixels(DICE, MARGIN, 46, 3)
+    s.text("Dado", MARGIN + 60, 66, 19, C["paper"], 650)
+    s.text("1.0.0 · 8 KB", MARGIN + 60, 87, 15, C["silver"], 500)
+    row(s, 104, "Ligado", "power", on=True)
+    row(s, 170, "Tela inicial", "home", on=False)
+    scrollbar(s, 40, 200, 0, 3, 6)
+    return s
+
+
+def scr_plugin_2():
+    """The same list, scrolled to its end."""
+    s = Svg(W, W)
+    row(s, 38, "Permissões", "shield", "2")
+    title_bar(s, "PLUGIN")
+    row(s, 104, "Ajustes dele", "settings")
+    row(s, 170, "Remover", "trash", chevron=False)
+    scrollbar(s, 40, 200, 3, 3, 6)
     return s
 
 
 def scr_plugin_failed():
     s = Svg(W, W)
-    plugin_head(s, "Dado", "1.0.0", HUNG, C["orange"])
-    button(s, MARGIN, 167, 102, "Remover", "secondary")
-    button(s, W - MARGIN - 102, 167, 102, "Ligar", "primary")
+    plugin_head(s, "Dado", "1.0.0 · 8 KB", HUNG, C["orange"])
+    row(s, 172, "Desligado", "power", on=False)
+    scrollbar(s, 40, 200, 0, 3, 6)
+    return s
+
+
+# What a plugin asks for before it runs. Each line: the icon and words of a permission (gadget/include/pockon/permissions.h).
+def can(s, x, y, icon, words, dot):
+    s.pixels(icons.SYSTEM[icon], x, y - 7 * dot, dot, C["yellow"])
+    s.text(words, x + 9 * dot + s.L.px(10), y, s.L.font(16), C["paper"], 500)
+
+
+def scr_permissions():
+    s = Svg(W, W)
+    title_bar(s, "PERMITIR?", back=False)
+    s.pixels(NIVEL, MARGIN, 38, 2)
+    s.text("Nível", MARGIN + 42, 53, 18, C["paper"], 650)
+    s.text("Assinado pelo Pockon", MARGIN + 42, 70, 14, C["silver"], 500)
+    can(s, MARGIN + 4, 102, "motion", "Sentir o movimento", 2)
+    can(s, MARGIN + 4, 128, "bell", "Mostrar avisos", 2)
+    can(s, MARGIN + 4, 154, "home", "Ser a tela inicial", 2)
+    button(s, MARGIN, 167, 102, "Recusar", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Permitir", "primary")
+    return s
+
+
+def scr_permissions_unsigned():
+    s = Svg(W, W)
+    title_bar(s, "PERMITIR?", back=False)
+    s.pixels(NIVEL, MARGIN, 38, 2)
+    s.text("Nível", MARGIN + 42, 53, 18, C["paper"], 650)
+    s.text("Sem assinatura", MARGIN + 42, 70, 14, C["orange"], 600)
+    for i, line in enumerate(["Não dá para saber quem fez.", "Só permita se foi você ou", "alguém em quem confia."]):
+        s.text(line, MARGIN, 100 + i * 20, 15, C["orange"], 500)
+    button(s, MARGIN, 167, 102, "Recusar", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Permitir", "danger")
+    return s
+
+
+# Settings > Memory: what is in use, as the AI limits: a name, a number, a bar, and what is free.
+MEMORY = [("Plugins", 12, "Livre: 6,1 MB de 6,9 MB", "yellow"), ("Memória dos apps", 21, "Livre: 6,3 MB de 8 MB", "yellow"),
+          ("Memória do sistema", 74, "Livre: 88 KB de 342 KB", "orange")]
+
+
+def scr_memory():
+    s = Svg(W, W)
+    title_bar(s, "MEMÓRIA")
+    for i, (name, used, note, color) in enumerate(MEMORY):
+        limit_row(s, 42 + 62 * i, name, used, note, C[color], (14, "silver"))
     return s
 
 
@@ -620,6 +683,70 @@ def scr_plugin_app():
     title_bar(s, "DADO")
     die(s, W // 2 - 54, 44, 108, 5)
     button(s, MARGIN, 167, W - 2 * MARGIN, "Jogar", "primary")
+    return s
+
+
+def level_dial(s, x, y, side, dx, dy, color):
+    """The Level plugin: a bubble in a square well, all in whole steps. Yellow when it is flat."""
+    u = side // 27
+    s.notched(x, y, 27 * u, 27 * u, C["graphite"], 6)
+    for k in range(27):
+        if not 9 <= k <= 17:
+            s.rect(x + 13 * u, y + k * u, u, u, C["raised"])
+            s.rect(x + k * u, y + 13 * u, u, u, C["raised"])
+    s.notched(x + 9 * u, y + 9 * u, 9 * u, 9 * u, C["raised"], 3)
+    s.notched(x + (10 + dx) * u, y + (10 + dy) * u, 7 * u, 7 * u, color, 3)
+
+
+def scr_level():
+    s = Svg(W, W)
+    title_bar(s, "NÍVEL")
+    level_dial(s, W // 2 - 67, 44, 135, 5, -3, C["paper"])
+    s.ptext("4.2°", W // 2, 192, 4, C["paper"], "middle")
+    return s
+
+
+# ---- the agentes.chat plugin (docs/agentes-chat.md): who answers when the person holds to talk
+
+FACE = ["...yy...", "...##...", "########", "#......#", "#.o..o.#", "#......#", "########", ".##....."]  # as in its main.c
+
+
+def agent_row(s, x, y, w, h, name, role, on, small=14, body=15):
+    p = s.L.px
+    s.notched(x, y, w, h, C["graphite"], 6)
+    s.text(name, x + p(14), y + p(26), body, C["yellow"] if on else C["paper"], 500)
+    s.text(role, x + p(14), y + p(46), small, C["silver"], 500)
+    if on:
+        s.pixels(icons.SYSTEM["check"], x + w - p(32), y + h // 2 - p(9), s.L.dot(2), C["yellow"])
+
+
+def scr_agent():
+    s = Svg(W, W)
+    title_bar(s, "AGENTES")
+    s.pixels(FACE, W // 2 - 20, 44, 5, C["paper"])
+    s.text("Lodi", W // 2, 110, 18, C["paper"], 650, "middle")
+    s.text("Braço direito", W // 2, 130, 14, C["silver"], 500, "middle")
+    s.text("Responde ao segurar para falar", W // 2, 154, 14, C["yellow"], 500, "middle")
+    button(s, MARGIN, 167, W - 2 * MARGIN, "Trocar", "primary")
+    return s
+
+
+def scr_agent_list():
+    s = Svg(W, W)
+    title_bar(s, "QUEM RESPONDE")
+    agent_row(s, MARGIN, 40, W - 2 * MARGIN, 61, "Pockon", "O assistente do Pockon", False)
+    agent_row(s, MARGIN, 103, W - 2 * MARGIN, 61, "Lodi", "Braço direito", True)
+    button(s, MARGIN, 167, W - 2 * MARGIN, "Mais", "secondary")
+    return s
+
+
+def scr_agent_off():
+    s = Svg(W, W)
+    title_bar(s, "AGENTES")
+    s.text("Falta conectar", W // 2, 82, 18, C["paper"], 650, "middle")
+    for i, line in enumerate(["No painel, abra agentes.chat e", "aperte Conectar."]):
+        s.text(line, W // 2, 106 + 20 * i, 15, C["silver"], 500, "middle")
+    button(s, MARGIN, 167, W - 2 * MARGIN, "Tentar de novo", "primary")
     return s
 
 
@@ -677,11 +804,11 @@ def scr_auto_off():
     return option_screen("DESLIGAMENTO", "timer", "5 MIN", 5, 0)
 
 
-def limit_row(s, y, name, used, reset, color):
+def limit_row(s, y, name, used, reset, color, small=(12, "dim")):
     s.text(name, MARGIN, y + 14, 15, C["paper"], 600)
     s.text(f"{used}%", W - MARGIN, y + 14, 15, C["paper"], 650, "end")  # the colour lives in the bar
     segments(s, MARGIN, y + 22, W - 2 * MARGIN, 20, used // 5, color, h=9, gap=2)
-    s.text(reset, MARGIN, y + 50, 12, C["dim"], 500)
+    s.text(reset, MARGIN, y + 47 + (small[0] == 12) * 3, small[0], C[small[1]], 500)
 
 
 def scr_limits():
@@ -716,6 +843,11 @@ SCREENS = [
     ("21-plugins", "Plugins", scr_plugins), ("21a-plugins-none", "Nenhum plugin", scr_plugins_none),
     ("21b-plugin", "Plugin", scr_plugin), ("21c-plugin-failed", "Plugin que falhou", scr_plugin_failed),
     ("21d-plugin-remove", "Remover plugin", scr_plugin_remove), ("21e-plugin-app", "Tela de um plugin", scr_plugin_app),
+    ("21f-plugin-2", "Plugin, rolado", scr_plugin_2), ("21g-permissions", "Permissões de um plugin", scr_permissions),
+    ("21h-permissions-unsigned", "Plugin sem assinatura", scr_permissions_unsigned), ("21i-level", "Plugin Nível", scr_level),
+    ("23-memory", "Memória", scr_memory),
+    ("22-agent", "Quem responde", scr_agent), ("22a-agent-list", "Escolher o agente", scr_agent_list),
+    ("22b-agent-off", "Falta conectar o agentes.chat", scr_agent_off),
     ("13-power", "Desligar", scr_power), ("14-toast", "Toast", scr_toast),
     ("15-update-found", "Versão nova", scr_update_found), ("16-updating", "Atualizando", scr_updating),
     ("17-limits", "Limites da IA", scr_limits), ("18-screen-time", "Tela apaga", scr_screen_time),

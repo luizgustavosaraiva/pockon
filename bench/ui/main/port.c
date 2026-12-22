@@ -158,15 +158,21 @@ static esp_err_t on_get(esp_http_client_event_t *e) {
   return ESP_OK;
 }
 
-int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
+int pk_port_http_get(const char *url, const char *bearer, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
                      pk_note_t *why) {
   get_t g = {chunk, arg, false};
   // The storage address GitHub redirects to is long: room for it in the request line.
   esp_http_client_config_t cfg = {.url = url, .timeout_ms = timeout_ms, .crt_bundle_attach = esp_crt_bundle_attach,
-                                  .buffer_size = 4096, .buffer_size_tx = 2048, .max_redirection_count = 5,
+                                  .buffer_size = 4096, .buffer_size_tx = 2048, .max_redirection_count = 5, .disable_auto_redirect = bearer != NULL,
                                   .event_handler = on_get, .user_data = &g};
   esp_http_client_handle_t c = esp_http_client_init(&cfg);
   if (!c) return pk_note_plain(why, TX_UPDATE_NO_MEMORY), -1;
+  if (bearer) {
+    char auth[80];
+    snprintf(auth, sizeof auth, "Bearer %s", bearer);
+    esp_http_client_set_header(c, "Authorization", auth);
+    memset(auth, 0, sizeof auth);
+  }
   esp_err_t e = esp_http_client_perform(c);
   int status = esp_http_client_get_status_code(c);
   if (length) *length = esp_http_client_get_content_length(c);

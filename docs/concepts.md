@@ -2,6 +2,8 @@
 
 **English** · [Português](concepts.pt-BR.md)
 
+> The rules are in [The plugin model](plugin-model.md). Where this page differs, that one is right.
+
 This document explains every piece of Pockon, how they fit together, and what happens to a plugin from the moment
 it is installed until it is updated or removed. The words in **bold** are the project's names for things and are
 used the same way in every document and in the code.

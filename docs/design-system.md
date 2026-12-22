@@ -162,8 +162,13 @@ Turning off by itself.
 - **A saved network** has two buttons: Connect (yellow) goes to it now and makes it the first one from then on; Forget
   (red). While it connects the button is off; when it does not work the reason takes the place of the name. The network
   in use has only Forget.
-- **A plugin** is an app with its own screens, and a row in Settings › Plugins: its state, Turn off and Remove. One that
-  froze or broke says so there in orange, with what to do, and that screen opens by itself once ([Plugins](plugins.md)).
+- **A plugin** is an app with screens of its own, and a row in Settings › Plugins: its switch, Use as Home, its
+  permissions, its own settings and Remove. One that froze or broke says so there in orange, with what to do, and that
+  screen opens by itself once ([Plugins](plugins.md)).
+- **Allow?** comes before a new plugin runs: icon, name, who signed it and what it wants to use, an icon a line. Signed,
+  Allow is yellow; not signed, there is a warning in orange and Allow is red.
+- **Memory**, in Settings: a bar for the plugins, one for the apps and one for the system, with what is free.
+- **Agents** (22) is a drawing for the future agentes.chat plugin; it is not in the firmware.
 - **Everything works without touching the glass** on a board with PLUS, BOOT and PWR. The item the buttons are on has a
   yellow border (white around a yellow or red button); touching the screen hides it.
 

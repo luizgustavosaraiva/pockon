@@ -32,7 +32,7 @@
   "imu": {
     "model": "QMI8658",
     "i2c_address": "0x6B",
-    "axes": [1, 2, -3],
+    "axes": [-1, 2, -3],
     "used_for": ["shake", "pick up", "face down"]
   },
   "battery": {

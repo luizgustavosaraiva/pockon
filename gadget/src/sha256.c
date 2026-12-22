@@ -51,7 +51,7 @@ void pk_sha256_update(pk_sha256_t *s, const void *data, size_t len) {
   }
 }
 
-void pk_sha256_hex(pk_sha256_t *s, char out[65]) {
+void pk_sha256_raw(pk_sha256_t *s, uint8_t out[32]) {
   uint64_t bits = s->bytes * 8;
   uint8_t pad = 0x80;
   pk_sha256_update(s, &pad, 1);
@@ -60,5 +60,11 @@ void pk_sha256_hex(pk_sha256_t *s, char out[65]) {
   uint8_t len[8];
   for (int i = 0; i < 8; i++) len[i] = (uint8_t)(bits >> (56 - 8 * i));
   pk_sha256_update(s, len, 8);
-  for (int i = 0; i < 8; i++) snprintf(out + 8 * i, 9, "%08x", (unsigned)s->h[i]);
+  for (int i = 0; i < 32; i++) out[i] = (uint8_t)(s->h[i / 4] >> (24 - 8 * (i % 4)));
+}
+
+void pk_sha256_hex(pk_sha256_t *s, char out[65]) {
+  uint8_t raw[32];
+  pk_sha256_raw(s, raw);
+  for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", raw[i]);
 }

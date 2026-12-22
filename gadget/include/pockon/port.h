@@ -33,11 +33,11 @@ void pk_port_cloud_wake(void);
 
 // ---- updates (docs/updates.md)
 
-// GET `url`, following redirects, giving the body of the final answer to `chunk` piece by piece (it returns false
+// GET `url` (with `bearer`, unless NULL: only for the service, never where a redirect may take it), following redirects, giving the body of the final answer to `chunk` piece by piece (it returns false
 // to stop). `length` gets the body's size when the answer says it, else -1. Returns the final HTTP status, or -1 with
 // `why` when no answer came.
 typedef bool (*pk_port_chunk_fn)(const uint8_t *data, size_t len, void *arg);
-int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
+int pk_port_http_get(const char *url, const char *bearer, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
                      pk_note_t *why);
 
 // Writing a firmware into the slot not running: begin, write in order, end (the port checks the image and makes it
@@ -89,6 +89,10 @@ void pk_port_stream_close(void);
 const uint8_t *pk_port_plugin_area(size_t *size);
 bool pk_port_plugin_erase(size_t offset, size_t len);  // whole 4 KB sectors
 
+bool pk_port_plugin_write(size_t offset, const void *data, size_t len);  // where it was erased
+// ECDSA P-256: `rs` signs the SHA-256 `hash` for the public key `xy`.
+bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]);
+
 // The chip packages are made for here (PK_CHIP_*). load puts the code where it can run and gives its way in, or NULL
 // with `why`; it runs inside pk_port_plugin_run.
 uint16_t pk_port_plugin_chip(void);
@@ -106,3 +110,12 @@ size_t pk_port_blob_get(const char *key, void *out, size_t len);
 void pk_port_blob_set(const char *key, const void *data, size_t len);
 
 uint32_t pk_port_random(void);
+
+// The motion sensor, as pk_motion_t (pockon/plugin.h) says: false when the board has none. It rests by itself when nobody
+// reads it for a while.
+bool pk_port_motion(int16_t xyz[3]);
+
+// ---- memory (Settings > Memory)
+
+typedef struct { size_t free, total; } pk_memory_t;
+void pk_port_memory(pk_memory_t *internal, pk_memory_t *big);

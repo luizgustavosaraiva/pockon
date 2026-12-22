@@ -1,0 +1,51 @@
+# Where we are
+
+**English** · [Português](status.pt-BR.md)
+
+Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-22.
+
+## Now
+
+- **Released:** firmware 0.3.2, for the square and the round board.
+- **Merged on 2026-12-22:** #1, with #2: the voice, and plugins loaded by the firmware. #3 was closed: it put agentes.chat inside
+  the service.
+- **Current work:** the plugin base, in one new pull request, following the [plugin model](plugin-model.md).
+
+## The plugin base
+
+| Part | State |
+|---|---|
+| agentes.chat out of the service and the dashboard | done |
+| Package format 2: author, permissions, signature, no fixed number | done |
+| The gadget asks before a plugin runs, and enforces what was allowed | done |
+| In the memory only while it is open | done |
+| Use as Home, a row in Settings, notices | done; tried only on the computer, no real plugin uses them yet |
+| Settings › Memory | done |
+| Motion sensor, and the Level plugin as the proof | done; the owner tilted both and the sensor's axes were wrong, on each in its own way. Fixed, to be tried again |
+| Installing by Wi-Fi, from the dashboard, with a library | done; tried on the square board against a service at home: half a second for a small one, 17 s for 3 MB. Not tried on the round board, nor over https from production |
+| Messages between a platform and its plugin | the event and the permissions exist; the service's half is next |
+| Answering when the person holds to talk; replacing sounds, quick access, lock | planned, when a plugin needs them |
+
+Internal memory on the square board, with this: 81.7 KB free at rest (the floor is 76.4). While a 3 MB plugin downloads it goes
+down to 65.2 KB, for the network's buffers, and comes back.
+
+## Next, in order
+
+1. **The rest of the plugin base** (above).
+2. **The event module on agentes.chat's side**, tried first on the owner's test server.
+3. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
+4. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
+5. **The pull request to agentes.chat**, after the owner tries it on the gadget.
+
+After that: development channel, signed images, AI limits, Bluetooth, Alarm, notices with a voice.
+
+## Waiting for the owner
+
+- The plugin screens (21 to 21i), Memory (23) and the dashboard's Plugins: built already, to be approved or changed.
+- Tilting both boards again, with the axes fixed (by cable, or 0.3.3): the bubble must go to the higher side.
+- Keeping a copy of the signing key somewhere safe.
+- Releasing firmware 0.3.3.
+
+## Never tested yet
+
+Real voice keys (Gemini, OpenAI, ElevenLabs), a real agentes.chat account, and a talk with an agent on the round board.

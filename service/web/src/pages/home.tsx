@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Integrations } from "@/components/integrations";
 import { Logo, PixelIcon, PixelText } from "@/components/pixel";
+import { Plugins } from "@/components/plugins";
 import { Voice } from "@/components/voice";
 import {
   AlertDialog,
@@ -194,6 +195,7 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
           </ul>
         )}
 
+        <Plugins gadgets={devices ?? []} />
         <Voice />
         <Integrations />
       </main>

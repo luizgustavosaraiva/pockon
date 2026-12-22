@@ -1,0 +1,343 @@
+// Plugins (docs/plugins.md): the ones that come with Pockon and the files the person sent, what each asks for before it is
+// installed, and which ones each gadget has. The gadget downloads and checks it by itself; here is what it said.
+import { Check, FileUp, ShieldAlert, ShieldCheck, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { PixelArt, PixelIcon, PixelText } from "@/components/pixel";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { api } from "@/lib/api";
+import type { Device } from "@/pages/home";
+
+type Package = {
+  id: string;
+  mine: boolean;
+  plugin: string;
+  name: string;
+  version: string;
+  author: string;
+  icon: string;
+  size: number;
+  signed: boolean;
+  permissions: { id: string; words: string }[];
+};
+type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number };
+type Job = { plugin: string; name: string; what: "install" | "remove"; state: "asked" | "done" | "failed"; why: string | null };
+type Gadget = { id: string; name: string; version: string; plugins: { free: number; list: Installed[] } | null; jobs: Job[] };
+type State = { packages: Package[]; gadgets: Gadget[] };
+
+const STATE: Record<Installed["state"], string> = {
+  on: "ligado",
+  off: "desligado",
+  failed: "falhou: veja a tela dele, em Ajustes › Plugins",
+  asks: "esperando você permitir na tela do gadget",
+};
+
+const size = (bytes: number) =>
+  bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB` : `${Math.ceil(bytes / 1000)} KB`;
+
+export function Plugins({ gadgets: devices }: { gadgets: Device[] }) {
+  const [state, setState] = useState<State | null>(null);
+  const [picked, setPicked] = useState<Package | null>(null);
+  const [removing, setRemoving] = useState<{ gadget: Gadget; plugin: Installed } | null>(null);
+  const [sending, setSending] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+
+  const change = useCallback(async (path: string, init?: RequestInit) => {
+    try {
+      const r = await api<State & { added?: string }>(path, init);
+      setState(r);
+      return r;
+    } catch (e) {
+      if (init) toast.error((e as Error).message);
+    }
+  }, []);
+
+  // While something is on its way, the gadget's answer shows as it comes.
+  const busy = state?.gadgets.some((g) => g.jobs.some((j) => j.state === "asked")) ?? false;
+  const known = devices.map((d) => d.id).join();
+  useEffect(() => {
+    change("/api/plugins");
+    const t = setInterval(() => change("/api/plugins"), busy ? 2_000 : 20_000);
+    return () => clearInterval(t);
+  }, [change, busy, known]);
+
+  const send = async (f: File | undefined) => {
+    if (!f) return;
+    setSending(true);
+    const r = await change("/api/plugins", { method: "POST", body: f });
+    setSending(false);
+    const added = r?.packages.find((p) => p.id === r.added);
+    if (added) setPicked(added);
+  };
+
+  if (!state) return null;
+  // The gadget says a name in its own language; the package, when known here, has it in the dashboard's.
+  const pack = (plugin: string) => state.packages.find((p) => p.plugin === plugin);
+  const named = (p: Installed) => pack(p.id)?.name ?? p.name;
+  return (
+    <section className="mt-10">
+      <div className="flex items-center justify-between gap-4">
+        <PixelText text="PLUGINS" dot={3} className="text-silver" />
+        <Button variant="secondary" disabled={sending} onClick={() => file.current?.click()}>
+          <FileUp /> {sending ? "Enviando…" : "Enviar arquivo"}
+        </Button>
+        <input
+          ref={file}
+          type="file"
+          accept=".pockon"
+          className="hidden"
+          aria-label="Arquivo do plugin"
+          onChange={(e) => {
+            void send(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      <p className="mt-3 max-w-2xl text-sm text-silver">
+        Cada plugin dá algo novo ao gadget, com um ícone próprio entre os apps. Antes de instalar, você vê o que ele quer usar.
+      </p>
+
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+        {state.packages.map((p) => (
+          <li key={p.id} className="notch-sm flex items-center gap-4 bg-card px-4 py-3">
+            <PixelArt art={p.icon} className="shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">{p.name}</div>
+              <div className="text-xs text-silver">
+                {p.version} · {p.author} · {size(p.size)}
+              </div>
+              {!p.signed && <div className="text-xs text-orange">Sem assinatura</div>}
+            </div>
+            {p.mine && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Tirar ${p.name} do painel`}
+                onClick={() => change(`/api/plugins/${encodeURIComponent(p.id)}`, { method: "DELETE" })}
+              >
+                <X />
+              </Button>
+            )}
+            <Button size="sm" disabled={!state.gadgets.length} onClick={() => setPicked(p)}>
+              Instalar
+            </Button>
+          </li>
+        ))}
+      </ul>
+
+      {state.gadgets.map((g) => (
+        <div key={g.id} className="mt-6">
+          <h3 className="flex flex-wrap items-baseline gap-x-3 font-semibold">
+            {g.name}
+            {g.plugins && <span className="text-xs font-normal text-silver">{size(g.plugins.free)} livres para plugins</span>}
+          </h3>
+          {!g.plugins ? (
+            <p className="mt-2 text-sm text-silver">
+              A versão {g.version} do Pockon só instala plugins pelo cabo. Atualize o gadget para instalar por aqui.
+            </p>
+          ) : !g.plugins.list.length && !g.jobs.length ? (
+            <p className="mt-2 text-sm text-silver">Nenhum plugin instalado.</p>
+          ) : (
+            <ul className="mt-2 grid gap-2">
+              {g.jobs
+                .filter((j) => j.state !== "done")
+                .map((j) => (
+                  <JobRow key={`job-${j.plugin}`} job={j} online={!!devices.find((d) => d.id === g.id)?.online} onDrop={() => change(`/api/plugins/jobs/${g.id}/${j.plugin}`, { method: "DELETE" })} />
+                ))}
+              {g.plugins.list.map((on) => ({ ...on, name: named(on) })).map((p) => (
+                <li key={p.id} className="notch-sm flex items-center gap-3 bg-card px-4 py-2.5">
+                  {pack(p.id) ? (
+                    <PixelArt art={pack(p.id)!.icon} className="shrink-0" />
+                  ) : (
+                    <PixelIcon name="plugin" dot={2} className="shrink-0 text-yellow" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold">{p.name}</span>
+                    <span className="ml-2 text-xs text-silver">{p.version}</span>
+                    <div className={`text-xs ${p.state === "failed" || p.state === "asks" ? "text-orange" : "text-silver"}`}>{STATE[p.state]}</div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={g.jobs.some((j) => j.plugin === p.id && j.state === "asked")}
+                    aria-label={`Remover ${p.name} de ${g.name}`}
+                    onClick={() => setRemoving({ gadget: g, plugin: p })}
+                  >
+                    <Trash2 />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+
+      <InstallDialog
+        pkg={picked}
+        gadgets={state.gadgets}
+        onClose={() => setPicked(null)}
+        onInstall={async (ids) => {
+          const r = await change(`/api/plugins/${encodeURIComponent(picked!.id)}/install`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ gadgets: ids }),
+          });
+          if (r) setPicked(null);
+        }}
+      />
+
+      <AlertDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Remover {removing?.plugin.name} de {removing?.gadget.name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>O que ele guardou no gadget também sai.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-paper hover:bg-destructive/90"
+              onClick={() => removing && change(`/api/plugins/on/${removing.gadget.id}/${removing.plugin.id}`, { method: "DELETE" })}
+            >
+              Remover
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+}
+
+function JobRow({ job, online, onDrop }: { job: Job; online: boolean; onDrop: () => void }) {
+  const doing = job.what === "install" ? "Instalando" : "Removendo";
+  const failed = job.state === "failed";
+  return (
+    <li className={`notch-sm flex items-center gap-3 px-4 py-2.5 ${failed ? "bg-card" : "bg-yellow/10"}`} role="status">
+      <PixelIcon name="plugin" dot={2} className={`shrink-0 ${failed ? "text-red" : "animate-pulse text-yellow"}`} />
+      <div className="min-w-0 flex-1 text-sm">
+        <span className={`font-semibold ${failed ? "" : "text-yellow"}`}>
+          {failed ? `${job.name}: não deu certo` : `${doing} ${job.name}`}
+        </span>
+        {failed && <div className="text-xs text-red">{job.why}</div>}
+        {!failed && !online && <div className="text-xs text-silver">O gadget está offline: começa quando ele ligar.</div>}
+      </div>
+      <Button variant="ghost" size="icon" aria-label={failed ? "Dispensar" : "Desistir"} onClick={onDrop}>
+        <X />
+      </Button>
+    </li>
+  );
+}
+
+// What it asks for comes before the button: accepting here is accepting it on the gadget, when the project signed it.
+function InstallDialog({
+  pkg,
+  gadgets,
+  onClose,
+  onInstall,
+}: {
+  pkg: Package | null;
+  gadgets: Gadget[];
+  onClose: () => void;
+  onInstall: (ids: string[]) => Promise<void>;
+}) {
+  const able = gadgets.filter((g) => g.plugins);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const only = able.length === 1 ? able[0]!.id : null;
+  useEffect(() => {
+    if (pkg) setChosen(only ? [only] : []);
+  }, [pkg, only]);
+
+  return (
+    <Dialog open={!!pkg} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        {pkg && (
+          <>
+            <DialogHeader>
+              <div className="flex items-center gap-4 text-left">
+                <PixelArt art={pkg.icon} dot={3} className="shrink-0" />
+                <div>
+                  <DialogTitle>Instalar {pkg.name}?</DialogTitle>
+                  <DialogDescription>
+                    Versão {pkg.version}, de {pkg.author}
+                  </DialogDescription>
+                </div>
+              </div>
+            </DialogHeader>
+            {pkg.signed ? (
+              <p className="flex items-center gap-2 text-sm text-silver">
+                <ShieldCheck className="size-4 text-yellow" aria-hidden /> Assinado pelo Pockon
+              </p>
+            ) : (
+              <p className="notch-sm flex gap-3 bg-raised px-3.5 py-3 text-sm">
+                <ShieldAlert className="mt-0.5 size-4 shrink-0 text-orange" aria-hidden />
+                <span>
+                  <b className="text-orange">Sem assinatura.</b> Não dá para saber quem fez. Só instale se foi você ou alguém em
+                  quem confia. O gadget também vai perguntar na tela dele.
+                </span>
+              </p>
+            )}
+            <div>
+              <h4 className="text-sm font-semibold">{pkg.permissions.length ? "Ele quer:" : "Ele não pede para usar nada."}</h4>
+              <ul className="mt-2 grid gap-1.5 text-sm">
+                {pkg.permissions.map((p) => (
+                  <li key={p.id} className="flex items-center gap-2">
+                    <Check className="size-4 shrink-0 text-yellow" aria-hidden /> {p.words}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {!able.length ? (
+              <p className="text-sm text-silver">Nenhum gadget instala plugins por aqui ainda: atualize o Pockon dele primeiro.</p>
+            ) : (
+              able.length > 1 && (
+                <fieldset className="grid gap-2">
+                  <legend className="mb-2 text-sm font-semibold">Em quais gadgets?</legend>
+                  {able.map((g) => (
+                    <label key={g.id} className="flex items-center gap-3 text-sm">
+                      <Checkbox
+                        className="size-5"
+                        checked={chosen.includes(g.id)}
+                        onCheckedChange={(v) => setChosen((c) => (v === true ? [...c, g.id] : c.filter((x) => x !== g.id)))}
+                      />
+                      {g.name}
+                    </label>
+                  ))}
+                </fieldset>
+              )
+            )}
+            <DialogFooter>
+              <Button variant="secondary" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                variant={pkg.signed ? "default" : "destructive"}
+                disabled={busy || !chosen.length}
+                onClick={async () => {
+                  setBusy(true);
+                  await onInstall(chosen);
+                  setBusy(false);
+                }}
+              >
+                Permitir e instalar
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

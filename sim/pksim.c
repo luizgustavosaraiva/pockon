@@ -8,6 +8,9 @@
 //
 // Every pksim_* function is called from one thread (host.ts's); the link's thread only touches the core's link.
 #include "cJSON.h"
+#include <openssl/ecdsa.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
 #include <curl/curl.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -198,13 +201,20 @@ static size_t give(char *data, size_t size, size_t n, void *arg) {
   return size * n;
 }
 
-int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
+int pk_port_http_get(const char *url, const char *bearer, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
                      pk_note_t *why) {
   CURL *c = curl_easy_init();
   if (!c) return pk_note_plain(why, TX_UPDATE_NO_MEMORY), -1;
   get_t g = {chunk, arg, false};
   curl_easy_setopt(c, CURLOPT_URL, url);
-  curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+  struct curl_slist *head = NULL;
+  if (bearer) {
+    char auth[80];
+    snprintf(auth, sizeof auth, "Authorization: Bearer %s", bearer);
+    head = curl_slist_append(NULL, auth);
+    curl_easy_setopt(c, CURLOPT_HTTPHEADER, head);
+  }
+  curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, bearer ? 0L : 1L);
   curl_easy_setopt(c, CURLOPT_MAXREDIRS, 5L);
   curl_easy_setopt(c, CURLOPT_FAILONERROR, 0L);
   curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)timeout_ms * 10);
@@ -217,6 +227,7 @@ int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, vo
   curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
   curl_easy_getinfo(c, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &len);
   curl_easy_cleanup(c);
+  curl_slist_free_all(head);
   if (length) *length = len;
   if (g.stopped) return (int)status;
   if (e != CURLE_OK) {
@@ -333,6 +344,37 @@ bool pk_port_plugin_erase(size_t offset, size_t len) {
   for (; len; offset += sizeof blank, len -= sizeof blank)
     if (pwrite(area_fd, blank, sizeof blank, (off_t)offset) != sizeof blank) return false;
   return true;
+}
+
+bool pk_port_plugin_write(size_t offset, const void *data, size_t len) {
+  return pwrite(area_fd, data, len, (off_t)offset) == (ssize_t)len;
+}
+
+bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]) {
+  // The point as a DER public key: a fixed start for P-256, then 4, X and Y.
+  uint8_t der[91] = {0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86,
+                     0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04};
+  memcpy(der + 27, xy, 64);
+  const uint8_t *p = der;
+  EVP_PKEY *key = d2i_PUBKEY(NULL, &p, sizeof der);
+  EVP_PKEY_CTX *ctx = key ? EVP_PKEY_CTX_new(key, NULL) : NULL;
+  ECDSA_SIG *sig = ECDSA_SIG_new();
+  ECDSA_SIG_set0(sig, BN_bin2bn(rs, 32, NULL), BN_bin2bn(rs + 32, 32, NULL));
+  uint8_t *bytes = NULL;
+  int n = i2d_ECDSA_SIG(sig, &bytes);
+  bool ok = ctx && n > 0 && EVP_PKEY_verify_init(ctx) == 1 && EVP_PKEY_verify(ctx, bytes, (size_t)n, hash, 32) == 1;
+  OPENSSL_free(bytes), ECDSA_SIG_free(sig), EVP_PKEY_CTX_free(ctx), EVP_PKEY_free(key);
+  return ok;
+}
+
+// Held up and a little to the side, always the same: what a test sees does not change by itself.
+bool pk_port_motion(int16_t xyz[3]) {
+  xyz[0] = 120, xyz[1] = -70, xyz[2] = 990;
+  return true;
+}
+
+void pk_port_memory(pk_memory_t *internal, pk_memory_t *big) {
+  *internal = (pk_memory_t){88 << 10, 342 << 10}, *big = (pk_memory_t){6300 << 10, 8 << 20};
 }
 
 uint16_t pk_port_plugin_chip(void) { return PK_CHIP_HOST; }
