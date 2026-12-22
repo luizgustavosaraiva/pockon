@@ -113,6 +113,7 @@ const { symbols: sim } = dlopen(libPath, {
   pksim_touch: { args: [FFIType.i32, FFIType.i32, FFIType.i32], returns: FFIType.void },
   pksim_button: { args: [FFIType.i32], returns: FFIType.void },
   pksim_key: { args: [FFIType.i32, FFIType.i32], returns: FFIType.void },
+  pksim_server: { args: [FFIType.cstring], returns: FFIType.cstring },
   pksim_power_off: { args: [], returns: FFIType.void },
   pksim_open: { args: [FFIType.cstring], returns: FFIType.i32 },
   pksim_wifi: { args: [FFIType.i32], returns: FFIType.void },
@@ -239,6 +240,10 @@ const http = Bun.serve<undefined>({
         press(b, false);
         await sleep(40);
         return json(state());
+      }
+      case "POST /api/server": {
+        const why = String(sim.pksim_server(cstr(String(body.url ?? ""))));
+        return why ? json({ error: why }, 400) : json(state());
       }
       case "POST /api/power-off":
         sim.pksim_power_off();

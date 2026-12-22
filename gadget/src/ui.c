@@ -1090,11 +1090,14 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
       break;
     case PK_CLOUD_FAILED:
       message(fb, NULL, pk_icon("error"), 6, "Sem resposta do painel", cl->why);
+      if (!strstr(cl->why, cl->host))  // is it the right one?
+        pk_text(fb, cl->host, W / 2, ALT(P(222), P(306)), FONT(14_500), C(DIM), PK_CENTER);
       break;
     case PK_CLOUD_PAIRED:
       if (cl->name[0]) snprintf(buf, sizeof buf, "Conta de %s. No painel, este é %s.", cl->owner, cl->name);
       else snprintf(buf, sizeof buf, "Conta de %s.", cl->owner);
       message(fb, NULL, pk_icon("check"), 6, "Ligado ao painel", buf);
+      pk_text(fb, cl->host, W / 2, ALT(P(222), P(306)), FONT(14_500), C(DIM), PK_CENTER);
       break;
     case PK_CLOUD_UNPAIRED:
       if (!cl->code[0]) {

@@ -59,3 +59,14 @@ volta no `GET`.
 Edite [`design/setup.template.html`](../design/setup.template.html) e rode `python3 design/web.py`: ele coloca na
 página os tokens, o logo e os ícones em pixel. Abra `gadget/web/setup.html?demo` no navegador para ver com dados de
 exemplo, sem gadget.
+
+## O endereço do painel
+
+A página tem uma seção própria, "Painel", com o endereço do [serviço](service.pt-BR.md) com que o gadget fala
+(`panel.server`). Ela já vem preenchida; vazia, volta ao do firmware. É para quem tem o próprio serviço.
+
+- Só `nome` ou `nome:porta`, com `https://` ou nada antes. O `http` simples só é aceito em casa (`localhost`, `*.local`,
+  `10.*`, `127.*`, `172.16.*` a `172.31.*`, `192.168.*`), pois o token do gadget vai em todo pedido.
+- Outro endereço é outra conta: o gadget apaga o token **antes** de falar com o serviço novo, descarta os avisos e a
+  atualização que guardava e mostra um código novo para ligar.
+- Ajustes › Painel mostra o endereço em uso, ligado ou não.

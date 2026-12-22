@@ -19,6 +19,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include "cJSON.h"
 #include "pockon/port.h"
@@ -33,6 +34,7 @@
 static const char *version_, *board_, *model_;
 static void (*fill_)(pk_ui_status_t *st);
 static char base[96], token[64];
+static char own_base[96], next_base[96];  // the firmware's own address; and one to change to, under the port's lock
 static volatile bool pairing, attentive;  // a screen waits on the service: no long waits
 
 static pk_cloud_t cloud;       // what the screen shows, under the port's lock
@@ -367,7 +369,78 @@ static void do_update(void) {
   pk_port_restart();
 }
 
+// ---------------------------------------------------------------- the service's address
+
+// Only at home may the address be plain http: the token goes with every request.
+static bool at_home(const char *host) {
+  size_t n = strcspn(host, ":");
+  if ((n == 9 && !strncmp(host, "localhost", 9)) || (n > 6 && !strncmp(host + n - 6, ".local", 6))) return true;
+  int a, b, c, d, used = 0;
+  if (strspn(host, "0123456789.") != n || sscanf(host, "%3d.%3d.%3d.%3d%n", &a, &b, &c, &d, &used) != 4 ||
+      (size_t)used != n)
+    return false;
+  return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b < 32);
+}
+
+bool pk_cloud_set_server(const char *url, const char **why) {
+  char to[sizeof base], host[64];
+  while (*url == ' ') url++;
+  size_t n = strlen(url);
+  while (n && (url[n - 1] == ' ' || url[n - 1] == '/')) n--;
+  if (!n) {
+    snprintf(to, sizeof to, "%s", own_base);
+  } else {
+    bool plain = n > 7 && !strncasecmp(url, "http://", 7), secure = n > 8 && !strncasecmp(url, "https://", 8);
+    const char *h = url + (secure ? 8 : plain ? 7 : 0);
+    n -= (size_t)(h - url);
+    *why = "Use só o endereço, como painel.exemplo.com.";
+    if (n >= sizeof host || strspn(h, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-:") < n) return false;
+    snprintf(host, sizeof host, "%.*s", (int)n, h);
+    char *port = strchr(host, ':');
+    if (!host[0] || port == host || (port && (!port[1] || strlen(port + 1) > 5 || strspn(port + 1, "0123456789") != strlen(port + 1)))) return false;
+    bool home = at_home(host);
+    if (!home && !strchr(host, '.')) return false;
+    *why = "Fora da rede de casa o endereço precisa ser https.";
+    if (plain && !home) return false;
+    snprintf(to, sizeof to, "%s://%s", secure || !home ? "https" : "http", host);
+  }
+  *why = NULL;
+  pk_port_cloud_lock();
+  snprintf(next_base, sizeof next_base, "%s", strcmp(to, base) ? to : "");
+  pk_port_cloud_unlock();
+  pk_port_cloud_wake();
+  return true;
+}
+
+void pk_cloud_server(char *out, size_t len) {
+  pk_port_cloud_lock();
+  snprintf(out, len, "%s", next_base[0] ? next_base : base);
+  pk_port_cloud_unlock();
+}
+
+// Between two exchanges, in the link's own task. The token goes first: cut off here, the gadget is only unlinked.
+static void change_server(void) {
+  char to[sizeof base];
+  pk_port_cloud_lock();
+  memcpy(to, next_base, sizeof to), next_base[0] = 0;
+  pk_port_cloud_unlock();
+  if (!to[0]) return;
+  save_token("");
+  pk_port_kv_set("server", strcmp(to, own_base) ? to : "");
+  pk_port_cloud_lock();
+  char rolled[sizeof cloud.rolled_back];
+  memcpy(rolled, cloud.rolled_back, sizeof rolled);
+  memcpy(base, to, sizeof base);
+  cloud = (pk_cloud_t){.state = PK_CLOUD_CONNECTING};
+  memcpy(cloud.rolled_back, rolled, sizeof rolled);
+  snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
+  inbox_n = 0, ndone = 0, install = false;
+  found_id[0] = report_failed[0] = update_url[0] = 0;
+  pk_port_cloud_unlock();
+}
+
 uint32_t pk_cloud_step(void) {
+  change_server();
   if (on_trial && pk_port_now_us() > TRIAL_US) pk_port_ota_confirm(), on_trial = false;  // ran a minute: kept
   if (!pk_port_online()) {
     set(PK_CLOUD_OFFLINE, NULL);
@@ -468,6 +541,7 @@ void pk_cloud_init(const char *default_url, const char *version, const char *boa
       snprintf(report_why, sizeof report_why, "A versão %s não ligou direito e o gadget voltou para a %s.", rb, version);
     }
   }
+  snprintf(own_base, sizeof own_base, "%s", default_url);
   if (!pk_port_kv_get("server", base, sizeof base) || !base[0]) snprintf(base, sizeof base, "%s", default_url);
   if (!pk_port_kv_get("dev_token", token, sizeof token)) token[0] = 0;
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));

@@ -2,6 +2,7 @@
 // pairing code and requests from the dashboard (find the gadget). The port runs pk_cloud_step() in a task of its own.
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "pockon/ui.h"
@@ -12,6 +13,11 @@ void pk_cloud_init(const char *default_url, const char *version, const char *boa
                    void (*fill)(pk_ui_status_t *st));
 // One exchange with the service; returns how many ms to wait before the next (pk_port_cloud_wake() ends the wait).
 uint32_t pk_cloud_step(void);
+// The service's address, in use or about to be; and a new one from the person (empty: the firmware's own). False with
+// the reason in `why` when it is not an address. Another service is another account: the link to the old one is dropped
+// and its token erased before anything is sent to the new one.
+void pk_cloud_server(char *out, size_t len);
+bool pk_cloud_set_server(const char *url, const char **why);
 void pk_cloud_status(pk_cloud_t *out);
 void pk_cloud_pairing(bool on);
 // The person stopped "find the gadget" on the gadget (`how`: "touch", "button" or "timeout"): the service is told.

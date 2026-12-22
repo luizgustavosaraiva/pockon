@@ -1,5 +1,6 @@
 // Wi-Fi for the bench (net.h). Passwords never go to the log, and their buffers are cleared after use.
 #include "net.h"
+#include "pockon/cloud.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -342,10 +343,17 @@ static esp_err_t setup_get(httpd_req_t *req) {
     json_str(name, sizeof name, (char *)seen[i].ssid);
     int len = snprintf(item, sizeof item, "%s{\"ssid\":%s,\"rssi\":%d,\"secure\":%s}", listed ? "," : "", name,
                        seen[i].rssi, seen[i].authmode == WIFI_AUTH_OPEN ? "false" : "true");
-    if (k + len + 32 >= 4096) break;
+    if (k + len + 512 >= 4096) break;  // room for the sections
     memcpy(out + k, item, len + 1), k += len, listed++;
   }
-  k += snprintf(out + k, 4096 - k, "],\"sections\":[]}");  // plugins add sections here
+  char at[96], url[112];
+  pk_cloud_server(at, sizeof at);
+  json_str(url, sizeof url, at);
+  // Sections of the page beyond the Wi-Fi: plugins add theirs here.
+  k += snprintf(out + k, 4096 - k,
+                "],\"sections\":[{\"id\":\"panel\",\"title\":\"Painel\",\"fields\":[{\"id\":\"server\",\"label\":\"Endereço do "
+                "painel\",\"type\":\"url\",\"value\":%s,\"hint\":\"Mude só se você usa um painel próprio. Trocar o endereço "
+                "desliga o Pockon da conta atual. Vazio volta ao original.\"}]}]}", url);
   httpd_resp_set_type(req, "application/json");
   esp_err_t e = httpd_resp_send(req, out, k);
   free(out);
@@ -363,7 +371,7 @@ static esp_err_t answer(httpd_req_t *req, bool ok, bool pending, const char *msg
 }
 
 static esp_err_t setup_post(httpd_req_t *req) {
-  char body[600];
+  char body[768];
   int n = req->content_len < (int)sizeof body - 1 ? req->content_len : (int)sizeof body - 1, got = 0;
   while (got < n) {
     int r = httpd_req_recv(req, body + got, n - got);
@@ -376,11 +384,15 @@ static esp_err_t setup_post(httpd_req_t *req) {
   cJSON *wifi = cJSON_GetObjectItem(j, "wifi");
   const char *ssid = cJSON_GetStringValue(cJSON_GetObjectItem(wifi, "ssid"));
   const char *pass = cJSON_GetStringValue(cJSON_GetObjectItem(wifi, "password"));
+  const char *server = cJSON_GetStringValue(cJSON_GetObjectItem(cJSON_GetObjectItem(j, "values"), "panel.server"));
+  const char *why = NULL;
   esp_err_t e;
   if (!ssid || !ssid[0] || strlen(ssid) > 32 || (pass && strlen(pass) > 64)) {
     e = answer(req, false, false, "Rede inválida.", "Escolha uma rede da lista ou digite o nome dela.");
   } else if (net.setup.phase == PK_SETUP_TRYING) {
     e = answer(req, false, false, "Já estou testando uma rede.", "Espere o resultado e tente de novo.");
+  } else if (server && !pk_cloud_set_server(server, &why)) {
+    e = answer(req, false, false, "Endereço do painel inválido.", why);
   } else {
     memset(&trying, 0, sizeof trying);
     strlcpy(trying.ssid, ssid, sizeof trying.ssid);

@@ -455,6 +455,37 @@ if (board === "waveshare-154")
     await on("home");
   });
 
+await step("endereço do painel: outro serviço nunca recebe o token deste, e voltar começa do zero", async () => {
+  const token = (await Bun.file(join(stateDir, "kv", "dev_token")).text()).trim();
+  expect(token.length > 10, "sem token antes da troca");
+  for (const url of ["http://painel.exemplo.com", "https://painel.exemplo.com/caminho", "painel", "https://a b.com", "http://10.evil.com", "https://x.com:porta"]) {
+    const refused = await sim("/api/server", { url }).then(() => false, () => true);
+    expect(refused, `aceitou ${url}`);
+  }
+  expect((await state()).cloud.state === "paired", "um endereço recusado mudou o vínculo");
+  const heard: { path: string; auth: string }[] = [];
+  const other = Bun.serve({ port: 0, async fetch(req) {
+    heard.push({ path: new URL(req.url).pathname, auth: (req.headers.get("authorization") ?? "") + (await req.text()) });
+    return new Response("{}", { status: 500 });
+  } });
+  await sim("/api/server", { url: `127.0.0.1:${other.port}/` });
+  await until("o outro serviço ser chamado", async () => heard.length, (n) => n > 0, 25000);
+  await until("a falha na tela", state, (s) => s.cloud.state === "failed", 5000);
+  await sim("/api/open", { screen: "cloud" });
+  await Bun.sleep(100);
+  await shot("cloud-other");
+  other.stop(true);
+  expect(heard[0]!.path === "/api/device/register" && heard.every((h) => !h.auth.includes(token)), "o token foi para o outro serviço");
+  await sim("/api/server", { url: "" });
+  const s = await until("um código novo", state, (s) => /^\d{6}$/.test(s.cloud.code), 15000);
+  expect(s.cloud.state === "unpaired", `estado ${s.cloud.state}`);
+  // Linked again, for the steps below; the old entry leaves the account first.
+  await api(`/api/devices/${(await card()).id}`, { method: "DELETE" });
+  const paired = await api("/api/devices/pair", { body: { code: s.cloud.code, name: "Mochila" } });
+  expect(paired.status === 200, `pareamento ${paired.status}`);
+  await until("o gadget saber", state, (s) => s.cloud.state === "paired");
+});
+
 await step("removido da conta, o gadget fica sem dono na hora", async () => {
   await sim("/api/button", { name: "BOOT" });
   await api(`/api/devices/${(await card()).id}`, { method: "DELETE" });

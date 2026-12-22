@@ -45,7 +45,8 @@ O gadget manda o estado a cada `statusEvery` segundos (60), a cada 5 segundos co
 código (`wantCode`) nessa tela. Um `401` quer dizer que o serviço não conhece mais o gadget: ele se registra de novo.
 Um gadget com dono deixa um pedido em espera (veja [Encontrando um gadget](#encontrando-um-gadget)). Um gadget sem
 notícias há 2,5 minutos aparece offline. O endereço do serviço vem no firmware (`SERVICE_URL`, hoje
-`https://pockon.cubo.company`); a NVS `pockon`/`server` substitui.
+`https://pockon.cubo.company`); o campo "Endereço do painel" da
+[página de configuração](setup-page.pt-BR.md#o-endereço-do-painel) o substitui (NVS `pockon`/`server`).
 
 ## Encontrando um gadget
 

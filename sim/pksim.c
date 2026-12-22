@@ -482,6 +482,12 @@ void pksim_key(int boot, int down) {
   pk_ui_key(boot ? PK_KEY_BOOT : PK_KEY_PLUS, down, now_ms());
 }
 
+// The address typed on the Wi-Fi page; returns why it was refused, or "".
+const char *pksim_server(const char *url) {
+  const char *why = NULL;
+  return pk_cloud_set_server(url, &why) ? "" : why;
+}
+
 void pksim_power_off(void) {
   if (power == RUNNING) power_off();
 }
