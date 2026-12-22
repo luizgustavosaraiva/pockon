@@ -80,6 +80,9 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 71 | The dashboard's menu | A menu at the side that folds: Devices, Plugins (the store), Agents, Voice; and for developers MCP, API (keys and documentation) and Records. My account at its foot. Each screen has an address. | 2026-12-22 |
 | 72 | Records of calls | Every call with a key or an agent's login is recorded: who, what, how it went, how long. Never what was written in it. 30 days, at most 5,000. | 2026-12-22 |
 | 73 | Connecting a platform | From the dashboard: **Connect**, the platform opens, the person allows. The permission screen is part of the platform's module. Simple systems use the API. | 2026-12-22 |
+| 74 | The store comes from GitHub | A plugin merged into `plugins/` is built, signed and published by GitHub, and every dashboard finds it within 10 minutes, with updates. Who makes a plugin signs nothing. | 2026-12-22 |
+| 75 | A plugin nobody reviewed | Shown with who made it and "Not reviewed by Pockon", with no red. The permissions are always shown, and the gadget still asks. No list of trusted authors' keys. Changes the look of #68. | 2026-12-22 |
+| 76 | Installing by a link | The address of a GitHub repository whose release has a `.pockon` is enough; its newer releases show as updates, never installed alone. | 2026-12-22 |
 
 ## Later
 

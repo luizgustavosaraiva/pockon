@@ -108,5 +108,5 @@ sends to `log` comes there too. With a [debug build](debug.md), `open my-plugin`
 
 ## Sharing it
 
-There is no catalog yet: see [Publishing a plugin](publishing-a-plugin.md) for what is planned. For
-now, share the folder, and who trusts it builds and installs it.
+Put the `.pockon` in a release of your GitHub repository and give people the link, or ask for a place in the store:
+[Publishing a plugin](publishing-a-plugin.md). You sign nothing.

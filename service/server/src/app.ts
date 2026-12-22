@@ -10,6 +10,7 @@ import { hooks } from "./hooks";
 import { mcp } from "./mcp";
 import { connectionsApi, forgetUnusedClients } from "./oauth";
 import { gadgetPlugins, pluginsApi } from "./plugins";
+import { storeStatus } from "./plugins/store";
 import { releasesStatus } from "./releases";
 import { voiceApi } from "./voice/settings";
 
@@ -75,7 +76,7 @@ app.post("/api/auth/oauth2/register", async (_c, next) => {
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
-app.get("/api/health", (c) => c.json({ ok: true, releases: releasesStatus() }));
+app.get("/api/health", (c) => c.json({ ok: true, releases: releasesStatus(), store: storeStatus() }));
 
 // What the login screen needs before anyone is in: whether to ask for an account or for the owner's first one.
 app.get("/api/state", async (c) => {

@@ -7,8 +7,10 @@
 Once your plugin works (see [Creating a plugin](creating-a-plugin.md)), there are two ways to get it to people. Both
 follow the same rules, so a gadget treats them the same.
 
-Status: nothing of this page exists yet. Today a plugin is shared as a folder and installed by USB
-([Plugins](plugins.md)). The catalog and signing service are being built. The rules below are the contract they will enforce.
+**You sign nothing.** For the store, GitHub signs by itself after the review. To give a plugin to someone, the file is enough:
+the dashboard's **Send file** takes it, and the person sees who made it and what it asks for.
+
+Status: both are built. The store's workflow has not run yet, and no link was tried with the real GitHub.
 
 ## The rules every plugin follows
 
@@ -20,54 +22,40 @@ Wherever it is hosted, a plugin must:
    every language ([Languages](languages.md)).
 3. Follow the [rules for plugin code](core-api.md#rules-for-plugin-code): events only, fast returns, memory through
    the API, no hard-coded visible text.
-4. Be packed in the [package format](plugin-package.md) and signed.
+4. Be packed in the [package format](plugin-package.md). The store's signature is not yours to make.
 5. Pass the performance check: on the reference board, nothing worse than the core without the plugin (free
    internal RAM, frame time, voice turn time).
 6. Declare its license (`license` in the manifest) and where its source lives (`source`).
 7. Keep code, comments and logs in English.
 
-## Option 1: the official catalog (this repository)
+## Option 1: the store
 
-The catalog is the list of plugins a gadget and the service offer to people. It lives in this repository as
-`plugins/catalog.json`, one entry per plugin.
+The store is what every Pockon dashboard shows in **Plugins**. The source of its plugins is in `plugins/`, one folder each.
 
-1. Open a pull request that adds your entry:
-   ```json
-   {
-     "id": "hello-bridge",
-     "name": "Hello",
-     "maintainers": ["your-github-user"],
-     "source": "https://github.com/you/hello-bridge",
-     "license": "Apache-2.0",
-     "client": "hello",
-     "provides": [],
-     "requires": ["notice.show@1"]
-   }
-   ```
-   The source can stay in your own repository. A client whose client half lives in the service also adds it under
-   `clients/<id>/` (see [Integrating a client](integrating-a-client.md)).
-2. CI builds your plugin from the source at the tag you name, checks it against the rules above, and runs it in the
-   simulator for every board.
-3. A maintainer reviews it and tests it on a real board.
-4. On merge, the release workflow builds the package, signs it with the project key and attaches it to a release.
-   Gadgets and services see the new version; people update it when they choose.
+1. Open a pull request with your folder, `plugins/<id>/` ([Creating a plugin](creating-a-plugin.md)).
+2. A maintainer reviews it and tries it on a real board.
+3. On merge, the [Store workflow](../.github/workflows/store.yml) builds it, signs it with the project's key and puts it in the
+   repository's `store` release. The key is a secret only that workflow on `main` reads, in a job apart from the build.
+4. Every service reads the store every 10 minutes: the plugin shows up, and who has an older version sees **Update**.
 
-New versions are pull requests that change the tag in the entry.
+A new version is a pull request that raises `version` in the manifest. A published version never changes: with the same
+number, the workflow warns and keeps the old file. Taking the folder out takes the plugin out of the store.
 
-## Option 2: your own servers
+A service of one's own reads this project's store too. `RELEASES_API` points it at another repository; what that one builds is
+not signed by this project, and the person is told.
 
-A platform may prefer to host its plugin itself (to release on its own schedule, for example). That works as long
-as the file is the same kind of package:
+## Option 2: your own repository
 
-- **Signed by the project:** open the same pull request as in option 1. After review, the signed package can be
-  served from your servers too, and the catalog entry lists your URL as an extra source. Gadgets try the sources in
-  order and accept the file from any of them, because the signature is the same.
-- **Signed with your own key:** for your own gadgets or your company's. People turn on developer mode on the gadget
-  and add your public key; the gadget then accepts packages signed with it and shows that developer mode is on. The
-  official catalog doesn't list these packages.
+No pull request and no one to wait for. Put the built `.pockon` in a release of a public GitHub repository:
 
-Either way, the manifest, translations, code rules and package format are the same. A plugin that doesn't follow
-them is refused by the gadget, wherever it came from, and the gadget says why.
+```sh
+gh release create v1.0.0 build/my-plugin.pockon
+```
+
+People paste `github.com/you/my-plugin` in **Plugins › Paste link**. They see where it came from, that Pockon did not review
+it, and what it asks for; the gadget asks on its screen too. One release may have up to 8 plugins.
+
+A newer release shows as **Update** within 6 hours. The link of one release (`…/releases/tag/v1.0.0`) stays on that one.
 
 ## Versions and compatibility
 

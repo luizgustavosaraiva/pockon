@@ -78,8 +78,8 @@ all that comes before. The gadget checks it by itself, with the project's public
 
 | Package | What the person sees |
 |---|---|
-| Signed by the project | "Signed by Pockon", what it asks for, and a yellow **Allow** |
-| Not signed, signed by another key, or changed afterwards | "Not signed", a warning, what it asks for, and a red **Allow** |
+| Signed by the project | "Reviewed by Pockon", what it asks for, and a yellow **Allow** |
+| Not signed, signed by another key, or changed afterwards | Who made it, that Pockon did not review it, and what it asks for |
 
 So one's own plugins run without any key, after a clear yes. The private key is never in the repository:
 

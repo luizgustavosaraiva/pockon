@@ -217,6 +217,7 @@ export const pluginPackage = pgTable(
     chip: integer("chip").notNull(),
     about: jsonb("about").$type<Package>().notNull(),
     file: bytea("file").notNull(),
+    source: text("source"), // the GitHub repository it came from, "owner/name", whose new releases are followed
     createdAt: created(),
   },
   (t) => [uniqueIndex("plugin_package_one").on(t.userId, t.pluginId, t.chip)],

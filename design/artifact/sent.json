@@ -173,11 +173,11 @@
  },
  "Telas/21g-permissions.png": {
   "from": "design/export/screens/21g-permissions.svg",
-  "sha256": "d9245997cfb4f6e7dfe69ab1406f2338b45301e38f7603eb80d2f5c56e7191c7"
+  "sha256": "c1d8676ec24f5aff352c4e82cccac54605ee77777c6441c31e5a5f45f09c2c99"
  },
  "Telas/21h-permissions-unsigned.png": {
   "from": "design/export/screens/21h-permissions-unsigned.svg",
-  "sha256": "15ae6c932649f326dd7dd4e1666c1ae4cb7ecca22ad012f171255bca2f118f71"
+  "sha256": "05995339a2ccfef9765f4b8a788b56a5bad7c1c2811820647653fe124215d04d"
  },
  "Telas/21i-level.png": {
   "from": "design/export/screens/21i-level.svg",
@@ -201,11 +201,11 @@
  },
  "Folhas/board-screens.png": {
   "from": "design/preview/board-screens.png",
-  "sha256": "8dd677a8458241dd13967b05928c3bcfd6fb6ace6fb5efa00a1f3f2fabf47f56"
+  "sha256": "233b5f5a4657161305e4b1a85060d408880487d202ed11579861f7b73c76c740"
  },
  "Folhas/board-round.png": {
   "from": "design/preview/board-round.png",
-  "sha256": "96445c35caee4ad78ea483c4826fb7067328527db9965ad1a7ca1d576d7bd007"
+  "sha256": "08f420468a006da9b8c1badea6cdc5c261b545ecb18729a9f4df6244986408bc"
  },
  "Folhas/gestures.png": {
   "from": "design/preview/gestures.png",
@@ -217,11 +217,11 @@
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "65054fcf06fdc95c9f3884c853dd7c3c519a2ecf823484da35dc5d9ab49a1604"
+  "sha256": "e11d85f8b5255e80a38e9f6bafafe9e4991b01fda9438042b624b5c49fcdcf70"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "10a4b9e6efa11be9ed7510fa25eb1f5374af771e0bb909dc514d67dfe6f87b6c"
+  "sha256": "12c5d0808c219ddfdb4ee73e38a32f1de3e9dcad4690001e824313e5ef383f0b"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
@@ -405,11 +405,11 @@
  },
  "Telas redondas/21g-permissions.png": {
   "from": "design/export/round/21g-permissions.svg",
-  "sha256": "d601af6a45b1451c149255eec3b171ec7d06615acc0b70c40a0d7f29cde3a0ea"
+  "sha256": "b121b9bf42bd5c67a8a127c32ea5709d5da8f1464337f6f688b4c4fc14f4c263"
  },
  "Telas redondas/21h-permissions-unsigned.png": {
   "from": "design/export/round/21h-permissions-unsigned.svg",
-  "sha256": "056312fc4f4a6158ebc8da5abe2bfecc96b41eacf9cb04653362081db0043d9f"
+  "sha256": "c6204a1c8f5da8c7cd00a03a4454c7c9b2ba8daf48046b460d87bce8b7603da7"
  },
  "Telas redondas/21i-level.png": {
   "from": "design/export/round/21i-level.svg",
@@ -433,7 +433,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "879be8a65c74320c87786aa1d5c1f7b58a597ef91fa2c943ef346cfc923aa792"
+  "sha256": "3b2e8056a4ccd1d0b5b0d67e1888fab84c97c8673777aa620fe8dba78be51ae9"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -441,7 +441,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "57772c8f1b5592a98ab3491597c61ad35398a783f76c65e486c8dc2385f096e6"
+  "sha256": "73140c9ebc0660ff02794671468e24a1e2c4c7996bd1208db210cc90c198d1f5"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -449,6 +449,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "107fbc80577661c12ce9575c59409570affb9f18a16aebe48e7321c94b4b81ac"
+  "sha256": "9b52dfb9eb715fdec0fae2516098c9c3b360f68459064c74bfbbf8597b2551c0"
  }
 }

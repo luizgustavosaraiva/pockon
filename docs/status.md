@@ -25,6 +25,9 @@ Read this first when coming back to the project, and update it in the same commi
 | Settings › Memory | done |
 | Motion sensor, and the Level plugin as the proof | done; the owner tilted both and the sensor's axes were wrong, on each in its own way. Fixed, to be tried again |
 | Installing by Wi-Fi, from the dashboard, with a library | done; tried on the square board against a service at home: half a second for a small one, 17 s for 3 MB. Not tried on the round board, nor over https from production |
+| The store: built and signed by GitHub on merge, read by every dashboard, with **Update** | built and tested against a stand-in for GitHub; the key is in the repository's secrets; the workflow never ran |
+| A plugin by its author's GitHub link, with its updates | built and tested against a stand-in for GitHub |
+| A plugin nobody reviewed: a plain notice, no red | built, drawn in the design system; not on the boards yet |
 | Messages between a platform and its plugin | the event and the permissions exist; the service's half is next |
 | Answering when the person holds to talk; replacing sounds, quick access, lock | planned, when a plugin needs them |
 

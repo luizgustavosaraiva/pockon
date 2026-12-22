@@ -25,6 +25,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 | Ajustes › Memória | feito |
 | Sensor de movimento, com o plugin Nível como prova | feito; o dono inclinou as duas e os eixos do sensor estavam errados, cada placa de um jeito. Corrigido, para testar de novo |
 | Instalar por Wi-Fi, pelo painel, com uma biblioteca | feito; testado na placa quadrada contra um serviço em casa: meio segundo para um pequeno, 17 s para 3 MB. Não testado na redonda, nem por https da produção |
+| A loja: compilada e assinada pelo GitHub no merge, lida por todo painel, com **Atualizar** | feito e testado contra um substituto do GitHub; a chave está nos segredos do repositório; o workflow nunca rodou |
+| Um plugin pelo link do GitHub de quem fez, com as atualizações | feito e testado contra um substituto do GitHub |
+| Um plugin que ninguém revisou: um aviso simples, sem vermelho | feito, desenhado no design system; ainda não está nas placas |
 | Mensagens entre uma plataforma e o plugin dela | o evento e as permissões existem; falta a metade do serviço |
 | Responder ao segurar para falar; trocar sons, acesso rápido, bloqueio | planejado, quando um plugin precisar |
 

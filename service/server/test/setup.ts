@@ -17,4 +17,5 @@ process.env.NODE_ENV = "test";
 process.env.SETUP_CODE = "codigo-de-teste";
 // Releases come from a fake GitHub the tests control (test/fake-github.ts).
 const { fakeGithub } = await import("./fake-github");
+process.env.GITHUB_API = `http://127.0.0.1:${fakeGithub.port}`;
 process.env.RELEASES_API = `http://127.0.0.1:${fakeGithub.port}`;

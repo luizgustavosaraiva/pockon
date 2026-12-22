@@ -97,14 +97,17 @@ até o gadget dizer como foi, então reiniciar no meio não perde nada.
 |---|---|
 | `GET /api/plugins` | Os pacotes conhecidos, e os plugins e pedidos de cada gadget. As chamadas abaixo respondem o mesmo |
 | `POST /api/plugins` (o arquivo) | Acrescenta um pacote seu, ou a versão nova dele; `400 NOT_A_PACKAGE`, `413 TOO_BIG` |
+| `POST /api/plugins/link` `{"link"}` | Acrescenta os plugins da release de um repositório do GitHub; `400 BAD_LINK` diz por que não deu |
 | `DELETE /api/plugins/:id` | Tira um pacote seu do painel; os gadgets ficam com ele |
 | `POST /api/plugins/:id/install` `{"gadgets": [ids]}` | Pede a instalação; `409 DOES_NOT_FIT` diz por que não dá |
 | `DELETE /api/plugins/on/:gadget/:plugin` | Pede ao gadget para remover |
 | `DELETE /api/plugins/jobs/:gadget/:plugin` | Desiste de um pedido, ou dispensa um que falhou |
 
-Os pacotes que vêm com o serviço estão em [`service/server/library`](../service/server/library), cada um assinado pelo projeto.
-Uma versão nova é feita e assinada à mão, por quem tem a chave:
-`python tools/plugin.py build plugins/level --key <a chave>.pem -o service/server/library/level-1.0.0.pockon`.
+Os pacotes vêm de dois lugares, e cada plugin aparece uma vez, na versão mais nova:
+
+- **A loja**, a release `store` do repositório em `RELEASES_API`, lida a cada `RELEASES_EVERY_S`
+  ([como ela é preenchida](publishing-a-plugin.pt-BR.md#opção-1-a-loja)). O `/api/health` diz quantos ela tem e o que deu errado.
+- [`service/server/library`](../service/server/library), que vem com o serviço e funciona sem o GitHub.
 
 ## Como é feito
 

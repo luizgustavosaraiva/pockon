@@ -24,7 +24,7 @@ Cabem quantos couberem em 6,9 MB.
 ele quer usar; depois de **Permitir e instalar**, o gadget baixa pelo Wi-Fi, em cerca de um segundo se estiver ligado.
 
 - **Assinado pelo projeto:** aceitar no painel basta; o gadget não pergunta de novo.
-- **Sem assinatura:** o gadget também pergunta, na tela dele, com um alerta. Quem entrar numa conta não pode conseguir rodar
+- **Sem assinatura:** o gadget também pergunta, na tela dele, e diz que o Pockon não o revisou. Quem entrar numa conta não pode conseguir rodar
   código dele num gadget.
 - Um gadget desligado faz isso quando voltar. Cada um mostra no painel o que tem, quanto espaço sobra e por que algo não deu
   certo, nas palavras do gadget.

@@ -488,7 +488,7 @@ def permissions_head(s, note, color):
 
 def scr_permissions():
     s = screen()
-    permissions_head(s, "Assinado pelo Pockon", C["silver"])
+    permissions_head(s, "Revisado pelo Pockon", C["silver"])
     for i, (icon, words) in enumerate((("motion", "Sentir o movimento"), ("bell", "Mostrar avisos"), ("home", "Ser a tela inicial"))):
         can(s, L.cx - p(88), p(188) + i * p(26), icon, words, D(2))
     pair(s, "Recusar", "Permitir")
@@ -497,10 +497,11 @@ def scr_permissions():
 
 def scr_permissions_unsigned():
     s = screen()
-    permissions_head(s, "Sem assinatura", C["orange"])
-    for i, line in enumerate(["Não dá para saber quem fez.", "Só permita se foi você ou", "alguém em quem confia."]):
-        mid(s, line, p(188) + i * p(22), 16, C["orange"])
-    pair(s, "Recusar", "Permitir", "danger")
+    permissions_head(s, "de Maria", C["silver"])
+    for i, line in enumerate(["Não revisado pelo Pockon.", "Permita se confia no autor."]):
+        mid(s, line, p(186) + i * p(22), 16, C["silver"])
+    can(s, L.cx - p(88), p(233), "motion", "Sentir o movimento", D(2))
+    pair(s, "Recusar", "Permitir")
     return s
 
 

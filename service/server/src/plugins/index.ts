@@ -1,7 +1,7 @@
 // Plugins from the dashboard to the gadgets (docs/plugins.md). The person picks one that comes with the service or sends
 // a file, sees what it asks for, and accepts. The gadget hears of it in its next status answer, downloads the package from
 // here, checks its SHA-256 and says how it went. What a plugin does is never known here: a package is only read.
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { readdirSync, readFileSync } from "node:fs";
 import { z } from "zod";
@@ -10,8 +10,11 @@ import { db } from "../db";
 import { device, type GadgetPlugins, pluginJob, pluginPackage } from "../db/schema";
 import { env } from "../env";
 import { gadgetOf } from "../gadget";
+import { BadLink, fromLink, readLink } from "./link";
 import { NotAPackage, type Package, PACKAGE_MAX, readPackage } from "./package";
 import { permission } from "./permissions";
+import { newer } from "../releases";
+import { store, storeFile } from "./store";
 
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
 const CHIP_HOST = 0xffff; // the simulator
@@ -32,16 +35,26 @@ for (const f of readdirSync(env.libraryDir).filter((f) => f.endsWith(".pockon"))
   library.set(`library:${f}`, { about: readPackage(file), file });
 }
 
-type Found = { id: string; about: Package; mine: boolean };
+// The ones of the service and of the store, each plugin once, in its newest version.
+function shelf() {
+  const best = new Map<string, { id: string; about: Package }>();
+  for (const [id, { about }] of [...library, ...store()]) {
+    const key = `${about.id}/${about.chip}`, before = best.get(key);
+    if (!before || newer(about.version, before.about.version)) best.set(key, { id, about });
+  }
+  return [...best.values()].sort((a, b) => a.about.id.localeCompare(b.about.id));
+}
+
+type Found = { id: string; about: Package; mine: boolean; source?: string | null };
 
 async function packagesOf(userId: string): Promise<Found[]> {
   const mine = await db
-    .select({ id: pluginPackage.id, about: pluginPackage.about })
+    .select({ id: pluginPackage.id, about: pluginPackage.about, source: pluginPackage.source })
     .from(pluginPackage)
     .where(eq(pluginPackage.userId, userId))
     .orderBy(asc(pluginPackage.pluginId));
   return [
-    ...[...library].map(([id, { about }]) => ({ id, about, mine: false })),
+    ...shelf().map((p) => ({ ...p, mine: false })),
     ...mine.map((p) => ({ ...p, mine: true })),
   ];
 }
@@ -96,7 +109,13 @@ gadgetPlugins.get("/plugins/:job", async (c) => {
     .select()
     .from(pluginJob)
     .where(and(eq(pluginJob.deviceId, d.id), eq(pluginJob.id, c.req.param("job")), eq(pluginJob.what, "install")));
-  const file = job?.packageId ? await fileOf(job.packageId, d.ownerId) : undefined;
+  let file: Uint8Array | undefined;
+  try {
+    file = job?.packageId ? await fileOf(job.packageId, d.ownerId) : undefined;
+  } catch (e) {
+    console.error(`store: ${(e as Error).message}`);
+    return c.json(words("A loja não respondeu. Tente de novo daqui a pouco.", "STORE_AWAY"), 502);
+  }
   if (!file) return c.json(words("Esse plugin não está mais no painel."), 404);
   return new Response(file as Uint8Array<ArrayBuffer>, { headers: { "Content-Type": "application/octet-stream", "Content-Length": String(file.length) } });
 });
@@ -104,6 +123,7 @@ gadgetPlugins.get("/plugins/:job", async (c) => {
 async function fileOf(id: string, userId: string): Promise<Uint8Array | undefined> {
   const known = library.get(id);
   if (known) return known.file;
+  if (id.startsWith("store:")) return storeFile(id);
   const where = and(eq(pluginPackage.id, id), eq(pluginPackage.userId, userId));
   return (await db.select({ file: pluginPackage.file }).from(pluginPackage).where(where))[0]?.file;
 }
@@ -150,13 +170,15 @@ async function state(c: Context<Vars>) {
     ? await db.select().from(pluginJob).where(inArray(pluginJob.deviceId, gadgets.map((d) => d.id)))
     : [];
   const chips = new Set(gadgets.map((d) => d.plugins?.chip));
+  const packages = await packagesOf(me);
   return {
-    packages: (await packagesOf(me))
+    packages: packages
       // The simulator's packages only show next to a simulator.
       .filter((p) => p.about.chip !== CHIP_HOST || chips.has(CHIP_HOST) || p.mine)
-      .map(({ id, about, mine }) => ({
+      .map(({ id, about, mine, source }) => ({
         id,
         mine,
+        source: source ?? null,
         plugin: about.id,
         name: about.names["pt-BR"] ?? about.names.en!,
         version: about.version,
@@ -170,7 +192,11 @@ async function state(c: Context<Vars>) {
       id: d.id,
       name: d.name ?? `Pockon ${d.id.slice(0, 4).toUpperCase()}`,
       version: d.version,
-      plugins: d.plugins && { free: d.plugins.free, list: d.plugins.list },
+      plugins: d.plugins && { free: d.plugins.free, list: d.plugins.list.map((on) => ({
+        ...on,
+        // The package that is newer than what the gadget has. One nobody reviewed never takes the place of a reviewed one.
+        update: packages.find((p) => (p.about.signed || !on.signed) && p.about.id === on.id && p.about.chip === d.plugins!.chip && newer(p.about.version, on.version))?.id ?? null,
+      })) },
       jobs: jobs
         .filter((j) => j.deviceId === d.id && (j.state === "asked" || Date.now() - j.at.getTime() < JOB_SHOWN_MS))
         .map((j) => ({ plugin: j.pluginId, name: j.name, what: j.what, state: j.state, why: j.why })),
@@ -194,17 +220,68 @@ pluginsApi.post("/", async (c) => {
     if (!(e instanceof NotAPackage) && !(e instanceof RangeError)) throw e;
     return c.json(words("Esse arquivo não é um plugin do Pockon (.pockon), ou veio com defeito.", "NOT_A_PACKAGE"), 400);
   }
-  const mine = { userId: c.get("user")!.id, pluginId: about.id, chip: about.chip, about, file };
+  return c.json({ added: await keep(c.get("user")!.id, about, file, null), ...(await state(c)) }, 201);
+});
+
+async function keep(userId: string, about: Package, file: Uint8Array, source: string | null) {
   const [row] = await db
     .insert(pluginPackage)
-    .values({ id: crypto.randomUUID(), ...mine })
+    .values({ id: crypto.randomUUID(), userId, pluginId: about.id, chip: about.chip, about, file, source })
     .onConflictDoUpdate({
       target: [pluginPackage.userId, pluginPackage.pluginId, pluginPackage.chip],
-      set: { about, file, createdAt: new Date() },
+      set: { about, file, source, createdAt: new Date() },
     })
     .returning({ id: pluginPackage.id });
-  return c.json({ added: row!.id, ...(await state(c)) }, 201);
+  return row!.id;
+}
+
+// The link of a repository on GitHub. With several plugins in it, all are listed and the person picks.
+const LinkBody = z.object({ link: z.string().max(300) });
+pluginsApi.post("/link", async (c) => {
+  const body = LinkBody.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json(words("Cole o endereço de um repositório do GitHub."), 400);
+  try {
+    const link = readLink(body.data.link);
+    const all = (await fromLink(link)).map((file) => ({ file, about: readPackage(file) }));
+    const ids: string[] = [];
+    // One release was asked for by its name: that one stays, and newer ones are not looked for.
+    for (const p of all) ids.push(await keep(c.get("user")!.id, p.about, p.file, link.tag ? null : link.repo));
+    return c.json({ added: ids.length === 1 ? ids[0] : undefined, count: ids.length, ...(await state(c)) }, 201);
+  } catch (e) {
+    if (e instanceof BadLink) return c.json(words(e.message, "BAD_LINK"), 400);
+    if (e instanceof NotAPackage || e instanceof RangeError)
+      return c.json(words("O arquivo dessa release não é um plugin do Pockon, ou veio com defeito.", "NOT_A_PACKAGE"), 400);
+    throw e;
+  }
 });
+
+// Newer versions of the plugins that came by a link. They only show as an update: the person installs it.
+export async function refreshLinks() {
+  const rows = await db
+    .select({ userId: pluginPackage.userId, about: pluginPackage.about, source: pluginPackage.source })
+    .from(pluginPackage)
+    .where(isNotNull(pluginPackage.source));
+  for (const repo of new Set(rows.map((r) => r.source!))) {
+    const of = rows.filter((r) => r.source === repo);
+    try {
+      for (const file of await fromLink({ repo }, of.map((r) => r.about.sha256))) {
+        const about = readPackage(file);
+        for (const r of of)
+          if (r.about.id === about.id && r.about.chip === about.chip && newer(about.version, r.about.version))
+            await keep(r.userId, about, file, repo);
+      }
+    } catch (e) {
+      console.error(`plugins: ${repo}: ${(e as Error).message || "not a package"}`); // the others go on
+    }
+  }
+}
+
+const LINKS_EVERY_MS = 6 * 60 * 60 * 1000; // GitHub answers 60 questions an hour to who has no account
+export function startLinks() {
+  const run = () => void refreshLinks().catch((e) => console.error(`plugins: ${(e as Error).message}`));
+  run();
+  setInterval(run, LINKS_EVERY_MS).unref();
+}
 
 pluginsApi.delete("/:id", async (c) => {
   await db

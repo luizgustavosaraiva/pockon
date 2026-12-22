@@ -620,7 +620,7 @@ def scr_permissions():
     title_bar(s, "PERMITIR?", back=False)
     s.pixels(NIVEL, MARGIN, 38, 2)
     s.text("Nível", MARGIN + 42, 53, 18, C["paper"], 650)
-    s.text("Assinado pelo Pockon", MARGIN + 42, 70, 14, C["silver"], 500)
+    s.text("Revisado pelo Pockon", MARGIN + 42, 70, 14, C["silver"], 500)
     can(s, MARGIN + 4, 102, "motion", "Sentir o movimento", 2)
     can(s, MARGIN + 4, 128, "bell", "Mostrar avisos", 2)
     can(s, MARGIN + 4, 154, "home", "Ser a tela inicial", 2)
@@ -634,11 +634,12 @@ def scr_permissions_unsigned():
     title_bar(s, "PERMITIR?", back=False)
     s.pixels(NIVEL, MARGIN, 38, 2)
     s.text("Nível", MARGIN + 42, 53, 18, C["paper"], 650)
-    s.text("Sem assinatura", MARGIN + 42, 70, 14, C["orange"], 600)
-    for i, line in enumerate(["Não dá para saber quem fez.", "Só permita se foi você ou", "alguém em quem confia."]):
-        s.text(line, MARGIN, 100 + i * 20, 15, C["orange"], 500)
+    s.text("de Maria", MARGIN + 42, 70, 14, C["silver"], 500)
+    for i, line in enumerate(["Não revisado pelo Pockon.", "Permita se confia no autor."]):
+        s.text(line, MARGIN, 98 + i * 20, 15, C["silver"], 500)
+    can(s, MARGIN + 4, 141, "motion", "Sentir o movimento", 2)
     button(s, MARGIN, 167, 102, "Recusar", "secondary")
-    button(s, W - MARGIN - 102, 167, 102, "Permitir", "danger")
+    button(s, W - MARGIN - 102, 167, 102, "Permitir", "primary")
     return s
 
 
@@ -844,7 +845,7 @@ SCREENS = [
     ("21b-plugin", "Plugin", scr_plugin), ("21c-plugin-failed", "Plugin que falhou", scr_plugin_failed),
     ("21d-plugin-remove", "Remover plugin", scr_plugin_remove), ("21e-plugin-app", "Tela de um plugin", scr_plugin_app),
     ("21f-plugin-2", "Plugin, rolado", scr_plugin_2), ("21g-permissions", "Permissões de um plugin", scr_permissions),
-    ("21h-permissions-unsigned", "Plugin sem assinatura", scr_permissions_unsigned), ("21i-level", "Plugin Nível", scr_level),
+    ("21h-permissions-unsigned", "Plugin não revisado", scr_permissions_unsigned), ("21i-level", "Plugin Nível", scr_level),
     ("23-memory", "Memória", scr_memory),
     ("22-agent", "Quem responde", scr_agent), ("22a-agent-list", "Escolher o agente", scr_agent_list),
     ("22b-agent-off", "Falta conectar o agentes.chat", scr_agent_off),
