@@ -271,6 +271,7 @@
   "plugin.damaged": "O arquivo está com defeito. Instale de novo.",
   "plugin.no_memory": "Faltou memória. Desligue outro plugin.",
   "plugin.refused": "Não conseguiu começar. Instale outra versão.",
+  "plugin.no_service": "O painel não conhece este plugin. Atualize o serviço.",
   "plugin.turn_on": "Ligar",
   "plugin.turn_off": "Desligar",
   "plugin.remove": "Remover",

@@ -18,7 +18,7 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".git", "node_modules", "managed_components", "target", "out", ".samples", "__pycache__"}
 TWIN_DIRS = ("docs", "boards")  # plus the repo root itself
-TWIN_EXEMPT = re.compile(r"^(CHANGELOG)(\.pt-BR)?\.md$", re.I)
+TWIN_EXEMPT = re.compile(r"^(CHANGELOG|AGENTS|CLAUDE)(\.pt-BR)?\.md$", re.I)
 SWITCH_LINES = 6  # the switch line must be within the first lines of the file
 PT = ".pt-BR.md"
 

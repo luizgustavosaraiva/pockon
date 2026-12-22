@@ -283,6 +283,7 @@ typedef enum {
   TX_PLUGIN_DAMAGED,  // The file is damaged. Install it again.
   TX_PLUGIN_NO_MEMORY,  // Not enough memory. Turn another plugin off.
   TX_PLUGIN_REFUSED,  // It could not start. Install another version.
+  TX_PLUGIN_NO_SERVICE,  // The dashboard does not know this plugin. Update the service.
   TX_PLUGIN_TURN_ON,  // Turn on
   TX_PLUGIN_TURN_OFF,  // Turn off
   TX_PLUGIN_REMOVE,  // Remove

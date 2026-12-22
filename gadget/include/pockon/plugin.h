@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 3  // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 4  // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
@@ -27,14 +27,17 @@ typedef enum {
   PK_EV_TAP,        // a tap at x, y, where there is no button or area
   PK_EV_TIMER,      // the timer `id`
   PK_EV_LANGUAGE,   // the gadget changed its language
+  PK_EV_ANSWER,     // to `ask`: `data`, `len`. `id` 0; else it did not work, and `data` is why, in words to show
 } pk_event_kind_t;
 
 typedef struct {
   pk_event_kind_t kind;
-  uint16_t id;      // PK_EV_ACTION, PK_EV_TIMER
+  uint16_t id;      // PK_EV_ACTION, PK_EV_TIMER, PK_EV_ANSWER
   uint16_t screen;  // PK_EV_OPEN, PK_EV_CLOSE, PK_EV_DRAW, PK_EV_ACTION, PK_EV_TAP
   int16_t x, y;     // PK_EV_TAP
   int64_t now_ms;   // since the gadget started
+  const char *data; // PK_EV_ANSWER: only during the event, with a zero after it that `len` does not count
+  size_t len;
 } pk_event_t;
 
 // ---------------------------------------------------------------- the screen
@@ -131,6 +134,11 @@ typedef struct {
   // nobody offers it; ask every time, never keep it: whoever offers it may be turned off.
   bool (*provide)(const char *name, uint16_t version, const void *functions);
   const void *(*capability)(const char *name, uint16_t version);
+
+  // Since 0.4. Asks the plugin's other half on the Pockon service (docs/core-api.md): up to 1024 bytes there, up to 4096
+  // back, in a PK_EV_ANSWER, seconds later on a bad network. One at a time in the whole gadget: false while another is on
+  // its way (try again with a timer), and it waits for the end of a talk.
+  bool (*ask)(const void *data, size_t len);
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

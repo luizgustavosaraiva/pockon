@@ -5,7 +5,7 @@
 O que o core oferece ao código de um plugin, e as regras que esse código segue. A API inteira é um cabeçalho comentado,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); esta página é o mapa.
 
-Versão 0.3. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
+Versão 0.4. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
 
 ## A forma de um plugin
 
@@ -24,6 +24,7 @@ PK_PLUGIN(init, on_event)
 | `PK_EV_TAP` | Um toque onde não havia nenhum dos dois |
 | `PK_EV_TIMER` | Um timer que ele pediu |
 | `PK_EV_LANGUAGE` | O gadget trocou de idioma |
+| `PK_EV_ANSWER` | O que o serviço respondeu ao `ask`, ou por que não respondeu |
 
 ## O que ele pode fazer
 
@@ -37,6 +38,7 @@ PK_PLUGIN(init, on_event)
 | Memória | `alloc`, `free`: memória externa, até o `ram_kb` do manifesto |
 | Lembrar | `get`, `set`: até 480 bytes, guardados por nome |
 | Seus textos e arquivos | `t`, `language`, `asset` (lido na flash, sem cópia) |
+| A outra metade dele, no serviço | `ask` ([abaixo](#falar-com-o-serviço)) |
 | Outros plugins | `provide`, `capability` |
 | Outras | `random`, `log` (no console USB) |
 
@@ -45,6 +47,20 @@ pixels de cada painel. O mesmo pacote roda em todas as placas com o mesmo chip.
 
 Da biblioteca C, um plugin só pode chamar o que está em
 [`plugin_lent.h`](../gadget/include/pockon/plugin_lent.h).
+
+## Falar com o serviço
+
+`ask(data, len)` manda até 1024 bytes para a outra metade do plugin, no serviço do Pockon, e a resposta, de até 4096,
+chega num `PK_EV_ANSWER`. Com `id` 0 é a resposta. Senão não deu certo, e `data` é o motivo, já no idioma da pessoa e
+pronto para mostrar.
+
+- O que os bytes querem dizer é assunto do plugin e da outra metade dele.
+- Um pedido por vez no gadget inteiro: `false` quer dizer que outro está a caminho. Tente de novo com um timer.
+- Usa a conexão e a tarefa da voz, então não gasta RAM interna própria; quem quer falar passa na frente.
+- O plugin nunca vê o token do gadget.
+
+No serviço é o `POST /api/device/plugin/<id>`, com o token do gadget. Por enquanto só os plugins deste repositório têm
+outra metade lá ([`devices.ts`](../service/server/src/devices.ts)).
 
 ## Regras do código de plugin
 

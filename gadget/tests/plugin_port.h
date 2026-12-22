@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pockon/ask.h"
 #include "pockon/package.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
@@ -78,6 +79,17 @@ uint32_t pk_port_random(void) { return 4; }
 int64_t pk_port_now_us(void) { return clock_us; }
 void pk_port_restart(void) { restarted = true; }
 bool pk_port_ota_pending(void) { return trial; }
+
+// The service's half (src/ask.c): the test gives the answer.
+static pk_answer_t t_answer;
+static char t_asked[64];
+bool pk_ask_start(const char *id, const void *data, size_t len) {
+  if (t_asked[0]) return false;
+  return snprintf(t_asked, sizeof t_asked, "%s:%.*s", id, (int)len, (const char *)data), true;
+}
+bool pk_ask_answer(pk_answer_t *out) { return *out = t_answer, t_answer.data; }
+void pk_ask_done(void) { t_answer.data = NULL, t_asked[0] = 0; }
+void pk_ask_drop(const char *id) { (void)id; }
 
 // Puts a package at `at`; `size` bytes in all, or as few as it needs. Returns its head, to break things in.
 typedef struct { pk_part_kind_t kind; const char *name; const void *data; size_t size; } t_part_t;

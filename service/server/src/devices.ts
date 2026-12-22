@@ -36,7 +36,12 @@ const FOUND_HOW = ["touch", "button", "timeout"] as const;
 // Status requests waiting for news, by gadget. One process serves the dashboard and the gadgets (docs/service.md).
 const waiting = new Map<string, Set<() => void>>();
 
+// How many times each gadget was woken. News that comes after a request looked, and before it waits, finds nobody
+// waiting: the request sees by this count that it has to look again.
+const wakes = new Map<string, number>();
+
 function wake(id: string) {
+  wakes.set(id, (wakes.get(id) ?? 0) + 1);
   for (const go of waiting.get(id) ?? []) go();
 }
 
@@ -140,6 +145,7 @@ gadgetApi.post("/register", async (c) => {
 gadgetApi.post("/status", async (c) => {
   const d = await gadgetOf(c);
   if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+  const woken = wakes.get(d.id);
   const body = Status.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json(words("Estado inválido."), 400);
   const s = body.data;
@@ -200,7 +206,7 @@ gadgetApi.post("/status", async (c) => {
   const news = (r: typeof fresh) => (findOpen(r) ? r.findId : "") !== (s.ringing ?? "") || asked(r);
   const told = !fresh.ownerId || s.talks === undefined || s.talks === (await canTalk(fresh.ownerId));
   if (fresh.ownerId && s.wait && !code && told && !news(fresh) && !changed(messages)) {
-    await waitForNews(d.id, s.wait, c.req.raw.signal);
+    if (wakes.get(d.id) === woken) await waitForNews(d.id, s.wait, c.req.raw.signal);
     const [again] = await db.select().from(device).where(eq(device.id, d.id));
     if (!again) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
     fresh = again;

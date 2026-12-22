@@ -55,8 +55,10 @@ export function onMessagesChange(wake: (id: string) => void) {
 
 // API requests waiting for an approval's answer, by group.
 const answerWaiters = new Map<string, Set<() => void>>();
+let answers = 0; // so far: one that comes while a request reads the database makes it read again
 
 function answered(groupId: string) {
+  answers++;
   for (const go of answerWaiters.get(groupId) ?? []) go();
 }
 
@@ -315,6 +317,7 @@ export async function sendAsk(by: Sender, input: Ask, waitS = HTTP_WAIT_MAX_S, s
 export async function askResult(userId: string, groupId: string, waitS: number, signal?: AbortSignal): Promise<AskResult> {
   const until = Date.now() + Math.min(waitS, HTTP_WAIT_MAX_S) * 1000;
   for (;;) {
+    const before = answers;
     const rows = await db
       .select()
       .from(message)
@@ -336,7 +339,7 @@ export async function askResult(userId: string, groupId: string, waitS: number, 
     if (rows.every((m) => m.state === "closed")) return { id: groupId, status: "cancelled" };
     const left = Math.min(until, rows[0]!.expiresAt.getTime()) - Date.now();
     if (left <= 0 || signal?.aborted) return { id: groupId, status: "pending" };
-    await waitForAnswer(groupId, left + 50, signal);
+    if (answers === before) await waitForAnswer(groupId, left + 50, signal);
   }
 }
 

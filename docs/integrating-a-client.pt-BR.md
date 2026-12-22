@@ -2,6 +2,8 @@
 
 [English](integrating-a-client.md) · **Português**
 
+> As regras estão em [O modelo de plugins](plugin-model.pt-BR.md). Onde esta página for diferente, vale aquela.
+
 Um client é uma plataforma que quer usar o gadget: agentes.chat, tucano.sh, OpenBot. Este guia é para quem escreve
 essa integração. Um client tem duas metades que moram numa pasta do repositório: o **plugin**, que roda no gadget, e
 a **metade do client**, que roda no serviço e fala com a API da plataforma. Os termos estão em

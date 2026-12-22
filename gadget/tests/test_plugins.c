@@ -197,6 +197,25 @@ static void offers(void) {
   in_event = look, pk_plugins_send(1, (pk_event_t){.kind = PK_EV_OPEN, .id = 0});
 }
 
+static void ask_service(const pk_event_t *ev) { (void)ev, CHECK(api->ask("oi", 2) && !api->ask("de novo", 7)); }
+static void good_answer(const pk_event_t *ev) { CHECK(ev->kind == PK_EV_ANSWER && !ev->id && ev->len == 3 && !strcmp(ev->data, "ola")); }
+static void bad_answer(const pk_event_t *ev) { CHECK(ev->id == 1 && !strcmp(ev->data, "sem rede")); }
+static void service(void) {
+  clean();
+  put(0, "x", "note"), put(PK_PACKAGE_STEP, "y", "note");
+  start();
+  in_event = ask_service, pk_plugins_send(1, (pk_event_t){.kind = PK_EV_OPEN});
+  CHECK(!strcmp(t_asked, "y:oi"));
+  later(10);
+  CHECK(!got[PK_EV_ANSWER]);
+  t_answer = (pk_answer_t){"y", true, "ola", 3}, in_event = good_answer, later(10);
+  later(10);
+  CHECK(got[PK_EV_ANSWER] == 1);  // once, and only to who asked
+  t_answer = (pk_answer_t){"y", false, "sem rede", 8}, in_event = bad_answer, later(10);
+  t_answer = (pk_answer_t){"gone", true, "ola", 3}, later(10);
+  CHECK(got[PK_EV_ANSWER] == 2 && !t_answer.data);
+}
+
 static void trouble(void) {
   // It hangs: the gadget restarts, it is off, the others are on, and the person is told once.
   clean();
@@ -254,7 +273,7 @@ static void removed(void) {
 
 int main(void) {
   t_code = CODE;
-  good(), refused(), values(), timers(), offers(), trouble(), removed();
+  good(), refused(), values(), timers(), offers(), service(), trouble(), removed();
   printf("test_plugins: %s\n", bad ? "FAILED" : "ok");
   return bad != 0;
 }

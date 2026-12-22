@@ -30,7 +30,6 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 19 | Onde o serviço roda | Self-host primeiro; um servidor gerenciado nosso depois. | 19/12/2026 |
 | 20 | Como chegar ao serviço | HTTPS com qualquer domínio grátis; redes de casa (impressão digital do certificado) e túneis de terceiros são permitidos. | 19/12/2026 |
 | 21 | Protocolo | O de hoje, com versão; dados pesados em quadros binários. | 19/12/2026 |
-| 22 | Onde ficam os clients | No nosso repositório, uma pasta por client. | 19/12/2026 |
 | 23 | Quais clients | Só plataformas abertas. agentes.chat primeiro, depois a API e o MCP genéricos, depois tucano.sh, depois OpenBot se a licença permitir. | 19/12/2026 |
 | 24 | Client do agentes.chat | Funciona com o agentes.chat oficial como ele é; o que faltar vira um pull request pequeno. | 19/12/2026 |
 | 25 | Escolha do client | No site de instalação junto com o core, ou depois no gadget pelo Wi-Fi. O pacote vem do nosso repositório ou da plataforma, um servindo de reserva para o outro. | 19/12/2026 |
@@ -64,6 +63,15 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 53 | A voz é Opus a 24 kHz e 24 kbit/s | Comparado com AAC, MP3, Speex e ADPCM: nada chegou perto nos mesmos 2,5 KB por segundo. A perda do Charm vinha dos 16 kHz, não do codec. Em ponto fixo no gadget. Veja [Voz](voice.pt-BR.md#o-codec). | 2026-12-21 |
 | 54 | Como os plugins são carregados | O pacote de um plugin fica numa área só dele da flash e é lido ali; só o código vai para a memória externa, pelo ELF loader da Espressif, quando o gadget liga. Sem sistema de arquivos, sem índice, sem RAM interna. Veja [Plugins](plugins.pt-BR.md). | 2026-12-22 |
 | 55 | Um plugin só enxerga o que o core empresta | Um cabeçalho e uma lista curta de funções C; a ferramenta recusa o resto. O código roda numa tarefa só dele: um que trava ou quebra é desligado, e a tela diz isso. A assinatura ainda não é conferida, então por enquanto só por USB. Veja [Plugins](plugins.pt-BR.md#quando-dá-errado). | 2026-12-22 |
+| 57 | O gadget só pergunta sobre as conversas dele | Uma aprovação só abre no gadget quando a conversa começou nele, e só quando cabe inteira na tela. O gadget é um lugar para conversar, não um espelho. | 2026-12-22 |
+| 58 | Um plugin fala com o serviço pelo core | O `ask` empresta a conexão da voz: nenhuma tarefa nem RAM interna a mais, e o plugin nunca vê um token. Veja [API do core](core-api.pt-BR.md#falar-com-o-serviço). | 2026-12-22 |
+| 59 | Um firmware, um serviço, nenhuma plataforma dentro | Tudo de uma plataforma (código, telas, visual, login, como as mensagens dela são traduzidas) fica no pacote do plugin dela. O firmware, o serviço e o painel só têm o que é geral. O que vários plugins precisam pode entrar no core, como função para todos. Substitui a 22 e a 56. Veja [O modelo de plugins](plugin-model.pt-BR.md). | 2026-12-22 |
+| 60 | Permissões como no Android | O manifesto lista o que o plugin quer usar, e a pessoa aceita ao instalar. O core não empresta, e o serviço não entrega, o que não foi aceito. Veja [Permissões](plugin-model.pt-BR.md#permissões). | 2026-12-22 |
+| 61 | Um ícone, e uma interface inteira | Um plugin tem o ícone dele entre os apps. Abrir entra na interface dele, que toma o gadget inteiro. Os Ajustes podem fazer dele a tela de Início. | 2026-12-22 |
+| 62 | O serviço passa as mensagens adiante | Ele sabe qual plugin cada gadget tem e entrega no formato que esse plugin declarou: direto da plataforma, ou por um mapa que vem no pacote. Nunca roda código de um pacote. | 2026-12-22 |
+| 63 | Instalar pelo painel | Um arquivo ou um da biblioteca de pacotes conhecidos, por Wi-Fi. Uma plataforma pode ter um botão próprio que leva até lá. | 2026-12-22 |
+| 64 | A memória à vista | Ajustes › Memória mostra o que está em uso e o livre, e quanto cada plugin ocupa. O que não cabe é recusado, dizendo quanto falta. | 2026-12-22 |
+| 65 | agentes.chat: um pull request pequeno | Ele manda os eventos da conversa para fora e recebe as decisões de volta, depois de uma tela de permissões, no lugar dos cinco pull requests do Charm. O plugin faz o que o Charm faz. Deixa a 24 mais precisa. | 2026-12-22 |
 
 ## Para depois
 
@@ -83,3 +91,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
   velocidade sem precisar de endereço fixo (#7).
 - 19/12/2026: ~~Plugins oficiais em C, com um plugin de teste em Rust~~. O Rust foi medido e as duas linguagens são
   aceitas (#10).
+- 22/12/2026: ~~Os clients ficam no nosso repositório, uma pasta por client (#22)~~. O pacote é separado e pode morar em
+  qualquer lugar (#59).
+- 22/12/2026: ~~O agentes.chat entra pelo servidor MCP dele, com o código no nosso serviço e nada mudado lá (#56)~~. Isso
+  prendia o serviço a uma plataforma e não dava eventos ao vivo (#59, #65).

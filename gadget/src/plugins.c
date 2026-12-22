@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "pockon/ask.h"
 #include "pockon/package.h"
 #include "pockon/port.h"
 
@@ -211,6 +212,7 @@ static void run_load(void *arg) {
 
 static void unload(slot_t *s) {
   if (all.dead) return;  // its code is still running
+  pk_ask_drop(s->head->id);
   if (s->code) pk_port_plugin_unload(s->code);
   for (block_t *b = s->blocks, *next; b; b = next) next = b->next, pk_port_big_free(b);
   for (int i = 0; i < OFFERS; i++)
@@ -350,6 +352,8 @@ static const void *a_asset(const char *name, size_t *size) {
   return p ? body(cur, p) : NULL;
 }
 
+static bool a_ask(const void *data, size_t len) { return cur && pk_ask_start(cur->head->id, data, len); }
+
 static void a_redraw(void) { all.rev++; }
 static void a_push(uint16_t screen) {
   if (cur) cur->ask = PK_ASK_PUSH, cur->ask_screen = screen;
@@ -407,7 +411,7 @@ void pk_plugins_start(const pk_api_t *screen) {
   api.log = a_log, api.now_ms = now_ms, api.random = pk_port_random, api.alloc = a_alloc, api.free = a_free;
   api.get = a_get, api.set = a_set, api.timer = a_timer, api.timer_stop = a_timer_stop, api.t = a_t;
   api.language = a_language, api.asset = a_asset, api.redraw = a_redraw, api.push = a_push, api.pop = a_pop;
-  api.provide = a_provide, api.capability = a_capability;
+  api.provide = a_provide, api.capability = a_capability, api.ask = a_ask;
   all.area = pk_port_plugin_area(&all.area_size);
   all.broke = -1;
   if (!all.area) return;
@@ -495,6 +499,13 @@ uint32_t pk_plugins_tick(void) {
   if (all.waiting && now - asked > 1000) {
     asked = now;
     if (!pk_port_ota_pending()) all.waiting = false, all.rev++, load_all();
+  }
+  pk_answer_t a;
+  if (!all.dead && pk_ask_answer(&a)) {
+    for (int i = 0; i < all.count; i++)
+      if (!strcmp(all.slot[i]->head->id, a.id))
+        give(all.slot[i], (pk_event_t){.kind = PK_EV_ANSWER, .id = !a.ok, .data = a.data, .len = a.len});
+    pk_ask_done();
   }
   for (int i = 0; i < all.count && !all.dead; i++) {
     slot_t *s = all.slot[i];

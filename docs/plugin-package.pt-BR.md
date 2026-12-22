@@ -2,6 +2,8 @@
 
 [English](plugin-package.md) · **Português**
 
+> As regras estão em [O modelo de plugins](plugin-model.pt-BR.md). Onde esta página for diferente, vale aquela.
+
 Um plugin é um arquivo só, `<id>.pockon`, que o [`tools/plugin.py`](../tools/plugin.py) faz a partir de uma pasta. Como
 o core o carrega está em [Plugins](plugins.pt-BR.md); como escrever um, em
 [Criar um plugin](creating-a-plugin.pt-BR.md).

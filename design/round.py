@@ -8,7 +8,7 @@ Run: python3 design/round.py. Output in design/out/round/, design/export/round/ 
 import math, pathlib, shutil, subprocess
 
 import icons, pixfont
-from build import (APPS, APP_STYLES, C, DICE, EXPORT, OUT, PREVIEW, REPLY, app_art, app_tile, back_mark, bars, big_time, button, card, die,
+from build import (APPS, FACE, agent_row, APP_STYLES, C, DICE, EXPORT, OUT, PREVIEW, REPLY, app_art, app_tile, back_mark, bars, big_time, button, card, die,
                    honeycomb, language_row, page_dots, qr, qr_modules,
                    ring, row, scrollbar, segments, title_bar, toast)
 from draw import Svg
@@ -467,6 +467,40 @@ def scr_plugin_app():
     return s
 
 
+def scr_agent():
+    s = screen()
+    title_bar(s, "AGENTES")
+    y = p(74) + (p(256) - p(74) - p(118)) // 2
+    s.pixels(FACE, L.cx - 4 * D(5), y, D(5), C["paper"])
+    mid(s, "Lodi", y + p(66), 22, C["paper"], 650)
+    mid(s, "Braço direito", y + p(86), 14, C["silver"])
+    mid(s, "Responde ao segurar para falar", y + p(110), 14, C["yellow"])
+    one(s, "Trocar")
+    return s
+
+
+def scr_agent_list():
+    s = screen()
+    title_bar(s, "QUEM RESPONDE")
+    for i, (name, role) in enumerate([("Pockon", "O assistente do Pockon"), ("Lodi", "Braço direito")]):
+        y = p(74) + p(24) + i * p(67)
+        x, w = L.span(y, y + L.touch)
+        agent_row(s, x, y, w, L.touch, name, role, i == 1, F(14), F(16))
+    button(s, L.cx - p(80), p(256), p(160), "Mais", "secondary")
+    return s
+
+
+def scr_agent_off():
+    s = screen()
+    title_bar(s, "AGENTES")
+    y = p(74) + (p(256) - p(74)) // 3
+    mid(s, "Falta conectar", y, 22, C["paper"], 650)
+    for i, line in enumerate(["No painel, abra agentes.chat e aperte", "Conectar."]):
+        mid(s, line, y + p(24) + p(20) * i, 16, C["silver"])
+    one(s, "Tentar de novo")
+    return s
+
+
 def scr_power():
     s = screen()
     title_bar(s, "DESLIGAR?", back=False)
@@ -508,6 +542,7 @@ SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("02b-apps-grid", scr_a
            ("12e-talk-failed", scr_talk_failed), ("12f-talk-setup", scr_talk_setup),
            ("21-plugins", scr_plugins), ("21a-plugins-none", scr_plugins_none), ("21b-plugin", scr_plugin),
            ("21c-plugin-failed", scr_plugin_failed), ("21d-plugin-remove", scr_plugin_remove), ("21e-plugin-app", scr_plugin_app),
+           ("22-agent", scr_agent), ("22a-agent-list", scr_agent_list), ("22b-agent-off", scr_agent_off),
            ("13-power", scr_power), ("14-toast", scr_toast), ("15-update-found", scr_update_found),
            ("16-updating", scr_updating), ("17-limits", scr_limits), ("18-screen-time", scr_screen_time),
            ("19-auto-off", scr_auto_off), ("20-language", scr_language), ("20b-first-start", scr_first_start),

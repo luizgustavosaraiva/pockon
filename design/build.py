@@ -623,6 +623,50 @@ def scr_plugin_app():
     return s
 
 
+# ---- the agentes.chat plugin (docs/agentes-chat.md): who answers when the person holds to talk
+
+FACE = ["...yy...", "...##...", "########", "#......#", "#.o..o.#", "#......#", "########", ".##....."]  # as in its main.c
+
+
+def agent_row(s, x, y, w, h, name, role, on, small=14, body=15):
+    p = s.L.px
+    s.notched(x, y, w, h, C["graphite"], 6)
+    s.text(name, x + p(14), y + p(26), body, C["yellow"] if on else C["paper"], 500)
+    s.text(role, x + p(14), y + p(46), small, C["silver"], 500)
+    if on:
+        s.pixels(icons.SYSTEM["check"], x + w - p(32), y + h // 2 - p(9), s.L.dot(2), C["yellow"])
+
+
+def scr_agent():
+    s = Svg(W, W)
+    title_bar(s, "AGENTES")
+    s.pixels(FACE, W // 2 - 20, 44, 5, C["paper"])
+    s.text("Lodi", W // 2, 110, 18, C["paper"], 650, "middle")
+    s.text("Braço direito", W // 2, 130, 14, C["silver"], 500, "middle")
+    s.text("Responde ao segurar para falar", W // 2, 154, 14, C["yellow"], 500, "middle")
+    button(s, MARGIN, 167, W - 2 * MARGIN, "Trocar", "primary")
+    return s
+
+
+def scr_agent_list():
+    s = Svg(W, W)
+    title_bar(s, "QUEM RESPONDE")
+    agent_row(s, MARGIN, 40, W - 2 * MARGIN, 61, "Pockon", "O assistente do Pockon", False)
+    agent_row(s, MARGIN, 103, W - 2 * MARGIN, 61, "Lodi", "Braço direito", True)
+    button(s, MARGIN, 167, W - 2 * MARGIN, "Mais", "secondary")
+    return s
+
+
+def scr_agent_off():
+    s = Svg(W, W)
+    title_bar(s, "AGENTES")
+    s.text("Falta conectar", W // 2, 82, 18, C["paper"], 650, "middle")
+    for i, line in enumerate(["No painel, abra agentes.chat e", "aperte Conectar."]):
+        s.text(line, W // 2, 106 + 20 * i, 15, C["silver"], 500, "middle")
+    button(s, MARGIN, 167, W - 2 * MARGIN, "Tentar de novo", "primary")
+    return s
+
+
 def scr_power():
     s = Svg(W, W)
     title_bar(s, "DESLIGAR?", back=False)
@@ -716,6 +760,8 @@ SCREENS = [
     ("21-plugins", "Plugins", scr_plugins), ("21a-plugins-none", "Nenhum plugin", scr_plugins_none),
     ("21b-plugin", "Plugin", scr_plugin), ("21c-plugin-failed", "Plugin que falhou", scr_plugin_failed),
     ("21d-plugin-remove", "Remover plugin", scr_plugin_remove), ("21e-plugin-app", "Tela de um plugin", scr_plugin_app),
+    ("22-agent", "Quem responde", scr_agent), ("22a-agent-list", "Escolher o agente", scr_agent_list),
+    ("22b-agent-off", "Falta conectar o agentes.chat", scr_agent_off),
     ("13-power", "Desligar", scr_power), ("14-toast", "Toast", scr_toast),
     ("15-update-found", "Versão nova", scr_update_found), ("16-updating", "Atualizando", scr_updating),
     ("17-limits", "Limites da IA", scr_limits), ("18-screen-time", "Tela apaga", scr_screen_time),
