@@ -60,6 +60,13 @@ Edite [`design/setup.template.html`](../design/setup.template.html) e rode `pyth
 página os tokens, o logo e os ícones em pixel. Abra `gadget/web/setup.html?demo` no navegador para ver com dados de
 exemplo, sem gadget.
 
+## Uma rede que não está na lista
+
+**Outra rede** recebe um nome e uma senha (vazia numa rede aberta). É por onde entra uma rede oculta, e o hotspot do
+próprio celular que está na página: esse só pode ligar depois que o celular sai da rede do gadget. Por isso uma rede
+digitada (`"typed": true` em `wifi`) que não está ao alcance é salva mesmo assim, a resposta é "Rede salva", e o gadget
+entra nela assim que ela ligar. Uma senha errada continua sendo recusada quando a rede responde.
+
 ## O endereço do painel
 
 A página tem uma seção própria, "Painel", com o endereço do [serviço](service.pt-BR.md) com que o gadget fala

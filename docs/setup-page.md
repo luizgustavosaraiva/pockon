@@ -60,6 +60,13 @@ Edit [`design/setup.template.html`](../design/setup.template.html) and run `pyth
 tokens, the logo and the pixel icons into the page. Open `gadget/web/setup.html?demo` in a browser to see it with
 sample data, without a gadget.
 
+## A network that is not in the list
+
+**Outra rede** takes a name and a password (empty for an open network). It is how a hidden network gets in, and the
+hotspot of the very phone that is on the page: that one can only turn on after the phone leaves the gadget's network.
+So a typed network (`"typed": true` in `wifi`) that is not there now is saved anyway, the answer is "Rede salva", and the
+gadget joins it as soon as it turns on. A wrong password is still refused when the network answers.
+
 ## The dashboard's address
 
 The page has one section of its own, "Painel", with the address of the [service](service.md) the gadget talks to

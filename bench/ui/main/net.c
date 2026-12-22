@@ -48,6 +48,7 @@ static EventGroupHandle_t ev;
 static volatile bool radio_off;  // asked by net_power; station_task turns the radio off and on
 
 static network_t trying;  // the network the phone sent
+static bool typed;         // its name was typed on the page, not picked from the list
 static QueueHandle_t setup_q;  // opens and closes the setup (setup_task)
 typedef enum { SETUP_OPEN, SETUP_CLOSE, SETUP_DONE } setup_cmd_t;
 static httpd_handle_t http;
@@ -174,7 +175,9 @@ static EventBits_t join(const network_t *n) {
   return xEventGroupWaitBits(ev, UP | DOWN, false, false, pdMS_TO_TICKS(15000)) & (UP | DOWN);
 }
 
-static void try_from_phone(void) {
+// Tries the network the phone sent and saves it when it works. A typed one that is not there now is saved too: it may
+// be the hotspot of the very phone that is on this page, which only turns on after it leaves. Returns true when joined.
+static bool try_from_phone(void) {
   char why[96];
   xSemaphoreTake(lock, portMAX_DELAY);
   net.setup.phase = PK_SETUP_TRYING;
@@ -182,13 +185,19 @@ static void try_from_phone(void) {
   xSemaphoreGive(lock);
   set_state(PK_WIFI_CONNECTING, trying.ssid, NULL);
   EventBits_t b = join(&trying);
+  bool absent = !b || ((b & DOWN) && net.reason == WIFI_REASON_NO_AP_FOUND);
+  bool later = typed && !(b & UP) && absent, keep = (b & UP) || later;
   xSemaphoreTake(lock, portMAX_DELAY);
-  net.setup.phase = PK_SETUP_DONE, net.setup.ok = b & UP;
+  net.setup.phase = PK_SETUP_DONE, net.setup.ok = keep;
   if (b & UP) {
     snprintf(net.setup.message, sizeof net.setup.message, "Conectado");
     snprintf(net.setup.detail, sizeof net.setup.detail,
              "%s foi salva. A rede do Pockon fecha e o celular volta para a dele.", trying.ssid);
     net.state = PK_WIFI_CONNECTED, net.why[0] = 0;
+  } else if (later) {
+    snprintf(net.setup.message, sizeof net.setup.message, "Rede salva");
+    snprintf(net.setup.detail, sizeof net.setup.detail,
+             "%s não está ao alcance agora. O Pockon entra nela assim que ela ligar.", trying.ssid);
   } else {
     if (b & DOWN) reason_words(why, sizeof why, trying.ssid, net.reason);
     else snprintf(why, sizeof why, "%s não respondeu.", trying.ssid);
@@ -197,15 +206,16 @@ static void try_from_phone(void) {
     net.state = PK_WIFI_FAILED;
   }
   xSemaphoreGive(lock);
-  if (b & UP) {
+  if (keep) {
     xSemaphoreTake(lock, portMAX_DELAY);
     remember(&trying);
     xSemaphoreGive(lock);
-    printf("UI wifi: added %s\n", trying.ssid);
+    printf("UI wifi: added %s%s\n", trying.ssid, later ? " (not in range now)" : "");
     setup_cmd_t done = SETUP_DONE;
     xQueueSend(setup_q, &done, 0);
   }
   memset(trying.pass, 0, sizeof trying.pass);
+  return b & UP;
 }
 
 static void station_task(void *arg) {
@@ -216,8 +226,7 @@ static void station_task(void *arg) {
   for (int i = 0;;) {
     if (xEventGroupGetBits(ev) & TRY) {
       xEventGroupClearBits(ev, TRY);
-      try_from_phone();
-      if (net.setup.ok) goto connected;
+      if (try_from_phone()) goto connected;
       continue;
     }
     xEventGroupClearBits(ev, KICK);
@@ -397,6 +406,7 @@ static esp_err_t setup_post(httpd_req_t *req) {
     memset(&trying, 0, sizeof trying);
     strlcpy(trying.ssid, ssid, sizeof trying.ssid);
     if (pass) strlcpy(trying.pass, pass, sizeof trying.pass);
+    typed = cJSON_IsTrue(cJSON_GetObjectItem(wifi, "typed"));
     char msg[96];
     snprintf(msg, sizeof msg, "Conectando em %s…", ssid);
     e = answer(req, true, true, msg, "O Pockon mostra o resultado na tela dele também.");

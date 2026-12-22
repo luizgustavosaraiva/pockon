@@ -59,6 +59,7 @@ footer{margin-top:36px;color:var(--dim);font-size:13px;text-align:center}
       <button class="show" type="button" id="show">Mostrar</button>
     </div>
     <p class="hint">Use a rede de 2,4&nbsp;GHz: o Pockon não enxerga redes de 5&nbsp;GHz.</p>
+    <p class="hint" id="later" hidden>Pode ser o hotspot deste mesmo celular: ele não aparece agora, então o Pockon salva a rede e entra quando ela ligar. No iPhone, ligue "Maximizar Compatibilidade" no Acesso Pessoal.</p>
 
     <div id="sections"></div>
 
@@ -100,8 +101,9 @@ function pick(row, net) {
   row.setAttribute("aria-pressed", "true");
   chosen = net;
   $("manual").hidden = net !== null;
+  $("later").hidden = net !== null;
   $("pass").disabled = net !== null && !net.secure;
-  $("pass").placeholder = net && !net.secure ? "Rede aberta, sem senha" : "Senha do Wi-Fi";
+  $("pass").placeholder = net && !net.secure ? "Rede aberta, sem senha" : net ? "Senha do Wi-Fi" : "Vazio se a rede for aberta";
   ready();
   (net === null ? $("ssid") : $("pass")).focus();
 }
@@ -146,9 +148,10 @@ function render() {
 
 function ready() {
   const ssid = chosen ? chosen.ssid : $("ssid").value.trim();
-  const needsPass = !chosen || chosen.secure;
+  const pass = $("pass").value.length;
+  const badPass = chosen ? chosen.secure && pass < 8 : pass > 0 && pass < 8;  // a typed network may be open
   const missing = [...document.querySelectorAll("[data-required]")].some(i => !i.value.trim());
-  $("go").disabled = !ssid || (needsPass && $("pass").value.length < 8) || missing;
+  $("go").disabled = !ssid || badPass || missing;
 }
 
 $("ssid").oninput = ready;
@@ -163,7 +166,7 @@ $("form").onsubmit = async ev => {
   ev.preventDefault();
   const values = {};
   for (const i of $("sections").querySelectorAll("input")) values[i.name] = i.value.trim();
-  const body = {wifi: {ssid: chosen ? chosen.ssid : $("ssid").value.trim(), password: $("pass").value}, values};
+  const body = {wifi: {ssid: chosen ? chosen.ssid : $("ssid").value.trim(), password: $("pass").value, typed: !chosen}, values};
   $("go").disabled = true;
   show("warn", `Conectando em ${body.wifi.ssid}…`, "Isto leva até 20 segundos. O Pockon mostra o resultado na tela dele também.");
   try {

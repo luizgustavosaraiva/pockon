@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pockon · Configurar</title>
 <style>
-:root{--lead:#1A1B1E;--graphite:#2A2C31;--raised:#3A3D44;--dim:#858A93;--silver:#C3C7CC;--paper:#F4F4F2;--yellow:#FFC20E;--orange:#FF5A1F;--red:#E5241B;--m:16px;--notch:6px}
+:root{--lead:#1A1B1E;--graphite:#2A2C31;--raised:#3A3D44;--dim:#858A93;--silver:#C3C7CC;--paper:#F4F4F2;--yellow:#FFC20E;--orange:#FF5A1F;--red:#E5241B;--black:#000000;--m:16px;--notch:6px}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--lead);color:var(--paper);font:500 16px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:440px;margin:0 auto;padding:24px var(--m) 40px}
@@ -59,6 +59,7 @@ footer{margin-top:36px;color:var(--dim);font-size:13px;text-align:center}
       <button class="show" type="button" id="show">Mostrar</button>
     </div>
     <p class="hint">Use a rede de 2,4&nbsp;GHz: o Pockon não enxerga redes de 5&nbsp;GHz.</p>
+    <p class="hint" id="later" hidden>Pode ser o hotspot deste mesmo celular: ele não aparece agora, então o Pockon salva a rede e entra quando ela ligar. No iPhone, ligue "Maximizar Compatibilidade" no Acesso Pessoal.</p>
 
     <div id="sections"></div>
 
@@ -100,8 +101,9 @@ function pick(row, net) {
   row.setAttribute("aria-pressed", "true");
   chosen = net;
   $("manual").hidden = net !== null;
+  $("later").hidden = net !== null;
   $("pass").disabled = net !== null && !net.secure;
-  $("pass").placeholder = net && !net.secure ? "Rede aberta, sem senha" : "Senha do Wi-Fi";
+  $("pass").placeholder = net && !net.secure ? "Rede aberta, sem senha" : net ? "Senha do Wi-Fi" : "Vazio se a rede for aberta";
   ready();
   (net === null ? $("ssid") : $("pass")).focus();
 }
@@ -146,9 +148,10 @@ function render() {
 
 function ready() {
   const ssid = chosen ? chosen.ssid : $("ssid").value.trim();
-  const needsPass = !chosen || chosen.secure;
+  const pass = $("pass").value.length;
+  const badPass = chosen ? chosen.secure && pass < 8 : pass > 0 && pass < 8;  // a typed network may be open
   const missing = [...document.querySelectorAll("[data-required]")].some(i => !i.value.trim());
-  $("go").disabled = !ssid || (needsPass && $("pass").value.length < 8) || missing;
+  $("go").disabled = !ssid || badPass || missing;
 }
 
 $("ssid").oninput = ready;
@@ -163,12 +166,12 @@ $("form").onsubmit = async ev => {
   ev.preventDefault();
   const values = {};
   for (const i of $("sections").querySelectorAll("input")) values[i.name] = i.value.trim();
-  const body = {wifi: {ssid: chosen ? chosen.ssid : $("ssid").value.trim(), password: $("pass").value}, values};
+  const body = {wifi: {ssid: chosen ? chosen.ssid : $("ssid").value.trim(), password: $("pass").value, typed: !chosen}, values};
   $("go").disabled = true;
   show("warn", `Conectando em ${body.wifi.ssid}…`, "Isto leva até 20 segundos. O Pockon mostra o resultado na tela dele também.");
   try {
     let res;
-    if (DEMO) res = await new Promise(r => setTimeout(() => r({ok: true, message: "Conectado", detail: "Casa foi salva. A rede do Pockon fecha e o celular volta para a dele."}), 900));
+    if (DEMO) res = await new Promise(r => setTimeout(() => r({ok: true, message: "Conectado. Pode fechar esta página.", detail: "O Pockon voltou para a tela inicial."}), 900));
     else res = await (await fetch("/api/setup", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})).json();
     // Trying a network takes a while: the gadget answers "pending" at once, and the page asks for the result. The
     // radio may change channel while it tries, so a missed answer is retried for up to 40 seconds.
