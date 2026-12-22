@@ -178,8 +178,10 @@ describe("agent login through the browser", () => {
       const { code } = await (await call("/api/device/status", { token: g.token, body: { version: "0.1.0", wantCode: true } })).json();
       expect((await call("/api/devices/pair", { cookie, body: { code, name } })).status).toBe(200);
     };
+    // Only this file's gadgets: in one run the account keeps the ones that other files left on it.
     const listed = async (c: Client) =>
-      ((await c.callTool({ name: "pockon_gadgets", arguments: {} })).structuredContent as { gadgets: { name: string }[] }).gadgets.map((g) => g.name);
+      ((await c.callTool({ name: "pockon_gadgets", arguments: {} })).structuredContent as { gadgets: { name: string }[] }).gadgets
+        .map((g) => g.name).filter((name) => ["OAuth", "Segundo", "Voltou"].includes(name));
     const notify = (c: Client, args: Record<string, unknown>) => c.callTool({ name: "pockon_notify", arguments: args });
     const change = async (name: string, gadgets: unknown) => {
       const c = (await connections()).find((c) => c.name === name)!;
