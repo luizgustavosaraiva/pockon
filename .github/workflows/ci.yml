@@ -111,6 +111,8 @@ jobs:
       # build.sh needs, so this job doesn't need the ESP-IDF container. The version is pinned to the toolchain the
       # benchmarks were measured with; bump it on purpose.
       - uses: esp-rs/xtensa-toolchain@v1.7.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # espup asks GitHub for its releases: without it the runner's shared limit runs out
         with:
           default: true
           buildtargets: esp32s3
