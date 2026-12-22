@@ -109,6 +109,8 @@ export const apiToken = pgTable("api_token", {
   tokenHash: text("token_hash").notNull().unique(),
   // What it may do: "notify" (notices), "ask" (approvals). A system that only informs needs no approvals.
   scopes: text("scopes").array().notNull().default(["notify", "ask"]),
+  // The gadgets it reaches, by id. Null: every one of the account, those added later too.
+  gadgets: text("gadgets").array(),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   createdAt: created(),
 });

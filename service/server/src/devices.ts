@@ -10,7 +10,8 @@ import { z } from "zod";
 import type { Session } from "./auth";
 import { db } from "./db";
 import { device, user } from "./db/schema";
-import { fromGadget, GADGET_MAX, onMessagesChange, openFor } from "./messages";
+import { forgetGadgetInKeys, fromGadget, GADGET_MAX, onMessagesChange, openFor } from "./messages";
+import { forgetGadgetInAgents } from "./oauth";
 import { onReleaseChange, updateFor } from "./releases";
 
 // How often the gadget sends its status, and how long without it before the dashboard shows it offline.
@@ -373,6 +374,7 @@ dashboardApi.delete("/:id", async (c) => {
     .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, c.get("user")!.id)))
     .returning({ id: device.id });
   if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  await Promise.all([forgetGadgetInKeys(c.get("user")!.id, d.id), forgetGadgetInAgents(c.get("user")!.id, d.id)]);
   wake(d.id);  // a waiting request answers at once: the gadget learns it has no owner
   return c.json({ ok: true });
 });

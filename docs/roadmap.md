@@ -41,3 +41,9 @@ to the gadget through the core's API. Which source each tool offers is to be stu
 ## 6. The agentes.chat plugin
 
 The first integration, as a plugin, and a small "devices" pull request upstream.
+
+## Later: people and workspaces (an idea, not started)
+
+Today one person takes care of every gadget of a service. The idea: a **workspace** people are invited to, with
+permissions of their own. A person links their gadget to the workspace, or an admin links several and says who takes
+care of which. What an agent may reach would follow from what the person who allowed it may reach.

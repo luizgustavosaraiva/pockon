@@ -21,7 +21,9 @@ On claude.ai and in the Claude app: **Settings › Connectors › Add custom con
 `https://pockon.cubo.company/mcp`. Any other client: a server of type HTTP at `<your service>/mcp`.
 
 The **Permitir** screen shows the agent's name, what it may do (approvals can be unticked) and where the answer goes.
-The dashboard lists the connected agents with their last use, and disconnects any of them.
+There the person picks **which gadgets the agent reaches**: one, some, or **Todos**, which also takes in the gadgets
+added later. The dashboard lists the connected agents with their gadgets and last use, changes the gadgets of any of
+them from its next message on, and disconnects it.
 
 ### With a key instead
 
@@ -32,7 +34,7 @@ also the only way on a Pockon served over plain `http` at home: the browser logi
 
 | Tool | What it does |
 |---|---|
-| `pockon_gadgets` | the account's gadgets, whether each is online, and the language to write in |
+| `pockon_gadgets` | the gadgets the agent reaches, whether each is online, and the language to write in |
 | `pockon_notify` | a notice: `title`, `text`, `urgent`, `gadget` |
 | `pockon_ask` | an approval with one or two buttons; waits for the tap |
 | `pockon_ask_result` | goes on waiting for an approval that came back as `pending` |
@@ -78,6 +80,9 @@ Tested with Claude Code 2.1.354: a command allowed on the gadget ran, and one de
 - **Nobody gets in without the owner's "Permitir".** An agent may introduce itself, which gives it nothing. What nobody
   allowed within a day is erased.
 - **Disconnecting works at once:** the permission is read on every request, not only when a token ends.
+- **Only the gadgets picked.** The others do not exist to the agent: it neither lists them nor sends to them. The same goes
+  for a key, whose gadgets are picked when it is made. A gadget taken off the account leaves these lists; added again, it
+  is picked again.
 - **A login is only for the MCP server:** its tokens do not open the dashboard or the API, and renew by themselves.
 - **One key per agent**, for those that use keys: shown once, only its hash is stored. Deleting it stops the agent at once.
 - **A key does only what it was made for:** a system that only informs gets a key without approvals, and the approval

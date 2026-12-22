@@ -1,8 +1,9 @@
 // Integrações: the agents connected through the browser (docs/mcp.md), and the API keys that let scripts, ERPs and agents send notices and approvals to the gadgets
 // (docs/api.md). A key is shown whole only once, when made; the list shows its start and when it was last used.
-import { Bot, Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
+import { Bot, Check, Copy, KeyRound, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { type Choice, choiceText, type Gadget, GadgetPicker } from "@/components/gadget-picker";
 import { PixelText } from "@/components/pixel";
 import {
   AlertDialog,
@@ -15,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -27,8 +29,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 
-type Key = { id: string; name: string; prefix: string; scopes: string[]; createdAt: string; lastUsedAt: string | null };
-type Connection = { id: string; name: string; scopes: string[]; createdAt: string; lastUsedAt: string | null };
+type Key = { id: string; name: string; prefix: string; scopes: string[]; gadgets: Choice; createdAt: string; lastUsedAt: string | null };
+type Connection = { id: string; name: string; scopes: string[]; gadgets: Choice; createdAt: string; lastUsedAt: string | null };
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "nunca";
@@ -36,6 +38,8 @@ const when = (iso: string | null) =>
 export function Integrations() {
   const [keys, setKeys] = useState<Key[] | null>(null);
   const [agents, setAgents] = useState<Connection[]>([]);
+  const [gadgets, setGadgets] = useState<Gadget[]>([]);
+  const [picking, setPicking] = useState<Picking | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [cutting, setCutting] = useState<Connection | null>(null);
   const [making, setMaking] = useState(false);
@@ -46,10 +50,11 @@ export function Integrations() {
     try {
       const [k, a] = await Promise.all([
         api<{ keys: Key[] }>("/api/keys"),
-        api<{ connections: Connection[] }>("/api/connections"),
+        api<{ connections: Connection[]; gadgets: Gadget[] }>("/api/connections"),
       ]);
       setKeys(k.keys);
       setAgents(a.connections);
+      setGadgets(a.gadgets);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -108,7 +113,11 @@ export function Integrations() {
                 <div className="text-xs text-silver">
                   {a.scopes.includes("ask") ? "avisos e aprovações" : "só avisos"} · conectado em {when(a.createdAt)} · último uso: {when(a.lastUsedAt)}
                 </div>
+                <Reaches choice={a.gadgets} gadgets={gadgets} />
               </div>
+              <Button variant="ghost" size="icon" aria-label={`Escolher os gadgets de ${a.name}`} onClick={() => setPicking({ name: a.name, path: `/api/connections/${a.id}`, gadgets: a.gadgets })}>
+                <SlidersHorizontal />
+              </Button>
               <Button variant="ghost" size="icon" aria-label={`Desconectar ${a.name}`} onClick={() => setCutting(a)}>
                 <Trash2 />
               </Button>
@@ -138,7 +147,11 @@ export function Integrations() {
                 <div className="text-xs text-silver">
                   <code>{k.prefix}…</code> · {k.scopes.includes("ask") ? "avisos e aprovações" : "só avisos"} · criada em {when(k.createdAt)} · último uso: {when(k.lastUsedAt)}
                 </div>
+                <Reaches choice={k.gadgets} gadgets={gadgets} />
               </div>
+              <Button variant="ghost" size="icon" aria-label={`Escolher os gadgets da chave ${k.name}`} onClick={() => setPicking({ name: k.name, path: `/api/keys/${k.id}`, gadgets: k.gadgets })}>
+                <SlidersHorizontal />
+              </Button>
               <Button variant="ghost" size="icon" aria-label={`Apagar a chave ${k.name}`} onClick={() => setRemoving(k)}>
                 <Trash2 />
               </Button>
@@ -147,6 +160,7 @@ export function Integrations() {
         </ul>
       )}
 
+      <PickDialog picking={picking} gadgets={gadgets} onClose={() => setPicking(null)} onSaved={load} />
       <ConnectDialog open={connecting} onOpenChange={setConnecting} />
       <AlertDialog open={!!cutting} onOpenChange={(o) => !o && setCutting(null)}>
         <AlertDialogContent>
@@ -164,6 +178,7 @@ export function Integrations() {
       </AlertDialog>
 
       <MakeDialog
+        gadgets={gadgets}
         open={making}
         onOpenChange={setMaking}
         onMade={(m) => {
@@ -189,6 +204,60 @@ export function Integrations() {
         </AlertDialogContent>
       </AlertDialog>
     </section>
+  );
+}
+
+function Reaches({ choice, gadgets }: { choice: Choice; gadgets: Gadget[] }) {
+  return <div className="mt-0.5 text-xs text-silver">Alcança: <span className="text-paper">{choiceText(choice, gadgets)}</span></div>;
+}
+
+type Picking = { name: string; path: string; gadgets: Choice };
+
+function PickDialog({ picking, gadgets, onClose, onSaved }: { picking: Picking | null; gadgets: Gadget[]; onClose: () => void; onSaved: () => void }) {
+  const [choice, setChoice] = useState<Choice>([]);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (picking) setChoice(picking.gadgets);
+  }, [picking]);
+
+  const save = async () => {
+    if (!picking) return;
+    setBusy(true);
+    try {
+      await api(picking.path, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ gadgets: choice }),
+      });
+      toast.success(`${picking.name} agora alcança ${choiceText(choice, gadgets)}.`);
+      onClose();
+      onSaved();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={!!picking} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Gadgets de {picking?.name}</DialogTitle>
+          <DialogDescription>Vale já no próximo aviso, sem conectar de novo.</DialogDescription>
+        </DialogHeader>
+        <div className="mt-4 grid gap-2">
+          <Label htmlFor="pick-gadgets">Com quais gadgets?</Label>
+          <GadgetPicker id="pick-gadgets" gadgets={gadgets} value={choice} onChange={setChoice} />
+        </div>
+        <DialogFooter className="mt-6">
+          <Button disabled={busy || choice?.length === 0} onClick={save}>
+            Salvar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -253,21 +322,24 @@ function ConnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
 }
 
 function MakeDialog({
+  gadgets,
   open,
   onOpenChange,
   onMade,
 }: {
+  gadgets: Gadget[];
   open: boolean;
   onOpenChange: (o: boolean) => void;
   onMade: (m: { key: string; name: string }) => void;
 }) {
   const [name, setName] = useState("");
   const [asks, setAsks] = useState(true);
+  const [choice, setChoice] = useState<Choice>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setName(""), setAsks(true), setError(null);
+    if (open) setName(""), setAsks(true), setChoice(null), setError(null);
   }, [open]);
 
   const submit = async (e: React.FormEvent) => {
@@ -277,7 +349,7 @@ function MakeDialog({
       const r = await api<{ key: string; name: string }>("/api/keys", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, scopes: asks ? ["notify", "ask"] : ["notify"] }),
+        body: JSON.stringify({ name, scopes: asks ? ["notify", "ask"] : ["notify"], gadgets: choice }),
       });
       onMade(r);
     } catch (e) {
@@ -300,20 +372,19 @@ function MakeDialog({
             <Input id="key-name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} autoFocus />
             {error && <p className="text-sm text-red">{error}</p>}
           </div>
+          <div className="mt-4 grid gap-2">
+            <Label htmlFor="key-gadgets">Com quais gadgets?</Label>
+            <GadgetPicker id="key-gadgets" gadgets={gadgets} value={choice} onChange={setChoice} />
+          </div>
           <label className="mt-4 flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-5 shrink-0 accent-yellow"
-              checked={asks}
-              onChange={(e) => setAsks(e.target.checked)}
-            />
+            <Checkbox className="mt-0.5 size-5" checked={asks} onCheckedChange={(v) => setAsks(v === true)} />
             <span>
               Pode pedir aprovações
               <span className="block text-silver">Desmarque para um sistema que só informa.</span>
             </span>
           </label>
           <DialogFooter className="mt-6">
-            <Button type="submit" disabled={busy || !name.trim()}>
+            <Button type="submit" disabled={busy || !name.trim() || choice?.length === 0}>
               Criar chave
             </Button>
           </DialogFooter>

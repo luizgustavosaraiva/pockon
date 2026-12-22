@@ -5,7 +5,7 @@
 // returns. The gadget holds the open ones: each status request says which it has (`have`), so a waiting request
 // answers as soon as that set changes, and it reports what the person did (`seen`, `answers`). The first answer on
 // any gadget closes the group everywhere.
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "./db";
@@ -154,7 +154,8 @@ export async function fromGadget(deviceId: string, seen: string[], answers: { id
 
 export const SCOPES = ["notify", "ask"] as const;
 export type Scope = (typeof SCOPES)[number];
-export type Sender = { userId: string; name: string; keyId: string; scopes: string[] };
+// `gadgets`: the ids it reaches, or null for every gadget of the account.
+export type Sender = { userId: string; name: string; keyId: string; scopes: string[]; gadgets: string[] | null };
 
 // What one key may send, so an agent in a loop, or a key that leaked, cannot flood a person's gadget.
 export const PER_MINUTE = 20;
@@ -226,17 +227,47 @@ export async function gadgetsOf(userId: string) {
   }));
 }
 
-async function targets(userId: string, gadget?: string) {
-  const all = await gadgetsOf(userId);
+// The gadgets a sender reaches: what it lists and where its messages go. The rest of the account does not exist to it.
+export async function gadgetsFor(by: Sender) {
+  const all = await gadgetsOf(by.userId);
+  return by.gadgets ? all.filter((g) => by.gadgets!.includes(g.id)) : all;
+}
+
+// The choice of gadgets made in the dashboard: ids of the account's own gadgets, or null for all.
+export const GadgetChoice = z.array(z.string().max(64)).min(1).max(500).nullable();
+
+export async function checkChoice(userId: string, choice: string[] | null) {
+  if (!choice) return null;
+  const mine = new Set((await gadgetsOf(userId)).map((g) => g.id));
+  if (choice.some((id) => !mine.has(id))) throw new SendError("Um dos gadgets escolhidos não está mais na sua conta.", "UNKNOWN_GADGET", 400);
+  return [...new Set(choice)];
+}
+
+// A gadget that left the account leaves the keys' lists too: added again, it is allowed again by hand.
+export async function forgetGadgetInKeys(userId: string, id: string) {
+  await db
+    .update(apiToken)
+    .set({ gadgets: sql`array_remove(${apiToken.gadgets}, ${id})` })
+    .where(and(eq(apiToken.userId, userId), sql`${id} = any(${apiToken.gadgets})`));
+}
+
+async function targets(by: Sender, gadget?: string) {
+  const all = await gadgetsFor(by);
   const chosen = gadget ? all.filter((g) => g.id === gadget || g.name.toLowerCase() === gadget.toLowerCase()) : all;
+  if (!all.length && by.gadgets)
+    throw new SendError(
+      "Nenhum gadget liberado para este agente: escolha quais no painel, em Integrações.",
+      "NO_GADGET",
+      409,
+    );
   if (!all.length)
     throw new SendError("Nenhum gadget na sua conta: ligue um no painel, em Adicionar gadget.", "NO_GADGET", 409);
-  if (!chosen.length) throw new SendError(`Nenhum gadget "${gadget}" na sua conta.`, "UNKNOWN_GADGET", 404);
+  if (!chosen.length) throw new SendError(`Nenhum gadget "${gadget}" ${by.gadgets ? "liberado para este agente" : "na sua conta"}.`, "UNKNOWN_GADGET", 404);
   return chosen;
 }
 
 async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partial<Ask>, ms: number) {
-  const gadgets = await targets(by.userId, input.gadget);
+  const gadgets = await targets(by, input.gadget);
   await allow(by, kind === "ask" ? "ask" : "notify");
   const groupId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ms);
@@ -326,11 +357,11 @@ function randomKey(): string {
   return "pk_" + Buffer.from(crypto.getRandomValues(new Uint8Array(30))).toString("base64url");
 }
 
-export async function makeKey(userId: string, name: string, scopes: Scope[] = [...SCOPES]) {
+export async function makeKey(userId: string, name: string, scopes: Scope[] = [...SCOPES], gadgets: string[] | null = null) {
   const key = randomKey();
-  const row = { id: crypto.randomUUID(), userId, name, prefix: key.slice(0, 10), tokenHash: sha256(key), scopes };
+  const row = { id: crypto.randomUUID(), userId, name, prefix: key.slice(0, 10), tokenHash: sha256(key), scopes, gadgets };
   await db.insert(apiToken).values(row);
-  return { key, id: row.id, name, prefix: row.prefix, scopes };
+  return { key, id: row.id, name, prefix: row.prefix, scopes, gadgets };
 }
 
 // The account behind an API key, or null.
@@ -341,7 +372,7 @@ export async function keyOwner(key: string): Promise<Sender | null> {
   // At most once a minute, so a busy script doesn't write on every request.
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000)
     await db.update(apiToken).set({ lastUsedAt: new Date() }).where(eq(apiToken.id, row.id));
-  return { userId: row.userId, name: row.name, keyId: row.id, scopes: row.scopes };
+  return { userId: row.userId, name: row.name, keyId: row.id, scopes: row.scopes, gadgets: row.gadgets };
 }
 
 // ---------------------------------------------------------------- the public API, /api/v1
@@ -372,7 +403,7 @@ function invalid(error: z.ZodError) {
   return words(`Pedido inválido em "${where}": ${first?.message ?? "confira o formato"}. Veja docs/api.md.`, "BAD_REQUEST");
 }
 
-publicApi.get("/gadgets", async (c) => c.json({ gadgets: await gadgetsOf(c.get("sender").userId) }));
+publicApi.get("/gadgets", async (c) => c.json({ gadgets: await gadgetsFor(c.get("sender")) }));
 
 publicApi.post("/notify", async (c) => {
   const body = NoticeInput.safeParse(await c.req.json().catch(() => null));
@@ -435,6 +466,7 @@ keysApi.get("/", async (c) => {
       name: k.name,
       prefix: k.prefix,
       scopes: k.scopes,
+      gadgets: k.gadgets,
       createdAt: k.createdAt.toISOString(),
       lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
     })),
@@ -444,13 +476,40 @@ keysApi.get("/", async (c) => {
 const KeyName = z.object({
   name: z.string().trim().min(1).max(24),
   scopes: z.array(z.enum(SCOPES)).min(1).optional(),
+  gadgets: GadgetChoice.optional(),
 });
 
 keysApi.post("/", async (c) => {
   const body = KeyName.safeParse(await c.req.json().catch(() => null));
   if (!body.success)
     return c.json(words("Dê um nome de 1 a 24 letras à chave: ele aparece no gadget acima de cada aviso."), 400);
-  return c.json(await makeKey(c.get("user")!.id, forGadget(body.data.name) || "API", body.data.scopes), 201);
+  const userId = c.get("user")!.id;
+  try {
+    const gadgets = await checkChoice(userId, body.data.gadgets ?? null);
+    return c.json(await makeKey(userId, forGadget(body.data.name) || "API", body.data.scopes, gadgets), 201);
+  } catch (e) {
+    const f = fail(e);
+    return c.json(f.body, f.status);
+  }
+});
+
+// Which gadgets the key reaches, from now on.
+keysApi.patch("/:id", async (c) => {
+  const body = z.object({ gadgets: GadgetChoice }).safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json(words("Escolha pelo menos um gadget."), 400);
+  const userId = c.get("user")!.id;
+  try {
+    const gadgets = await checkChoice(userId, body.data.gadgets);
+    const [row] = await db
+      .update(apiToken)
+      .set({ gadgets })
+      .where(and(eq(apiToken.id, c.req.param("id")), eq(apiToken.userId, userId)))
+      .returning({ id: apiToken.id });
+    return row ? c.json({ ok: true, gadgets }) : c.json(words("Chave não encontrada na sua conta."), 404);
+  } catch (e) {
+    const f = fail(e);
+    return c.json(f.body, f.status);
+  }
 });
 
 keysApi.delete("/:id", async (c) => {

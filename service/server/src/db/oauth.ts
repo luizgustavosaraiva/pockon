@@ -1,6 +1,6 @@
 // The tables of the MCP login (oauth.ts): the layout @better-auth/mcp and its JWT plugin define for 1.7. Clients are
 // the agents that registered themselves, a consent is what the person allowed one to do.
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { session, user } from "./schema";
 
 export const jwks = pgTable(
@@ -154,6 +154,18 @@ export const oauthConsent = pgTable(
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }), // Pockon's own: shown in the dashboard
   },
   (t) => [index("oauth_consent_client_id").on(t.clientId), index("oauth_consent_user_id").on(t.userId)],
+);
+
+// Pockon's own: the gadgets an agent reaches, by id, picked on the "Permitir" screen just before the consent. Null: every
+// one of the account, those added later too. Without a row it reaches none.
+export const agentGadgets = pgTable(
+  "agent_gadgets",
+  {
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull().references(() => oauthClient.clientId, { onDelete: "cascade" }),
+    gadgets: text("gadgets").array(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] })],
 );
 
 export const oauthClientAssertion = pgTable(

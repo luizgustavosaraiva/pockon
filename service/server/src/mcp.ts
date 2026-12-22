@@ -6,7 +6,7 @@ import { z } from "zod";
 import { env } from "./env";
 import { oauthOn } from "./auth";
 import { challenge, oauthSender } from "./oauth";
-import { ASK_MAX_S, askResult, type AskResult, cancelAsk, forGadget, gadgetsOf, keyOwner, SendError, sendAsk, sendNotice, type Sender } from "./messages";
+import { ASK_MAX_S, askResult, type AskResult, cancelAsk, forGadget, gadgetsFor, keyOwner, SendError, sendAsk, sendNotice, type Sender } from "./messages";
 
 // Many clients give up on a call after 60 seconds: past this the answer is "pending" and the agent asks again.
 const CALL_WAIT_S = 45;
@@ -16,7 +16,7 @@ const INSTRUCTIONS = `Pockon is a small gadget on the user's desk with a screen 
 - pockon_ask: let them decide with a tap before something that needs their approval. Only the option they tapped counts. "timeout", "cancelled" and "pending" are NOT an approval: do not go ahead.
 Write in the gadget's language (pockon_gadgets tells it), short: the screen is small.`;
 
-const Gadget = z.string().max(64).optional().describe("Gadget's name or id. Without it, every gadget of the account.");
+const Gadget = z.string().max(64).optional().describe("Gadget's name or id. Without it, every gadget the user let you use.");
 const Title = z.string().min(1).max(60).describe("Up to 60 characters: what happened, or the question.");
 const Text = z.string().max(280).optional().describe("Up to 280 characters of detail. For an approval: exactly what will be done.");
 
@@ -53,10 +53,10 @@ function serverFor(by: Sender): McpServer {
     "pockon_gadgets",
     {
       title: "List gadgets",
-      description: "The user's gadgets: name, whether each is online, and the language to write in.",
+      description: "The gadgets the user let you use: name, whether each is online, and the language to write in.",
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    () => attempt(async () => ({ gadgets: await gadgetsOf(by.userId) })),
+    () => attempt(async () => ({ gadgets: await gadgetsFor(by) })),
   );
 
   if (by.scopes.includes("notify"))

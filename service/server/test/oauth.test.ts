@@ -69,10 +69,14 @@ async function ask(agent: Agent) {
 const decide = (page: URL, accept: boolean, scope?: string) =>
   call("/api/auth/oauth2/consent", { cookie, body: { accept, ...(scope ? { scope } : {}), oauth_query: page.search.slice(1) } });
 
-async function allow(agent: Agent, scope?: string) {
+const pick = (page: URL, gadgets: unknown) =>
+  call(`/api/connections/request${page.search}`, { cookie, method: "PUT", body: { gadgets } });
+
+async function allow(agent: Agent, scope?: string, gadgets: string[] | null = null) {
   await ask(agent);
   const page = await open(agent);
   expect(page.pathname).toBe("/permitir");
+  expect((await pick(page, gadgets)).status).toBe(200);
   const res = await decide(page, true, scope);
   expect(res.status).toBe(200);
   const back = new URL((await res.json()).url);
@@ -164,6 +168,88 @@ describe("agent login through the browser", () => {
     const client = await allow(new Agent("ERP"), "notify offline_access");
     expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(["pockon_gadgets", "pockon_notify"]);
     await drop("ERP");
+  });
+
+  describe("the gadgets each agent reaches", () => {
+    let second: { id: string; token: string };
+    const statusOf = async (g: { token: string }) =>
+      (await (await call("/api/device/status", { token: g.token, body: { version: "0.1.0" } })).json()).messages as { title: string }[];
+    const add = async (g: { token: string }, name: string) => {
+      const { code } = await (await call("/api/device/status", { token: g.token, body: { version: "0.1.0", wantCode: true } })).json();
+      expect((await call("/api/devices/pair", { cookie, body: { code, name } })).status).toBe(200);
+    };
+    const listed = async (c: Client) =>
+      ((await c.callTool({ name: "pockon_gadgets", arguments: {} })).structuredContent as { gadgets: { name: string }[] }).gadgets.map((g) => g.name);
+    const notify = (c: Client, args: Record<string, unknown>) => c.callTool({ name: "pockon_notify", arguments: args });
+    const change = async (name: string, gadgets: unknown) => {
+      const c = (await connections()).find((c) => c.name === name)!;
+      return call(`/api/connections/${c.id}`, { cookie, method: "PATCH", body: { gadgets } });
+    };
+    beforeAll(async () => {
+      second = await (await call("/api/device/register", { body: { board: "b", version: "0.1.0" } })).json();
+      await add(second, "Segundo");
+    });
+
+    test("an agent sees and reaches only the ones picked", async () => {
+      const c = await allow(new Agent("Um"), undefined, [second.id]);
+      expect(await listed(c)).toEqual(["Segundo"]);
+      expect((await notify(c, { title: "Só no segundo" })).isError).toBeFalsy();
+      expect((await statusOf(second)).map((m) => m.title)).toContain("Só no segundo");
+      expect((await statusOf(gadget)).map((m) => m.title)).not.toContain("Só no segundo");
+      for (const other of ["OAuth", gadget.id]) {
+        const r = await notify(c, { title: "Fora", gadget: other });
+        expect(r.isError).toBe(true);
+        expect(JSON.stringify(r.content)).toContain("liberado para este agente");
+      }
+
+      // Changed in the dashboard, it holds from the next request, on the same connection.
+      expect((await change("Um", [gadget.id])).status).toBe(200);
+      expect(await listed(c)).toEqual(["OAuth"]);
+      expect((await change("Um", null)).status).toBe(200);
+      expect(await listed(c)).toEqual(["OAuth", "Segundo"]);
+      expect((await connections()).find((x) => x.name === "Um")).toMatchObject({ gadgets: null });
+      await drop("Um");
+    });
+
+    test("nothing picked, another account's gadget or a consent without a pick give nothing", async () => {
+      const agent = new Agent("Nada");
+      await ask(agent);
+      const page = await open(agent);
+      for (const bad of [[], ["nao-existe"], undefined, "todos"]) expect((await pick(page, bad)).status).toBe(400);
+      const stranger = await (await call("/api/device/register", { body: { board: "b", version: "0.1.0" } })).json();
+      expect((await pick(page, [stranger.id])).status).toBe(400);
+      expect((await call(`/api/connections/request${page.search}`, { method: "PUT", body: { gadgets: null } })).status).toBe(401);
+
+      const res = await decide(page, true);
+      await agent.transport().finishAuth(new URL((await res.json()).url).searchParams);
+      const c = await agent.connect();
+      expect(await listed(c)).toEqual([]);
+      expect((await notify(c, { title: "Nenhum" })).isError).toBe(true);
+      await drop("Nada");
+    });
+
+    test("a gadget taken off the account and added again must be picked again; \"all\" takes it in", async () => {
+      const one = await allow(new Agent("Escolhido"), undefined, [second.id]);
+      const all = await allow(new Agent("Todos"));
+      const key = await (await call("/api/keys", { cookie, body: { name: "Chave", gadgets: [second.id] } })).json();
+      expect(key.gadgets).toEqual([second.id]);
+      const byKey = async () =>
+        (await (await call("/api/v1/gadgets", { token: key.key })).json()).gadgets.map((g: { name: string }) => g.name);
+      expect(await byKey()).toEqual(["Segundo"]);
+
+      expect((await call(`/api/devices/${second.id}`, { cookie, method: "DELETE" })).status).toBe(200);
+      await add(second, "Voltou");
+      expect(await listed(one)).toEqual([]);
+      expect(await byKey()).toEqual([]);
+      expect((await call("/api/v1/notify", { token: key.key, body: { title: "x" } })).status).toBe(409);
+      expect(await listed(all)).toEqual(["OAuth", "Voltou"]);
+
+      expect((await call(`/api/keys/${key.id}`, { cookie, method: "PATCH", body: { gadgets: [gadget.id] } })).status).toBe(200);
+      expect(await byKey()).toEqual(["OAuth"]);
+      expect((await call(`/api/keys/${key.id}`, { cookie, method: "PATCH", body: { gadgets: [] } })).status).toBe(400);
+      await drop("Escolhido");
+      await drop("Todos");
+    });
   });
 
   test("without a session the login comes first, and goes on to the consent", async () => {

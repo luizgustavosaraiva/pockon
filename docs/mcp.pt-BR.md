@@ -21,7 +21,9 @@ No claude.ai e no aplicativo do Claude: **Configurações › Conectores › Adi
 endereço `https://pockon.cubo.company/mcp`. Qualquer outro cliente: um servidor do tipo HTTP em `<seu serviço>/mcp`.
 
 A tela **Permitir** mostra o nome do agente, o que ele poderá fazer (dá para desmarcar as aprovações) e para onde vai a
-resposta. O painel lista os agentes conectados, com o último uso, e desconecta qualquer um.
+resposta. Nela a pessoa escolhe **quais gadgets o agente alcança**: um, alguns ou **Todos**, que inclui também os
+adicionados depois. O painel lista os agentes conectados, com os gadgets e o último uso de cada um, troca os gadgets de
+qualquer um já a partir da próxima mensagem, e desconecta.
 
 ### Com uma chave
 
@@ -33,7 +35,7 @@ computador.
 
 | Ferramenta | O que faz |
 |---|---|
-| `pockon_gadgets` | os gadgets da conta, se cada um está online e em que idioma escrever |
+| `pockon_gadgets` | os gadgets que o agente alcança, se cada um está online e em que idioma escrever |
 | `pockon_notify` | um aviso: `title`, `text`, `urgent`, `gadget` |
 | `pockon_ask` | uma aprovação com um ou dois botões; espera o toque |
 | `pockon_ask_result` | continua esperando uma aprovação que voltou como `pending` |
@@ -80,6 +82,9 @@ Testado com o Claude Code 2.1.354: um comando permitido no gadget rodou, e um ne
 - **Ninguém entra sem o "Permitir" do dono.** Um agente pode se apresentar, e isso não lhe dá nada. O que ninguém
   permitiu em um dia é apagado.
 - **Desconectar vale na hora:** a permissão é lida a cada pedido, não só quando um token vence.
+- **Só os gadgets escolhidos.** Os outros não existem para o agente: ele não lista nem manda nada para eles. Vale também
+  para uma chave, cujos gadgets são escolhidos ao criá-la. Um gadget tirado da conta sai dessas listas; adicionado de
+  novo, é escolhido de novo.
 - **O login só serve para o servidor MCP:** os tokens dele não abrem o painel nem a API, e se renovam sozinhos.
 - **Uma chave por agente**, para os que usam chave: mostrada uma vez, só o hash dela é guardado. Apagar a chave para o agente na hora.
 - **Uma chave só faz aquilo para que foi criada:** um sistema que só informa recebe uma chave sem aprovações, e as

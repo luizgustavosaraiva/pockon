@@ -2,21 +2,29 @@
 // the screen also shows where the answer goes, which it cannot fake.
 import { useEffect, useState } from "react";
 import { Logo, PixelText } from "@/components/pixel";
+import { type Choice, type Gadget, GadgetPicker } from "@/components/gadget-picker";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 
-type Asked = { name: string; local: boolean; destination: string; scopes: string[] };
+type Asked = { name: string; local: boolean; destination: string; scopes: string[]; gadgets: Gadget[]; chosen?: Choice };
 
 export function PermitPage() {
   const [asked, setAsked] = useState<Asked | null>(null);
   const [asks, setAsks] = useState(true);
+  const [choice, setChoice] = useState<Choice>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api<Asked>(`/api/connections/request${window.location.search}`)
-      .then(setAsked)
+      .then((a) => {
+        setAsked(a);
+        // What it had, when it connects again. With one gadget there is nothing to pick; with more, the person picks.
+        setChoice(a.chosen !== undefined ? a.chosen : a.gadgets.length > 1 ? [] : a.gadgets.length ? [a.gadgets[0]!.id] : null);
+      })
       .catch((e) => setError((e as Error).message));
   }, []);
 
@@ -25,6 +33,17 @@ export function PermitPage() {
     setBusy(true);
     setError(null);
     const scope = asked.scopes.filter((s) => s !== "ask" || asks).join(" ");
+    if (accept)
+      try {
+        await api(`/api/connections/request${window.location.search}`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ gadgets: choice }),
+        });
+      } catch (e) {
+        setBusy(false);
+        return setError((e as Error).message);
+      }
     // On success the browser goes back to the agent by itself.
     const res = await authClient.oauth2.consent(accept ? { accept, scope } : { accept });
     if (res.error) {
@@ -47,6 +66,10 @@ export function PermitPage() {
             <p className="text-lg">
               <strong className="break-words">{asked.name}</strong> quer falar com os seus gadgets.
             </p>
+            <div className="grid gap-2">
+              <Label htmlFor="gadgets">Com quais gadgets?</Label>
+              <GadgetPicker id="gadgets" gadgets={asked.gadgets} value={choice} onChange={setChoice} />
+            </div>
             <ul className="grid gap-3 text-sm">
               {asked.scopes.includes("notify") && (
                 <li>
@@ -57,12 +80,7 @@ export function PermitPage() {
               {asked.scopes.includes("ask") && (
                 <li>
                   <label className="flex items-start gap-3">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-5 shrink-0 accent-yellow"
-                      checked={asks}
-                      onChange={(e) => setAsks(e.target.checked)}
-                    />
+                    <Checkbox className="mt-0.5 size-5" checked={asks} onCheckedChange={(v) => setAsks(v === true)} />
                     <span>
                       Pedir aprovações
                       <span className="block text-silver">Quem decide é você, tocando no gadget.</span>
@@ -92,7 +110,7 @@ export function PermitPage() {
             <Button size="lg" variant="secondary" disabled={busy} onClick={() => decide(false)}>
               Negar
             </Button>
-            <Button size="lg" disabled={busy} onClick={() => decide(true)}>
+            <Button size="lg" disabled={busy || choice?.length === 0} onClick={() => decide(true)}>
               Permitir
             </Button>
           </div>
@@ -103,7 +121,7 @@ export function PermitPage() {
           </Button>
         )}
       </section>
-      <p className="mt-4 text-center text-xs text-dim">Você desconecta quando quiser, no painel, em Integrações.</p>
+      <p className="mt-4 text-center text-xs text-dim">No painel, em Integrações, você troca os gadgets ou desconecta quando quiser.</p>
     </main>
   );
 }
