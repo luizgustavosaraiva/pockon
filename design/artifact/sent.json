@@ -1,0 +1,242 @@
+{
+ "Logo/logo-dark-512.png": {
+  "from": "assets/brand/png/logo-dark-512.png",
+  "sha256": "13145e36f82b005fa27be780bec873a8c464249f69bc5e13a0bac3c60e683465"
+ },
+ "Logo/grid-spec.png": {
+  "from": "assets/brand/grid-spec.png",
+  "sha256": "26ef962447cbdaf6fbb5b5bae2d077fbe410b50e8dfd7f778d17560367d60a1a"
+ },
+ "Telas/01-face.png": {
+  "from": "design/export/screens/01-face.svg",
+  "sha256": "a7aa77bb34272198801b30838350d9ec84131997acb6d3e51f1c36583004b5cc"
+ },
+ "Telas/02-apps-1.png": {
+  "from": "design/export/screens/02-apps-1.svg",
+  "sha256": "d4af404b9cc0a54bb9053f15ceb9b130ee59a5aa1327284ebc2e7e2f7296cf5c"
+ },
+ "Telas/03-apps-2.png": {
+  "from": "design/export/screens/03-apps-2.svg",
+  "sha256": "4b1718370d123df227ed86843c27c575731aae7da0102d826c15626ee4c57ba8"
+ },
+ "Telas/04-settings.png": {
+  "from": "design/export/screens/04-settings.svg",
+  "sha256": "42f5397ff8cb1569ad4914c96056766d08b99116b12bbdc28490f518815e65be"
+ },
+ "Telas/04b-settings-2.png": {
+  "from": "design/export/screens/04b-settings-2.svg",
+  "sha256": "a18198f9f5061b6464b9b78dc576966e0079106e9c1d4089302585166c3924df"
+ },
+ "Telas/05-wifi.png": {
+  "from": "design/export/screens/05-wifi.svg",
+  "sha256": "9b6e85f27c8b66b9741e63634ee1e11c996a500bc83864a8ee3883dc9f2af40e"
+ },
+ "Telas/05b-wifi-setup.png": {
+  "from": "design/export/screens/05b-wifi-setup.svg",
+  "sha256": "18c19c011c0158541dde95ba0d9cadf36427b32618f243451e75ac0f9467d527"
+ },
+ "Telas/06-brightness.png": {
+  "from": "design/export/screens/06-brightness.svg",
+  "sha256": "868eb4f924549562476d3137d8ba036dc711a545f0b97ef240f50f4badfebe0f"
+ },
+ "Telas/06b-volume.png": {
+  "from": "design/export/screens/06b-volume.svg",
+  "sha256": "e9f239988629c1d186a5e708bbbda3f8dbe47c20a437d31153de6774ce19eb1e"
+ },
+ "Telas/07-stopwatch.png": {
+  "from": "design/export/screens/07-stopwatch.svg",
+  "sha256": "bc9774ba3522d24deb9c8c663f76f19bacacea47a5d87103722588be9cad43f9"
+ },
+ "Telas/08-timer.png": {
+  "from": "design/export/screens/08-timer.svg",
+  "sha256": "43fb829a8864f3010de20a79c06ea52206bc0869cc8f4a26288af3c8f55ef609"
+ },
+ "Telas/09-pomodoro.png": {
+  "from": "design/export/screens/09-pomodoro.svg",
+  "sha256": "0debec5f2aa05b05fb5c920a03760a5d4afb5e8430f4c3d166f9a7469c6a2432"
+ },
+ "Telas/10-notice.png": {
+  "from": "design/export/screens/10-notice.svg",
+  "sha256": "7ccafd8179ea67c8a5c27bb49618dfbaa169d2aff37298801bf1406b7c7d18ac"
+ },
+ "Telas/11-approval.png": {
+  "from": "design/export/screens/11-approval.svg",
+  "sha256": "b3d8e66a77528822a0963684321554c4689226e57809a319e2cf1d6512788d7d"
+ },
+ "Telas/12-listening.png": {
+  "from": "design/export/screens/12-listening.svg",
+  "sha256": "7e2ba43276f5eafef9b3abb89d379c6a5379291ca48e81ae16c7c35e01e88d89"
+ },
+ "Telas/13-power.png": {
+  "from": "design/export/screens/13-power.svg",
+  "sha256": "4f1ae4d15a41f58b6e8d6ba492c5db06b9f14044091ed252041006e614a33ade"
+ },
+ "Telas/14-toast.png": {
+  "from": "design/export/screens/14-toast.svg",
+  "sha256": "4565cf1fe3e8ad3f176665a4f5886e596c23e81157967e8d3931510beaf267d0"
+ },
+ "Telas/15-update-found.png": {
+  "from": "design/export/screens/15-update-found.svg",
+  "sha256": "44d2ec6d8bdc90c7f4eb5b497e1723633fc137000748ebb952ad14c55fa81748"
+ },
+ "Telas/16-updating.png": {
+  "from": "design/export/screens/16-updating.svg",
+  "sha256": "90deed00d956b609b631a434e275de03fed319030007b2eb95df659c80ab6fe7"
+ },
+ "Telas/17-limits.png": {
+  "from": "design/export/screens/17-limits.svg",
+  "sha256": "f2d6c038d23af0798a247a2373bed5639ef5fdcb4d36a0cbb4459356f27c3d22"
+ },
+ "Telas/18-screen-time.png": {
+  "from": "design/export/screens/18-screen-time.svg",
+  "sha256": "302fed0c43cdf38f5bda13b00167f415bfc6629c235189537087223e04115a29"
+ },
+ "Telas/19-auto-off.png": {
+  "from": "design/export/screens/19-auto-off.svg",
+  "sha256": "df230fbea5b4b2d7897c178bf0d368a3d1be109b8c34e0deb8880b4cc5ac5808"
+ },
+ "Folhas/board-screens.png": {
+  "from": "design/preview/board-screens.png",
+  "sha256": "e135e2c76463bc1c95f04ed290f487c95e1be1e472c73ec9c724fad1ddcfe71f"
+ },
+ "Folhas/board-round.png": {
+  "from": "design/preview/board-round.png",
+  "sha256": "72caaa1f47b21da5e4d60cfd0b5aa3e211b9fda7e65b352c02f5f850da18eedd"
+ },
+ "Folhas/gestures.png": {
+  "from": "design/preview/gestures.png",
+  "sha256": "381295eeadca682aeca33432eba9d83913a506222b86f9ed366ec2c030bc3bed"
+ },
+ "Folhas/navigation.png": {
+  "from": "design/preview/navigation.png",
+  "sha256": "b42bc58e2354ce75ce9d16f85b01326c6e16313f49f055d99867d5ac23f7a368"
+ },
+ "Folhas/firmware-square.png": {
+  "from": "design/preview/firmware-square.png",
+  "sha256": "21409f1f5f588ed888aeadf7f4151ebadb11ab08013d81336e97c6ca58593bdb"
+ },
+ "Folhas/firmware-round.png": {
+  "from": "design/preview/firmware-round.png",
+  "sha256": "eba03f71ebe57ec7404290ba78f0f3c2b9d98af901adc13de4aeb93f08f83ffa"
+ },
+ "Folhas/icons.png": {
+  "from": "design/preview/sheet-icons.png",
+  "sha256": "fe844f8ea4cf36f0a7bf611614c9fa5b53813f29ff09b3879e218ef5531c0232"
+ },
+ "Folhas/components.png": {
+  "from": "design/preview/sheet-components.png",
+  "sha256": "75e98171501a536bd1fa8152bcb4f637e77868a2da34c452c469b05dcc88e147"
+ },
+ "Folhas/type.png": {
+  "from": "design/preview/sheet-type.png",
+  "sha256": "7cc59a242937f5cdba0ae8f25781bc387e73728e43488861c4e48898cf031322"
+ },
+ "Folhas/colors.png": {
+  "from": "design/preview/sheet-colors.png",
+  "sha256": "b07bae6c22445fc5dcef158b33e065db1f13ee9ce52c289fcfe1fba31698da72"
+ },
+ "Página de configuração/setup-page.png": {
+  "from": "design/preview/setup-page.png",
+  "sha256": "222c830a9a6984c914cb9f310f5ff07c02efd589dfc9ce1f37810527fd2ff21b"
+ },
+ "Telas redondas/01-face.png": {
+  "from": "design/export/round/01-face.svg",
+  "sha256": "ab0d6c3fda02275edadc31591005ed96ad693e2028fbbcac9fc198aa8fff2554"
+ },
+ "Telas redondas/02-apps.png": {
+  "from": "design/export/round/02-apps.svg",
+  "sha256": "ef4d4025e7a2c47cb7ee2ba92ce58b8289a2a1d11a91959ce28751742a27f04f"
+ },
+ "Telas redondas/04-settings.png": {
+  "from": "design/export/round/04-settings.svg",
+  "sha256": "8f2f3d8643f885df30fd33415cc31475480e008c067a6ecd98d035fee992f64c"
+ },
+ "Telas redondas/05-wifi.png": {
+  "from": "design/export/round/05-wifi.svg",
+  "sha256": "7b5f23e93122e08b2424e57bc97891d0b71744a644216d297ec45eb17adb2f33"
+ },
+ "Telas redondas/05b-wifi-setup.png": {
+  "from": "design/export/round/05b-wifi-setup.svg",
+  "sha256": "34f4f6c77569bde92814c95c76852081c2ffd3da07e53bfd5296b1ad50359f51"
+ },
+ "Telas redondas/06-brightness.png": {
+  "from": "design/export/round/06-brightness.svg",
+  "sha256": "a3147bd42e7610fa7b34a049e3a5215718b3e303e1c46e369abddc6740bc7455"
+ },
+ "Telas redondas/06b-volume.png": {
+  "from": "design/export/round/06b-volume.svg",
+  "sha256": "56032d8fe4fce3df01388ffcde60a4f68df5aa4a58cb665102268faedc926ba3"
+ },
+ "Telas redondas/07-stopwatch.png": {
+  "from": "design/export/round/07-stopwatch.svg",
+  "sha256": "03916a58d18d7f6ab4d34d4d1fb6993bef9d889998bf6be2cc3ce2ac1cb81582"
+ },
+ "Telas redondas/08-timer.png": {
+  "from": "design/export/round/08-timer.svg",
+  "sha256": "ce567e2ec68bad1bdd5cc8e4a59e5b55cbd7380d0a238cac33c921a7f3827072"
+ },
+ "Telas redondas/09-pomodoro.png": {
+  "from": "design/export/round/09-pomodoro.svg",
+  "sha256": "28a18daf4cd8e346f15635b583bbb9b1e9f7f707c1ad945ecc72a65f6ec13f01"
+ },
+ "Telas redondas/10-notice.png": {
+  "from": "design/export/round/10-notice.svg",
+  "sha256": "6922e06fceb78bf0642d8af3178ae3dc475faa7fc9a546fa79818fe355813051"
+ },
+ "Telas redondas/11-approval.png": {
+  "from": "design/export/round/11-approval.svg",
+  "sha256": "d1cddedd64cc03224593ec8b419581a88dc18690031b1835179dc59c0955fe96"
+ },
+ "Telas redondas/12-listening.png": {
+  "from": "design/export/round/12-listening.svg",
+  "sha256": "497926f4d8fb68d2f68bb7510ca62d6c6b43abb153fa7e34215b5929bb24a63f"
+ },
+ "Telas redondas/13-power.png": {
+  "from": "design/export/round/13-power.svg",
+  "sha256": "2f046748495d552494800160a7fcac993aeb343ddd4230c74d00f04ed7b32001"
+ },
+ "Telas redondas/14-toast.png": {
+  "from": "design/export/round/14-toast.svg",
+  "sha256": "dc677c9ff622fbba9ed33730624fc6767916564738463b51b4942f27605a9760"
+ },
+ "Telas redondas/15-update-found.png": {
+  "from": "design/export/round/15-update-found.svg",
+  "sha256": "2d174654d937b51ca7f97c129a01bbf48c82b7b55146b25378394411741b8ef7"
+ },
+ "Telas redondas/16-updating.png": {
+  "from": "design/export/round/16-updating.svg",
+  "sha256": "abe28125aff4c2d28e0f961bbd4626706041dfa98dab5e37a7c40b9e26d15fa0"
+ },
+ "Telas redondas/17-limits.png": {
+  "from": "design/export/round/17-limits.svg",
+  "sha256": "da2d43c167723045bdf2f69b24deb1e10a1b69476429df2a94619d44df5b4204"
+ },
+ "Telas redondas/18-screen-time.png": {
+  "from": "design/export/round/18-screen-time.svg",
+  "sha256": "772ae525e3bc94cef3e5cbcb4e82991526f34dd33697664121ecc6f4a373fc1a"
+ },
+ "Telas redondas/19-auto-off.png": {
+  "from": "design/export/round/19-auto-off.svg",
+  "sha256": "dc04fbe332d2c4bd9edcfd2db626901645b35b40605fd3255bf3e3f6ac8fda75"
+ },
+ "project/README.md": {
+  "from": "design/artifact/project/README.md",
+  "sha256": "eead5513d30d1fb9d631c9f492b3797e4d19bada2c74531c550fb7d3b3816ff5"
+ },
+ "project/components/Cover/preview.html": {
+  "from": "design/artifact/project/components/Cover/preview.html",
+  "sha256": "9404fa452e171e318a3e6504a7f9d7a93b446833c6d63703f0cf8d86b74e28d0"
+ },
+ "project/design-system.json": {
+  "from": "design/artifact/project/design-system.json",
+  "sha256": "98f83a541367e53f3ce1cba1a67c698517997cae46af47acb2355b65e77f40e1"
+ },
+ "project/tokens.json": {
+  "from": "design/artifact/project/tokens.json",
+  "sha256": "7a4f867bfa1a16c91ca849cb6a883d8e79ffb084623e8dc338d7fcfc21a5f8e3"
+ },
+ "docs": {
+  "from": "docs/design-system.pt-BR.md",
+  "sha256": "dce216f723cee0c4037ba7ec6ba124e5ce437181b9e4acb1077cf89fe4cdefa9"
+ }
+}

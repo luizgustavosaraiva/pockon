@@ -1,0 +1,204 @@
+# Pockon
+
+O sistema de design do Pockon, o gadget de bolso aberto para agentes de IA. Versão 1, aprovada em 21/12/2026, para a tela quadrada
+de 240 × 240 px (1,54", 8,66 px por mm) e para a redonda de 466 × 466 px (AMOLED de 1,75", 10,48 px por mm). Tudo aqui sai da mesma fonte que o firmware usa, em
+[`design/`](https://github.com/luizgustavosaraiva/pockon/tree/main/design) no repositório: uma tela daqui é a tela do
+gadget, pixel por pixel.
+
+![Todas as telas](/_blob/6ca9eb6f6b921b0de62b45e9620d8ac6)
+
+## A ideia
+
+O Pockon nasce do logo: um P de pixels que liga. A interface segue o mesmo desenho.
+
+- **Pixel de verdade.** Ícones, a fonte de títulos e números, os cantos e as barras são arte em pixel, numa grade de
+  pontos de 3 px. Nada é suavizado: cada ponto é um bloco inteiro de pixels.
+- **Escuro, com uma cor só para olhar.** O fundo é preto puro, que na AMOLED é pixel apagado. Amarelo é a única ação principal da tela; laranja e
+  vermelho aparecem pequenos, para destaque e estado.
+- **Grande para o dedo.** Nenhum toque menor que 7 mm (61 px). Por isso a grade de apps tem 4 por página, e as listas,
+  3 linhas por tela, com barra de rolagem.
+- **Pouco texto.** Um título, uma frase, os botões. Texto corrido em Inter, que lê bem pequeno; o resto, na fonte pixel.
+
+## Cores
+
+| Token | Hex | Uso |
+|---|---|---|
+| `black` | `#000000` | fundo de todas as telas; na AMOLED o pixel fica apagado e não gasta |
+| `lead` | `#1A1B1E` | o escuro da marca: texto sobre amarelo, botão do interruptor, módulos do QR |
+| `graphite` | `#2A2C31` | superfícies: blocos de app, linhas, cartões, botão secundário |
+| `raised` | `#3A3D44` | pressionado, trilho do interruptor e das barras, toast |
+| `dim` | `#858A93` | ícone desligado, texto desativado, dicas (6,1:1 no black) |
+| `silver` | `#C3C7CC` | texto secundário e valores (12,4:1) |
+| `paper` | `#F4F4F2` | texto e ícones (19,1:1) |
+| `yellow` | `#FFC20E` | a única ação principal, o "ligado", o foco; texto lead sobre ele (10,6:1) |
+| `orange` | `#FF5A1F` | contagem, seleção, "procurando", o modo foco (6,7:1) |
+| `red` | `#E5241B` | gravando, erro, ação destrutiva, como forma; texto papel sobre ele só a partir de 19 px semibold (4,1:1) |
+
+`raised`, `dim` são novos, só para as telas do gadget; os outros são os da marca.
+
+![Cores](/_blob/323424dfc621f8d76545103792cb23f2)
+
+## Tipografia
+
+Duas famílias, cada uma no seu papel:
+
+- **Pockon Pixel**, a nossa, numa grade de 5 × 7 pontos como as células do logo. Títulos (`AJUSTES`), rótulos
+  (`FOCO · 2 DE 4`), números grandes (relógio, cronômetro, valores). Sempre em maiúsculas, com os acentos do português.
+  Desenhada com um número inteiro de pixels por ponto: 2 para rótulos e títulos, 4 para valores, 5 a 7 para números.
+- **Inter** (licença OFL) para o texto que se lê: linhas de lista 17/600, botões 18/650, títulos de aviso 19/650,
+  texto 15/500, legendas 14.
+
+![Tipografia](/_blob/c6979824f7b6ca9d3682dced9ea7e518)
+
+## Ícones
+
+Arte em pixel, como o logo. Ícones do sistema em 9 × 9 pontos (2 px por ponto na barra de status, 3 px nas linhas e
+botões); ícones de app em 16 × 16 pontos (3 px: 48 px na tela inicial). O ícone do Assistente é o próprio logo.
+
+Cada conexão tem três estados, sempre no mesmo desenho:
+
+| Estado | Wi-Fi | Bluetooth |
+|---|---|---|
+| ligado e conectado | ondas em papel | runa em papel com dois pontos amarelos |
+| ligado, sem conexão | ondas apagadas e o ponto laranja (procurando) | runa em papel |
+| desligado | ondas apagadas e um risco | runa apagada e um risco |
+
+![Ícones](/_blob/f0bf7ce71ae89c2be33af9c7606615e1)
+
+Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora do desenho.
+
+## Componentes
+
+![Componentes](/_blob/18f3dce5d12b65da121759a7fe261874)
+
+| Componente | Medidas | Regra |
+|---|---|---|
+| Botão | 61 px de altura, canto em degrau de 6 px | primário amarelo (um por tela), secundário grafite, destrutivo vermelho, desativado grafite com texto `dim` |
+| Botão de ícone | 61 × 61 ou maior | ícone de 9 × 9 a 3 px |
+| Menos e mais | botões de ícone | um toque é um passo; segurando, repete e acelera. O timer vai de 1 em 1, depois 5, depois 10 |
+| Linha de lista | 216 × 62 | ícone, rótulo, valor em `silver`, e `>` quando abre outra tela; ou um interruptor |
+| Interruptor | 44 × 24 dentro da linha | ligado: trilho amarelo, botão chumbo à direita |
+| Barra em segmentos | 12 px | nível (brilho, volume) em amarelo, progresso (pomodoro) em laranja |
+| Barra de rolagem | 3 px na margem direita | aparece sempre que a lista tem mais que cabe; o polegar mostra o trecho na tela |
+| Bloco de app | 108 × 92 | ícone 48 px e nome; selo laranja de contagem |
+| Barra de status | 24 px, só na tela inicial | hora em pixel, depois bateria, Wi-Fi e Bluetooth |
+| Título | 40 px | voltar à esquerda, título pixel no meio, uma ação à direita |
+| Pontos de página | 6 × 6 | página atual em papel |
+| Toast | 216 × 52, `raised` | ícone amarelo e uma frase; some sozinho |
+| QR Code | módulos de 4 px sobre papel | zona livre de 2 módulos; para entrar na rede do gadget |
+
+Cantos: em vez de arredondados, em degrau de pixel de 3 px (selo, interruptor, toast) ou 6 px (o resto).
+
+## Telas
+
+Início (relógio), duas páginas de apps, Ajustes (com rolagem), Wi-Fi, Conectar Wi-Fi por QR, Brilho, Volume,
+Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Versão nova, Atualizando, Limites da IA, Tela apaga e Desligamento.
+
+- **Navegação:** deslizar para os lados passa entre o Início e as páginas de apps; tocar abre; `<` ou deslizar para a
+  direita volta. No máximo uma ação amarela por tela. Os gestos das bordas, em todas as telas e placas:
+
+  | Arrastar | O que faz |
+  |---|---|
+  | da borda de baixo para cima | vai para os apps |
+  | da borda de cima para baixo | abre o acesso rápido |
+  | da borda de baixo para cima, no acesso rápido | fecha: volta para a tela em que ele foi aberto |
+
+  A borda tem uns 2,8 mm (a do círculo, na tela redonda); um arrasto que começa mais para dentro rola a lista como
+  antes. O Início e o acesso rápido não têm lista: neles esses arrastos começam em qualquer lugar.
+- **As telas andam com o dedo, em profundidade.** A tela que sai vai para o fundo: diminui e escurece até sumir, e a
+  outra vem por cima. O acesso rápido desce, os apps sobem, voltar puxa a tela para a direita enquanto a anterior volta
+  para a frente, e as páginas de apps passam lado a lado. Não há linha entre duas telas: a borda é suave. Ao soltar, o
+  movimento termina sozinho em até 0,2 s; voltar o dedo antes de soltar desiste. A tela só muda ao soltar. Um toque
+  ainda abre na hora, sem animação.
+- **O tracinho embaixo** (36 × 3, cinza) diz "me arraste para cima". Fica em toda tela em que isso funciona, e não
+  aparece no Início, nos apps da quadrada, numa aprovação nem num timer tocando. Uma lista some aos poucos logo acima dele, nunca
+  por baixo.
+- **O toque vai além do desenho.** Um dedo ao lado ou abaixo de um botão, até 24 px fora (2,8 mm), aperta o botão: no
+  canto do vidro é ali que ele cai. Acima de um botão o alcance é de 6 px, pois ali está o texto dele. O dedo pode rolar
+  12 px numa lista, 18 num botão e 28 no − e no +, e ainda é um toque.
+- **O PWR volta**, e no Início apaga a tela.
+- **O bloqueio** aparece sempre que a tela acende de novo: a hora, a data e o que está rodando. Um toque ali não faz
+  nada; arrastar para cima (ou BOOT ou PLUS numa placa que tem os dois) volta para onde a pessoa estava. Um aviso ou uma
+  aprovação abre por cima. O PWR apaga a tela de novo.
+- **Os apps da tela redonda não têm fim.** São uma colmeia que se arrasta para qualquer lado, e os 8 voltam a aparecer.
+  O do meio é o maior e tem o nome; perto da borda eles diminuem e escurecem. Ao soltar, continuam um pouco e sempre
+  param com um no meio. A borda de baixo sobe para o Início, a da esquerda volta para ele.
+- **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
+  (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
+
+  | Botão | Apertar | Segurar (0,6 s) | Numa tela com − e + |
+  |---|---|---|---|
+  | PLUS | próximo item, depois a próxima página | Ajustes | mais; segurando, mais rápido |
+  | BOOT | abre o item | Assistente | menos; segurando, mais rápido |
+  | PWR | volta | desliga o gadget (2,5 s) | salva e volta |
+
+  Um aperto só faz o que está destacado: sem nada destacado, o primeiro mostra o destaque. Assim um aperto às cegas
+  nunca responde uma aprovação nem instala uma atualização.
+- Uma aprovação que espera resposta e um timer tocando ficam: nenhum gesto fecha ou cobre os dois.
+- **Acesso rápido:** Wi-Fi, Som e Economia são interruptores, amarelos quando ligados; Brilho, Volume e Ajustes abrem a
+  tela de cada um. Quadrada: blocos. Redonda: ícones em círculo em volta da hora e da bateria. Som desligado cala
+  cliques, avisos e aprovações; o timer, o pomodoro e encontrar o gadget ainda tocam. Com o Wi-Fi desligado, avisos e
+  aprovações não chegam: a tela de Wi-Fi diz isso, e adicionar uma rede liga de novo. O Bluetooth ganha o interruptor
+  dele quando o firmware tiver Bluetooth.
+
+![Os gestos das bordas e o acesso rápido](/_blob/7a3da16227c77a2edba32841c0534b0b)
+
+![Bloqueio, apps sem fim, só botões e segurar para falar](/_blob/a4480903736269d21fd6890c5420bbd0)
+
+- **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Lembretes, Ajustes, Lanterna, Relógio.
+- **Conectar Wi-Fi:** o gadget abre uma rede própria; o QR leva o celular até ela, e o celular abre a página para
+  escolher a rede da casa. A página também tem o endereço do painel, e os plugins acrescentam os campos deles.
+- **Atualizar (OTA):** o gadget procura versão nova a cada hora no Wi-Fi e em Ajustes › Atualizar; só baixa depois de
+  a pessoa tocar em Atualizar.
+- **Limites da IA:** uma barra por ferramenta (Claude Code, Codex…), amarela, laranja a partir de 70 % e vermelha a
+  partir de 90 %, com quando renova. O número fica em papel; a cor fica na barra.
+
+## Responsivo
+
+Os mesmos componentes desenham todas as placas, cada uma na resolução dela, como um site no celular e no computador.
+Nunca uma tela de 240 ampliada.
+
+| Regra | Como | 240 × 240 | Redonda 466 × 466 |
+|---|---|---|---|
+| Medidas e texto em Inter | tamanho de referência × densidade (px/mm ÷ 8,66) | texto de 15 px | texto de 18 px |
+| Ponto da arte em pixel | sempre um número inteiro de pixels | 3 px | 4 px |
+| Toque mínimo | 7 mm | 61 px | 74 px |
+| Largura | na redonda, a corda do círculo naquela altura | 216 px | muda com a altura |
+
+O que muda no círculo:
+
+- **Voltar** fica no alto, no meio, com o título embaixo.
+- **Níveis e progresso** viram um anel de blocos na borda, aberto embaixo. **Menos e mais** ficam ao lado do valor.
+- **As listas** acompanham a curva, e a barra de rolagem é um arco curto à direita.
+- **Os apps** são uma página sem fim, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
+- **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
+
+![Telas redondas](/_blob/3c875f8006f688bd12e3a6bfd3643d8d)
+
+## O que o firmware desenha
+
+As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
+e a de segurar para falar ainda existem só no design.
+
+![Todas as telas em 240 × 240](/_blob/2858eb83a421f903922fffab8b5aba5c)
+
+![Todas as telas na redonda](/_blob/e66e8493b888bb561d90257d5e872c59)
+
+## Página de configuração do Wi-Fi
+
+A página que o gadget serve para o celular, feita com os mesmos tokens, ícones e fonte pixel. Um arquivo só, sem
+nada da internet.
+
+![Página de configuração](/_blob/bceb478ef5a2794f8376e634de501e5c)
+
+## O logo
+
+![Grade do logo](/_blob/71cea54994d85dae19de6c291f98d9a9)
+
+O P branco de pixels com três pontos de sinal (amarelo, laranja, vermelho), numa grade de 8 × 10. Ele também é a tela
+de ligar e de desligar, com os três tons "tum, dan, dan".
+
+## Para quem faz um plugin
+
+Um plugin pode desenhar as próprias telas, mas dentro destas regras: as cores pelos tokens, o toque mínimo de 61 px,
+a fonte pixel em números inteiros de pixels, uma ação amarela por tela, e todo texto vindo das traduções.

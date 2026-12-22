@@ -90,23 +90,30 @@ def scr_face():
     return s
 
 
-def scr_apps():
-    """Every app on one page: no tiles, the icons straight on black (fewer lit pixels), in a circle around the
-    Assistant."""
+def scr_apps(dx=0, dy=0):
+    """The apps on a honeycomb that goes on in every direction: they come back around. The one in the middle is the
+    largest and the only one with its name; toward the edge they shrink and darken, as in the transitions."""
     s = screen()
-    logo, d = icons.LOGO, 8
-    s.pixels(logo, L.cx - len(logo[0]) * d // 2, L.cy - 48, d)
-    mid(s, "Assistente", L.cy + 56, 15, C["paper"], 600)
-    items = [("notices", "Avisos"), ("pomodoro", "Pomodoro"), ("stopwatch", "Cronômetro"), ("timer", "Timer"),
-             ("alarm", "Alarme"), ("reminders", "Lembretes"), ("settings", "Ajustes")]
-    for i, (name, label) in enumerate(items):
-        a = math.radians(-90 + i * 360 / len(items))
-        x, y = round(L.cx + 158 * math.cos(a)), round(L.cy + 152 * math.sin(a))
-        s.pixels(icons.APPS[name], x - 8 * D(3), y - 42, D(3))
-        s.text(label, x, y + 40, F(13), C["paper"], 600, "middle")
-    d = D(2)
-    s.notched(L.cx + 20, L.cy - 196, 24, 27, C["orange"], 3)
-    s.ptext("3", L.cx + 32, L.cy - 193, d, C["lead"], "middle")
+    apps = ["assistant", "notices", "pomodoro", "stopwatch", "timer", "alarm", "reminders", "settings"]
+    step = 138
+    for r in range(-2, 3):
+        for q in range(-3, 4):
+            x = L.cx + dx + q * step + (r % 2) * step / 2
+            y = L.cy - 14 + dy + r * step * .95
+            far = math.hypot(x - L.cx, y - (L.cy - 14))
+            if far > 262:
+                continue
+            i = (q - (r - r % 2) // 2 + 3 * r) % 8  # an app never has itself beside it, and all 8 are near
+            dot = 6 if far < 60 else 5 if far < 150 else 3
+            fade = 1 if far < 150 else .55
+            art = icons.LOGO if apps[i] == "assistant" else icons.APPS[apps[i]]
+            if apps[i] == "assistant":
+                dot += 1
+            s.parts.append(f'<g opacity="{fade}">')
+            s.pixels(art, round(x - len(art[0]) * dot / 2), round(y - len(art) * dot / 2), dot)
+            s.parts.append("</g>")
+    if not dx and not dy:  # still: the name of the one in the middle; while it moves, none
+        mid(s, "Assistente", L.cy + 50, 15, C["paper"], 650)
     return s
 
 

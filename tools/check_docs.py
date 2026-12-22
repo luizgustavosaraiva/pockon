@@ -34,7 +34,9 @@ def repo_files() -> list[Path]:
         out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
                              capture_output=True, check=True).stdout.decode()
         files = [ROOT / f for f in out.split("\0") if f]
-        return [f for f in files if f.is_file()]
+        # The page on claude.ai (design/artifact.py) is not a repository document: its links only work there.
+        page = ROOT / "design/artifact/project"
+        return [f for f in files if f.is_file() and not f.is_relative_to(page)]
     except (OSError, subprocess.CalledProcessError):
         files = []
         for d, dirs, names in os.walk(ROOT):

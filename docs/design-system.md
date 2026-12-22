@@ -24,6 +24,7 @@ sources, so a screen in a preview is the screen on the gadget, pixel for pixel.
 | [`layout.py`](../design/layout.py) | how a screen adapts to its board: density, touch, the width free inside a circle ([Responsive](#responsive)) |
 | [`round.py`](../design/round.py) | the reference screens on a round panel, from the same components |
 | [`firmware.py`](../design/firmware.py) | every screen as the firmware itself draws it, on both shapes ([below](#what-the-firmware-draws)) |
+| [`artifact.py`](../design/artifact.py) | keeps the page on claude.ai a copy of this folder: its texts are in `design/artifact/`, and CI fails when a design changes and the page is left behind |
 | [`pages/round/`](../design/pages/round) | the page the round screens were approved on |
 | [`gestures.py`](../design/gestures.py) | the quick access and the edge gestures, on both shapes |
 | [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | the setup page the gadget serves ([setup page](setup-page.md)) |

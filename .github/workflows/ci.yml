@@ -269,3 +269,7 @@ jobs:
       # Links, English and Portuguese twins, the language switch line, and JSON against schemas/.
       - name: Check docs and JSON
         run: python tools/check_docs.py --require-jsonschema
+
+      # The design system's page is a copy of design/: a design never changes and leaves it behind.
+      - name: Check the design system's page
+        run: python design/artifact.py

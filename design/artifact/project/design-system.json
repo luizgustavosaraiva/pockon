@@ -1,0 +1,457 @@
+{
+ "v": 3,
+ "layout": "files",
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-21T03:08:34Z"
+ },
+ "title": "Pockon Design System V1",
+ "namespace": "Pockon",
+ "libraries": [],
+ "sections": {},
+ "groups": [
+  "Logo",
+  "Telas",
+  "Telas redondas",
+  "Folhas",
+  "Página de configuração"
+ ],
+ "assetGroups": {
+  "Logo": {
+   "name": "Logo",
+   "tile": "m",
+   "order": [
+    "logo-dark-512.png",
+    "grid-spec.png"
+   ],
+   "files": {
+    "logo-dark-512.png": {
+     "name": "logo-dark-512.png",
+     "blob": "dc901ea8281fc651a773a4608318c920",
+     "size": 2123,
+     "type": "image/png"
+    },
+    "grid-spec.png": {
+     "name": "grid-spec.png",
+     "blob": "71cea54994d85dae19de6c291f98d9a9",
+     "size": 47945,
+     "type": "image/png"
+    }
+   }
+  },
+  "Telas": {
+   "name": "Telas",
+   "tile": "m",
+   "order": [
+    "01-face.png",
+    "02-apps-1.png",
+    "03-apps-2.png",
+    "04-settings.png",
+    "04b-settings-2.png",
+    "05-wifi.png",
+    "05b-wifi-setup.png",
+    "06-brightness.png",
+    "06b-volume.png",
+    "07-stopwatch.png",
+    "08-timer.png",
+    "09-pomodoro.png",
+    "10-notice.png",
+    "11-approval.png",
+    "12-listening.png",
+    "13-power.png",
+    "14-toast.png",
+    "15-update-found.png",
+    "16-updating.png",
+    "17-limits.png",
+    "18-screen-time.png",
+    "19-auto-off.png"
+   ],
+   "files": {
+    "01-face.png": {
+     "name": "01-face.png",
+     "blob": "ffb1a4387196fb8f569afb7d6a3c9dd5",
+     "size": 7770,
+     "type": "image/png"
+    },
+    "02-apps-1.png": {
+     "name": "02-apps-1.png",
+     "blob": "fa3727987f598886e3858459db0d52f7",
+     "size": 10143,
+     "type": "image/png"
+    },
+    "03-apps-2.png": {
+     "name": "03-apps-2.png",
+     "blob": "79e0b68dfa12e9722a464e4516e66b5c",
+     "size": 5876,
+     "type": "image/png"
+    },
+    "04-settings.png": {
+     "name": "04-settings.png",
+     "blob": "e50d1c8e37c5c1da8a77cbbe5a6f18bd",
+     "size": 9678,
+     "type": "image/png"
+    },
+    "04b-settings-2.png": {
+     "name": "04b-settings-2.png",
+     "blob": "61d55882729d8b3395f2fd570e111de9",
+     "size": 11024,
+     "type": "image/png"
+    },
+    "05-wifi.png": {
+     "name": "05-wifi.png",
+     "blob": "9774273c6a31e4978f6b87764570c9d5",
+     "size": 9551,
+     "type": "image/png"
+    },
+    "05b-wifi-setup.png": {
+     "name": "05b-wifi-setup.png",
+     "blob": "ee52250f6f882f0e81260bb9d18fce0b",
+     "size": 10114,
+     "type": "image/png"
+    },
+    "06-brightness.png": {
+     "name": "06-brightness.png",
+     "blob": "c5a7e956b41dc7982fdd01a79974b479",
+     "size": 992,
+     "type": "image/png"
+    },
+    "06b-volume.png": {
+     "name": "06b-volume.png",
+     "blob": "5a5f6cd363c01041a5262836ef7974b0",
+     "size": 978,
+     "type": "image/png"
+    },
+    "07-stopwatch.png": {
+     "name": "07-stopwatch.png",
+     "blob": "cf3ee9876160f047d53e4baf78e722fe",
+     "size": 8574,
+     "type": "image/png"
+    },
+    "08-timer.png": {
+     "name": "08-timer.png",
+     "blob": "5d4a1578fe9f8cd2306901eb58888cf9",
+     "size": 4960,
+     "type": "image/png"
+    },
+    "09-pomodoro.png": {
+     "name": "09-pomodoro.png",
+     "blob": "1a6a28ce10928d8afbe35476a28a4b6d",
+     "size": 3214,
+     "type": "image/png"
+    },
+    "10-notice.png": {
+     "name": "10-notice.png",
+     "blob": "0cc13c2cfa9de93e3c2faf0866f1d992",
+     "size": 15115,
+     "type": "image/png"
+    },
+    "11-approval.png": {
+     "name": "11-approval.png",
+     "blob": "49c093c56af96bbb9b1e879d978b894b",
+     "size": 18616,
+     "type": "image/png"
+    },
+    "12-listening.png": {
+     "name": "12-listening.png",
+     "blob": "7c97171c1e4c333b88a00b836267cd81",
+     "size": 8086,
+     "type": "image/png"
+    },
+    "13-power.png": {
+     "name": "13-power.png",
+     "blob": "8eb29a4e3cf13618d22f086749a19f01",
+     "size": 10323,
+     "type": "image/png"
+    },
+    "14-toast.png": {
+     "name": "14-toast.png",
+     "blob": "92562863bb766870898bdd385170de8c",
+     "size": 10625,
+     "type": "image/png"
+    },
+    "15-update-found.png": {
+     "name": "15-update-found.png",
+     "blob": "e1e85c05f0980795c89fab336c831762",
+     "size": 18412,
+     "type": "image/png"
+    },
+    "16-updating.png": {
+     "name": "16-updating.png",
+     "blob": "a866e61a402745ca83a54760d862bf85",
+     "size": 7988,
+     "type": "image/png"
+    },
+    "17-limits.png": {
+     "name": "17-limits.png",
+     "blob": "71f9feeb00fb7f84c058a36ac09f3a0f",
+     "size": 18229,
+     "type": "image/png"
+    },
+    "18-screen-time.png": {
+     "name": "18-screen-time.png",
+     "blob": "0c7b056b41acdc3132c7caef970a63f3",
+     "size": 1003,
+     "type": "image/png"
+    },
+    "19-auto-off.png": {
+     "name": "19-auto-off.png",
+     "blob": "dcf97e812d551f01aaa895bf9e481da5",
+     "size": 1047,
+     "type": "image/png"
+    }
+   }
+  },
+  "Folhas": {
+   "name": "Folhas",
+   "tile": "l",
+   "order": [
+    "board-screens.png",
+    "board-round.png",
+    "gestures.png",
+    "navigation.png",
+    "firmware-square.png",
+    "firmware-round.png",
+    "icons.png",
+    "components.png",
+    "type.png",
+    "colors.png"
+   ],
+   "files": {
+    "board-screens.png": {
+     "name": "board-screens.png",
+     "blob": "6ca9eb6f6b921b0de62b45e9620d8ac6",
+     "size": 196368,
+     "type": "image/png"
+    },
+    "board-round.png": {
+     "name": "board-round.png",
+     "blob": "3c875f8006f688bd12e3a6bfd3643d8d",
+     "size": 404965,
+     "type": "image/png"
+    },
+    "firmware-square.png": {
+     "name": "firmware-square.png",
+     "blob": "2858eb83a421f903922fffab8b5aba5c",
+     "size": 138989,
+     "type": "image/png"
+    },
+    "firmware-round.png": {
+     "name": "firmware-round.png",
+     "blob": "e66e8493b888bb561d90257d5e872c59",
+     "size": 1171372,
+     "type": "image/png"
+    },
+    "icons.png": {
+     "name": "icons.png",
+     "blob": "f0bf7ce71ae89c2be33af9c7606615e1",
+     "size": 39459,
+     "type": "image/png"
+    },
+    "components.png": {
+     "name": "components.png",
+     "blob": "18f3dce5d12b65da121759a7fe261874",
+     "size": 45146,
+     "type": "image/png"
+    },
+    "type.png": {
+     "name": "type.png",
+     "blob": "c6979824f7b6ca9d3682dced9ea7e518",
+     "size": 36878,
+     "type": "image/png"
+    },
+    "colors.png": {
+     "name": "colors.png",
+     "blob": "323424dfc621f8d76545103792cb23f2",
+     "size": 14086,
+     "type": "image/png"
+    },
+    "navigation.png": {
+     "name": "navigation.png",
+     "blob": "a4480903736269d21fd6890c5420bbd0",
+     "size": 195595,
+     "type": "image/png"
+    },
+    "gestures.png": {
+     "name": "gestures.png",
+     "blob": "7a3da16227c77a2edba32841c0534b0b",
+     "size": 227127,
+     "type": "image/png"
+    }
+   }
+  },
+  "Página de configuração": {
+   "name": "Página de configuração",
+   "tile": "m",
+   "order": [
+    "setup-page.png"
+   ],
+   "files": {
+    "setup-page.png": {
+     "name": "setup-page.png",
+     "blob": "bceb478ef5a2794f8376e634de501e5c",
+     "size": 96100,
+     "type": "image/png"
+    }
+   }
+  },
+  "Telas redondas": {
+   "name": "Telas redondas",
+   "tile": "m",
+   "order": [
+    "01-face.png",
+    "02-apps.png",
+    "04-settings.png",
+    "05-wifi.png",
+    "05b-wifi-setup.png",
+    "06-brightness.png",
+    "06b-volume.png",
+    "07-stopwatch.png",
+    "08-timer.png",
+    "09-pomodoro.png",
+    "10-notice.png",
+    "11-approval.png",
+    "12-listening.png",
+    "13-power.png",
+    "14-toast.png",
+    "15-update-found.png",
+    "16-updating.png",
+    "17-limits.png",
+    "18-screen-time.png",
+    "19-auto-off.png"
+   ],
+   "files": {
+    "01-face.png": {
+     "name": "01-face.png",
+     "blob": "fb1d1e9a5dc818c47f1f995356ec9083",
+     "size": 15908,
+     "type": "image/png"
+    },
+    "02-apps.png": {
+     "name": "02-apps.png",
+     "blob": "64bce8195e09adf6aec31ea9d5d85125",
+     "size": 12431,
+     "type": "image/png"
+    },
+    "04-settings.png": {
+     "name": "04-settings.png",
+     "blob": "4934d2472de1b00f532dde9c9a11e4ff",
+     "size": 18842,
+     "type": "image/png"
+    },
+    "05-wifi.png": {
+     "name": "05-wifi.png",
+     "blob": "4b4e96a5dd6d248a95f3420d16884676",
+     "size": 17087,
+     "type": "image/png"
+    },
+    "05b-wifi-setup.png": {
+     "name": "05b-wifi-setup.png",
+     "blob": "76a7763cd60b8950a2c357ff595a1bf1",
+     "size": 18048,
+     "type": "image/png"
+    },
+    "06-brightness.png": {
+     "name": "06-brightness.png",
+     "blob": "e1244436d6c50802c3ce953d9947c1d6",
+     "size": 6113,
+     "type": "image/png"
+    },
+    "06b-volume.png": {
+     "name": "06b-volume.png",
+     "blob": "0fe506473d89496debcd7cc7873816e3",
+     "size": 6102,
+     "type": "image/png"
+    },
+    "07-stopwatch.png": {
+     "name": "07-stopwatch.png",
+     "blob": "be1d46162b5405ecd9691afd4b6766aa",
+     "size": 17123,
+     "type": "image/png"
+    },
+    "08-timer.png": {
+     "name": "08-timer.png",
+     "blob": "6cdfddae010eda2ea250f348a247096b",
+     "size": 12324,
+     "type": "image/png"
+    },
+    "09-pomodoro.png": {
+     "name": "09-pomodoro.png",
+     "blob": "c1df5b12751db0d340e2cd5383874d3c",
+     "size": 11596,
+     "type": "image/png"
+    },
+    "10-notice.png": {
+     "name": "10-notice.png",
+     "blob": "3785f8d0ce382840841b9375fac79521",
+     "size": 25483,
+     "type": "image/png"
+    },
+    "11-approval.png": {
+     "name": "11-approval.png",
+     "blob": "6f51fab74b6a4b456e90bd974c6e9503",
+     "size": 29989,
+     "type": "image/png"
+    },
+    "12-listening.png": {
+     "name": "12-listening.png",
+     "blob": "91de6203721aaa570c7685b530f19d9e",
+     "size": 16693,
+     "type": "image/png"
+    },
+    "13-power.png": {
+     "name": "13-power.png",
+     "blob": "ebbb3dee35b38ea74529b197495d4a76",
+     "size": 19270,
+     "type": "image/png"
+    },
+    "14-toast.png": {
+     "name": "14-toast.png",
+     "blob": "4be90489794be2624a433dffbc2273f2",
+     "size": 19998,
+     "type": "image/png"
+    },
+    "15-update-found.png": {
+     "name": "15-update-found.png",
+     "blob": "d666d06a157182dd5b8a2e7976ce23e1",
+     "size": 29280,
+     "type": "image/png"
+    },
+    "16-updating.png": {
+     "name": "16-updating.png",
+     "blob": "e5a7e42646c26d57eee1df151538e18e",
+     "size": 16946,
+     "type": "image/png"
+    },
+    "17-limits.png": {
+     "name": "17-limits.png",
+     "blob": "4b594210f11cbe9e9327093b9f8ab910",
+     "size": 27518,
+     "type": "image/png"
+    },
+    "18-screen-time.png": {
+     "name": "18-screen-time.png",
+     "blob": "d7487397c00efe2d0607df9dca004f41",
+     "size": 6014,
+     "type": "image/png"
+    },
+    "19-auto-off.png": {
+     "name": "19-auto-off.png",
+     "blob": "68e98720a565d62ffcd55822ee26e51e",
+     "size": 6062,
+     "type": "image/png"
+    }
+   }
+  }
+ },
+ "blobs": {},
+ "docs": {
+  "readme": "project/README.md",
+  "sections": []
+ },
+ "lastChange": {
+  "by": "Luiz Gustavo Saraiva",
+  "at": "2026-12-22T00:27:58Z",
+  "via": "Claude Code",
+  "note": "Todas as telas redesenhadas com o tracinho embaixo, o Pomodoro novo e os apps sem fim; folha dos gestos."
+ }
+}

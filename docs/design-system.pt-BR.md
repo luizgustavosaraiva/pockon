@@ -25,6 +25,7 @@ prévia é a tela do gadget, pixel por pixel.
 | [`layout.py`](../design/layout.py) | como a tela se adapta à placa: densidade, toque, a largura livre dentro do círculo ([Responsivo](#responsivo)) |
 | [`round.py`](../design/round.py) | as telas de referência num painel redondo, com os mesmos componentes |
 | [`firmware.py`](../design/firmware.py) | todas as telas como o próprio firmware desenha, nos dois formatos ([abaixo](#o-que-o-firmware-desenha)) |
+| [`artifact.py`](../design/artifact.py) | mantém a página no claude.ai como cópia desta pasta: os textos dela ficam em `design/artifact/`, e o CI falha quando um desenho muda e a página fica para trás |
 | [`pages/round/`](../design/pages/round) | a página em que as telas redondas foram aprovadas |
 | [`gestures.py`](../design/gestures.py) | o acesso rápido e os gestos das bordas, nos dois formatos |
 | [`web.py`](../design/web.py) + [`setup.template.html`](../design/setup.template.html) | a página de configuração que o gadget serve ([página de configuração](setup-page.pt-BR.md)) |
