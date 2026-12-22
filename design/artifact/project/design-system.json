@@ -83,9 +83,14 @@
     "21c-plugin-failed.png",
     "21d-plugin-remove.png",
     "21e-plugin-app.png",
+    "21f-plugin-2.png",
+    "21g-permissions.png",
+    "21h-permissions-unsigned.png",
+    "21i-level.png",
     "22-agent.png",
     "22a-agent-list.png",
-    "22b-agent-off.png"
+    "22b-agent-off.png",
+    "23-memory.png"
    ],
    "files": {
     "01-face.png": {
@@ -306,14 +311,14 @@
     },
     "21b-plugin.png": {
      "name": "21b-plugin.png",
-     "blob": "68199f29ad61a07073d1e5a503234973",
-     "size": 11984,
+     "blob": "9e64c8db93a1204480e16c770d54e732",
+     "size": 9904,
      "type": "image/png"
     },
     "21c-plugin-failed.png": {
      "name": "21c-plugin-failed.png",
-     "blob": "4fff7e29d75b45b1f852468a1424c5aa",
-     "size": 16630,
+     "blob": "e112d873ae952287883ddfc7e78a4e8c",
+     "size": 17404,
      "type": "image/png"
     },
     "21d-plugin-remove.png": {
@@ -345,6 +350,36 @@
      "blob": "da9453c1b6e6e45b31a5753792dde353",
      "size": 15361,
      "type": "image/png"
+    },
+    "21f-plugin-2.png": {
+     "name": "21f-plugin-2.png",
+     "blob": "f30a9d27adec15bf3f073e2e8f5ba77a",
+     "size": 10993,
+     "type": "image/png"
+    },
+    "21g-permissions.png": {
+     "name": "21g-permissions.png",
+     "blob": "afd6527d666a31c0560277a21def67cd",
+     "size": 18817,
+     "type": "image/png"
+    },
+    "21h-permissions-unsigned.png": {
+     "name": "21h-permissions-unsigned.png",
+     "blob": "617229cefcb07b4a98cc91e4a999de43",
+     "size": 20594,
+     "type": "image/png"
+    },
+    "21i-level.png": {
+     "name": "21i-level.png",
+     "blob": "4d1c5c2f3e48eef8d869941e1c470856",
+     "size": 943,
+     "type": "image/png"
+    },
+    "23-memory.png": {
+     "name": "23-memory.png",
+     "blob": "18a974d1399240b882071a0f4a76583c",
+     "size": 21750,
+     "type": "image/png"
     }
    }
   },
@@ -366,14 +401,14 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "de7f0904c2cc1e788be2eb16a4e9e4d8",
-     "size": 439310,
+     "blob": "58c901d5d5cddac54605dbcdf588a54f",
+     "size": 513965,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "5ba171ef8f63b189412d42c5dcd73cd1",
-     "size": 992611,
+     "blob": "837045018db70e4b47faa6abaa1caa51",
+     "size": 1144805,
      "type": "image/png"
     },
     "gestures.png": {
@@ -390,20 +425,20 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "c8af32947486c6364d01e937b838c2b4",
-     "size": 522765,
+     "blob": "2585c50e764a4b18c5769bbf2e7f245b",
+     "size": 562285,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "5a0ef61757902f708a0757180027cd22",
-     "size": 2325285,
+     "blob": "2f26baad078915180b803fd5bcda9cd3",
+     "size": 2498323,
      "type": "image/png"
     },
     "icons.png": {
      "name": "icons.png",
-     "blob": "50c75c26fe3e788dbce2717b48d90aa0",
-     "size": 40827,
+     "blob": "5a31fd8e2a12867465b481efb0242432",
+     "size": 42546,
      "type": "image/png"
     },
     "components.png": {
@@ -484,9 +519,14 @@
     "21c-plugin-failed.png",
     "21d-plugin-remove.png",
     "21e-plugin-app.png",
+    "21f-plugin-2.png",
+    "21g-permissions.png",
+    "21h-permissions-unsigned.png",
+    "21i-level.png",
     "22-agent.png",
     "22a-agent-list.png",
-    "22b-agent-off.png"
+    "22b-agent-off.png",
+    "23-memory.png"
    ],
    "files": {
     "01-face.png": {
@@ -701,14 +741,14 @@
     },
     "21b-plugin.png": {
      "name": "21b-plugin.png",
-     "blob": "48f60e41371c83fc6bed91c4291cf335",
-     "size": 21119,
+     "blob": "ee7833f80a8ce484f35f5ed72a1131c7",
+     "size": 17138,
      "type": "image/png"
     },
     "21c-plugin-failed.png": {
      "name": "21c-plugin-failed.png",
-     "blob": "3c481e8278a858bc682f1ac3ee36b7d8",
-     "size": 25665,
+     "blob": "511ef87a5806ad79fd57985fe301025f",
+     "size": 26059,
      "type": "image/png"
     },
     "21d-plugin-remove.png": {
@@ -740,6 +780,36 @@
      "blob": "41b30ed1210dd59f6b121abb4f97b5c2",
      "size": 26253,
      "type": "image/png"
+    },
+    "21f-plugin-2.png": {
+     "name": "21f-plugin-2.png",
+     "blob": "fe2178b81aa12f032d15f1c6da565c6e",
+     "size": 19092,
+     "type": "image/png"
+    },
+    "21g-permissions.png": {
+     "name": "21g-permissions.png",
+     "blob": "13e7f4222022aff7a62c1e4c64955276",
+     "size": 28751,
+     "type": "image/png"
+    },
+    "21h-permissions-unsigned.png": {
+     "name": "21h-permissions-unsigned.png",
+     "blob": "5cb7eec5060d3bc80426b0387ccb4401",
+     "size": 31355,
+     "type": "image/png"
+    },
+    "21i-level.png": {
+     "name": "21i-level.png",
+     "blob": "4becf19d2f859fe57c3f9c238f3fc22c",
+     "size": 5445,
+     "type": "image/png"
+    },
+    "23-memory.png": {
+     "name": "23-memory.png",
+     "blob": "865c516fe4d03e67030dc4d17a827cd1",
+     "size": 32347,
+     "type": "image/png"
     }
    }
   }
@@ -751,8 +821,8 @@
  },
  "lastChange": {
   "by": "Luiz Gustavo Saraiva",
-  "at": "2026-12-22T03:21:52Z",
+  "at": "2026-12-22T12:26:55Z",
   "via": "Claude Code",
-  "note": "Telas de plugins nos dois formatos, ícone de plugin e as telas desenhadas pelo firmware."
+  "note": "Telas de permissão, a página do plugin, o Nível e a Memória, nos dois formatos (aguardando aprovação)."
  }
 }

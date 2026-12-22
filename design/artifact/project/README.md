@@ -5,7 +5,7 @@ de 240 × 240 px (1,54", 8,66 px por mm) e para a redonda de 466 × 466 px (AMOL
 [`design/`](https://github.com/luizgustavosaraiva/pockon/tree/main/design) no repositório: uma tela daqui é a tela do
 gadget, pixel por pixel.
 
-![Todas as telas](/_blob/36a8949acbb1f765d9e5eb7f172362a3)
+![Todas as telas](/_blob/58c901d5d5cddac54605dbcdf588a54f)
 
 ## A ideia
 
@@ -63,7 +63,7 @@ Cada conexão tem três estados, sempre no mesmo desenho:
 | ligado, sem conexão | ondas apagadas e o ponto laranja (procurando) | runa em papel |
 | desligado | ondas apagadas e um risco | runa apagada e um risco |
 
-![Ícones](/_blob/50c75c26fe3e788dbce2717b48d90aa0)
+![Ícones](/_blob/5a31fd8e2a12867465b481efb0242432)
 
 Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora do desenho.
 
@@ -133,10 +133,13 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
 - **Uma rede salva** tem dois botões: Conectar (amarelo) vai para ela agora e a deixa como a primeira dali em diante;
   Esquecer (vermelho). Enquanto conecta, o botão fica desligado; quando não dá certo, o motivo ocupa o lugar do nome. A
   rede em uso só tem Esquecer.
-- **Um plugin** é um app com telas próprias, e uma linha em Ajustes › Plugins: o estado, Desligar e Remover. Um que
-  travou ou quebrou diz isso ali em laranja, com o que fazer, e essa tela abre sozinha uma vez.
-- **Agentes**, o app do [agentes.chat](https://agentes.chat): o rosto e o nome de quem responde ao segurar para falar, e Trocar abre a
-  lista. O escolhido fica em amarelo com um certo; as linhas ficam juntas no meio, com o toque mínimo de sempre.
+- **Um plugin** é um app com telas próprias, e uma linha em Ajustes › Plugins: a chave de ligar, Usar como Início, as
+  permissões, os ajustes dele e Remover. Um que travou ou quebrou diz isso ali em laranja, com o que fazer, e essa tela
+  abre sozinha uma vez.
+- **Permitir?** aparece antes de um plugin novo rodar: ícone, nome, quem assinou e o que ele quer usar, um ícone por linha.
+  Assinado, o Permitir é amarelo; sem assinatura, há um alerta em laranja e o Permitir é vermelho.
+- **Memória**, em Ajustes: uma barra para os plugins, uma para os apps e uma para o sistema, com quanto está livre.
+- **Agentes** (22) é um desenho para o futuro plugin do agentes.chat; não está no firmware.
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
 
@@ -190,16 +193,16 @@ O que muda no círculo:
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
-![Telas redondas](/_blob/0043af29d6a9cc7624f45dfb069f54a3)
+![Telas redondas](/_blob/837045018db70e4b47faa6abaa1caa51)
 
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/c8af32947486c6364d01e937b838c2b4)
+![Todas as telas em 240 × 240](/_blob/2585c50e764a4b18c5769bbf2e7f245b)
 
-![Todas as telas na redonda](/_blob/5a0ef61757902f708a0757180027cd22)
+![Todas as telas na redonda](/_blob/2f26baad078915180b803fd5bcda9cd3)
 
 ## Página de configuração do Wi-Fi
 
