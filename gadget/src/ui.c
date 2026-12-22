@@ -2131,12 +2131,6 @@ static bool notice_of_plugin(const char *from, const char *title, const char *te
   return true;
 }
 // What the dashboard asked to install or remove, in the core's own words: a toast, or a notice when it did not work.
-static bool plugin_asks(void) {
-  pk_plugin_info_t p;
-  for (int i = 0; pk_plugins_get(i, &p); i++)
-    if (p.state == PK_PLUGIN_ASKS) return true;
-  return false;
-}
 static void job_step(const pk_cloud_t *c, uint32_t now) {
   static uint32_t seen;
   if (c->job_n == seen) return;
@@ -2148,7 +2142,7 @@ static void job_step(const pk_cloud_t *c, uint32_t now) {
   if (c->job == PK_JOB_FAILED) {
     pk_say(words, sizeof words, TX_PLUGIN_NOT_INSTALLED, c->job_name), pk_note_words(&c->job_why, why, sizeof why);
     if (!notice_of_plugin(pk_t(TX_SETTINGS_DASHBOARD), words, why)) return;  // one is on its way: after it
-  } else if (c->job != PK_JOB_INSTALLED || !plugin_asks()) {  // the question says it, and the toast would cover its buttons
+  } else if (screen != S_PLUGIN_ASK) {  // the question says it, and a toast would cover its buttons
     if (c->job == PK_JOB_INSTALLING) pk_say(words, sizeof words, TX_PLUGIN_INSTALLING, c->job_name);
     else if (c->job == PK_JOB_REMOVED) pk_say(words, sizeof words, TX_PLUGIN_REMOVED, c->job_name);
     else pk_say(words, sizeof words, TX_PLUGIN_INSTALLED, c->job_name);

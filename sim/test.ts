@@ -735,6 +735,11 @@ await step("um plugin mandado pelo painel chega pela rede, e sem assinatura o ga
   await until("a pergunta", view, (v) => v === "plugin-ask", 8000);
   await Bun.sleep(400);
   await shot("dashboard-plugin-ask");
+  // Nothing over the buttons: a toast would be gone 3 seconds later.
+  const seen = async () => Buffer.from(await (await fetch(`${gadget}/api/screen.png`)).arrayBuffer());
+  const before = await seen();
+  await Bun.sleep(3000);
+  expect(before.equals(await seen()), "algo cobria a pergunta");
   await until("o painel saber", onGadget, (g) => g.jobs[0]?.state === "done" && g.plugins.list.some((p: { id: string; state: string }) => p.id === "level" && p.state === "asks"));
   await sim("/api/tap", SPOT.right);
   await until("o painel saber que foi permitido", onGadget, (g) => g.plugins.list.some((p: { id: string; state: string }) => p.id === "level" && p.state === "on"), 30000);
