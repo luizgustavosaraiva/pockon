@@ -43,7 +43,7 @@ const char *const BOARD_MODEL = "waveshare-amoled-175c";
 #define BAND 16                    // whole rows in a buffer, of two: one is filled while the other goes out
 
 const pk_panel_t BOARD_PANEL = {.w = PANEL, .h = PANEL, .density = 1048, .round = true, .fonts = &pk_fonts_121};
-const board_audio_t BOARD_AUDIO = {.mclk = 16, .bclk = 9, .ws = 45, .dout = 8, .pa = 46, .pa_voltage = 5.0f};
+const board_audio_t BOARD_AUDIO = {.mclk = 16, .bclk = 9, .ws = 45, .dout = 8, .din = 10, .pa = 46, .pa_voltage = 5.0f};
 
 static const co5300_lcd_init_cmd_t INIT[] = {  // the BSP's: RGB565, the light at full, the panel's window
     {0xFE, (uint8_t[]){0x20}, 1, 0},

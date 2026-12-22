@@ -22,8 +22,8 @@ The screen size, shape and buttons come from [`boards/*/board.json`](../boards/)
 
 ## Use
 
-Needs a C compiler, Bun and the libcurl, cJSON and libqrencode headers (Debian/Ubuntu:
-`libcurl4-openssl-dev libcjson-dev libqrencode-dev`; Arch: `curl cjson qrencode`).
+Needs a C compiler, Bun and the libcurl, cJSON, libqrencode and libopus headers (Debian/Ubuntu:
+`libcurl4-openssl-dev libcjson-dev libqrencode-dev libopus-dev`; Arch: `curl cjson qrencode opus`).
 
 ```sh
 sim/build.sh                                         # builds sim/build/libpksim.so
@@ -56,6 +56,9 @@ Run one simulator at a time per board: two on the same `--state` would share one
 | `POST /api/wifi {on}` · `/api/battery {percent, charging}` | The world around it |
 | `POST /api/advance {ms}` | Moves the gadget's clock forward (timers, the 2-minute find limit) |
 | `POST /api/power-off` | As holding PWR |
+| `POST /api/mic` (16-bit mono PCM, 24 kHz) | What the microphone hears in the next talk, instead of the page's |
+| `POST /api/hold {x, y, ms, x1?, y1?}` | A finger held, then moved to `x1`, `y1` when given |
+| `GET /api/voice.pcm` | What the gadget said last, in the same format |
 
 ## Test
 

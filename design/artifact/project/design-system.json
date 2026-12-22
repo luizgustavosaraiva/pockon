@@ -61,6 +61,12 @@
     "10-notice.png",
     "11-approval.png",
     "12-listening.png",
+    "12a-talk.png",
+    "12b-talk-cancel.png",
+    "12c-thinking.png",
+    "12d-reply.png",
+    "12e-talk-failed.png",
+    "12f-talk-setup.png",
     "13-power.png",
     "14-toast.png",
     "15-update-found.png",
@@ -70,7 +76,13 @@
     "19-auto-off.png",
     "20-language.png",
     "20b-first-start.png",
-    "20c-settings-en.png"
+    "20c-settings-en.png",
+    "21-plugins.png",
+    "21a-plugins-none.png",
+    "21b-plugin.png",
+    "21c-plugin-failed.png",
+    "21d-plugin-remove.png",
+    "21e-plugin-app.png"
    ],
    "files": {
     "01-face.png": {
@@ -177,8 +189,8 @@
     },
     "12-listening.png": {
      "name": "12-listening.png",
-     "blob": "7c97171c1e4c333b88a00b836267cd81",
-     "size": 8086,
+     "blob": "c239667d21315473ad545274863ebc22",
+     "size": 7017,
      "type": "image/png"
     },
     "13-power.png": {
@@ -240,6 +252,78 @@
      "blob": "d43911a31c7096e1ffd3d374173cca7d",
      "size": 10796,
      "type": "image/png"
+    },
+    "12a-talk.png": {
+     "name": "12a-talk.png",
+     "blob": "96023318bd978269b833d2aa225f7e73",
+     "size": 13902,
+     "type": "image/png"
+    },
+    "12b-talk-cancel.png": {
+     "name": "12b-talk-cancel.png",
+     "blob": "586b760bf64eb09870dacf4a6bda1a6f",
+     "size": 9855,
+     "type": "image/png"
+    },
+    "12c-thinking.png": {
+     "name": "12c-thinking.png",
+     "blob": "e0d8f54616daf43531f96d2ef4cec899",
+     "size": 10643,
+     "type": "image/png"
+    },
+    "12d-reply.png": {
+     "name": "12d-reply.png",
+     "blob": "5397a7b12ab17cbe8a218ddc556e9f27",
+     "size": 25844,
+     "type": "image/png"
+    },
+    "12e-talk-failed.png": {
+     "name": "12e-talk-failed.png",
+     "blob": "85137c7e9abe7fe243a08d02acd8624d",
+     "size": 16283,
+     "type": "image/png"
+    },
+    "12f-talk-setup.png": {
+     "name": "12f-talk-setup.png",
+     "blob": "f140fbcec3d0e332d60bcdbe3fb2cf86",
+     "size": 17012,
+     "type": "image/png"
+    },
+    "21-plugins.png": {
+     "name": "21-plugins.png",
+     "blob": "68da3ad67b38ee8b155707dd21277134",
+     "size": 11536,
+     "type": "image/png"
+    },
+    "21a-plugins-none.png": {
+     "name": "21a-plugins-none.png",
+     "blob": "6b876bab1c8a800e42cccee8fe331576",
+     "size": 14781,
+     "type": "image/png"
+    },
+    "21b-plugin.png": {
+     "name": "21b-plugin.png",
+     "blob": "68199f29ad61a07073d1e5a503234973",
+     "size": 11984,
+     "type": "image/png"
+    },
+    "21c-plugin-failed.png": {
+     "name": "21c-plugin-failed.png",
+     "blob": "4fff7e29d75b45b1f852468a1424c5aa",
+     "size": 16630,
+     "type": "image/png"
+    },
+    "21d-plugin-remove.png": {
+     "name": "21d-plugin-remove.png",
+     "blob": "b69a1f7e5cf57aa17128032666284139",
+     "size": 12793,
+     "type": "image/png"
+    },
+    "21e-plugin-app.png": {
+     "name": "21e-plugin-app.png",
+     "blob": "901b3954fad20ba364bdcdd9489ea9de",
+     "size": 3035,
+     "type": "image/png"
     }
    }
   },
@@ -261,14 +345,14 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "553bc91cddbf832a49930f4fa9200b95",
-     "size": 237644,
+     "blob": "36a8949acbb1f765d9e5eb7f172362a3",
+     "size": 396719,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "24f39792e67c09aa2849d047fab076d6",
-     "size": 567912,
+     "blob": "0043af29d6a9cc7624f45dfb069f54a3",
+     "size": 898371,
      "type": "image/png"
     },
     "gestures.png": {
@@ -279,26 +363,26 @@
     },
     "navigation.png": {
      "name": "navigation.png",
-     "blob": "c87da5b6e3d84a0a202daf84b0ea623b",
-     "size": 195610,
+     "blob": "34a3de7d1daa30329a5f8b1e343fc2fe",
+     "size": 195521,
      "type": "image/png"
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "b6e67001dfc6809bbff20605f9cc913f",
-     "size": 383466,
+     "blob": "c8af32947486c6364d01e937b838c2b4",
+     "size": 522765,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "b40e6881599a2f8c49636958488dee3b",
-     "size": 1708342,
+     "blob": "5a0ef61757902f708a0757180027cd22",
+     "size": 2325285,
      "type": "image/png"
     },
     "icons.png": {
      "name": "icons.png",
-     "blob": "776eb34fd392b9ed525f079986a07501",
-     "size": 40375,
+     "blob": "50c75c26fe3e788dbce2717b48d90aa0",
+     "size": 40827,
      "type": "image/png"
     },
     "components.png": {
@@ -357,6 +441,12 @@
     "10-notice.png",
     "11-approval.png",
     "12-listening.png",
+    "12a-talk.png",
+    "12b-talk-cancel.png",
+    "12c-thinking.png",
+    "12d-reply.png",
+    "12e-talk-failed.png",
+    "12f-talk-setup.png",
     "13-power.png",
     "14-toast.png",
     "15-update-found.png",
@@ -366,7 +456,13 @@
     "19-auto-off.png",
     "20-language.png",
     "20b-first-start.png",
-    "20c-settings-en.png"
+    "20c-settings-en.png",
+    "21-plugins.png",
+    "21a-plugins-none.png",
+    "21b-plugin.png",
+    "21c-plugin-failed.png",
+    "21d-plugin-remove.png",
+    "21e-plugin-app.png"
    ],
    "files": {
     "01-face.png": {
@@ -467,8 +563,8 @@
     },
     "12-listening.png": {
      "name": "12-listening.png",
-     "blob": "91de6203721aaa570c7685b530f19d9e",
-     "size": 16693,
+     "blob": "ad34449dc808b85f040ee07757183761",
+     "size": 15036,
      "type": "image/png"
     },
     "13-power.png": {
@@ -530,6 +626,78 @@
      "blob": "29530d75b4ade48f4ef1aade9d2bbc85",
      "size": 20550,
      "type": "image/png"
+    },
+    "12a-talk.png": {
+     "name": "12a-talk.png",
+     "blob": "96ebb81254368d38d328ef3316728924",
+     "size": 23384,
+     "type": "image/png"
+    },
+    "12b-talk-cancel.png": {
+     "name": "12b-talk-cancel.png",
+     "blob": "63635d08cbef1e5d7439e539d32553d3",
+     "size": 19125,
+     "type": "image/png"
+    },
+    "12c-thinking.png": {
+     "name": "12c-thinking.png",
+     "blob": "6475ec30672cd75e24afde3cb2ac9859",
+     "size": 20154,
+     "type": "image/png"
+    },
+    "12d-reply.png": {
+     "name": "12d-reply.png",
+     "blob": "b1620a414898b541ec963a7de65d3080",
+     "size": 40783,
+     "type": "image/png"
+    },
+    "12e-talk-failed.png": {
+     "name": "12e-talk-failed.png",
+     "blob": "d54007476c60462ec4b3fe7de1cd5274",
+     "size": 27201,
+     "type": "image/png"
+    },
+    "12f-talk-setup.png": {
+     "name": "12f-talk-setup.png",
+     "blob": "9bf427bcf62aa804060e4fba6e379a6e",
+     "size": 28279,
+     "type": "image/png"
+    },
+    "21-plugins.png": {
+     "name": "21-plugins.png",
+     "blob": "b4ea580d5e7e996c5be22b8abb4ea79c",
+     "size": 19158,
+     "type": "image/png"
+    },
+    "21a-plugins-none.png": {
+     "name": "21a-plugins-none.png",
+     "blob": "87c813889ee009a111e858a1ad4d50c0",
+     "size": 25877,
+     "type": "image/png"
+    },
+    "21b-plugin.png": {
+     "name": "21b-plugin.png",
+     "blob": "48f60e41371c83fc6bed91c4291cf335",
+     "size": 21119,
+     "type": "image/png"
+    },
+    "21c-plugin-failed.png": {
+     "name": "21c-plugin-failed.png",
+     "blob": "3c481e8278a858bc682f1ac3ee36b7d8",
+     "size": 25665,
+     "type": "image/png"
+    },
+    "21d-plugin-remove.png": {
+     "name": "21d-plugin-remove.png",
+     "blob": "7148202b5a59538bcad9cc234af0bb3b",
+     "size": 21836,
+     "type": "image/png"
+    },
+    "21e-plugin-app.png": {
+     "name": "21e-plugin-app.png",
+     "blob": "6d8adc323fd9efcdc5fcfdfc0ba4d31c",
+     "size": 10556,
+     "type": "image/png"
     }
    }
   }
@@ -541,8 +709,8 @@
  },
  "lastChange": {
   "by": "Luiz Gustavo Saraiva",
-  "at": "2026-12-22T01:41:52Z",
+  "at": "2026-12-22T03:21:52Z",
   "via": "Claude Code",
-  "note": "Três estilos de apps, tela que escolhe o estilo e Conectar na rede salva, nos dois formatos."
+  "note": "Telas de plugins nos dois formatos, ícone de plugin e as telas desenhadas pelo firmware."
  }
 }

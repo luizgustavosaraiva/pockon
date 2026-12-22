@@ -1,0 +1,111 @@
+# Falar com o Assistente
+
+[English](voice.md) · **Português**
+
+Segure a tela, pergunte e solte: a resposta volta escrita e falada. O gadget manda a voz para o **seu serviço
+Pockon**, que ouve, responde e fala com a **sua própria chave** do provedor que você escolheu.
+
+## Ligar
+
+No painel, em **Voz**: escolha um provedor, cole a chave e aperte **Testar**.
+
+| Provedor | Ouve | Responde | Fala |
+|---|---|---|---|
+| Gemini | sim | sim | sim |
+| OpenAI | sim | sim | sim |
+| ElevenLabs | sim | não | sim |
+| Um servidor seu | sim | sim | sim |
+
+Uma chave só pode fazer tudo, ou cada parte pode usar um provedor: o Gemini para ouvir e responder, o ElevenLabs para
+falar. "Um servidor seu" é qualquer um com a API da OpenAI (`/audio/transcriptions`, `/chat/completions`,
+`/audio/speech` com `response_format: "pcm"`). Também dá para escolher o modelo e a voz de cada parte.
+
+A chave entra e nunca sai: o painel mostra só os quatro últimos caracteres. O banco guarda ela cifrada com uma chave
+feita do `BETTER_AUTH_SECRET`. **Se esse segredo mudar, as chaves de voz precisam ser digitadas de novo.**
+
+## No gadget
+
+- **Segure a tela** no Assistente. Na placa com PLUS e BOOT, **segure o BOOT** em qualquer tela.
+- **Solte** para enviar. Para cancelar, **deslize o dedo para longe** antes de soltar, ou aperte o outro botão: nada é
+  enviado.
+- Ele ouve por até 60 segundos e conta os 10 últimos.
+- A resposta rola junto com a voz. Arraste para ler no seu ritmo. Segure de novo para falar mais: o serviço lembra os
+  últimos 10 minutos da conversa.
+- Sair da tela para a voz. Com o volume em zero a resposta vem só escrita, e nenhuma voz é cobrada.
+- Um aviso que chega durante a conversa espera ela acabar.
+
+Quando falta algo, a tela diz o quê e como resolver: sem internet, sem conta, sem chave, sem crédito, chave recusada,
+nada ouvido. Se só a voz falhar, a resposta fica na tela com o motivo embaixo.
+
+## O codec
+
+**Opus, 24 kHz, mono, 24 kbit/s, de ponta a ponta**: cerca de 2,5 KB por segundo. O Charm usava o mesmo codec e os
+mesmos bits, mas a 16 kHz, o que joga fora tudo acima de 8 kHz: era isso que o fazia soar como telefone. A 24 kHz a
+parte alta da voz chega, e o arquivo tem o mesmo tamanho.
+
+13,2 segundos de fala, e quantos dB cada faixa fica longe do original (menor é melhor):
+
+| Codec | Tamanho | 0–4 kHz | 4–7 kHz | 7–11 kHz |
+|---|---|---|---|---|
+| Opus 24k a 16 kHz (o Charm) | 32,3 KB | 1,5 | 4,1 | **20,3** |
+| **Opus 24k a 24 kHz (Pockon)** | **31,9 KB** | 2,1 | 4,5 | **5,4** |
+| Opus 16k a 24 kHz | 21,7 KB | | | 6,6 |
+| Opus 32k a 24 kHz | 42,7 KB | | | 4,5 |
+| AAC 24k | 34,5 KB | 3,1 | 6,2 | 9,6 |
+| MP3 24k | 38,9 KB | 2,8 | 19,9 | 38,1 |
+| Speex 16 kHz | 36 KB | 2,1 | 4,1 | 26,2 |
+| ADPCM | 155 KB | | | |
+
+Nada fora do Opus chegou perto nesse tamanho. Rode de novo com [`bench/voice`](../bench/voice/). A voz é comprimida uma
+vez só, no serviço, a partir do que o provedor manda a 24 kHz: nenhuma etapa no meio muda a taxa.
+
+## Como funciona
+
+Um pedido só leva a conversa inteira, então a primeira frase toca enquanto o resto ainda é escrito:
+
+`POST /api/device/talk`, com o token do gadget. `?voice=0` pede a resposta só por escrito.
+
+| Sentido | Formato |
+|---|---|
+| Sobe, enquanto a pessoa fala | `[tamanho, 2 bytes][pacote Opus de 20 ms]`, repetido |
+| Desce | `[tipo, 1 byte][tamanho, 2 bytes][conteúdo]`, repetido |
+
+| Tipo | Conteúdo |
+|---|---|
+| `h` | o que foi ouvido |
+| `t` | uma frase da resposta |
+| `s` | a voz começa a frase *n* (um byte, a partir de 0) |
+| `a` | um pacote Opus da voz, 40 ms |
+| `v` | por que não há voz; a resposta segue por escrito |
+| `f` | por que falhou |
+| `e` | o fim; sem ele a resposta foi cortada |
+
+Os tamanhos são big endian. O gadget ignora os tipos que não conhece. `voice`, na resposta de `POST
+/api/device/status`, diz se o dono já configurou tudo, e `talks`, no pedido, é o que o gadget sabe disso, para uma
+mudança que ele perdeu ser avisada na hora.
+
+No core é o [`talk.c`](../gadget/src/talk.c): uma tarefa para o áudio e uma para a rede, criadas na primeira conversa.
+Cada placa traz o microfone, o alto-falante e a conexão ([`port.h`](../gadget/include/pockon/port.h)).
+
+## Medido nas placas
+
+Waveshare 1.54" e AMOLED 1.75C, em 2026-12-21:
+
+| | |
+|---|---|
+| Comprimir 20 ms de voz | 10 a 12 ms de processador (Opus em **ponto fixo**; em ponto flutuante levava 30 ms e perdia um terço da voz) |
+| Tocar 40 ms de voz | 6,7 ms |
+| RAM interna livre, conectado ao Wi-Fi | 89,0 KB e 117,9 KB (90,0 e 112,1 antes da voz) |
+| RAM interna livre durante uma conversa por HTTPS | 70 KB e 95 KB no pior momento |
+| Conexão segura | 2,4 a 3,5 s na primeira vez, enquanto a pessoa fala; cerca de 50 ms depois numa rede boa, com a sessão TLS guardada |
+| Microfone numa sala em silêncio | −62 dB |
+
+As duas placas tocaram uma frase e se ouviram pelo ar: o texto reconhecido foi o mesmo, palavra por palavra, e a voz
+acima de 7 kHz estava lá, 23 dB ou mais sobre o ruído.
+
+Gemini, OpenAI e ElevenLabs foram testados com substitutos que conferem cada pedido e respondem no formato deles, não
+com chaves de verdade. O reconhecimento e a voz reais dos testes rodaram num servidor próprio.
+
+## Experimentar sem um gadget
+
+O [simulador](../sim/) usa o microfone e as caixas do computador: segure o mouse na tela do Assistente.

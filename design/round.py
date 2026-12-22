@@ -8,7 +8,7 @@ Run: python3 design/round.py. Output in design/out/round/, design/export/round/ 
 import math, pathlib, shutil, subprocess
 
 import icons, pixfont
-from build import (APPS, APP_STYLES, C, EXPORT, OUT, PREVIEW, app_art, app_tile, back_mark, big_time, button, card,
+from build import (APPS, APP_STYLES, C, DICE, EXPORT, OUT, PREVIEW, REPLY, app_art, app_tile, back_mark, bars, big_time, button, card, die,
                    honeycomb, language_row, page_dots, qr, qr_modules,
                    ring, row, scrollbar, segments, title_bar, toast)
 from draw import Svg
@@ -335,17 +335,135 @@ def scr_updating():
     return s
 
 
-def scr_listening():
+def scr_talk():
     s = screen()
     title_bar(s, "ASSISTENTE")
-    art(s, "mic", p(84), D(6), C["yellow"])
-    heights = [6, 12, 21, 33, 24, 42, 30, 18, 36, 54, 39, 24, 45, 60, 42, 27, 48, 33, 18, 30, 21, 12, 6]
-    b = D(2) * 3
-    x = L.cx - (len(heights) * b * 3 // 2 - b // 2) // 2
-    for i, h in enumerate(heights):
-        s.rect(x + i * b * 3 // 2, p(196) - h // 2, b, h, C["orange"])
-    mid(s, "Ouvindo…", p(256), 20, C["paper"], 650)
-    mid(s, "Solte o botão para enviar", p(282), 14, C["dim"])
+    d = D(9)
+    s.pixels(icons.LOGO, L.cx - len(icons.LOGO[0]) * d // 2, p(96), d)
+    mid(s, "Segure a tela e fale", p(222), 19, C["paper"], 650)
+    mid(s, "Solte para enviar. Deslize", p(250), 15, C["silver"])
+    mid(s, "para fora para cancelar.", p(270), 15, C["silver"])
+    return s
+
+
+LEVELS = [6, 12, 21, 33, 24, 42, 30, 18, 36, 54, 39, 24, 45, 60, 42, 27, 48, 33, 18, 30, 21, 12, 6]
+
+
+def scr_listening(cancel=False):
+    s = screen()
+    title_bar(s, "ASSISTENTE", back=False)
+    art(s, "trash" if cancel else "mic", p(84), D(6), C["red" if cancel else "yellow"])
+    bars(s, p(196), LEVELS, C["raised" if cancel else "orange"])
+    mid(s, "Solte para cancelar" if cancel else "Ouvindo…", p(256), 19, C["paper"], 650)
+    mid(s, "Volte o dedo para continuar" if cancel else "Solte para enviar", p(282), 14, C["dim"])
+    return s
+
+
+def scr_talk_cancel():
+    return scr_listening(True)
+
+
+def scr_thinking():
+    s = screen()
+    title_bar(s, "ASSISTENTE")
+    mid(s, "Que horas é a reunião", p(124), 17, C["silver"])
+    mid(s, "de amanhã?", p(148), 17, C["silver"])
+    b = D(3) * 4
+    for i in range(3):
+        s.rect(L.cx - b // 2 + (i - 1) * 2 * b, p(196), b, b, C["yellow" if i == 1 else "raised"])
+    mid(s, "Pensando…", p(256), 19, C["paper"], 650)
+    return s
+
+
+def scr_reply():
+    """The voice goes round the edge as it plays; the text goes up with it."""
+    s = screen()
+    title_bar(s, "ASSISTENTE")
+    level(s, .45)
+    mid(s, "Que horas é a reunião de amanhã?", p(92), 14, C["dim"])
+    for i, line in enumerate(REPLY):
+        mid(s, line, p(126) + i * p(25), 17, C["paper"])
+    art(s, "speaker", p(270), D(2), C["yellow"])
+    return s
+
+
+def scr_talk_failed():
+    s = screen()
+    title_bar(s, "ASSISTENTE")
+    art(s, "warning", p(90), D(4))
+    mid(s, "Não deu certo", p(172), 19, C["paper"], 650)
+    mid(s, "Gemini recusou a chave.", p(202), 16, C["silver"])
+    mid(s, "Troque em Voz, no painel.", p(224), 16, C["silver"])
+    mid(s, "Segure para tentar de novo", p(282), 14, C["dim"])
+    return s
+
+
+def scr_talk_setup():
+    s = screen()
+    title_bar(s, "ASSISTENTE")
+    art(s, "mic-off", p(90), D(6), C["silver"])
+    mid(s, "Falta ligar a voz", p(184), 19, C["paper"], 650)
+    for i, line in enumerate(["No painel, abra Voz e coloque", "a chave do Gemini, da OpenAI", "ou da ElevenLabs."]):
+        mid(s, line, p(214) + i * p(22), 16, C["silver"])
+    return s
+
+
+def scr_plugins():
+    return rows_list("PLUGINS", [dict(label="Dado", icon="plugin", value="Ligado"),
+                                 dict(label="Clima", icon="plugin", value="Desligado"),
+                                 dict(label="Ônibus", icon="plugin", value="Falhou", value_color=C["orange"])], 0, 3)
+
+
+def scr_plugins_none():
+    s = screen()
+    title_bar(s, "PLUGINS")
+    art(s, "plugin", p(90), D(6), C["yellow"])
+    mid(s, "Nenhum plugin", p(178), 22, C["paper"], 650)
+    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "cabo USB."]):
+        mid(s, line, p(208) + i * p(22), 16, C["silver"])
+    return s
+
+
+def plugin_head(s, name, version, lines, color=C["silver"]):
+    title_bar(s, "PLUGIN")
+    d = D(4)
+    s.pixels(DICE, L.cx - 8 * d, p(74), d)
+    mid(s, name, p(166), 22, C["paper"], 650)
+    mid(s, version, p(187), 15, C["silver"])
+    for i, line in enumerate(lines):
+        mid(s, line, p(212) + i * p(20), 15, color)
+
+
+def scr_plugin():
+    s = screen()
+    plugin_head(s, "Dado", "1.0.0", ["Ligado. Está nos apps."])
+    pair(s, "Remover", "Desligar", "secondary")
+    return s
+
+
+def scr_plugin_failed():
+    s = screen()
+    plugin_head(s, "Dado", "1.0.0", ["Travou e foi desligado. Ligue de", "novo ou instale outra versão."], C["orange"])
+    pair(s, "Remover", "Ligar")
+    return s
+
+
+def scr_plugin_remove():
+    s = screen()
+    title_bar(s, "REMOVER?", back=False)
+    art(s, "trash", p(84), D(6), C["red"])
+    mid(s, "Dado", p(178), 22, C["paper"], 650)
+    mid(s, "O que ele guardou também sai.", p(206), 16, C["silver"])
+    pair(s, "Cancelar", "Remover", "danger")
+    return s
+
+
+def scr_plugin_app():
+    s = screen()
+    title_bar(s, "DADO")
+    side = p(144)
+    die(s, L.cx - side // 9 * 9 // 2, p(92), side, 5)
+    one(s, "Jogar", w=p(190))
     return s
 
 
@@ -386,6 +504,10 @@ SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("02b-apps-grid", scr_a
            ("05b-wifi-setup", scr_wifi_setup), ("05c-network", scr_network), ("06-brightness", scr_brightness), ("06b-volume", scr_volume),
            ("07-stopwatch", scr_stopwatch), ("08-timer", scr_timer), ("09-pomodoro", scr_pomodoro),
            ("10-notice", scr_notice), ("11-approval", scr_approval), ("12-listening", scr_listening),
+           ("12a-talk", scr_talk), ("12b-talk-cancel", scr_talk_cancel), ("12c-thinking", scr_thinking), ("12d-reply", scr_reply),
+           ("12e-talk-failed", scr_talk_failed), ("12f-talk-setup", scr_talk_setup),
+           ("21-plugins", scr_plugins), ("21a-plugins-none", scr_plugins_none), ("21b-plugin", scr_plugin),
+           ("21c-plugin-failed", scr_plugin_failed), ("21d-plugin-remove", scr_plugin_remove), ("21e-plugin-app", scr_plugin_app),
            ("13-power", scr_power), ("14-toast", scr_toast), ("15-update-found", scr_update_found),
            ("16-updating", scr_updating), ("17-limits", scr_limits), ("18-screen-time", scr_screen_time),
            ("19-auto-off", scr_auto_off), ("20-language", scr_language), ("20b-first-start", scr_first_start),

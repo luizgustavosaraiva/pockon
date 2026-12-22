@@ -5,8 +5,36 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "plugin_port.h"
 #include "pockon/ui.h"
 #include "pockon/wifi.h"
+
+#define draw dice_draw
+#include "../../plugins/dice/main.c"  // the sample plugin, as it is
+#undef draw
+
+// One that opens a screen of its own, and says where it was tapped.
+static const pk_api_t *other;
+static bool other_init(const pk_api_t *a) { return other = a, true; }
+static int other_screen, other_x, other_y;
+static char other_saw[32];
+static void other_event(const pk_event_t *ev) {
+  if (ev->kind == PK_EV_OPEN || ev->kind == PK_EV_CLOSE) other_saw[strlen(other_saw)] = (ev->kind == PK_EV_OPEN ? '0' : 'a') + ev->screen;
+  if (ev->kind == PK_EV_TAP) other_x = ev->x, other_y = ev->y;
+  if (ev->kind == PK_EV_ACTION && ev->id == 1) other->push(1);
+  if (ev->kind == PK_EV_ACTION && ev->id == 2) other->pop();
+  if (ev->kind == PK_EV_ACTION && ev->id == 3) other->toast("Guardado para mais tarde, sem pressa");
+  if (ev->kind != PK_EV_DRAW) return;
+  other_screen = ev->screen;
+  other->title(ev->screen ? "MAIS" : "CLIMA");
+  other->paragraph(PK_SIZE_BODY, 100, 2, other->tone(PK_TONE_SILVER), "Uma frase que ocupa mais de uma linha na tela.");
+  other->button(PK_PLACE_LEFT, PK_BUTTON_PLAIN, ev->screen ? "Voltar" : "Mais", ev->screen ? 2 : 1);
+  other->button(PK_PLACE_RIGHT, PK_BUTTON_MAIN, "Salvar", 3);
+}
+#define pockon_plugin other_main
+PK_PLUGIN(other_init, other_event)
+#undef pockon_plugin
+static const t_code_t PLUGINS[] = {{"dice", pockon_plugin}, {"other", other_main}, {0}};
 
 static pk_setup_phase_t phase = PK_SETUP_WAITING;
 static bool usb;  // on a cable: no dozing, no turning off by itself
@@ -98,12 +126,22 @@ static void save_setting(const char *key, int v) {
   if (!strcmp(key, "lang")) saved_lang = v;
   if (!strcmp(key, "apps")) saved_apps = v;
 }
+// The talk (pockon/talk.h) as the test says it is, and what the screen asked of it.
+static pk_talk_t said;
+static char talked[64];  // b begin, B begin without a voice, s send, c cancel, x stop
+static void note(char c) { talked[strlen(talked)] = c; }
+static void talk_begin(bool voice) { note(voice ? 'b' : 'B'), said = (pk_talk_t){.state = PK_TALK_LISTENING, .left_s = 60, .rev = said.rev + 1}; }
+static void talk_end(bool send) { note(send ? 's' : 'c'), said.state = send ? PK_TALK_SENDING : PK_TALK_IDLE; }
+static void talk_stop(void) { note('x'), said.state = PK_TALK_IDLE; }
+static void talk_now(pk_talk_t *out) { *out = said; }
 static int load_setting(const char *key, int fallback) {
+  if (!strcmp(key, "apps") && saved_apps >= 0) return saved_apps;
   return strcmp(key, "lang") || saved_lang < 0 ? fallback : saved_lang;
 }
 static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .wifi_connect = wifi_connect, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
-                                  .message_done = message_done};
+                                  .message_done = message_done, .talk_begin = talk_begin, .talk_end = talk_end,
+                                  .talk_stop = talk_stop, .talk = talk_now};
 
 #define EXPECT(cond, ...) \
   if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
@@ -209,7 +247,7 @@ int main(int argc, char **argv) {
   pk_ui_init(&HOST, panel, 70, 60, true);
   EXPECT((int)pk_language() == saved_lang, "the saved language is not in use");
   const char *names[] = {"home", "apps", "app-style", "settings", "wifi", "brightness", "volume", "about", "power",
-                         "stopwatch", "timer", "pomodoro", "notices", "assistant", "language"};
+                         "stopwatch", "timer", "pomodoro", "notices", "assistant", "language", "plugins"};
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
     pk_ui_open(names[i], 0);
     draw(&fb, 0);
@@ -689,6 +727,87 @@ int main(int argc, char **argv) {
     EXPECT(radio, "adding a network left the radio off");
     pk_ui_open("home", g + 9000);
   }
+  // Talking to the Assistant: every state, then a finger, BOOT and what ends it.
+  {
+    uint32_t g = 3000000;
+    const pk_cloud_t was = cloud;
+    int mx = panel->w / 2, my = panel->h / 2;
+#define SHOW(name) pk_ui_tick(g += 100), draw(&fb, g), save(&fb, dir, name)
+    static const struct { const char *name; pk_cloud_state_t state; } CANNOT[] = {
+        {"talk-offline", PK_CLOUD_OFFLINE}, {"talk-linking", PK_CLOUD_CONNECTING}, {"talk-unlinked", PK_CLOUD_UNPAIRED},
+        {"talk-failed-link", PK_CLOUD_FAILED}, {"talk-setup", PK_CLOUD_PAIRED}};
+    pk_ui_open("assistant", g);
+    talked[0] = 0, memset(talked, 0, sizeof talked);
+    for (size_t i = 0; i < sizeof CANNOT / sizeof CANNOT[0]; i++) {
+      cloud = (pk_cloud_t){.state = CANNOT[i].state};
+      if (cloud.state == PK_CLOUD_FAILED) pk_note(&cloud.why, TX_CLOUD_SILENT, "pockon.cubo.company");
+      SHOW(CANNOT[i].name);
+      pk_ui_touch(true, mx, my, g += 100), pk_ui_tick(g += 600), pk_ui_touch(false, 0, 0, g += 50);
+      EXPECT(!talked[0], "%s: it listened", CANNOT[i].name);
+    }
+    cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .talks = true};
+    SHOW("talk");
+    pk_ui_touch(true, mx, my, g += 100), pk_ui_tick(g += 100), pk_ui_touch(false, 0, 0, g += 50);
+    EXPECT(!talked[0], "a tap listened");
+    pk_ui_touch(true, mx, my, g += 100), pk_ui_tick(g += 300);
+    EXPECT(!strcmp(talked, "b"), "a held finger did not listen: %s", talked);
+    static const uint8_t LOUD[PK_TALK_LEVELS] = {3, 8, 20, 35, 60, 42, 30, 55, 80, 66, 40, 25, 50, 90, 74, 38, 60, 84, 45, 30, 52, 70, 33, 12};
+    memcpy(said.level, LOUD, sizeof LOUD);
+    SHOW("talk-listening");
+    said.left_s = 9;
+    SHOW("talk-listening-last");
+    said.left_s = 40;
+    pk_ui_touch(true, mx + panel->w / 3, my, g += 100);
+    SHOW("talk-cancel");
+    ON("assistant");  // the finger that speaks slides nothing
+    pk_ui_touch(true, mx + 5, my, g += 100), pk_ui_touch(false, 0, 0, g += 50);
+    EXPECT(!strcmp(talked, "bs"), "back in place, letting go did not send: %s", talked);
+    SHOW("talk-sending");
+    snprintf(said.heard, sizeof said.heard, "%s", saved_lang == PK_LANG_EN ? "What time is the meeting tomorrow?" : "Que horas é a reunião de amanhã?");
+    said.state = PK_TALK_THINKING, said.rev++;
+    SHOW("talk-thinking");
+    // A notice waits for the end of the talk, and the screen stays lit.
+    push_message((pk_msg_t){.id = "talk-n", .title = "Testes", .text = "Passaram"});
+    snprintf(said.reply, sizeof said.reply, "%s", "A reunião com a equipe é amanhã às dez da manhã. Quer que eu avise quinze minutos antes, "
+             "para você chegar com calma? Também vi que a sala mudou: agora é a do segundo andar, ao lado da copa.");
+    said.state = PK_TALK_REPLY, said.voice = true, said.said = 40, said.at = (int)(strstr(said.reply, "Quer") - said.reply), said.rev++;
+    pk_ui_tick(g += 40000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_ON, "the screen went off in a talk");
+    ON("assistant");
+    for (int i = 0; i < 60; i++) pk_ui_tick(g += 16), draw(&fb, g);
+    SHOW("talk-reply");
+    said.voice = false, said.at = 0, said.rev++;
+    snprintf(said.why, sizeof said.why, "Acabou o crédito de ElevenLabs. Confira a conta lá.");
+    for (int i = 0; i < 60; i++) pk_ui_tick(g += 16), draw(&fb, g);
+    drag(120, 190, 20, g += 100), g += 200;
+    SHOW("talk-reply-mute");
+    done_id[0] = 0, said.state = PK_TALK_DONE;
+    pk_ui_tick(g += 50), pk_ui_tick(g += 50);
+    ON("message");
+    draw(&fb, g), tap(OK_BTN, g += 100), pk_ui_tick(g += 100);
+    ON("assistant");
+    SHOW("talk-done");
+    // Held on the answer, it listens again; the other button cancels.
+    memset(talked, 0, sizeof talked);
+    pk_ui_touch(true, mx, my, g += 100), pk_ui_tick(g += 550);
+    pk_ui_key(PK_KEY_PLUS, true, g += 50), pk_ui_key(PK_KEY_PLUS, false, g += 50), pk_ui_touch(false, 0, 0, g += 50);
+    EXPECT(!strcmp(talked, "bc"), "PLUS did not cancel: %s", talked);
+    said = (pk_talk_t){.state = PK_TALK_FAILED, .rev = said.rev + 1};
+    snprintf(said.why, sizeof said.why, "%s", "A chave de ElevenLabs não tem permissão para ouvir. Troque em Voz, no painel.");
+    SHOW("talk-failed");
+    // BOOT, from anywhere: held it listens, let go it sends; leaving stops.
+    memset(talked, 0, sizeof talked);
+    pk_ui_open("home", g += 100), pk_ui_tick(g), draw(&fb, g);
+    EXPECT(!strcmp(talked, "x"), "leaving did not stop: %s", talked);
+    press(PK_KEY_BOOT, 900, g += 100), pk_ui_tick(g += 1000);
+    ON("assistant");
+    EXPECT(!strcmp(talked, "xbs"), "BOOT: %s", talked);
+    pk_ui_button(PK_BTN_BACK, g += 100);
+    EXPECT(!strcmp(talked, "xbsx"), "PWR did not stop: %s", talked);
+    pk_ui_tick(g += 100);
+    cloud = was, said = (pk_talk_t){.rev = said.rev + 1};
+    pk_ui_tick(g += 100);
+  }
   // A hold is saved once at its end, also when a button takes the screen away in the middle of it.
   for (int button = 0; button < 2; button++) {
     uint32_t h = 80000 + button * 5000;
@@ -814,5 +933,95 @@ int main(int argc, char **argv) {
     ON("home");
     EXPECT(saved_lang == PK_LANG_PT_BR && pk_language() == PK_LANG_PT_BR, "a gadget in use changed language");
   }
+  // Plugins: with the apps, on their own screens, turned off, removed, and one that hung.
+  int lang = argc > 3 && !strcmp(argv[3], "en") ? PK_LANG_EN : PK_LANG_PT_BR;
+  char icon[257] = "", row[32];
+  FILE *art = fopen("plugins/dice/icon.txt", "r");
+  EXPECT(art, "run it from the repository");
+  while (fscanf(art, "%31s", row) == 1) strncat(icon, row, 16);
+  fclose(art);
+  static const char EN[] = "name\0Dice\0title\0DICE\0roll\0Roll", PT[] = "name\0Dado\0title\0DADO\0roll\0Jogar";
+  const t_part_t dice[] = {{PK_PART_CODE, "", "dice", 4}, {PK_PART_TEXT, "en", EN, sizeof EN}, {PK_PART_TEXT, "pt-BR", PT, sizeof PT},
+                           {PK_PART_ICON, "", icon, 256}};
+  const t_part_t weather[] = {{PK_PART_CODE, "", "other", 5}, {PK_PART_ICON, "", icon, 256}};
+  t_code = PLUGINS, saved_lang = lang, nets = 1, l += 100000;
+  memset(area, 0xFF, sizeof area);
+  t_seal(t_put(0, "dice", "?", dice, 4)), t_seal(t_put(PK_PACKAGE_STEP, "weather", "Clima", weather, 2));
+#define AT(ms) (l += (ms), clock_us = l * 1000LL, pk_ui_wake(l), pk_ui_tick(l), draw(&fb, l))
+  static const char *const STYLE[] = {"endless", "grid", "list"};
+  for (saved_apps = 0; saved_apps < 3; saved_apps++) {
+    pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("apps", l), AT(100);
+    char name[32];
+    snprintf(name, sizeof name, "plugin-apps-%s", STYLE[saved_apps]);
+    if (saved_apps) drag(120, 200, 60, l), AT(300), drag(120, 200, 60, l), AT(300);
+    save(&fb, dir, name);
+  }
+  // The buttons reach every app, the plugins between Lembretes and Ajustes.
+  saved_apps = 1, pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("apps", l), AT(100);
+  for (int i = 0; i < 8; i++) press(PK_KEY_PLUS, 60, l), AT(500);
+  save(&fb, dir, "plugin-keys"), press(PK_KEY_BOOT, 60, l), AT(100);
+  ON("plugin-app");
+  save(&fb, dir, "plugin-app");
+  tap(OK_BTN, l), AT(100), save(&fb, dir, "plugin-app-rolling");
+  int faces = 0;
+  for (int i = 0; i < 100 && turns; i++) AT(20), faces++;
+  EXPECT(!turns && faces > 20, "the die did not roll and stop");
+  AT(20), save(&fb, dir, "plugin-app-done");
+  // Its own second screen; back by its button and by the gesture; a tap where there is nothing; a toast.
+  pk_ui_open("apps", l), AT(100);
+  for (int i = 0; i < 9; i++) press(PK_KEY_PLUS, 60, l), AT(500);
+  press(PK_KEY_BOOT, 60, l), AT(100);
+  tap(LEFT_BTN, l), AT(100), AT(20);
+  EXPECT(other_screen == 1, "push did not open its screen");
+  tap(LEFT_BTN, l), AT(100), AT(20);
+  EXPECT(other_screen == 0, "pop did not go back");
+  ON("plugin-app");
+  tap(LEFT_BTN, l), AT(100), AT(20), tap(MIDDLE, l), AT(100);
+  EXPECT(other_x >= 105 && other_x <= 195 && other_y == other_x, "tapped at %d, %d", other_x, other_y);
+  for (int k = 0; k <= 5; k++) pk_ui_touch(true, panel->w * (k + 1) / 12, panel->h / 5, l + k * 15);
+  draw(&fb, l + 80), save(&fb, dir, "slide-plugin-back");
+  for (int k = 6; k <= 10; k++) pk_ui_touch(true, panel->w * (k + 1) / 12, panel->h / 5, l + k * 15);
+  pk_ui_touch(false, 0, 0, l + 160), AT(800);
+  EXPECT(other_screen == 0 && !strcmp(other_saw, "01b1b"), "it saw %s", other_saw);
+  tap(RIGHT_BTN, l), AT(100), save(&fb, dir, "plugin-toast");
+  // Settings: the list, one of them, off, on again, removed.
+  AT(3000), pk_ui_open("plugins", l), AT(100), save(&fb, dir, "plugins-list");
+  int first_y = panel->round ? 124 : 71;
+  touch_at(panel->w / 2, first_y, l), AT(100);
+  ON("plugin");
+  save(&fb, dir, "plugin-on");
+  tap(RIGHT_BTN, l), AT(100), save(&fb, dir, "plugin-off");
+  pk_plugin_info_t info;
+  EXPECT(pk_plugins_get(0, &info) && info.state == PK_PLUGIN_OFF, "it is not off");
+  tap(RIGHT_BTN, l), AT(100);
+  EXPECT(pk_plugins_get(0, &info) && info.state == PK_PLUGIN_ON, "it is not on again");
+  tap(LEFT_BTN, l), AT(100);
+  ON("plugin-remove");
+  save(&fb, dir, "plugin-remove");
+  tap(LEFT_BTN, l), AT(100);
+  ON("plugin");
+  EXPECT(pk_plugins_count() == 2, "Cancelar removed it");
+  // It hangs: the gadget starts again on its screen, with what to do. What each state says fits too.
+  pk_ui_open("home", l), AT(100), hangs = true;
+  pk_plugins_send(0, (pk_event_t){.kind = PK_EV_DRAW});
+  EXPECT(restarted, "a plugin that hung did not restart the gadget");
+  pk_ui_init(&HOST, panel, 70, 60, true), AT(100);
+  ON("plugin");
+  save(&fb, dir, "plugin-hung");
+  pk_package_t *head = (pk_package_t *)area;
+  static const char *const WHY[] = {"new", "chip", "damaged"};
+  for (int i = 0; i < 3; i++) {
+    memset(kv, 0, sizeof kv);
+    head->api_minor = i == 0 ? PK_API_MINOR + 1 : 0, head->chip = i == 1 ? PK_CHIP_ESP32S3 : PK_CHIP_HOST;
+    if (i == 2) area[head->size - 16] ^= 1;
+    t_seal(head), pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("plugins", l), AT(100);
+    if (!i) save(&fb, dir, "plugins-failed");
+    touch_at(panel->w / 2, first_y, l), AT(100);
+    char name[32];
+    snprintf(name, sizeof name, "plugin-%s", WHY[i]), save(&fb, dir, name);
+  }
+  tap(LEFT_BTN, l), AT(100), tap(RIGHT_BTN, l), AT(100);
+  ON("plugins");
+  EXPECT(pk_plugins_count() == 1 && pk_plugins_get(0, &info) && !strcmp(info.id, "weather"), "the wrong one is gone");
   return 0;
 }

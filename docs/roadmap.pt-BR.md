@@ -29,7 +29,13 @@ Começa pelo gadget (**Ajustes › Atualizar**) ou pelo painel. Veja [Atualizaç
 Próximo: um canal de desenvolvimento (um build do `main` a cada push) e imagens assinadas antes da primeira release
 pública.
 
-## 5. Limites da IA
+## 5. Voz
+
+Segurar para falar: o serviço ouve, responde e fala com as chaves do dono. Pronto. Veja [Voz](voice.pt-BR.md).
+
+Mais adiante: um aviso que já chega com voz.
+
+## 6. Limites da IA
 
 Uma tela com quanto falta de cada ferramenta de IA na janela de uso, em barras de segmentos: Claude Code, Codex e
 outras. A cor da barra segue o quanto está cheia (amarelo, depois laranja a partir de 70 %, vermelho a partir de
@@ -38,9 +44,14 @@ outras. A cor da barra segue o quanto está cheia (amarelo, depois laranja a par
 O gadget não consegue ler esses limites sozinho: um programa no computador, junto das ferramentas, lê e envia para o
 gadget pela API do core. Qual fonte cada ferramenta oferece fica para estudar quando isso começar.
 
-## 6. O plugin do agentes.chat
+## 7. Plugins carregados pelo firmware
 
-A primeira integração, como plugin, e um pull request pequeno de "devices" no projeto oficial.
+Um plugin fica numa área própria da flash. Quando o gadget liga, o core o carrega e ele estende o firmware.
+Feito, com instalação por USB: veja [Plugins](plugins.pt-BR.md). Depois: por Wi-Fi pelo painel, e assinado.
+
+## 8. O plugin do agentes.chat
+
+É o próximo. A primeira integração, como plugin, e um pull request pequeno de "devices" no projeto oficial.
 
 ## Mais adiante: pessoas e workspaces (ideia, não começada)
 

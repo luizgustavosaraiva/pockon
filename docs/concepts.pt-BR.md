@@ -6,6 +6,9 @@ Este documento explica cada peça do Pockon, como elas se encaixam e o que acont
 até a atualização ou remoção. As palavras em **negrito** são os nomes do projeto e aparecem iguais em todos os
 documentos e no código (por isso ficam em inglês).
 
+> Este é o quadro inteiro, com o que ainda vem. O que um plugin já faz no gadget está em
+> [Plugins](plugins.pt-BR.md).
+
 ## O core
 
 O **core** é o firmware do gadget. É o que faz o gadget funcionar antes de qualquer plugin:

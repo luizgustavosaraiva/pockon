@@ -77,7 +77,31 @@
  },
  "Telas/12-listening.png": {
   "from": "design/export/screens/12-listening.svg",
-  "sha256": "7e2ba43276f5eafef9b3abb89d379c6a5379291ca48e81ae16c7c35e01e88d89"
+  "sha256": "b61d32cbe2fe7a2a583013fbb897e460c6dba899a3ea47832614f5e11f4d4bb1"
+ },
+ "Telas/12a-talk.png": {
+  "from": "design/export/screens/12a-talk.svg",
+  "sha256": "282de7de53e2c2b377e8194eb271b2868185e313d2f2f7ebac0da81c77ca1e59"
+ },
+ "Telas/12b-talk-cancel.png": {
+  "from": "design/export/screens/12b-talk-cancel.svg",
+  "sha256": "ef32fb4c90fc1021471e0970efdc4e384785348c3c6bcd7072d1d72072c9dac5"
+ },
+ "Telas/12c-thinking.png": {
+  "from": "design/export/screens/12c-thinking.svg",
+  "sha256": "2f32540a63644e4251ec57a8f91da3dbe3a1a64f02756a45f80cb7b2ac3c25cf"
+ },
+ "Telas/12d-reply.png": {
+  "from": "design/export/screens/12d-reply.svg",
+  "sha256": "44db6b6d0810da3e4e3e3dba0cf17a3701dfbb6aae8541660534aacc07197723"
+ },
+ "Telas/12e-talk-failed.png": {
+  "from": "design/export/screens/12e-talk-failed.svg",
+  "sha256": "661cdc965f7bebffe89c30c9ba2d8036e1f63ce240f9ea71055d0879dd0a1e50"
+ },
+ "Telas/12f-talk-setup.png": {
+  "from": "design/export/screens/12f-talk-setup.svg",
+  "sha256": "bd14c942c0a2637de10ec85d1b98af668811fa99eca635802c5a80f815fbdfbb"
  },
  "Telas/13-power.png": {
   "from": "design/export/screens/13-power.svg",
@@ -119,13 +143,37 @@
   "from": "design/export/screens/20c-settings-en.svg",
   "sha256": "8c07c74f1fd06e2975968e1e7969b019a3c7641165923850af9e2b280170e425"
  },
+ "Telas/21-plugins.png": {
+  "from": "design/export/screens/21-plugins.svg",
+  "sha256": "572f76ddc5b1038c430928e5a8d32e94d404ced54c9352eca9e37e0fc58f3795"
+ },
+ "Telas/21a-plugins-none.png": {
+  "from": "design/export/screens/21a-plugins-none.svg",
+  "sha256": "42b74ea9c0990235ec36876c490ae847969d9ba01966ce0b1458e6972f351c86"
+ },
+ "Telas/21b-plugin.png": {
+  "from": "design/export/screens/21b-plugin.svg",
+  "sha256": "a7dd1f1c2d1abfd5ef3f19f1a0316fcfab089c97dfc07d32ecade4f91ab24141"
+ },
+ "Telas/21c-plugin-failed.png": {
+  "from": "design/export/screens/21c-plugin-failed.svg",
+  "sha256": "c3546217661d850b70ac351d771782c90795cca0c3a045c38486b7f543d6dcef"
+ },
+ "Telas/21d-plugin-remove.png": {
+  "from": "design/export/screens/21d-plugin-remove.svg",
+  "sha256": "7f4228504ca68567f38b5d94f0b15d8d832071afd5e023843ed56405ce00e7e4"
+ },
+ "Telas/21e-plugin-app.png": {
+  "from": "design/export/screens/21e-plugin-app.svg",
+  "sha256": "c979189eac198ee9d0894b46a8ac102a9956541a125a6a4b4c0c2350ecef2ed8"
+ },
  "Folhas/board-screens.png": {
   "from": "design/preview/board-screens.png",
-  "sha256": "e17ac29d10d6a5dca6508650af14a407178178d98d97df452960da619da8e32b"
+  "sha256": "63e27d2d70ca75b3761543d9f80b5bc1c09352933efdc30a747f8af4bfb68296"
  },
  "Folhas/board-round.png": {
   "from": "design/preview/board-round.png",
-  "sha256": "807c4c853fa7f7d9c5f323fb161a18b55cea6c59183cdc0ce4e87318e8ed9d5f"
+  "sha256": "60de97c366aca9741d71e6fea1c0328d04a63694ace8ba367de349b2a2bad8ab"
  },
  "Folhas/gestures.png": {
   "from": "design/preview/gestures.png",
@@ -133,19 +181,19 @@
  },
  "Folhas/navigation.png": {
   "from": "design/preview/navigation.png",
-  "sha256": "d862feca845b1e9f0722cbdf8452bcbc774aa06c66e11e64875a7124bafb0d86"
+  "sha256": "959fe50fc4ea5e7908f8dad1818a10e763a17be837e953734e53d8604f0fc0ec"
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "23bf31f9de96f5f2666969c59b56e1c2427b23b048f386a6b0decbf737d8aff3"
+  "sha256": "db875223319029f18fe8915832615ae553cce53c9e080f8b716d89260d29a184"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "83126cc8b4ba1d6e0a73184a0da1d4300922d91923231e0ac0dded69a46ec4e2"
+  "sha256": "edddd03e981128148cff90530e4860c32d8a365674e7acd80308c2198f53adcd"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
-  "sha256": "fc2bdbe2b97e84f72e2cae58365c32c414fd8213b16143930720b86788e2240b"
+  "sha256": "9e70cc7a5a3388ea371c11ef5b30bc54976f0693063812549da616c8305b4bf3"
  },
  "Folhas/components.png": {
   "from": "design/preview/sheet-components.png",
@@ -229,7 +277,31 @@
  },
  "Telas redondas/12-listening.png": {
   "from": "design/export/round/12-listening.svg",
-  "sha256": "497926f4d8fb68d2f68bb7510ca62d6c6b43abb153fa7e34215b5929bb24a63f"
+  "sha256": "7d4188d72075566943e7bc3546b512b10716422293dcf06b71321b50e226797e"
+ },
+ "Telas redondas/12a-talk.png": {
+  "from": "design/export/round/12a-talk.svg",
+  "sha256": "61f9c3393e50efdbc348c843a636ac1ad542251a0a3069f88760875b44e8c93b"
+ },
+ "Telas redondas/12b-talk-cancel.png": {
+  "from": "design/export/round/12b-talk-cancel.svg",
+  "sha256": "adfe6ef70fd6088c1f910c5d0b7842a196b32d6ce7f840d21447ad6f92512262"
+ },
+ "Telas redondas/12c-thinking.png": {
+  "from": "design/export/round/12c-thinking.svg",
+  "sha256": "efbb4e716051bd1e8f2a6a9d128191f0e2145d25783eee6f55e32eb812057322"
+ },
+ "Telas redondas/12d-reply.png": {
+  "from": "design/export/round/12d-reply.svg",
+  "sha256": "3ec01ebb6e05c4b8178e5554da0e83d8c172dd3d55203d46c416784605483238"
+ },
+ "Telas redondas/12e-talk-failed.png": {
+  "from": "design/export/round/12e-talk-failed.svg",
+  "sha256": "b4c34b4e9b25abe055c9ca67077e4be1a198dcb1ed0136005fe23e056fb7f9ed"
+ },
+ "Telas redondas/12f-talk-setup.png": {
+  "from": "design/export/round/12f-talk-setup.svg",
+  "sha256": "2ec0d69e8a44694dee7c32ef379e33a3d80bc94257327a490c2d795d7280c095"
  },
  "Telas redondas/13-power.png": {
   "from": "design/export/round/13-power.svg",
@@ -271,9 +343,33 @@
   "from": "design/export/round/20c-settings-en.svg",
   "sha256": "140785db0715452e58d10399112df153485b246efd44962bee096bc40d6f7621"
  },
+ "Telas redondas/21-plugins.png": {
+  "from": "design/export/round/21-plugins.svg",
+  "sha256": "e6488792c1ae33a27793826506d2a67738f2502173f9f7a13e0e55c9608a0a86"
+ },
+ "Telas redondas/21a-plugins-none.png": {
+  "from": "design/export/round/21a-plugins-none.svg",
+  "sha256": "6034722ffbf7c6aa8fb9be12dc8e8cd2a4a4119b6b61826276b31cf0166d6e30"
+ },
+ "Telas redondas/21b-plugin.png": {
+  "from": "design/export/round/21b-plugin.svg",
+  "sha256": "0a3c1c4a7e2b9ea9d76b4bf74cfdc6b48332c60689d00f09273ee0864453c458"
+ },
+ "Telas redondas/21c-plugin-failed.png": {
+  "from": "design/export/round/21c-plugin-failed.svg",
+  "sha256": "9eca728280391a3212936bc3bfdf53e2a1aeade80aa76d2a7472dd64811f8d3a"
+ },
+ "Telas redondas/21d-plugin-remove.png": {
+  "from": "design/export/round/21d-plugin-remove.svg",
+  "sha256": "68402c0547cb40ea95a327dd6c9835bf87a80f93f8ce9fe736c14e851c98f195"
+ },
+ "Telas redondas/21e-plugin-app.png": {
+  "from": "design/export/round/21e-plugin-app.svg",
+  "sha256": "7f278f15970b7ea928c1ccf612fef27a908ea45ddb2ca0bf61998e80ebba03cf"
+ },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "177e35db43272a336c546f5dabf909827e0391f3f08f1a291165d3d02e80a254"
+  "sha256": "17448baf83db01ce1d5a938c7c2c1ad9dfbd8954ba943561c7e4c07a0dd36efd"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -281,7 +377,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "b8f4e7a909ae3dc584f5800d41b114f3ed40a341d70e9cbbed08449b3070e672"
+  "sha256": "adfe87858cf5efd71171887849d71bda24f2ef28c851912f1a027e1a9160b424"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -289,6 +385,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "fc1f9b06745bd1a44e181871d4cadc24af3bf5c048356f3f5606acdf9e09789a"
+  "sha256": "de4b6fc07c6c412f4e329a4753f8679c36abc19574132211e4f21a96bddac9e9"
  }
 }

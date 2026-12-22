@@ -103,6 +103,43 @@ function play(m) {
   src.start();
   $("sound").textContent = `Último: ${m.name}`;
 }
+// The gadget's voice: each piece right after the one before.
+let voiceAt = 0;
+function speak(m) {
+  if (!audio || !m.volume) return;
+  const s = new Int16Array(Uint8Array.from(atob(m.pcm), (c) => c.charCodeAt(0)).buffer);
+  const buf = audio.createBuffer(1, s.length, m.rate), ch = buf.getChannelData(0);
+  for (let i = 0; i < s.length; i++) ch[i] = s[i] / 32768;
+  const src = audio.createBufferSource(), gain = audio.createGain();
+  gain.gain.value = m.volume / 100, src.buffer = buf;
+  src.connect(gain).connect(audio.destination);
+  voiceAt = Math.max(voiceAt, audio.currentTime + 0.05);
+  src.start(voiceAt), voiceAt += buf.duration;
+}
+
+// The computer's microphone, only while the gadget listens. The browser asks the first time.
+let mic;
+async function listen(m) {
+  if (!m.on) return mic?.(), (mic = null);
+  let stopped = false;
+  mic = () => (stopped = true);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+    const ctx = new AudioContext({ sampleRate: m.rate });
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([`registerProcessor("mic", class extends AudioWorkletProcessor {
+      process([input]) { if (input[0]) this.port.postMessage(Int16Array.from(input[0], (v) => Math.max(-1, Math.min(1, v)) * 32767)); return true; }
+    })`], { type: "text/javascript" })));
+    const node = new AudioWorkletNode(ctx, "mic");
+    node.port.onmessage = (e) => { if (!stopped && ws?.readyState === 1) ws.send(e.data.buffer); };
+    ctx.createMediaStreamSource(stream).connect(node);
+    const end = () => { stream.getTracks().forEach((t) => t.stop()), ctx.close(); };
+    if (stopped) end();
+    else mic = () => { stopped = true, end(); };
+  } catch {
+    $("sound").textContent = "O navegador não liberou o microfone: o gadget ouve silêncio.";
+  }
+}
+
 addEventListener("pointerdown", () => { audio ??= new AudioContext(); if ($("sound").textContent.startsWith("Clique")) $("sound").textContent = "Ligados"; });
 
 const CLOUD = { offline: "Sem internet", connecting: "Conectando…", unpaired: "Sem dono", paired: "Ligado", failed: "Sem resposta" };
@@ -140,6 +177,8 @@ function connect() {
       size();
     } else if (m.t === "state") showState(m);
     else if (m.t === "sound") play(m);
+    else if (m.t === "voice") speak(m);
+    else if (m.t === "mic") listen(m);
   };
   ws.onclose = () => { $("sub").textContent = "O simulador parou. Tentando de novo…"; setTimeout(connect, 1000); };
 }

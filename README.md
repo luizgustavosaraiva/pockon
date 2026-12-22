@@ -83,6 +83,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | Document | What it covers |
 |---|---|
 | [Concepts](docs/concepts.md) | Every piece in depth, how they fit, and the lifecycle of a plugin from install to update |
+| [Plugins](docs/plugins.md) | What a plugin is on the gadget today, installing one, how it is loaded and what happens when it breaks |
 | [Plugin package](docs/plugin-package.md) | The package file, the manifest, capabilities, translations and how the core installs it |
 | [Core API](docs/core-api.md) | What the core offers to bridges and extensions, and the rules their code must follow |
 | [Languages](docs/languages.md) | How the core, plugins and clients handle English and Portuguese |
@@ -96,11 +97,12 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [API: notices and approvals](docs/api.md) | Sending notices and approvals from any system, with a key from the dashboard |
 | [MCP](docs/mcp.md) | Claude Code, Gemini CLI and other agents: notices, approvals and permissions on the gadget |
 | [Updates over the internet](docs/updates.md) | Releases from a tag, how a gadget downloads, checks and goes back by itself |
+| [Voice](docs/voice.md) | Hold to talk: the providers, the codec and its measurements, and how a talk travels |
 | [Roadmap](docs/roadmap.md) | What comes next: core screens, Wi-Fi by QR, updates over the internet, AI limits |
 | [Decisions](docs/decisions.md) | What was decided, when and why |
 | [Benchmarks](docs/benchmarks.md) | Measurements on the real gadget and on the service that back the decisions |
 | [Schemas](schemas/) | JSON Schemas for plugin manifests, translation files and board files |
-| [Example plugin](examples/hello-bridge) | A complete, minimal bridge with translations |
+| [Example plugin](plugins/dice) | A die: a whole plugin in one C file, to copy from |
 
 The C header for plugin code is [`gadget/include/pockon/plugin.h`](gadget/include/pockon/plugin.h).
 
@@ -109,7 +111,7 @@ The C header for plugin code is [`gadget/include/pockon/plugin.h`](gadget/includ
 ```
 boards/       one folder per maker and model: pinout, schematic, specs (board.json)
 docs/         the documentation, in English with a Portuguese twin for each file
-examples/     example plugins
+plugins/      plugins, and the sample to copy from
 gadget/       the C API for plugin code (the core itself moves here from the Agentes Charm firmware)
 schemas/      JSON Schemas that every manifest, translation file and board file must follow
 bench/        measurements on the real gadget (plugin loading, C vs Rust, network)

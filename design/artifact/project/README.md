@@ -5,7 +5,7 @@ de 240 × 240 px (1,54", 8,66 px por mm) e para a redonda de 466 × 466 px (AMOL
 [`design/`](https://github.com/luizgustavosaraiva/pockon/tree/main/design) no repositório: uma tela daqui é a tela do
 gadget, pixel por pixel.
 
-![Todas as telas](/_blob/6ca9eb6f6b921b0de62b45e9620d8ac6)
+![Todas as telas](/_blob/36a8949acbb1f765d9e5eb7f172362a3)
 
 ## A ideia
 
@@ -63,7 +63,7 @@ Cada conexão tem três estados, sempre no mesmo desenho:
 | ligado, sem conexão | ondas apagadas e o ponto laranja (procurando) | runa em papel |
 | desligado | ondas apagadas e um risco | runa apagada e um risco |
 
-![Ícones](/_blob/776eb34fd392b9ed525f079986a07501)
+![Ícones](/_blob/50c75c26fe3e788dbce2717b48d90aa0)
 
 Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora do desenho.
 
@@ -133,6 +133,8 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
 - **Uma rede salva** tem dois botões: Conectar (amarelo) vai para ela agora e a deixa como a primeira dali em diante;
   Esquecer (vermelho). Enquanto conecta, o botão fica desligado; quando não dá certo, o motivo ocupa o lugar do nome. A
   rede em uso só tem Esquecer.
+- **Um plugin** é um app com telas próprias, e uma linha em Ajustes › Plugins: o estado, Desligar e Remover. Um que
+  travou ou quebrou diz isso ali em laranja, com o que fazer, e essa tela abre sozinha uma vez.
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
 
@@ -153,8 +155,11 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
 
 ![Os gestos das bordas e o acesso rápido](/_blob/7a3da16227c77a2edba32841c0534b0b)
 
-![Bloqueio, apps sem fim, só botões e segurar para falar](/_blob/c87da5b6e3d84a0a202daf84b0ea623b)
+![Bloqueio, apps sem fim, só botões e segurar para falar](/_blob/34a3de7d1daa30329a5f8b1e343fc2fe)
 
+- **Falar com o Assistente:** o logo convida; o microfone amarelo e a onda laranja ouvem; a lixeira vermelha diz que
+  soltar cancela; três blocos pensam; a resposta rola junto com a voz, e o progresso dela é a barra embaixo (o anel na
+  tela redonda). Sem voz para usar, o microfone aparece cortado e a tela diz o que fazer.
 - **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Lembretes, Ajustes, Lanterna, Relógio.
 - **Conectar Wi-Fi:** o gadget abre uma rede própria; o QR leva o celular até ela, e o celular abre a página para
   escolher a rede da casa. A página também tem o endereço do painel, e os plugins acrescentam os campos deles.
@@ -183,16 +188,16 @@ O que muda no círculo:
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
-![Telas redondas](/_blob/3c875f8006f688bd12e3a6bfd3643d8d)
+![Telas redondas](/_blob/0043af29d6a9cc7624f45dfb069f54a3)
 
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/2858eb83a421f903922fffab8b5aba5c)
+![Todas as telas em 240 × 240](/_blob/c8af32947486c6364d01e937b838c2b4)
 
-![Todas as telas na redonda](/_blob/e66e8493b888bb561d90257d5e872c59)
+![Todas as telas na redonda](/_blob/5a0ef61757902f708a0757180027cd22)
 
 ## Página de configuração do Wi-Fi
 
@@ -211,4 +216,5 @@ de ligar e de desligar, com os três tons "tum, dan, dan".
 ## Para quem faz um plugin
 
 Um plugin pode desenhar as próprias telas, mas dentro destas regras: as cores pelos tokens, o toque mínimo de 61 px,
-a fonte pixel em números inteiros de pixels, uma ação amarela por tela, e todo texto vindo das traduções.
+a fonte pixel em números inteiros de pixels, uma ação amarela por tela, e todo texto vindo das traduções. A API dá o mesmo título, os mesmos botões e as mesmas
+cores das telas do core.

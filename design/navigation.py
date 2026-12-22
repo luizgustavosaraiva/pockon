@@ -51,19 +51,8 @@ def buttons_square():
     return s
 
 
-def talk_round():
-    s = rnd.screen()
-    rnd.title_bar(s, "ASSISTENTE")
-    logo, d = icons.LOGO, 11
-    s.pixels(logo, L.cx - len(logo[0]) * d // 2, p(96), d)
-    rnd.mid(s, "Segure a tela e fale", p(222), 20, C["paper"], 650)
-    rnd.mid(s, "Solte para enviar. Deslize", p(250), 15, C["silver"])
-    rnd.mid(s, "para fora para cancelar.", p(270), 15, C["silver"])
-    return s
-
-
 SHEET = [("1 bloqueio", lock_square), ("2 bloqueio", lock_round), ("3 apps infinitos", rnd.scr_apps),
-         ("4 infinitos, arrastando", lambda: rnd.scr_apps(-62, 46)), ("5 só com botões", buttons_square), ("6 segurar para falar", talk_round)]
+         ("4 infinitos, arrastando", lambda: rnd.scr_apps(-62, 46)), ("5 só com botões", buttons_square), ("6 segurar para falar", rnd.scr_talk)]
 
 
 def main():

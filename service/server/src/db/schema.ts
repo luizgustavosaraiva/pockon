@@ -1,5 +1,5 @@
 // The database. The first four tables are the login's (better-auth's layout); Pockon's own tables follow.
-import { boolean, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () =>
@@ -140,4 +140,33 @@ export const message = pgTable("message", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   endedAt: timestamp("ended_at", { withTimezone: true }),
   createdAt: created(),
+});
+
+// Talking to the gadget (docs/voice.md): the owner's own key for each speech or model provider. The key is encrypted
+// (voice/settings.ts) and never leaves the service; `hint` is its last four characters, so the dashboard can tell it.
+export const voiceKey = pgTable(
+  "voice_key",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(), // gemini, openai, elevenlabs, custom
+    keyEncrypted: text("key_encrypted"), // null: a server of one's own that asks for none
+    hint: text("hint"),
+    baseUrl: text("base_url"), // custom only: its address
+    updatedAt: updated(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.provider] })],
+);
+
+// Who hears, who answers and who speaks. A null part was not chosen yet.
+export type VoicePart = { provider: string; model: string; voice?: string };
+export const voiceSettings = pgTable("voice_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  hear: jsonb("hear").$type<VoicePart>(),
+  think: jsonb("think").$type<VoicePart>(),
+  speak: jsonb("speak").$type<VoicePart>(),
+  updatedAt: updated(),
 });

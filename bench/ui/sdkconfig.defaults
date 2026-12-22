@@ -37,3 +37,14 @@ CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 # handshake froze the screen for 1.4 s.
 CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# Opus in fixed point: on this chip its floating point encoder took 30 ms for each 20 ms of voice; this one takes 12
+# (docs/voice.md).
+CONFIG_OPUS_FLOATING_POINT=n
+# The talk goes on from its last TLS session (docs/voice.md).
+CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS=y
+# Plugins (docs/plugins.md): their code runs from the PSRAM, and calls only what plugin_port.c lends it. The loader's own
+# lists of functions stay out of the firmware.
+CONFIG_ELF_LOADER=y
+CONFIG_ELF_LOADER_LOAD_PSRAM=y
+CONFIG_ELF_LOADER_LIBC_SYMBOLS=n
+CONFIG_ELF_LOADER_ESPIDF_SYMBOLS=n

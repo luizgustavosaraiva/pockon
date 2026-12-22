@@ -93,6 +93,13 @@ jobs:
           idf.py -B build-release build
           test -s build-release/pockon_ui.bin || { echo "::error::the release build was not built"; exit 1; }
 
+      # The sample plugin and the one for tests, as an author builds them: a call the core does not lend fails here.
+      - name: Plugins (tools/plugin.py)
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          python tools/plugin.py build plugins/dice
+          python tools/plugin.py build gadget/tests/trouble
+
       - name: Pack the client plugin
         run: |
           python3 bench/tools/pack.py bench/plugin-client/build/plugin_client.app.elf ci-client "$RUNNER_TEMP/plugin.bin"
@@ -218,7 +225,7 @@ jobs:
 
       # The simulator: the real firmware core on the computer, against this service, on every board.
       - name: Simulator libraries
-        run: sudo apt-get update -q && sudo apt-get install -yq libcurl4-openssl-dev libcjson-dev libqrencode-dev
+        run: sudo apt-get update -q && sudo apt-get install -yq libcurl4-openssl-dev libcjson-dev libqrencode-dev libopus-dev
 
       - name: Simulator test (real core, real service)
         working-directory: .
@@ -244,6 +251,9 @@ jobs:
       - name: Unit tests for bench/tools
         run: python -m unittest discover -s bench/tools -v
 
+      - name: Unit tests for tools/plugin.py
+        run: python -m unittest discover -s tools -v
+
       # Every language has every text (docs/languages.md), the files made from them are current, and no text is in the code.
       - name: The gadget's languages
         run: python3 tools/translations.py --check
@@ -253,7 +263,7 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -Igadget/include gadget/src/boot.c gadget/tests/test_boot.c -lm -o test_boot
           ./test_boot
           cc -std=gnu11 -Wall -Wextra -Werror -Igadget/include gadget/src/ui.c gadget/src/gfx.c gadget/src/ui_assets.c \
-            gadget/src/text.c gadget/src/text_table.c gadget/src/wifi.c gadget/tests/render_ui.c -lm -o render_ui
+            gadget/src/text.c gadget/src/text_table.c gadget/src/wifi.c gadget/src/plugins.c gadget/tests/render_ui.c -lm -o render_ui
           for shape in square round; do
             for language in pt-BR en; do
               mkdir -p "ui/$shape-$language" && ./render_ui "ui/$shape-$language" "$shape" "$language"
@@ -263,6 +273,9 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -Igadget/include gadget/src/wifi.c gadget/src/text.c gadget/src/text_table.c \
             gadget/tests/test_wifi.c -o test_wifi
           ./test_wifi
+          cc -std=gnu11 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Igadget/include gadget/src/plugins.c \
+            gadget/src/text.c gadget/src/text_table.c gadget/tests/test_plugins.c -o test_plugins
+          ASAN_OPTIONS=detect_leaks=0 ./test_plugins
           cc -std=c11 -Wall -Wextra -Werror -Igadget/include gadget/src/sha256.c gadget/tests/test_sha256.c -o test_sha256
           ./test_sha256
 

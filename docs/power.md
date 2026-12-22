@@ -25,7 +25,7 @@ arrive. It never turns off while the stopwatch, the timer or the pomodoro runs, 
 - With the screen off, the **first** touch or button **only lights it**. Nothing else happens, so a gadget in a
   pocket does not press buttons. On the Waveshare, which has no touch interrupt, the buttons light it.
 - **It stays lit** while it rings to be found, while an update downloads, while the timer rings, while the pairing
-  code or the Wi-Fi QR code is on screen.
+  code or the Wi-Fi QR code is on screen, during a [talk](voice.md).
 
 ## Reachable while dozing
 
@@ -39,7 +39,7 @@ the gadget lights the screen and rings in under 2 seconds.
 | Screen on | 80 MHz between frames, 240 MHz to draw and play | sleeps between beacons (`PK_RADIO_SAVE`) |
 | Screen off, on the battery, Economia on | dozes (light sleep), a button wakes it | wakes every few beacons, about 300 ms (`PK_RADIO_DEEP`) |
 | Screen off, on a cable | does not doze | `PK_RADIO_SAVE` |
-| Ringing or downloading | does not doze | no saving (`PK_RADIO_AWAKE`) |
+| Ringing, downloading or talking | does not doze | no saving (`PK_RADIO_AWAKE`) |
 | Economia off | never dozes | no saving |
 
 ## On the Waveshare

@@ -37,6 +37,9 @@ jobs:
           missing=0
           for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
             author=$(git log -1 --format='%an <%ae>' "$c")
+            # A pull request merged into this one: GitHub makes that commit and may put the author's noreply address in
+            # it, while the sign-off keeps the address of the commits it squashed. The name has to match.
+            [ "$(git log -1 --format='%ce' "$c")" = noreply@github.com ] && author=$(git log -1 --format='%an <' "$c")
             if ! git log -1 --format='%B' "$c" | grep -Fqi "Signed-off-by: $author"; then
               echo "::error::Commit $(git log -1 --format='%h %s' "$c") has no 'Signed-off-by: $author'. Fix with: git rebase --signoff $BASE && git push --force-with-lease"
               missing=1

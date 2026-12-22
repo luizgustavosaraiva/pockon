@@ -19,6 +19,7 @@ void pk_port_kv_set(const char *key, const char *value);
 // Memory for big buffers that are not on a hot path (the service's answers, the notices held): the external RAM
 // on boards that have it, so the internal RAM stays free. Zeroed; NULL when there is none.
 void *pk_port_big(size_t size);
+void pk_port_big_free(void *ptr);
 
 int64_t pk_port_now_us(void);  // monotonic
 bool pk_port_online(void);     // joined a network with an address
@@ -53,3 +54,55 @@ bool pk_port_ota_pending(void);
 void pk_port_ota_confirm(void);
 // The version that was tried and went back, when the last update did not start well (false when none).
 bool pk_port_ota_rolled_back(char *version, size_t len);
+
+// ---- talking (docs/voice.md)
+
+// Makes the two tasks that run pk_talk_audio() and pk_talk_net(), the first time; later it only wakes both.
+void pk_port_talk_wake(void);
+// In one of them: waits for pk_port_talk_wake(), or `ms`.
+void pk_port_talk_wait(uint32_t ms);
+void pk_port_talk_lock(void);
+void pk_port_talk_unlock(void);
+
+// The microphone and the speaker, 16-bit mono at PK_TALK_RATE. mic_read waits for the samples and voice_write for room,
+// so both keep the time. voice_close lets what was written finish, or not (`now`).
+bool pk_port_mic_open(void);
+bool pk_port_mic_read(int16_t *pcm, int samples);
+void pk_port_mic_close(void);
+bool pk_port_voice_open(void);
+void pk_port_voice_write(const int16_t *pcm, int samples);
+void pk_port_voice_close(bool now);
+
+// One POST whose body goes in pieces while it is made, and whose answer comes in pieces: one at a time.
+// open: false when the server can't be reached. finish: the body is over; the HTTP status, or -1. read: the bytes that
+// came, 0 at the end, -1 when the connection broke, PK_STREAM_WAIT when nothing came for a while.
+#define PK_STREAM_WAIT (-2)
+bool pk_port_stream_open(const char *url, const char *bearer);
+bool pk_port_stream_send(const uint8_t *data, size_t len);
+int pk_port_stream_finish(void);
+int pk_port_stream_read(uint8_t *out, size_t len);
+void pk_port_stream_close(void);
+
+// ---- plugins (docs/plugins.md)
+
+// The part of the flash that holds the packages (pockon/package.h), readable like memory; NULL when there is none.
+const uint8_t *pk_port_plugin_area(size_t *size);
+bool pk_port_plugin_erase(size_t offset, size_t len);  // whole 4 KB sectors
+
+// The chip packages are made for here (PK_CHIP_*). load puts the code where it can run and gives its way in, or NULL
+// with `why`; it runs inside pk_port_plugin_run.
+uint16_t pk_port_plugin_chip(void);
+void *pk_port_plugin_load(const uint8_t *elf, size_t size, int (**entry)(int, char **), pk_note_t *why);
+void pk_port_plugin_unload(void *code);
+
+// Runs fn(arg) apart, with a stack of its own, and waits for it. False when it did not return within `ms`: it is still
+// running, and only a restart ends it. `id`: whose code it is, remembered if the gadget breaks meanwhile.
+bool pk_port_plugin_run(void (*fn)(void *), void *arg, uint32_t ms, const char *id);
+// Whose code was running when the gadget broke and restarted (false: nobody's).
+bool pk_port_plugin_crashed(char *id, size_t len);
+
+// What a plugin keeps: small and binary, by key, as pk_port_kv_get. The size read, 0 for none; len 0 erases.
+size_t pk_port_blob_get(const char *key, void *out, size_t len);
+void pk_port_blob_set(const char *key, const void *data, size_t len);
+
+uint32_t pk_port_random(void);

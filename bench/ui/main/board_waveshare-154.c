@@ -47,7 +47,7 @@ const char *const BOARD_MODEL = "waveshare-154";
 #define BAND_ROWS 24
 
 const pk_panel_t BOARD_PANEL = {.w = PANEL, .h = PANEL, .density = 866, .fonts = &pk_fonts_100};
-const board_audio_t BOARD_AUDIO = {.mclk = 8, .bclk = 9, .ws = 10, .dout = 12, .pa = 7, .pa_voltage = 3.3f};
+const board_audio_t BOARD_AUDIO = {.mclk = 8, .bclk = 9, .ws = 10, .dout = 12, .din = 11, .pa = 7, .pa_voltage = 3.3f};
 
 static esp_lcd_panel_handle_t panel;
 static SemaphoreHandle_t sent;

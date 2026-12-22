@@ -19,6 +19,9 @@ uint32_t pk_cloud_step(void);
 void pk_cloud_server(char *out, size_t len);
 bool pk_cloud_set_server(const char *url, pk_tx_t *why);
 void pk_cloud_status(pk_cloud_t *out);
+// For another request of this gadget to the service (a talk): the address of `path` there, and the token that goes with
+// it. False while it has none.
+bool pk_cloud_link(char *url, size_t url_len, const char *path, char *token, size_t token_len);
 void pk_cloud_pairing(bool on);
 // The person stopped "find the gadget" on the gadget (`how`: "touch", "button" or "timeout"): the service is told.
 void pk_cloud_found(const char *find_id, const char *how);

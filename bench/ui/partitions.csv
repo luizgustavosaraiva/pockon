@@ -1,5 +1,6 @@
-# 16 MB flash: two firmware slots for OTA, with rollback, and the client plugin in its own partition at the end:
-# the firmware is one per board and the plugin is one per client, flashed and swapped separately.
+# 16 MB flash: two firmware slots for OTA, with rollback, and the plugins (docs/plugins.md) in "storage", apart from the
+# firmware: an update of one never touches the other. The table is never updated over the internet, so it stays as the
+# first gadgets have it: "plugin" is left from the first tests, and free.
 # Name,    Type, SubType, Offset,   Size
 nvs,       data, nvs,     0x9000,   0x6000
 otadata,   data, ota,     0xf000,   0x2000

@@ -7,6 +7,9 @@ essa integração. Um client tem duas metades que moram numa pasta do repositór
 a **metade do client**, que roda no serviço e fala com a API da plataforma. Os termos estão em
 [Conceitos](concepts.pt-BR.md).
 
+> Os plugins já rodam no gadget ([Plugins](plugins.pt-BR.md)); a parte que fala com o serviço, abaixo, ainda não existe.
+> O plugin do agentes.chat vem primeiro e a define.
+
 Estado: rascunho. O serviço é em TypeScript (Bun); a interface abaixo é o contrato a implementar.
 
 ## Antes de começar
