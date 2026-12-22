@@ -10,9 +10,12 @@ import { z } from "zod";
 import type { Session } from "./auth";
 import { db } from "./db";
 import { device, user } from "./db/schema";
+import { gadgetOf, sha256 } from "./gadget";
 import { forgetGadgetInKeys, fromGadget, GADGET_MAX, onMessagesChange, openFor } from "./messages";
 import { forgetGadgetInAgents } from "./oauth";
 import { onReleaseChange, updateFor } from "./releases";
+import { canTalk, onVoiceChange } from "./voice/settings";
+import { talk } from "./voice/talk";
 
 // How often the gadget sends its status, and how long without it before the dashboard shows it offline.
 export const STATUS_EVERY_S = 60;
@@ -45,6 +48,11 @@ onReleaseChange(() => {
   for (const id of [...waiting.keys()]) wake(id);
 });
 
+// The owner chose who hears and answers, or took the key away: the Assistant on each gadget says so at once.
+onVoiceChange(async (owner) => {
+  for (const d of await db.select({ id: device.id }).from(device).where(eq(device.ownerId, owner))) wake(d.id);
+});
+
 function waitForNews(id: string, seconds: number, signal: AbortSignal): Promise<void> {
   return new Promise((done) => {
     const set = waiting.get(id) ?? new Set();
@@ -64,8 +72,6 @@ function waitForNews(id: string, seconds: number, signal: AbortSignal): Promise<
 
 const findOpen = (d: typeof device.$inferSelect, now = Date.now()) =>
   !!d.findId && !!d.findAt && now - d.findAt.getTime() < FIND_OPEN_MS;
-
-const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 
 function randomToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
@@ -131,8 +137,7 @@ gadgetApi.post("/register", async (c) => {
 });
 
 gadgetApi.post("/status", async (c) => {
-  const token = c.req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const [d] = token ? await db.select().from(device).where(eq(device.tokenHash, sha256(token))) : [];
+  const d = await gadgetOf(c);
   if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
   const body = Status.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json(words("Estado inválido."), 400);
@@ -208,10 +213,12 @@ gadgetApi.post("/status", async (c) => {
     ...(code ? { code, codeExpiresIn } : {}),
     ...(fresh.ownerId && findOpen(fresh) ? { find: { id: fresh.findId, by: fresh.findBy } } : {}),
     ...offer(fresh, s.version, asked(fresh)),
-    ...(fresh.ownerId ? { messages: messages.slice(0, GADGET_MAX) } : {}),
+    ...(fresh.ownerId ? { messages: messages.slice(0, GADGET_MAX), voice: await canTalk(fresh.ownerId) } : {}),
     statusEvery: STATUS_EVERY_S,
   });
 });
+
+gadgetApi.post("/talk", talk);
 
 // The update for this gadget, if any; `install` when the dashboard asked for that very version.
 function offer(d: typeof device.$inferSelect, running: string, asked: boolean) {

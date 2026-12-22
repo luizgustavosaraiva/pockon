@@ -64,6 +64,13 @@
       "when": 1797902550765,
       "tag": "0008_agent_gadgets",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797904949481,
+      "tag": "0009_voice",
+      "breakpoints": true
     }
   ]
 }

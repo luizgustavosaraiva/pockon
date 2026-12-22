@@ -16,6 +16,7 @@
     "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.4",
+    "libopus-wasm": "^0.5.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -1,0 +1,209 @@
+import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { createDecoder } from "libopus-wasm";
+import { app } from "../src/app";
+import { client, migrateDb } from "../src/db";
+import { level, opusOut, packetReader } from "../src/voice/audio";
+import { BASES } from "../src/voice/providers";
+import { sentences } from "../src/voice/talk";
+import { fake, KEY, RATE, server, tone } from "./fake-voices";
+import { call, ORIGIN, ownerCookie } from "./helpers";
+
+const at = `http://127.0.0.1:${server.port}`;
+let cookie = "";
+let gadget = { id: "", token: "" };
+
+async function makeGadget() {
+  const g = (await (await call("/api/device/register", { body: { board: "Placa", version: "0.3.3", model: "waveshare-154", language: "pt-BR" } })).json()) as typeof gadget;
+  return g;
+}
+async function status(token = gadget.token) {
+  return (await call("/api/device/status", { token, body: { version: "0.3.3" } })).json() as any;
+}
+const api = (path: string, method = "GET", body?: unknown) => call(`/api/voice${path}`, { method, body, cookie });
+
+beforeAll(async () => {
+  await migrateDb();
+  Object.assign(BASES, { gemini: `${at}/gemini`, openai: `${at}/openai`, elevenlabs: `${at}/eleven` });
+  cookie = await ownerCookie();
+  gadget = await makeGadget();
+  const { code } = (await (await call("/api/device/status", { token: gadget.token, body: { version: "0.3.3", wantCode: true } })).json()) as any;
+  await call("/api/devices/pair", { cookie, body: { code, name: "Voz" } });
+});
+
+const usual = { ...fake };
+afterEach(() => {
+  Object.assign(fake, usual, { calls: [] });
+});
+
+// What a gadget sends: [length][packet] …
+async function spoken(seconds = 1, pcm = tone(seconds, RATE)) {
+  const o = await opusOut(RATE);
+  const packets = [...o.add(new Uint8Array(pcm.buffer)), ...o.end()];
+  o.free();
+  return Buffer.concat(packets.flatMap((p) => [Buffer.from([p.length >> 8, p.length & 255]), Buffer.from(p)]));
+}
+
+async function talk(body: BodyInit, token = gadget.token, query = "") {
+  const res = await app.fetch(new Request(`${ORIGIN}/api/device/talk${query}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body }));
+  if (!res.ok) return { status: res.status, kinds: "", text: {} as Record<string, string[]>, seconds: 0, bytes: 0 };
+  const b = new Uint8Array(await res.arrayBuffer());
+  const text: Record<string, string[]> = {}, voice: Uint8Array[] = [];
+  let kinds = "";
+  for (let i = 0; i < b.length; ) {
+    const kind = String.fromCharCode(b[i]!), n = (b[i + 1]! << 8) | b[i + 2]!, content = b.slice(i + 3, i + 3 + n);
+    kinds += kind;
+    if (kind === "a") voice.push(content);
+    else (text[kind] ??= []).push(new TextDecoder().decode(content));
+    i += 3 + n;
+  }
+  const d = await createDecoder({ sampleRate: RATE, channels: 1 });
+  const samples = voice.reduce((s, p) => s + d.decode(p).length, 0);
+  d.free();
+  return { status: 200, kinds, text, seconds: samples / RATE, bytes: voice.reduce((s, p) => s + p.length, 0) };
+}
+
+describe("the keys", () => {
+  test("only the account's person sees them, and a wrong one is not kept", async () => {
+    expect((await call("/api/voice")).status).toBe(401);
+    const bad = await api("/keys/gemini", "PUT", { key: "wrong" });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as any).error).toContain("Gemini recusou a chave");
+    expect(((await (await api("")).json()) as any).providers[0].set).toBe(false);
+  });
+
+  test("without one the gadget says what is missing", async () => {
+    expect((await status()).voice).toBe(false);
+    const r = await talk(await spoken());
+    expect(r.kinds).toBe("f");
+    expect(r.text.f![0]).toContain("Falta escolher");
+  });
+
+  test("one key is enough to talk; it is encrypted and never comes back", async () => {
+    const res = await api("/keys/gemini", "PUT", { key: KEY });
+    const text = await res.text();
+    expect(res.status).toBe(200);
+    expect(text).not.toContain(KEY);
+    const v = JSON.parse(text);
+    expect(v.ready).toBe(true);
+    expect(v.providers[0]).toMatchObject({ set: true, hint: "wxyz" });
+    expect(v.speak).toEqual({ provider: "gemini", model: "gemini-3.8-flash-lite-tts", voice: "Kore" });
+    const rows = await client`select * from voice_key`;
+    expect(JSON.stringify(rows)).not.toContain(KEY);
+    expect((await status()).voice).toBe(true);
+  });
+
+  test("a waiting gadget hears of a change at once", async () => {
+    const t = Date.now();
+    const waiting = call("/api/device/status", { token: gadget.token, body: { version: "0.3.3", wait: 20 } });
+    await Bun.sleep(150);
+    await api("", "PATCH", { think: null });
+    expect(((await (await waiting).json()) as any).voice).toBe(false);
+    expect(Date.now() - t).toBeLessThan(3000);
+    await api("", "PATCH", { think: { provider: "gemini", model: "gemini-3.5-flash-lite" } });
+  });
+
+  test("a choice a provider can't do is refused", async () => {
+    expect((await api("", "PATCH", { think: { provider: "elevenlabs", model: "x" } })).status).toBe(400);
+    expect((await api("", "PATCH", { speak: { provider: "gemini", model: "x" } })).status).toBe(400);
+    expect((await api("/keys/custom", "PUT", { baseUrl: "file:///etc/passwd" })).status).toBe(400);
+  });
+});
+
+describe("a talk", () => {
+  test("Gemini: heard, answered in sentences and spoken", async () => {
+    const r = await talk(await spoken());
+    expect(r.text.h).toEqual(["Que horas são?"]);
+    expect(r.text.t).toEqual(["São nove e meia.", "Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto?"]);
+    expect(r.kinds.endsWith("e")).toBe(true);
+    expect(r.seconds).toBeCloseTo(1, 1); // two sentences of half a second
+    expect(r.bytes / r.seconds).toBeLessThan(4000);
+  });
+
+  test("it remembers what was said before", async () => {
+    await talk(await spoken());
+    const asked = fake.calls.find((c) => c.path.includes("flash-lite:stream"))!;
+    expect(asked.body.contents.length).toBeGreaterThanOrEqual(3);
+    expect(asked.body.contents.at(-1)).toEqual({ role: "user", parts: [{ text: "Que horas são?" }] });
+  });
+
+  test("with the volume at zero no voice is made", async () => {
+    const r = await talk(await spoken(), gadget.token, "?voice=0");
+    expect(r.kinds).toBe("htte");
+    expect(fake.calls.some((c) => c.path.includes("tts"))).toBe(false);
+  });
+
+  test("ElevenLabs hears and speaks, OpenAI answers", async () => {
+    expect((await api("/keys/elevenlabs", "PUT", { key: KEY })).status).toBe(200);
+    expect((await api("/keys/openai", "PUT", { key: KEY })).status).toBe(200);
+    expect(await (await api("/voices/elevenlabs")).json()).toEqual({ voices: [{ id: "ana", name: "Ana" }] });
+    await api("", "PATCH", {
+      hear: { provider: "elevenlabs", model: "scribe_v3" },
+      think: { provider: "openai", model: "gpt-6-luna" },
+      speak: { provider: "elevenlabs", model: "eleven_flash_v2_5", voice: "ana" },
+    });
+    const r = await talk(await spoken());
+    expect(r.text.t).toHaveLength(2);
+    expect(r.seconds).toBeCloseTo(1, 1);
+    expect(fake.calls.map((c) => c.path)).toContain("/eleven/v1/speech-to-text");
+  });
+
+  test("a voice that fails leaves the answer in text, with why", async () => {
+    fake.refuse = "credit";
+    const r = await talk(await spoken());
+    expect(r.kinds).toBe("httve");
+    expect(r.text.v![0]).toBe("Acabou o crédito de ElevenLabs. Confira a conta lá.");
+  });
+
+  test("a server of one's own, in OpenAI's format", async () => {
+    expect((await api("/keys/custom", "PUT", { key: KEY, baseUrl: `${at}/openai/` })).status).toBe(200);
+    await api("", "PATCH", {
+      hear: { provider: "custom", model: "whisper-1" },
+      think: { provider: "custom", model: "llama" },
+      speak: { provider: "custom", model: "tts-1", voice: "alloy" },
+    });
+    expect((await talk(await spoken())).kinds.endsWith("e")).toBe(true);
+    const t = (await (await api("/test", "POST")).json()) as any;
+    expect(t).toMatchObject({ text: fake.answer, heard: fake.heard });
+    expect(Buffer.from(t.audio, "base64").subarray(0, 4).toString()).toBe("RIFF");
+  });
+
+  test("silence never reaches a provider", async () => {
+    fake.calls = [];
+    const r = await talk(await spoken(1, new Int16Array(RATE)));
+    expect(r.kinds).toBe("f");
+    expect(r.text.f![0]).toContain("Não ouvi nada");
+    expect(fake.calls).toEqual([]);
+  });
+
+  test("who may not talk: no token, no account, not Opus", async () => {
+    expect((await talk(await spoken(), "nobody")).status).toBe(401);
+    const loose = await makeGadget();
+    expect((await talk(await spoken(), loose.token)).text.f![0]).toContain("não está ligado a uma conta");
+    expect((await talk(new Uint8Array([255, 255, 1, 2]))).status).toBe(400);
+  });
+
+  test("removing a key takes its parts away", async () => {
+    const v = (await (await api("/keys/custom", "DELETE")).json()) as any;
+    expect([v.hear, v.think, v.speak, v.ready]).toEqual([null, null, null, false]);
+  });
+});
+
+describe("the pieces", () => {
+  test("packets cut anywhere by the network", async () => {
+    const body = await spoken(), read = packetReader(), whole = packetReader()(body);
+    const got = [...body].flatMap((b) => read(Uint8Array.of(b)));
+    expect(got).toEqual(whole);
+  });
+
+  test("sentences come out as soon as they end", () => {
+    const cut = sentences();
+    expect(cut("Oi! Tudo cer")).toEqual([]);
+    expect(cut("to por aqui. E v")).toEqual(["Oi! Tudo certo por aqui."]);
+    expect(cut("ocê, **bem**?", true)).toEqual(["E você, bem?"]);
+  });
+
+  test("a quiet voice is brought up, silence is not", () => {
+    expect(Math.max(...level(Int16Array.of(1000, -1000))!)).toBe(8000);
+    expect(level(Int16Array.of(50, -50))).toBeNull();
+  });
+});
