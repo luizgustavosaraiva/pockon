@@ -194,8 +194,8 @@ async function state(c: Context<Vars>) {
       version: d.version,
       plugins: d.plugins && { free: d.plugins.free, list: d.plugins.list.map((on) => ({
         ...on,
-        // The package that is newer than what the gadget has.
-        update: packages.find((p) => p.about.id === on.id && p.about.chip === d.plugins!.chip && newer(p.about.version, on.version))?.id ?? null,
+        // The package that is newer than what the gadget has. One nobody reviewed never takes the place of a reviewed one.
+        update: packages.find((p) => (p.about.signed || !on.signed) && p.about.id === on.id && p.about.chip === d.plugins!.chip && newer(p.about.version, on.version))?.id ?? null,
       })) },
       jobs: jobs
         .filter((j) => j.deviceId === d.id && (j.state === "asked" || Date.now() - j.at.getTime() < JOB_SHOWN_MS))

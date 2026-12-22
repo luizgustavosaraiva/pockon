@@ -370,7 +370,7 @@ function InstallDialog({
               <p className="notch-sm flex gap-3 bg-raised px-3.5 py-3 text-sm">
                 <Info className="mt-0.5 size-4 shrink-0 text-silver" aria-hidden />
                 <span>
-                  Não revisado pelo Pockon{pkg.source && <>, veio de <b className="break-all">github.com/{pkg.source}</b></>}. Instale se
+                  Não revisado pelo Pockon{pkg.source && <>, veio de <b className="break-words">github.com/{pkg.source}</b></>}. Instale se
                   confia em quem fez. O gadget também vai perguntar na tela dele.
                 </span>
               </p>
