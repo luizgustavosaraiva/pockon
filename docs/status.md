@@ -7,8 +7,8 @@ Read this first when coming back to the project, and update it in the same commi
 ## Now
 
 - **Released:** firmware 0.3.2, for the square and the round board.
-- **Waiting for the owner to merge:** #1 into `main` (it already has #2). It brings the voice and plugins loaded by the
-  firmware; production then runs the migration 0009. #3 was closed: it put agentes.chat inside the service.
+- **Merged on 2026-12-22:** #1, with #2: the voice, and plugins loaded by the firmware. #3 was closed: it put agentes.chat inside
+  the service.
 - **Current work:** the plugin base, in one new pull request, following the [plugin model](plugin-model.md).
 
 ## The plugin base
@@ -21,7 +21,7 @@ Read this first when coming back to the project, and update it in the same commi
 | In the memory only while it is open | done |
 | Use as Home, a row in Settings, notices | done; tried only on the computer, no real plugin uses them yet |
 | Settings › Memory | done |
-| Motion sensor, and the Level plugin as the proof | done; the direction of the bubble waits for someone to tilt both boards |
+| Motion sensor, and the Level plugin as the proof | done; the owner tilted both and the sensor's axes were wrong, on each in its own way. Fixed, to be tried again |
 | Installing by Wi-Fi, from the dashboard, with a library | done; tried on the square board against a service at home: half a second for a small one, 17 s for 3 MB. Not tried on the round board, nor over https from production |
 | Messages between a platform and its plugin | the event and the permissions exist; the service's half is next |
 | Answering when the person holds to talk; replacing sounds, quick access, lock | planned, when a plugin needs them |
@@ -41,9 +41,8 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 
 ## Waiting for the owner
 
-- Merging #1.
 - The plugin screens (21 to 21i), Memory (23) and the dashboard's Plugins: built already, to be approved or changed.
-- Tilting both boards with the Level open: the bubble must go to the higher side.
+- Tilting both boards again, with the axes fixed (by cable, or 0.3.3): the bubble must go to the higher side.
 - Keeping a copy of the signing key somewhere safe.
 - Releasing firmware 0.3.3.
 
