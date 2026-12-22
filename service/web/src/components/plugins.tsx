@@ -33,7 +33,7 @@ type Package = {
   signed: boolean;
   permissions: { id: string; words: string }[];
 };
-type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number };
+type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number; update: string | null };
 type Job = { plugin: string; name: string; what: "install" | "remove"; state: "asked" | "done" | "failed"; why: string | null };
 type Gadget = { id: string; name: string; version: string; plugins: { free: number; list: Installed[] } | null; jobs: Job[] };
 type State = { packages: Package[]; gadgets: Gadget[] };
@@ -169,6 +169,11 @@ export function PluginsPage() {
                     <span className="ml-2 text-xs text-silver">{p.version}</span>
                     <div className={`text-xs ${p.state === "failed" || p.state === "asks" ? "text-orange" : "text-silver"}`}>{STATE[p.state]}</div>
                   </div>
+                  {p.update && !g.jobs.some((j) => j.plugin === p.id && j.state === "asked") && (
+                    <Button size="sm" variant="secondary" onClick={() => setPicked(state.packages.find((x) => x.id === p.update) ?? null)}>
+                      Atualizar
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon"

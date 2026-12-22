@@ -102,9 +102,11 @@ the gadget says how it went, so a restart in the middle loses nothing.
 | `DELETE /api/plugins/on/:gadget/:plugin` | Asks the gadget to remove it |
 | `DELETE /api/plugins/jobs/:gadget/:plugin` | Gives up a request, or dismisses one that failed |
 
-The packages that come with the service are in [`service/server/library`](../service/server/library), each signed by the
-project. A new version of one is built and signed by hand, by who has the key:
-`python tools/plugin.py build plugins/level --key <the key>.pem -o service/server/library/level-1.0.0.pockon`.
+The packages come from two places, and each plugin shows once, in its newest version:
+
+- **The store**, the `store` release of the repository in `RELEASES_API`, read every `RELEASES_EVERY_S`
+  ([how it is filled](publishing-a-plugin.md#option-1-the-store)). `/api/health` says how many it has and what went wrong.
+- [`service/server/library`](../service/server/library), which comes with the service and works without GitHub.
 
 ## How it is made
 

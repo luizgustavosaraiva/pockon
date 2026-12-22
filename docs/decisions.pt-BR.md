@@ -80,6 +80,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 71 | O menu do painel | Um menu lateral que recolhe: Dispositivos, Plugins (a loja), Agentes, Voz; e, para desenvolvedores, MCP, API (chaves e documentação) e Registros. Minha conta no pé. Cada tela tem um endereço. | 22/12/2026 |
 | 72 | Registros de chamadas | Toda chamada com uma chave ou o login de um agente é registrada: quem, o quê, como foi, quanto demorou. Nunca o que foi escrito nela. 30 dias, no máximo 5.000. | 22/12/2026 |
 | 73 | Conectar uma plataforma | Pelo painel: **Conectar**, a plataforma abre, a pessoa permite. A tela de permissão faz parte do módulo da plataforma. Sistemas simples usam a API. | 22/12/2026 |
+| 74 | A loja vem do GitHub | Um plugin que entra em `plugins/` é compilado, assinado e publicado pelo GitHub, e todo painel o encontra em até 10 minutos, com atualizações. Quem cria um plugin não assina nada. | 22/12/2026 |
 
 ## Para depois
 

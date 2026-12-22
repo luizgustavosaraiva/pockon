@@ -12,6 +12,8 @@ import { env } from "../env";
 import { gadgetOf } from "../gadget";
 import { NotAPackage, type Package, PACKAGE_MAX, readPackage } from "./package";
 import { permission } from "./permissions";
+import { newer } from "../releases";
+import { store, storeFile } from "./store";
 
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
 const CHIP_HOST = 0xffff; // the simulator
@@ -32,6 +34,16 @@ for (const f of readdirSync(env.libraryDir).filter((f) => f.endsWith(".pockon"))
   library.set(`library:${f}`, { about: readPackage(file), file });
 }
 
+// The ones of the service and of the store, each plugin once, in its newest version.
+function shelf() {
+  const best = new Map<string, { id: string; about: Package }>();
+  for (const [id, { about }] of [...library, ...store()]) {
+    const key = `${about.id}/${about.chip}`, before = best.get(key);
+    if (!before || newer(about.version, before.about.version)) best.set(key, { id, about });
+  }
+  return [...best.values()].sort((a, b) => a.about.id.localeCompare(b.about.id));
+}
+
 type Found = { id: string; about: Package; mine: boolean };
 
 async function packagesOf(userId: string): Promise<Found[]> {
@@ -41,7 +53,7 @@ async function packagesOf(userId: string): Promise<Found[]> {
     .where(eq(pluginPackage.userId, userId))
     .orderBy(asc(pluginPackage.pluginId));
   return [
-    ...[...library].map(([id, { about }]) => ({ id, about, mine: false })),
+    ...shelf().map((p) => ({ ...p, mine: false })),
     ...mine.map((p) => ({ ...p, mine: true })),
   ];
 }
@@ -96,7 +108,13 @@ gadgetPlugins.get("/plugins/:job", async (c) => {
     .select()
     .from(pluginJob)
     .where(and(eq(pluginJob.deviceId, d.id), eq(pluginJob.id, c.req.param("job")), eq(pluginJob.what, "install")));
-  const file = job?.packageId ? await fileOf(job.packageId, d.ownerId) : undefined;
+  let file: Uint8Array | undefined;
+  try {
+    file = job?.packageId ? await fileOf(job.packageId, d.ownerId) : undefined;
+  } catch (e) {
+    console.error(`store: ${(e as Error).message}`);
+    return c.json(words("A loja não respondeu. Tente de novo daqui a pouco.", "STORE_AWAY"), 502);
+  }
   if (!file) return c.json(words("Esse plugin não está mais no painel."), 404);
   return new Response(file as Uint8Array<ArrayBuffer>, { headers: { "Content-Type": "application/octet-stream", "Content-Length": String(file.length) } });
 });
@@ -104,6 +122,7 @@ gadgetPlugins.get("/plugins/:job", async (c) => {
 async function fileOf(id: string, userId: string): Promise<Uint8Array | undefined> {
   const known = library.get(id);
   if (known) return known.file;
+  if (id.startsWith("store:")) return storeFile(id);
   const where = and(eq(pluginPackage.id, id), eq(pluginPackage.userId, userId));
   return (await db.select({ file: pluginPackage.file }).from(pluginPackage).where(where))[0]?.file;
 }
@@ -150,8 +169,9 @@ async function state(c: Context<Vars>) {
     ? await db.select().from(pluginJob).where(inArray(pluginJob.deviceId, gadgets.map((d) => d.id)))
     : [];
   const chips = new Set(gadgets.map((d) => d.plugins?.chip));
+  const packages = await packagesOf(me);
   return {
-    packages: (await packagesOf(me))
+    packages: packages
       // The simulator's packages only show next to a simulator.
       .filter((p) => p.about.chip !== CHIP_HOST || chips.has(CHIP_HOST) || p.mine)
       .map(({ id, about, mine }) => ({
@@ -170,7 +190,11 @@ async function state(c: Context<Vars>) {
       id: d.id,
       name: d.name ?? `Pockon ${d.id.slice(0, 4).toUpperCase()}`,
       version: d.version,
-      plugins: d.plugins && { free: d.plugins.free, list: d.plugins.list },
+      plugins: d.plugins && { free: d.plugins.free, list: d.plugins.list.map((on) => ({
+        ...on,
+        // The package that is newer than what the gadget has.
+        update: packages.find((p) => p.about.id === on.id && p.about.chip === d.plugins!.chip && newer(p.about.version, on.version))?.id ?? null,
+      })) },
       jobs: jobs
         .filter((j) => j.deviceId === d.id && (j.state === "asked" || Date.now() - j.at.getTime() < JOB_SHOWN_MS))
         .map((j) => ({ plugin: j.pluginId, name: j.name, what: j.what, state: j.state, why: j.why })),

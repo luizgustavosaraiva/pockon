@@ -1,0 +1,80 @@
+# The plugin store (docs/publishing-a-plugin.md). When a plugin of plugins/ changes on main, it is built, signed with the
+# project's key and put in the "store" release, which every Pockon service reads. Who makes a plugin signs nothing.
+name: Store
+
+on:
+  push:
+    branches: [main]
+    paths: ["plugins/**", "gadget/include/**", "tools/plugin.py", "tools/store.py", ".github/workflows/store.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the plugins
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          python tools/store.py build out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugins
+          path: out/
+
+  # Apart from the build, so nothing of a plugin is near the key. The key is a secret of the "store" environment, which
+  # only main can use.
+  publish:
+    name: Sign and publish
+    needs: build
+    runs-on: ubuntu-latest
+    environment: store
+    permissions:
+      contents: write  # to fill the release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugins
+          path: out
+      - name: What the store has now
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir have
+          # A prerelease, so it is never the "latest release" that gadgets update their firmware from.
+          gh release view store > /dev/null 2>&1 || gh release create store --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Plugin store" --notes "The plugins in the store of every Pockon dashboard. Filled by the Store workflow."
+          if gh release view store --json assets -q '.assets[].name' | grep -q '\.pockon$'; then
+            gh release download store --pattern '*.pockon' --dir have
+          fi
+      - name: Sign
+        env:
+          KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::The secret PLUGIN_SIGNING_KEY of the store environment is not set"; exit 1; }
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.pem"
+          trap 'rm -f "$RUNNER_TEMP/key.pem"' EXIT
+          python3 tools/store.py sign out --have have --key "$RUNNER_TEMP/key.pem"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in out/*.pockon; do
+            [ -e "have/$(basename "$f")" ] || gh release upload store "$f"
+          done
+          gh release upload store out/store.json --clobber  # last: it lists only what is already there
