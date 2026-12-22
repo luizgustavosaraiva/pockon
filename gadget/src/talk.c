@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "pockon/ask.h"
 #include "pockon/cloud.h"
 #include "pockon/port.h"
 #include "pockon/text.h"
@@ -375,13 +376,28 @@ static void converse(uint32_t talk, bool voice) {
   pk_port_talk_unlock();
 }
 
+static uint32_t at_talk;  // the last one the net task took
+
+// Somebody started to talk: the connection is theirs.
+static bool wanted(void) {
+  pk_port_talk_lock();
+  bool yes = !mine(at_talk) && t.shown.state == PK_TALK_LISTENING;
+  pk_port_talk_unlock();
+  return yes;
+}
+
 void pk_talk_net(void) {
-  for (uint32_t talk = 0;;) {
+  for (;;) {
     pk_port_talk_lock();
-    bool fresh = !mine(talk) && t.shown.state == PK_TALK_LISTENING, voice = t.voice;
-    if (fresh) talk = t.talk;
+    bool fresh = !mine(at_talk) && t.shown.state == PK_TALK_LISTENING, voice = t.voice;
+    uint32_t talk = t.talk;
+    if (fresh) at_talk = talk;
     pk_port_talk_unlock();
-    if (fresh) converse(talk, voice);
-    else pk_port_talk_wait(60000);
+    if (fresh) {
+      converse(talk, voice);
+    } else {
+      pk_ask_run(wanted);
+      if (!wanted()) pk_port_talk_wait(60000);
+    }
   }
 }

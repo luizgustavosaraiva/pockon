@@ -75,6 +75,7 @@ Um pedido só leva a conversa inteira, então a primeira frase toca enquanto o r
 | `h` | o que foi ouvido |
 | `t` | uma frase da resposta |
 | `s` | a voz começa a frase *n* (um byte, a partir de 0) |
+| `w` | um agente ainda está trabalhando; o gadget continua esperando |
 | `a` | um pacote Opus da voz, 40 ms |
 | `v` | por que não há voz; a resposta segue por escrito |
 | `f` | por que falhou |
@@ -105,6 +106,11 @@ acima de 7 kHz estava lá, 23 dB ou mais sobre o ruído.
 
 Gemini, OpenAI e ElevenLabs foram testados com substitutos que conferem cada pedido e respondem no formato deles, não
 com chaves de verdade. O reconhecimento e a voz reais dos testes rodaram num servidor próprio.
+
+## Um agente que responde
+
+Com o [agentes.chat](agentes-chat.pt-BR.md) conectado, um agente seu pode ficar no lugar do modelo de texto. Ouvir e
+falar continuam com os provedores acima.
 
 ## Experimentar sem um gadget
 

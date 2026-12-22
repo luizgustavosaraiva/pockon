@@ -93,11 +93,12 @@ jobs:
           idf.py -B build-release build
           test -s build-release/pockon_ui.bin || { echo "::error::the release build was not built"; exit 1; }
 
-      # The sample plugin and the one for tests, as an author builds them: a call the core does not lend fails here.
+      # The plugins and the one for tests, as an author builds them: a call the core does not lend fails here.
       - name: Plugins (tools/plugin.py)
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
           python tools/plugin.py build plugins/dice
+          python tools/plugin.py build plugins/agentes-chat
           python tools/plugin.py build gadget/tests/trouble
 
       - name: Pack the client plugin

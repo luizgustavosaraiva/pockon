@@ -88,5 +88,5 @@ and removes it, on every board.
 
 - Installing by Wi-Fi, from the dashboard.
 - Signed packages, and a developer mode for one's own.
-- Talking to the service, which the agentes.chat plugin needs.
+- Another half on the service for plugins made outside this repository.
 - Changing the Home screen, notices or the Assistant.

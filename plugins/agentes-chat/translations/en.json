@@ -1,0 +1,19 @@
+{
+  "name": "agentes.chat",
+  "title": "AGENTS",
+  "who": "WHO ANSWERS",
+  "pockon": "Pockon",
+  "pockon_role": "Pockon's own assistant",
+  "answers": "Answers when you hold to talk",
+  "working": "Working on what you asked",
+  "change": "Change",
+  "more": "More",
+  "retry": "Try again",
+  "loading": "Asking agentes.chat…",
+  "off": "Not connected",
+  "off_help": "On the dashboard, open agentes.chat and press Conectar.",
+  "ended": "The login ended",
+  "ended_help": "On the dashboard, open agentes.chat and connect again.",
+  "failed": "It did not work",
+  "old": "The dashboard gave an answer this plugin does not know. Update both."
+}

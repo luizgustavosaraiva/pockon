@@ -16,6 +16,7 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
   (see below).
 
 - **Voice:** the provider, the key, the model and the voice the Assistant uses, with a test. See [Voice](voice.md).
+- **agentes.chat:** an agent of yours answers when you hold to talk. See [agentes.chat](agentes-chat.md).
 - **Updates:** the service reads the project's latest release on GitHub and offers it to each gadget; the dashboard
   shows the new version with an **Update** button. See [Updates over the internet](updates.md).
 
@@ -38,6 +39,7 @@ guessed. **Remove from account** frees the gadget: it keeps working and shows a 
 | `POST /api/device/register` | `{"board", "version", "model"?, "language"?}` | `201 {"id", "token", "statusEvery"}` |
 | `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "statusEvery"}` |
 | `POST /api/device/talk` with the same token | the person's voice | the answer, written and spoken: see [Voice](voice.md#how-it-works) |
+| `POST /api/device/plugin/<id>` with the same token | what the plugin asks | the answer of its other half: see [Core API](core-api.md#talking-to-the-service) |
 
 `wait` (up to 25 seconds) holds the answer until there is news. `ringing` is the find request the gadget rings for,
 so a waiting request answers only when that changes. `found: {"id", "how"}` tells that someone stopped it on the

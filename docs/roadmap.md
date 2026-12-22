@@ -51,7 +51,8 @@ Done, installed by USB: see [Plugins](plugins.md). Later: by Wi-Fi from the dash
 
 ## 8. The agentes.chat plugin
 
-Next. The first integration, as a plugin, and a small "devices" pull request upstream.
+Done: an agent of the person answers when they hold to talk, and its approvals are decided on the gadget. It enters by
+the MCP server that agentes.chat already has, so nothing changes upstream. See [agentes.chat](agentes-chat.md).
 
 ## Later: people and workspaces (an idea, not started)
 

@@ -75,6 +75,7 @@ One request carries the whole talk, so the first sentence plays while the rest i
 | `h` | what was heard |
 | `t` | a sentence of the answer |
 | `s` | the voice starts on sentence *n* (one byte, from 0) |
+| `w` | an agent is still at work; the gadget goes on waiting |
 | `a` | an Opus packet of the voice, 40 ms |
 | `v` | why there is no voice; the answer goes on in writing |
 | `f` | why it failed |
@@ -106,6 +107,11 @@ and the voice above 7 kHz was there, 23 dB or more over the noise.
 
 Gemini, OpenAI and ElevenLabs were tested against stand-ins that check each request and answer in their formats, not
 with real keys. The real speech recognition and voice in the tests ran on a server of one's own.
+
+## An agent that answers
+
+With [agentes.chat](agentes-chat.md) connected, an agent of yours can take the place of the text model. Hearing and
+speaking stay with the providers above.
 
 ## Trying it without a gadget
 

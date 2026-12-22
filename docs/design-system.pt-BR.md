@@ -168,6 +168,8 @@ Tela apaga e Desligamento.
   rede em uso só tem Esquecer.
 - **Um plugin** é um app com telas próprias, e uma linha em Ajustes › Plugins: o estado, Desligar e Remover. Um que
   travou ou quebrou diz isso ali em laranja, com o que fazer, e essa tela abre sozinha uma vez ([Plugins](plugins.pt-BR.md)).
+- **Agentes**, o app do [agentes.chat](agentes-chat.pt-BR.md): o rosto e o nome de quem responde ao segurar para falar, e Trocar abre a
+  lista. O escolhido fica em amarelo com um certo; as linhas ficam juntas no meio, com o toque mínimo de sempre.
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
 

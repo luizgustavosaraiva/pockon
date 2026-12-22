@@ -88,5 +88,5 @@ em todas as placas.
 
 - Instalar por Wi-Fi, pelo painel.
 - Pacotes assinados, e um modo desenvolvedor para os seus próprios.
-- Falar com o serviço, de que o plugin do agentes.chat precisa.
+- Uma outra metade no serviço para plugins feitos fora deste repositório.
 - Trocar a tela de Início, os avisos ou o Assistente.

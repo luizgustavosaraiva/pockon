@@ -8,6 +8,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "./auth";
+import { agentesChatPlugin } from "./clients/plugin";
 import { db } from "./db";
 import { device, user } from "./db/schema";
 import { gadgetOf, sha256 } from "./gadget";
@@ -221,6 +222,23 @@ gadgetApi.post("/status", async (c) => {
 });
 
 gadgetApi.post("/talk", talk);
+
+// What a plugin on the gadget asks its other half here (docs/core-api.md, `ask`): bytes there, bytes back.
+const PLUGINS: Record<string, (userId: string, language: string, asked: string) => Promise<string>> = {
+  "agentes-chat": agentesChatPlugin,
+};
+const ASKED_MAX = 1024;
+
+gadgetApi.post("/plugin/:id", async (c) => {
+  const d = await gadgetOf(c);
+  if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+  const id = c.req.param("id"), plugin = Object.hasOwn(PLUGINS, id) ? PLUGINS[id] : undefined;
+  if (!plugin) return c.json(words("Este serviço não conhece esse plugin."), 404);
+  if (!d.ownerId) return c.json(words("Este gadget não está ligado a uma conta."), 409);
+  const asked = await c.req.text();
+  if (asked.length > ASKED_MAX) return c.json(words("Pedido grande demais."), 413);
+  return c.text(await plugin(d.ownerId, d.language, asked));
+});
 
 // The update for this gadget, if any; `install` when the dashboard asked for that very version.
 function offer(d: typeof device.$inferSelect, running: string, asked: boolean) {

@@ -62,6 +62,7 @@ base.pathname = `/${dbName}`;
 // Releases come from a fake GitHub (the service's test one): the gadget downloads its files from it.
 const { fakeGithub, setRelease } = await import("../service/server/test/fake-github");
 const { fake: voices, KEY: voiceKey, server: voiceServer, tone } = await import("../service/server/test/fake-voices");
+const { chat, chatServer, allow } = await import("../service/server/test/fake-agentes");
 const image = (text: string) => new TextEncoder().encode(text.padEnd(64 * 1024, "."));
 
 const servicePort = freePort();
@@ -151,7 +152,7 @@ const card = async () => (await api("/api/devices")).body.devices[0];
 
 await until("o serviço", () => fetch(`${service}/api/health`).then((r) => r.ok), Boolean, 30000);
 // The plugins of the last steps, installed as tools/plugin.py does: before the gadget starts, which is when it loads them.
-for (const folder of ["plugins/dice", "gadget/tests/trouble"]) {
+for (const folder of ["plugins/dice", "gadget/tests/trouble", "plugins/agentes-chat"]) {
   const tool = (...args: string[]) => {
     const r = Bun.spawnSync(["python3", resolve(here, "../tools/plugin.py"), ...args]);
     if (r.exitCode) throw new Error(`tools/plugin.py ${args[0]}: ${r.stdout}${r.stderr}`);
@@ -447,6 +448,46 @@ await step("um aviso pela API abre na tela com som, e o OK avisa o serviço", as
   await shot("notice");
   await sim("/api/tap", SPOT.ok);  // OK
   await until("sair da tela", state, (s) => s.cloud.view !== "message" && s.cloud.messages === 0, 5000);
+});
+
+await step("agentes.chat: sem conectar, o app diz o que falta; conectado, mostra quem responde e troca", async () => {
+  await sim("/api/open", { screen: "agentes-chat" });
+  await shot("agentes-loading");
+  await Bun.sleep(1500);
+  await shot("agentes-off");
+  const { body } = await api("/api/agentes-chat/connect", { body: { address: `http://127.0.0.1:${chatServer.port}` } });
+  await fetch(allow(body.url), { headers: { cookie }, redirect: "manual" });
+  await sim("/api/tap", SPOT.ok);
+  await Bun.sleep(1500);
+  await shot("agentes-pockon");
+  await sim("/api/tap", SPOT.ok);
+  await Bun.sleep(500);
+  await shot("agentes-list");
+  await sim("/api/tap", SPOT.secondRow);
+  await until("a troca", async () => (await api("/api/agentes-chat")).body.agent?.name, (n) => n === "Lodi", 5000);
+  await Bun.sleep(1200);
+  await shot("agentes-lodi");
+});
+
+await step("segurar para falar vai para o agente escolhido; a aprovação que ele pede chega e é decidida no gadget", async () => {
+  chat.next = { status: "waiting_approval", approval_id: "ap1" };
+  await sim("/api/open", { screen: "assistant" });
+  await Bun.sleep(400);
+  await say();
+  await sim("/api/hold", { ...SPOT.middle, ms: 1900 });
+  const s = await until("a resposta", state, (s) => s.cloud.talk.state === "done", 15000);
+  expect(chat.sent.length === 1 && chat.sent[0]!.message === voices.heard, JSON.stringify(chat.sent));
+  expect(s.cloud.talk.reply === "Lodi precisa da sua aprovação.", s.cloud.talk.reply);
+  await until("a aprovação", state, (s) => s.cloud.view === "message", 20000);
+  await Bun.sleep(500);
+  await shot("agentes-ask");
+  await sim("/api/tap", SPOT.right);
+  await until("a decisão lá", async () => chat.decided, (d) => d.length === 1 && d[0]!.action === "approve", 10000);
+  await until("o fim como aviso", state, (s) => s.cloud.view === "message", 20000);
+  await Bun.sleep(500);
+  await shot("agentes-done");
+  await sim("/api/tap", SPOT.ok);
+  await api("/api/agentes-chat", { method: "DELETE" });
 });
 
 await step("uma aprovação pela API espera o toque e devolve a escolha", async () => {

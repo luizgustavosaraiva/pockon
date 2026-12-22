@@ -1,0 +1,19 @@
+{
+  "name": "agentes.chat",
+  "title": "AGENTES",
+  "who": "QUEM RESPONDE",
+  "pockon": "Pockon",
+  "pockon_role": "O assistente do Pockon",
+  "answers": "Responde ao segurar para falar",
+  "working": "Trabalhando no que você pediu",
+  "change": "Trocar",
+  "more": "Mais",
+  "retry": "Tentar de novo",
+  "loading": "Perguntando ao agentes.chat…",
+  "off": "Falta conectar",
+  "off_help": "No painel, abra agentes.chat e aperte Conectar.",
+  "ended": "A autorização acabou",
+  "ended_help": "No painel, abra agentes.chat e conecte de novo.",
+  "failed": "Não deu certo",
+  "old": "O painel deu uma resposta que este plugin não conhece. Atualize os dois."
+}

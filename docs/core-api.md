@@ -5,7 +5,7 @@
 What the core offers to a plugin's code, and the rules that code follows. The whole API is one commented header,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); this page is the map.
 
-Version 0.3. Until version 1 it may change without notice, and a plugin made for another major version is refused.
+Version 0.4. Until version 1 it may change without notice, and a plugin made for another major version is refused.
 
 ## The shape of a plugin
 
@@ -24,6 +24,7 @@ PK_PLUGIN(init, on_event)
 | `PK_EV_TAP` | A tap where there was neither |
 | `PK_EV_TIMER` | A timer it asked for |
 | `PK_EV_LANGUAGE` | The gadget changed its language |
+| `PK_EV_ANSWER` | What the service answered to `ask`, or why it did not |
 
 ## What it can do
 
@@ -37,6 +38,7 @@ PK_PLUGIN(init, on_event)
 | Memory | `alloc`, `free`: external memory, up to `ram_kb` of the manifest |
 | Remembering | `get`, `set`: up to 480 bytes, kept by name |
 | Its texts and files | `t`, `language`, `asset` (read in the flash, with no copy) |
+| Its other half on the service | `ask` ([below](#talking-to-the-service)) |
 | Other plugins | `provide`, `capability` |
 | Others | `random`, `log` (on the USB console) |
 
@@ -45,6 +47,20 @@ panel's pixels. The same package runs on every board with the same chip.
 
 From the C library a plugin may call only what is in
 [`plugin_lent.h`](../gadget/include/pockon/plugin_lent.h).
+
+## Talking to the service
+
+`ask(data, len)` sends up to 1024 bytes to the plugin's other half on the Pockon service, and the answer, up to 4096,
+comes in a `PK_EV_ANSWER`. With `id` 0 it is the answer. Otherwise it did not work, and `data` is why, already in the
+person's language and ready to show.
+
+- What the bytes mean is up to the plugin and its other half.
+- One request at a time in the whole gadget: `false` means that another is on its way. Try again with a timer.
+- It uses the voice's connection and task, so it takes no internal RAM of its own; a person who talks goes first.
+- The plugin never sees the gadget's token.
+
+On the service it is `POST /api/device/plugin/<id>` with the gadget's token. For now only the plugins in this repository
+have another half there ([`devices.ts`](../service/server/src/devices.ts)).
 
 ## Rules for plugin code
 

@@ -99,6 +99,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | [MCP](docs/mcp.pt-BR.md) | Claude Code, Gemini CLI e outros agentes: avisos, aprovações e permissões no gadget |
 | [Atualização pela internet](docs/updates.pt-BR.md) | Releases por tag, como o gadget baixa, confere e volta sozinho |
 | [Voz](docs/voice.pt-BR.md) | Segurar para falar: os provedores, o codec com as medidas, e como a conversa viaja |
+| [agentes.chat](docs/agentes-chat.pt-BR.md) | Um agente seu responde quando você segura para falar, e pede aprovação no gadget |
 | [Roadmap](docs/roadmap.pt-BR.md) | O que vem a seguir: telas do core, Wi-Fi por QR, atualização pela internet, limites da IA |
 | [Decisões](docs/decisions.pt-BR.md) | O que foi decidido, quando e por quê |
 | [Benchmarks](docs/benchmarks.pt-BR.md) | As medidas no gadget de verdade e no serviço que sustentam as decisões |

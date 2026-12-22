@@ -164,6 +164,9 @@ Turning off by itself.
   in use has only Forget.
 - **A plugin** is an app with its own screens, and a row in Settings › Plugins: its state, Turn off and Remove. One that
   froze or broke says so there in orange, with what to do, and that screen opens by itself once ([Plugins](plugins.md)).
+- **Agents**, the [agentes.chat](agentes-chat.md) app: the face and name of who answers when the person holds to talk,
+  and Change opens the list. The one picked is yellow with a check; the rows stay together in the middle, each at least
+  the usual touch size.
 - **Everything works without touching the glass** on a board with PLUS, BOOT and PWR. The item the buttons are on has a
   yellow border (white around a yellow or red button); touching the screen hides it.
 

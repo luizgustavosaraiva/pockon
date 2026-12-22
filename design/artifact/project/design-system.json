@@ -82,7 +82,10 @@
     "21b-plugin.png",
     "21c-plugin-failed.png",
     "21d-plugin-remove.png",
-    "21e-plugin-app.png"
+    "21e-plugin-app.png",
+    "22-agent.png",
+    "22a-agent-list.png",
+    "22b-agent-off.png"
    ],
    "files": {
     "01-face.png": {
@@ -324,6 +327,24 @@
      "blob": "901b3954fad20ba364bdcdd9489ea9de",
      "size": 3035,
      "type": "image/png"
+    },
+    "22-agent.png": {
+     "name": "22-agent.png",
+     "blob": "a145887da9e0ba167ab27a7ec7a58fd0",
+     "size": 11160,
+     "type": "image/png"
+    },
+    "22a-agent-list.png": {
+     "name": "22a-agent-list.png",
+     "blob": "131709fac5bb37ac02dc91fed4f073dc",
+     "size": 12164,
+     "type": "image/png"
+    },
+    "22b-agent-off.png": {
+     "name": "22b-agent-off.png",
+     "blob": "da9453c1b6e6e45b31a5753792dde353",
+     "size": 15361,
+     "type": "image/png"
     }
    }
   },
@@ -345,14 +366,14 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "36a8949acbb1f765d9e5eb7f172362a3",
-     "size": 396719,
+     "blob": "de7f0904c2cc1e788be2eb16a4e9e4d8",
+     "size": 439310,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "0043af29d6a9cc7624f45dfb069f54a3",
-     "size": 898371,
+     "blob": "5ba171ef8f63b189412d42c5dcd73cd1",
+     "size": 992611,
      "type": "image/png"
     },
     "gestures.png": {
@@ -462,7 +483,10 @@
     "21b-plugin.png",
     "21c-plugin-failed.png",
     "21d-plugin-remove.png",
-    "21e-plugin-app.png"
+    "21e-plugin-app.png",
+    "22-agent.png",
+    "22a-agent-list.png",
+    "22b-agent-off.png"
    ],
    "files": {
     "01-face.png": {
@@ -697,6 +721,24 @@
      "name": "21e-plugin-app.png",
      "blob": "6d8adc323fd9efcdc5fcfdfc0ba4d31c",
      "size": 10556,
+     "type": "image/png"
+    },
+    "22-agent.png": {
+     "name": "22-agent.png",
+     "blob": "83990fbf083e044812206b91a07c8af7",
+     "size": 19462,
+     "type": "image/png"
+    },
+    "22a-agent-list.png": {
+     "name": "22a-agent-list.png",
+     "blob": "9b6204620f2cdce752e3f1ae8d4dd2ff",
+     "size": 20626,
+     "type": "image/png"
+    },
+    "22b-agent-off.png": {
+     "name": "22b-agent-off.png",
+     "blob": "41b30ed1210dd59f6b121abb4f97b5c2",
+     "size": 26253,
      "type": "image/png"
     }
    }

@@ -64,6 +64,9 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 53 | A voz é Opus a 24 kHz e 24 kbit/s | Comparado com AAC, MP3, Speex e ADPCM: nada chegou perto nos mesmos 2,5 KB por segundo. A perda do Charm vinha dos 16 kHz, não do codec. Em ponto fixo no gadget. Veja [Voz](voice.pt-BR.md#o-codec). | 2026-12-21 |
 | 54 | Como os plugins são carregados | O pacote de um plugin fica numa área só dele da flash e é lido ali; só o código vai para a memória externa, pelo ELF loader da Espressif, quando o gadget liga. Sem sistema de arquivos, sem índice, sem RAM interna. Veja [Plugins](plugins.pt-BR.md). | 2026-12-22 |
 | 55 | Um plugin só enxerga o que o core empresta | Um cabeçalho e uma lista curta de funções C; a ferramenta recusa o resto. O código roda numa tarefa só dele: um que trava ou quebra é desligado, e a tela diz isso. A assinatura ainda não é conferida, então por enquanto só por USB. Veja [Plugins](plugins.pt-BR.md#quando-dá-errado). | 2026-12-22 |
+| 56 | agentes.chat pelo login da própria pessoa | O Pockon entra pelo servidor MCP que o agentes.chat já tem, com OAuth, como um app da pessoa. Sem programa de ponte, sem mudança no projeto oficial, e a pessoa retira o acesso quando quiser. Veja [agentes.chat](agentes-chat.pt-BR.md). | 2026-12-22 |
+| 57 | O gadget só pergunta sobre as conversas dele | Uma aprovação só abre no gadget quando a conversa começou nele, e só quando cabe inteira na tela. O gadget é um lugar para conversar, não um espelho. | 2026-12-22 |
+| 58 | Um plugin fala com o serviço pelo core | O `ask` empresta a conexão da voz: nenhuma tarefa nem RAM interna a mais, e o plugin nunca vê um token. Veja [API do core](core-api.pt-BR.md#falar-com-o-serviço). | 2026-12-22 |
 
 ## Para depois
 

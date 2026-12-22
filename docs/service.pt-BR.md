@@ -15,6 +15,7 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
 - **Encontrar o gadget:** um botão no painel faz o gadget tocar no volume máximo até alguém achar (veja abaixo).
 
 - **Voz:** o provedor, a chave, o modelo e a voz que o Assistente usa, com um teste. Veja [Voz](voice.pt-BR.md).
+- **agentes.chat:** um agente seu responde quando você segura para falar. Veja [agentes.chat](agentes-chat.pt-BR.md).
 - **Atualizações:** o serviço lê a release mais nova do projeto no GitHub e oferece a cada gadget. O painel mostra a
   versão nova com um botão **Atualizar**. Veja [Atualização pela internet](updates.pt-BR.md).
 
@@ -38,6 +39,7 @@ quando pedirem.
 | `POST /api/device/register` | `{"board", "version", "model"?, "language"?}` | `201 {"id", "token", "statusEvery"}` |
 | `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "statusEvery"}` |
 | `POST /api/device/talk` com o mesmo token | a voz da pessoa | a resposta, escrita e falada: veja [Voz](voice.pt-BR.md#como-funciona) |
+| `POST /api/device/plugin/<id>` com o mesmo token | o que o plugin pergunta | a resposta da outra metade dele: veja [API do core](core-api.pt-BR.md#falar-com-o-serviço) |
 
 `wait` (até 25 segundos) segura a resposta até haver novidade. `ringing` é o pedido de encontrar pelo qual o gadget
 está tocando, para um pedido em espera só responder quando isso mudar. `found: {"id", "how"}` avisa que alguém parou

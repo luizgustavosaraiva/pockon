@@ -51,7 +51,9 @@ Feito, com instalação por USB: veja [Plugins](plugins.pt-BR.md). Depois: por W
 
 ## 8. O plugin do agentes.chat
 
-É o próximo. A primeira integração, como plugin, e um pull request pequeno de "devices" no projeto oficial.
+Feito: um agente da pessoa responde quando ela segura para falar, e as aprovações dele são decididas no gadget. Entra
+pelo servidor MCP que o agentes.chat já tem, então nada muda no projeto oficial. Veja
+[agentes.chat](agentes-chat.pt-BR.md).
 
 ## Mais adiante: pessoas e workspaces (ideia, não começada)
 

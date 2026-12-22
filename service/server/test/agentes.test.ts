@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { follow, followAll, plain, TIMES, whole } from "../src/clients/agent";
+import { app } from "../src/app";
 import { client, db, migrateDb } from "../src/db";
 import { agentesChatTask } from "../src/db/schema";
 import { BASES } from "../src/voice/providers";
@@ -134,6 +135,28 @@ describe("talking", () => {
   test("agentes.chat out of reach", async () => {
     chat.down = true;
     expect((await talkAs(gadget.token, await spoken())).text.f![0]).toContain("não respondeu");
+  });
+});
+
+describe("the gadget's plugin", () => {
+  const ask = async (text: string, id = "agentes-chat") => {
+    const r = await app.fetch(new Request(`${ORIGIN}/api/device/plugin/${id}`, { method: "POST", headers: { authorization: `Bearer ${gadget.token}` }, body: text }));
+    return r.ok ? r.text() : r.status;
+  };
+
+  test("who answers, and changing it", async () => {
+    expect(await ask("list")).toBe("ok\t0\n1\tlodi\tLodi\tBraço direito\n0\tcaio\tCaio\t");
+    expect(await ask("pick\tcaio")).toBe("ok\t0\n1\tcaio\tCaio\t\n0\tlodi\tLodi\tBraço direito");
+    expect(await ask("pick\tmudo")).toStartWith("ok\t0\n1\tcaio"); // may not be talked to: nothing changes
+    expect(await ask("pick\t")).toStartWith("ok\t0\n0\tlodi");
+    expect(await ask("pick\tlodi")).toStartWith("ok\t0\n1\tlodi");
+  });
+
+  test("agentes.chat out of reach, a plugin nobody knows, one too long", async () => {
+    chat.down = true;
+    expect(await ask("list")).toBe("error\tO agentes.chat não respondeu. Tente de novo.");
+    expect(await ask("list", "constructor")).toBe(404);
+    expect(await ask("x".repeat(1025))).toBe(413);
   });
 });
 
