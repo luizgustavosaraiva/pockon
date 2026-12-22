@@ -202,7 +202,11 @@ static uint32_t send_status(void) {
   }
   // With an owner, the request waits at the service for news. Not while ringing: then the gadget asks often, so a
   // touch here or a Stop in the dashboard reaches the other side within RINGING_EVERY_MS.
-  bool wait = paired && !attentive && !found[0] && !ringing[0] && !updating[0] && !failed[0] && !asking && !told_n;
+  // Atualização just opened: one answer at once, then it waits like any other screen, so an approval is not late there.
+  static bool looked;
+  bool look = attentive && !looked;
+  looked = attentive;
+  bool wait = paired && !look && !found[0] && !ringing[0] && !updating[0] && !failed[0] && !asking && !told_n;
   // While an update waits to be installed, shorter waits: a tap on "Atualizar" starts within seconds.
   int wait_s = cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED ? 5 : WAIT_S;
   if (wait) cJSON_AddNumberToObject(b, "wait", wait_s);
@@ -278,15 +282,17 @@ static uint32_t send_status(void) {
   bool told_rollback = told && !strcmp(failed, cloud.rolled_back);
   pk_port_cloud_unlock();
   cJSON_Delete(j);
-  // The next request waits at the service. A service that answered at once without waiting (an older one) gets a
-  // pause instead, so the gadget never asks in a tight loop.
+  // The next request waits at the service. A service that keeps answering at once without waiting (an older
+  // one) gets a pause, so the gadget never asks in a tight loop. One quick answer is only news that came right after the
+  // request: pausing there would hold the next approval for 5 s.
+  static int quick;
+  if (wait) quick = pk_port_now_us() - sent < 1000000 ? quick + 1 : 0;
   if (told_rollback) pk_port_kv_set("ota_told", failed);  // the service knows: never told again
   if (on_trial) pk_port_ota_confirm(), on_trial = false;  // reached the service: this firmware is good
   if (now_install) return 0;
   if (now_ringing || now_asking) return RINGING_EVERY_MS;
   if (ndone) return 0;  // done while the request was out: tell it now
-  if (now_paired && attentive) return PAIRING_EVERY_MS;
-  if (now_paired) return wait && pk_port_now_us() - sent < 1000000 ? 5000 : 0;
+  if (now_paired) return quick > 4 ? 5000 : 0;
   return want || attentive ? PAIRING_EVERY_MS : next;
 }
 

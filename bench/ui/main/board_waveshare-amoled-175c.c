@@ -266,7 +266,9 @@ bool board_external_power(void) { return cable; }
 
 // ---------------------------------------------------------------- buttons, sleep, off
 
+const bool BOARD_KEYS = false;  // two buttons: BOOT goes Home, PWR back
 bool board_boot_down(void) { return gpio_get_level(BTN_BOOT) == 0; }
+bool board_plus_down(void) { return false; }
 
 // PWR is the AXP2101's key: it tells a short press (on release) from a long one (held 2.5 s).
 pwr_event_t board_pwr(uint32_t now, bool *busy) {

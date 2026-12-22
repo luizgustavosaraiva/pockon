@@ -78,13 +78,15 @@ static pk_power_t power;
 static int offs;  // times the core asked to turn off
 static void on_power(const pk_power_t *p) { power = *p; }
 static void power_off(void) { offs++; }
+static int updates;
+static void update_start(void) { updates++; }
 static int radio = 1;
 static void wifi_power(bool on) { radio = on; }
 static int saves, saved_bright;
 static void save_setting(const char *key, int v) {
   if (!strcmp(key, "bright")) saves++, saved_bright = v;
 }
-static const pk_ui_host_t HOST = {.save = save_setting, .wifi_power = wifi_power, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
+static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .wifi_power = wifi_power, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
                                   .message_done = message_done};
 
@@ -167,6 +169,16 @@ static void drag(int x, int y0, int y1, uint32_t t) {
 }
 #define ON(name) EXPECT(!strcmp(pk_ui_screen_name(), name), "line %d: on %s, not %s", __LINE__, pk_ui_screen_name(), name)
 // A finger down the middle of the screen, at a height of the square panel.
+// The screen went off: lights it with a touch, then drags the lock up.
+static void unlock(pk_fb_t *fb, uint32_t t) {
+  tap(MIDDLE, t), pk_ui_tick(t + 60), draw(fb, t + 60);
+  drag(120, 200, 90, t + 100), pk_ui_tick(t + 800), draw(fb, t + 800);
+}
+static void press(pk_key_t k, uint32_t ms, uint32_t t) {  // a button held for ms, the loop running
+  pk_ui_key(k, true, t);
+  for (uint32_t at = 0; at < ms; at += 20) pk_ui_tick(t + at);
+  pk_ui_key(k, false, t + ms), pk_ui_tick(t + ms);
+}
 static void slide(int y, uint32_t t) { pk_ui_touch(true, panel->w / 2, y * panel->h / 240, t); }
 
 
@@ -380,7 +392,7 @@ int main(int argc, char **argv) {
       EXPECT(memcmp(idle, fb.px, bytes), "the pomodoro did not start");
       tap(LEFT_BTN, g += 100), pk_ui_tick(g += 4000), draw(&fb, g);
       EXPECT(!memcmp(idle, fb.px, bytes), "the pomodoro was not ended");
-      pk_ui_tick(g += 60000), draw(&fb, g);
+      pk_ui_tick(g += 60000), unlock(&fb, g += 1000), g += 4000, draw(&fb, g);
       EXPECT(!memcmp(idle, fb.px, bytes), "the pomodoro still runs after it was ended");
       ON("pomodoro");
     }
@@ -415,12 +427,121 @@ int main(int argc, char **argv) {
     EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "the screen lit by itself");
     pk_ui_button(PK_BTN_BACK, g += 500), pk_ui_tick(g);
     EXPECT(pk_ui_screen_state() == PK_SCREEN_ON, "PWR did not light the screen");
+    ON("lock");
+    draw(&fb, g), save(&fb, dir, "lock");
+    // On the lock a tap does nothing, nor does any drag but up; up opens what was there.
+    tap(MIDDLE, g += 200), drag(120, 4, 120, g += 400), drag(120, 60, 180, g += 1000);
+    ON("lock");
+    pk_ui_touch(true, panel->w / 6, panel->h / 2, g += 1000), pk_ui_touch(true, panel->w * 5 / 6, panel->h / 2, g + 80);
+    pk_ui_touch(false, 0, 0, g += 100);
+    ON("lock");
+    drag(120, 200, 90, g += 1000), pk_ui_tick(g += 800);
     ON("home");
+    pk_ui_open("timer", g += 1000), pk_ui_tick(g), pk_ui_tick(g += 31000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "still lit after 31 s");
+    ON("lock");
+    unlock(&fb, g += 1000), g += 1000;
+    ON("timer");  // back where the person was
+    pk_ui_tick(g += 32000), pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g), pk_ui_button(PK_BTN_BACK, g += 500), pk_ui_tick(g);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "PWR on the lock did not turn the screen off");
+    pk_ui_button(PK_BTN_BACK, g += 500), pk_ui_tick(g);
+    // A notice opens over it, and its OK goes back to the lock.
+    push_message((pk_msg_t){.id = "lk", .title = "Aviso", .text = "Sobre o bloqueio"});
+    pk_ui_tick(g += 100);
+    ON("message");
+    draw(&fb, g), pk_ui_button(PK_BTN_BACK, g += 500), pk_ui_tick(g += 100);
+    ON("lock");
+    // The apps of a round screen go on in every direction and always stop with one in the middle.
+    if (panel->round) {
+      static uint16_t first[466 * 466];
+      size_t size = sizeof *first * (size_t)fb.w * fb.h;
+      pk_ui_open("apps1", g += 1000), pk_ui_tick(g), draw(&fb, g), save(&fb, dir, "apps-endless");
+      memcpy(first, fb.px, size);
+      for (int n = 0; n < 12; n++) {  // far to one side: never an end
+        for (int j = 0; j <= 10; j++) {
+          pk_ui_touch(true, 380 - j * 28, 250 - j * 9, g + j * 20), pk_ui_tick(g + j * 20);
+          if (n == 1 && j == 6) draw(&fb, g + j * 20), save(&fb, dir, "apps-moving");
+        }
+        pk_ui_touch(false, 0, 0, g += 210);
+        EXPECT(pk_ui_tick(g += 100), "the apps stop dead");
+        pk_ui_tick(g += 400), draw(&fb, g);
+        static uint16_t rest[466 * 466];
+        memcpy(rest, fb.px, size), pk_ui_tick(g += 200), draw(&fb, g);
+        EXPECT(!memcmp(rest, fb.px, size), "the apps do not rest");
+        ON("apps1");
+        EXPECT(n || memcmp(first, fb.px, size), "the apps did not move");
+      }
+      save(&fb, dir, "apps-far");
+      pk_ui_touch(true, 233, 221, g += 100), pk_ui_touch(false, 0, 0, g += 60), pk_ui_tick(g);
+      EXPECT(strcmp(pk_ui_screen_name(), "apps1"), "the app in the middle did not open");
+      pk_ui_open("apps1", g += 1000), pk_ui_tick(g), draw(&fb, g), drag(120, 236, 130, g), pk_ui_tick(g += 900);
+      ON("home");  // up from the mark
+    }
+    // Everything by the buttons, without the glass.
+    pk_ui_open("home", g += 1000), pk_ui_tick(g), draw(&fb, g);
+    press(PK_KEY_BOOT, 60, g += 1000);
+    ON("apps1");
+    draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g), save(&fb, dir, "keys-apps");
+    if (!panel->round) {
+      press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100), press(PK_KEY_BOOT, 60, g += 200);
+      ON("notices");  // the second one
+      pk_ui_button(PK_BTN_BACK, g += 200), pk_ui_tick(g), draw(&fb, g);
+      ON("apps1");
+      for (int n = 0; n < 6; n++) press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g);
+      ON("apps2");  // past the last one, the next page
+      press(PK_KEY_PLUS, 700, g += 200);
+      ON("settings");
+      draw(&fb, g += 800), pk_ui_tick(g += 20), draw(&fb, g), save(&fb, dir, "keys-settings");
+      for (int n = 0; n < 7; n++) press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100);
+      save(&fb, dir, "keys-settings-down");
+      pk_ui_open("home", g += 1000), pk_ui_tick(g), draw(&fb, g), press(PK_KEY_BOOT, 700, g += 200);
+      ON("assistant");
+      // On a level they are + and -, faster while held, saved once.
+      g += 1000, saves = 0;
+      pk_ui_open("brightness", g), pk_ui_tick(g), draw(&fb, g), press(PK_KEY_BOOT, 60, g += 200);
+      int less = saved_bright;
+      EXPECT(saves == 1, "a press on the brightness saved %d times", saves);
+      press(PK_KEY_PLUS, 60, g += 200);
+      EXPECT(saves == 2 && saved_bright == less + 10, "plus: %d%% after %d%%", saved_bright, less);
+      press(PK_KEY_BOOT, 1500, g += 200);
+      EXPECT(saves == 3 && saved_bright < less, "held: %d%%, %d saves", saved_bright, saves);
+      ON("brightness");
+      press(PK_KEY_PLUS, 3000, g += 2000);
+      EXPECT(saved_bright == 100, "held up: %d%%", saved_bright);
+      for (int n = 0; n < 3; n++) press(PK_KEY_BOOT, 60, g += 3100);  // 70 again, for the tests below
+      // An approval is answered only on the button in focus, never by a press that came before it was seen.
+      push_message((pk_msg_t){.id = "ka", .title = "Pode?", .text = "Rodar", .ask = true});
+      pk_ui_open("home", g += 4000), pk_ui_tick(g), draw(&fb, g);
+      ON("message");
+      done_id[0] = 0;
+      press(PK_KEY_BOOT, 60, g += 200), draw(&fb, g += 100);
+      EXPECT(!done_id[0], "a blind press answered %d", done_choice);
+      press(PK_KEY_PLUS, 700, g += 200);
+      ON("message");  // a hold does not leave it either
+      draw(&fb, g += 800), pk_ui_tick(g += 20), draw(&fb, g), save(&fb, dir, "keys-ask");
+      press(PK_KEY_BOOT, 60, g += 200);
+      EXPECT(!strcmp(done_id, "ka"), "BOOT did not answer the approval");
+      pk_ui_tick(g += 100);
+      // A press with nothing in focus only shows the focus: it never starts an update the person did not choose.
+      cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .update = PK_UPDATE_AVAILABLE, .update_version = "9.9.9", .update_size = 1500000};
+      int started = updates;
+      pk_ui_open("update", g += 1000), pk_ui_tick(g), draw(&fb, g), press(PK_KEY_BOOT, 60, g += 200);
+      EXPECT(updates == started, "a blind press started an update");
+      draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g), press(PK_KEY_BOOT, 60, g += 200);
+      EXPECT(updates == started + 1, "BOOT on the button in focus did not start it");
+      cloud = (pk_cloud_t){0};
+      // With the screen off a press lights it, the next one unlocks, and neither does anything more.
+      pk_ui_open("home", g += 1000), pk_ui_tick(g), pk_ui_tick(g += 31000);
+      press(PK_KEY_BOOT, 60, g += 100);
+      ON("lock");
+      press(PK_KEY_BOOT, 60, g += 300);
+      ON("home");
+    }
     // Halfway, both screens are on the glass; the finger going back gives up; the end is the screen itself.
     static const struct { const char *name, *from, *to; int x0, y0, x1, y1; } SLIDES[] = {
         {"slide-quick", "home", "quick", 120, 100, 120, 220}, {"slide-close", "quick", "home", 120, 220, 120, 110},
         {"slide-apps", "home", "apps1", 120, 200, 120, 80},   {"slide-next", "home", "apps1", 200, 120, 90, 120},
-        {"slide-prev", "apps1", "home", 60, 120, 170, 120},   {"slide-back", "settings", "home", 60, 120, 170, 120},
+        {"slide-prev", "apps1", "home", 4, 120, 150, 120},   {"slide-back", "settings", "home", 60, 120, 170, 120},
         {"slide-over", "settings", "quick", 120, 5, 120, 130}};
     static uint16_t want[466 * 466];
     size_t bytes = (size_t)fb.w * fb.h * sizeof *want;
@@ -498,11 +619,12 @@ int main(int argc, char **argv) {
   EXPECT(power.doze && power.radio == PK_RADIO_DEEP, "dozes with the radio deep, reachable");
   pk_ui_button(PK_BTN_HOME, t + 31000);
   EXPECT(pk_ui_tick(t + 31000) && power.screen == PK_SCREEN_ON && !power.doze, "a press lights it and redraws");
+  EXPECT(!strcmp(pk_ui_screen_name(), "lock"), "lit on %s", pk_ui_screen_name());
   pk_ui_open("settings", t + 32000), pk_ui_tick(t + 32000), pk_ui_tick(t + 63000);
   EXPECT(power.screen == PK_SCREEN_OFF, "off again");
   tap(MIDDLE, t + 64000), pk_ui_tick(t + 64100), draw(&fb, t + 64100);
   EXPECT(power.screen == PK_SCREEN_ON, "a touch lights it");
-  save(&fb, dir, "power-lit-by-touch");  // still Ajustes: the touch that lit it did nothing else
+  save(&fb, dir, "power-lit-by-touch");  // the lock: the touch that lit it did nothing else
   // News while off: "find the gadget" lights it at once, and the radio stays awake while it rings.
   pk_ui_tick(t + 100000);
   EXPECT(power.screen == PK_SCREEN_OFF, "off before the news");

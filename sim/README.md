@@ -11,7 +11,7 @@ board, and a desktop port for development and tests.
 |---|---|
 | Panel (ST7789, SPI) | A page in the browser, the same pixels at 2x or at real size |
 | Touch | The mouse: click, hold and drag |
-| Buttons | The buttons the board wires to the chip (BOOT; PWR on the Waveshare, held 2.5 s turns it off) |
+| Buttons | The buttons the board wires to the chip (BOOT; PLUS and PWR on the Waveshare 1.54, PWR held 2.5 s turns it off) |
 | Speaker | The page plays the core's sounds (click once on the page to allow audio) |
 | Wi-Fi | The computer's network, with a switch on the page |
 | Battery | A slider and a "charging" box |
@@ -50,7 +50,7 @@ Run one simulator at a time per board: two on the same `--state` would share one
 | `GET /api/state` | Power, brightness, volume, Wi-Fi, battery, the link to the service (`cloud`) and the sounds played |
 | `GET /api/screen.png` | The screen now |
 | `POST /api/tap {x, y}` · `/api/swipe {x0, y0, x1, y1}` | A finger |
-| `POST /api/button {name}` | `BOOT` or `PWR` |
+| `POST /api/button {name, ms?}` | `BOOT`, `PLUS` or `PWR`, held for `ms` (40 by default) |
 | `POST /api/open {screen}` | Opens a screen by name (`home`, `settings`, `cloud`, `wifi`, `timer`…) |
 | `POST /api/wifi {on}` · `/api/battery {percent, charging}` | The world around it |
 | `POST /api/advance {ms}` | Moves the gadget's clock forward (timers, the 2-minute find limit) |

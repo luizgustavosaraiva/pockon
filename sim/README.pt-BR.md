@@ -11,7 +11,7 @@ uma porta para o computador, para desenvolver e testar.
 |---|---|
 | Tela (ST7789, SPI) | Uma página no navegador, os mesmos pixels em 2x ou no tamanho real |
 | Toque | O mouse: clicar, segurar e arrastar |
-| Botões | Os botões que a placa liga ao chip (BOOT; PWR na Waveshare, segurar 2,5 s desliga) |
+| Botões | Os botões que a placa liga ao chip (BOOT; PLUS e PWR na Waveshare 1.54, segurar o PWR 2,5 s desliga) |
 | Alto-falante | A página toca os sons do núcleo (clique uma vez na página para liberar o áudio) |
 | Wi-Fi | A rede do computador, com um botão na página |
 | Bateria | Um controle deslizante e uma caixa "carregando" |
@@ -50,7 +50,7 @@ Rode um simulador por vez para cada placa: dois no mesmo `--state` dividiriam a 
 | `GET /api/state` | Energia, brilho, volume, Wi-Fi, bateria, a ligação com o serviço (`cloud`) e os sons tocados |
 | `GET /api/screen.png` | A tela agora |
 | `POST /api/tap {x, y}` · `/api/swipe {x0, y0, x1, y1}` | Um dedo |
-| `POST /api/button {name}` | `BOOT` ou `PWR` |
+| `POST /api/button {name, ms?}` | `BOOT`, `PLUS` ou `PWR`, apertado por `ms` (40 por padrão) |
 | `POST /api/open {screen}` | Abre uma tela pelo nome (`home`, `settings`, `cloud`, `wifi`, `timer`…) |
 | `POST /api/wifi {on}` · `/api/battery {percent, charging}` | O mundo em volta |
 | `POST /api/advance {ms}` | Adianta o relógio do gadget (timers, o limite de 2 minutos do encontrar) |

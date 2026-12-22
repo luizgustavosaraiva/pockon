@@ -49,7 +49,7 @@ the gadget lights the screen and rings in under 2 seconds.
 - `CONFIG_PM_ENABLE` and tickless idle; `esp_pm_configure` from 80 to 240 MHz with light sleep. A lock keeps the chip
   awake and is released only to doze; another holds 240 MHz only while drawing and playing sounds.
 - The pins that must not change while asleep (battery latch, panel, backlight, amplifier, I2C, touch reset, buttons,
-  charger) are held with `gpio_sleep_sel_dis`; BOOT and PWR wake the chip.
+  charger) are held with `gpio_sleep_sel_dis`; the buttons wake the chip.
 - The Wi-Fi joins with `listen_interval = 3`, used by the deepest saving. The slow clock is the internal
   8 MHz/256 oscillator, which drifts less than the 150 kHz RC, so the radio wakes on the right beacon.
 - The codec and the amplifier turn off 3 seconds after the last sound, which also releases the I2S lock that kept

@@ -39,6 +39,7 @@ const char *const BOARD_MODEL = "waveshare-154";
 #define TOUCH_ADDR 0x15  // CST816
 #define BTN_BOOT 0       // to GND when pressed
 #define BTN_PWR 5
+#define BTN_PLUS 4
 #define BAT_ADC 1        // the cell through a divider by 3
 #define CHG_STAT 3       // low while charging
 #define PWR_HOLD_MS 2500
@@ -59,7 +60,7 @@ void board_early(void) {
   gpio_set_direction(PWR_LATCH, GPIO_MODE_OUTPUT);
   gpio_set_level(PWR_LATCH, 1);  // keep the battery path on
   rtc_gpio_deinit(BTN_PWR);
-  gpio_config_t btn = {.pin_bit_mask = 1ULL << BTN_PWR | 1ULL << BTN_BOOT, .mode = GPIO_MODE_INPUT,
+  gpio_config_t btn = {.pin_bit_mask = 1ULL << BTN_PWR | 1ULL << BTN_BOOT | 1ULL << BTN_PLUS, .mode = GPIO_MODE_INPUT,
                        .pull_up_en = GPIO_PULLUP_ENABLE};
   gpio_config(&btn);
 }
@@ -213,7 +214,9 @@ bool board_external_power(void) { return board_charging(); }  // full on a cable
 
 // ---------------------------------------------------------------- buttons, sleep, off
 
+const bool BOARD_KEYS = true;
 bool board_boot_down(void) { return gpio_get_level(BTN_BOOT) == 0; }
+bool board_plus_down(void) { return gpio_get_level(BTN_PLUS) == 0; }
 
 pwr_event_t board_pwr(uint32_t now, bool *busy) {
   static uint32_t down_at;
@@ -232,10 +235,11 @@ pwr_event_t board_pwr(uint32_t now, bool *busy) {
 
 void board_sleep_pins(void) {
   static const int keep[] = {PWR_LATCH, LCD_CS, LCD_DC, LCD_RST, LCD_BL, 7 /* PA */, I2C_SDA, I2C_SCL, TOUCH_RST,
-                             BTN_BOOT, BTN_PWR, CHG_STAT};  // the buttons and the charger keep their pull-ups
+                             BTN_BOOT, BTN_PWR, BTN_PLUS, CHG_STAT};  // the buttons and the charger keep their pull-ups
   for (int i = 0; i < (int)(sizeof keep / sizeof keep[0]); i++) gpio_sleep_sel_dis(keep[i]);
   gpio_wakeup_enable(BTN_BOOT, GPIO_INTR_LOW_LEVEL);
   gpio_wakeup_enable(BTN_PWR, GPIO_INTR_LOW_LEVEL);
+  gpio_wakeup_enable(BTN_PLUS, GPIO_INTR_LOW_LEVEL);
   esp_sleep_enable_gpio_wakeup();
 }
 

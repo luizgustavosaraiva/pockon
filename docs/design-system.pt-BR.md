@@ -147,7 +147,24 @@ Tela apaga e Desligamento.
 - **O toque vai além do desenho.** Um dedo ao lado ou abaixo de um botão, até 24 px fora (2,8 mm), aperta o botão: no
   canto do vidro é ali que ele cai. Acima de um botão o alcance é de 6 px, pois ali está o texto dele. O dedo pode rolar
   12 px numa lista, 18 num botão e 28 no − e no +, e ainda é um toque.
-- **O PWR volta**, e no Início apaga a tela. Qualquer botão a acende de novo, na mesma tela.
+- **O PWR volta**, e no Início apaga a tela.
+- **O bloqueio** aparece sempre que a tela acende de novo: a hora, a data e o que está rodando. Um toque ali não faz
+  nada; arrastar para cima (ou BOOT ou PLUS numa placa que tem os dois) volta para onde a pessoa estava. Um aviso ou uma
+  aprovação abre por cima. O PWR apaga a tela de novo.
+- **Os apps da tela redonda não têm fim.** São uma colmeia que se arrasta para qualquer lado, e os 8 voltam a aparecer.
+  O do meio é o maior e tem o nome; perto da borda eles diminuem e escurecem. Ao soltar, continuam um pouco e sempre
+  param com um no meio. A borda de baixo sobe para o Início, a da esquerda volta para ele.
+- **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
+  (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
+
+  | Botão | Apertar | Segurar (0,6 s) | Numa tela com − e + |
+  |---|---|---|---|
+  | PLUS | próximo item, depois a próxima página | Ajustes | mais; segurando, mais rápido |
+  | BOOT | abre o item | Assistente | menos; segurando, mais rápido |
+  | PWR | volta | desliga o gadget (2,5 s) | salva e volta |
+
+  Um aperto só faz o que está destacado: sem nada destacado, o primeiro mostra o destaque. Assim um aperto às cegas
+  nunca responde uma aprovação nem instala uma atualização.
 - Uma aprovação que espera resposta e um timer tocando ficam: nenhum gesto fecha ou cobre os dois.
 - **Acesso rápido:** Wi-Fi, Som e Economia são interruptores, amarelos quando ligados; Brilho, Volume e Ajustes abrem a
   tela de cada um. Quadrada: blocos. Redonda: ícones em círculo em volta da hora e da bateria. Som desligado cala

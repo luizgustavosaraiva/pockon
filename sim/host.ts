@@ -68,9 +68,11 @@ export function boards(): Board[] {
   return found;
 }
 
-// What each button does in the core, as on the bench: BOOT goes home; PWR goes back and, held, turns the gadget off.
+// What each button does in the core, as on the bench: PWR goes back and, held, turns the gadget off. On a board that
+// has PLUS, PLUS and BOOT move through the screens (pk_ui_key); on the others BOOT goes home.
 // A button the board does not wire to the chip (the muma's PWR cuts the power in hardware) is not shown.
-const ROLES: Record<string, { label: string; role: "home" | "back" }> = {
+const ROLES: Record<string, { label: string; role: "home" | "back" | "boot" | "plus" }> = {
+  PLUS: { label: "PLUS", role: "plus" },
   BOOT: { label: "BOOT", role: "home" },
   PWR: { label: "PWR", role: "back" },
 };
@@ -85,6 +87,11 @@ if (!board) {
 const W = board.screen.width_px;
 const H = board.screen.height_px;
 const buttons = board.buttons.filter((b) => b.gpio !== null && ROLES[b.name]).map((b) => ({ name: b.name, ...ROLES[b.name]! }));
+if (buttons.some((b) => b.role === "plus")) buttons.find((b) => b.name === "BOOT")!.role = "boot";
+function press(b: (typeof buttons)[number], down: boolean) {
+  if (b.role === "plus" || b.role === "boot") sim.pksim_key(b.role === "boot" ? 1 : 0, down ? 1 : 0);
+  else if (down) sim.pksim_button(b.role === "home" ? 1 : 0);
+}
 
 const port = Number(arg("port", "3399"));
 const server = arg("server", "http://127.0.0.1:3000").replace(/\/+$/, "");
@@ -105,6 +112,7 @@ const { symbols: sim } = dlopen(libPath, {
   pksim_frame: { args: [FFIType.ptr], returns: FFIType.i32 },
   pksim_touch: { args: [FFIType.i32, FFIType.i32, FFIType.i32], returns: FFIType.void },
   pksim_button: { args: [FFIType.i32], returns: FFIType.void },
+  pksim_key: { args: [FFIType.i32, FFIType.i32], returns: FFIType.void },
   pksim_power_off: { args: [], returns: FFIType.void },
   pksim_open: { args: [FFIType.cstring], returns: FFIType.i32 },
   pksim_wifi: { args: [FFIType.i32], returns: FFIType.void },
@@ -226,7 +234,9 @@ const http = Bun.serve<undefined>({
       case "POST /api/button": {
         const b = buttons.find((x) => x.name === body.name);
         if (!b) return json({ error: `Esta placa não tem o botão ${body.name}.` }, 400);
-        sim.pksim_button(b.role === "home" ? 1 : 0);
+        press(b, true);
+        await sleep(Math.min(Number(body.ms) || 40, 5000));
+        press(b, false);
         await sleep(40);
         return json(state());
       }
@@ -269,7 +279,7 @@ const http = Bun.serve<undefined>({
       if (m.t === "touch") sim.pksim_touch(m.down ? 1 : 0, Math.round(m.x), Math.round(m.y));
       else if (m.t === "button") {
         const b = buttons.find((x) => x.name === m.name);
-        if (b) sim.pksim_button(b.role === "home" ? 1 : 0);
+        if (b) press(b, m.down !== false);
       } else if (m.t === "power-off") sim.pksim_power_off();
       else if (m.t === "wifi") (wifi = !!m.on), sim.pksim_wifi(wifi ? 1 : 0);
       else if (m.t === "battery") {

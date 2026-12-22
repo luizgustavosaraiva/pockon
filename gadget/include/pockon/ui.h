@@ -111,6 +111,10 @@ typedef enum {
   PK_SOUND_ASK,    // an approval arrived
 } pk_sound_t;
 typedef enum { PK_BTN_BACK, PK_BTN_HOME } pk_button_t;
+// The two buttons that move through the screens on a board that has them, so it works without touching the glass:
+// PLUS goes to the next item (held: Ajustes) and BOOT opens it (held: the Assistant). Where there is a level they are
+// + and -. PWR goes back (PK_BTN_BACK).
+typedef enum { PK_KEY_PLUS, PK_KEY_BOOT } pk_key_t;
 
 // Saving power (docs/power.md). The core decides, the board applies: the screen dims and turns off after the time in
 // Ajustes, the chip dozes with the screen off on the battery, and the radio saves what it can while the service can
@@ -157,6 +161,7 @@ typedef struct {
 void pk_ui_init(const pk_ui_host_t *host, const pk_panel_t *panel, int brightness, int volume, bool touch_sounds);
 void pk_ui_touch(bool down, int x, int y, uint32_t now_ms);  // every poll: down with the point, or up
 void pk_ui_button(pk_button_t b, uint32_t now_ms);
+void pk_ui_key(pk_key_t k, bool down, uint32_t now_ms);  // when it goes down and when it comes up
 bool pk_ui_tick(uint32_t now_ms);  // true when what the screen shows changed (never while the screen is off)
 // Something arrived that the person must see: the screen lights and stays on for the screen time.
 void pk_ui_wake(uint32_t now_ms);

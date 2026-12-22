@@ -49,7 +49,7 @@ encontrar acende a tela e toca em menos de 2 segundos.
 - `CONFIG_PM_ENABLE` e tickless idle; `esp_pm_configure` de 80 a 240 MHz com light sleep. Uma trava mantém o chip
   acordado e só é solta para cochilar; outra segura 240 MHz só para desenhar e tocar sons.
 - Os pinos que não podem mudar no sono (trava da bateria, painel, luz de fundo, amplificador, I2C, reset do toque,
-  botões, carregador) ficam presos com `gpio_sleep_sel_dis`; BOOT e PWR acordam o chip.
+  botões, carregador) ficam presos com `gpio_sleep_sel_dis`; os botões acordam o chip.
 - O Wi-Fi entra na rede com `listen_interval = 3`, usado pela economia máxima. O relógio lento é o oscilador interno
   de 8 MHz/256, que desvia menos que o RC de 150 kHz, para o rádio acordar no beacon certo.
 - O codec e o amplificador desligam 3 segundos depois do último som, o que também solta a trava do I2S que prendia

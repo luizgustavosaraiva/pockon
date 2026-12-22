@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PROPOSAL, not approved yet: the lock screen, the endless apps of the round screen, moving with the buttons only, and
+"""Approved 2026-12-21 (decision #45): the lock screen, the endless apps of the round screen, moving with the buttons only, and
 holding the screen to talk. Run: python3 design/navigation.py (writes design/preview/navigation.png)."""
 import math, pathlib, subprocess, tempfile
 

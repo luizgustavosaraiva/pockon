@@ -41,7 +41,8 @@ quadro causado pelo comando está no painel, então um print logo depois já mos
 | `open <tela>` | Abre uma tela pelo nome: `home`, `apps1`, `apps2`, `settings`, `wifi`, `wifi-add`, `brightness`, `volume`, `screen-time`, `auto-off`, `cloud`, `update`, `about`, `power`, `stopwatch`, `timer`, `pomodoro`, `notices`, `assistant` | `OK open` ou `ERR no screen <nome>` |
 | `tap <x> <y>` | Um toque curto nesse pixel (0 a 239) | `OK tap` |
 | `drag <x1> <y1> <x2> <y2> [ms]` | Um dedo arrastado de um ponto a outro em `ms` (300 por padrão, de 30 a 5000) | `OK drag` |
-| `press home` / `press back` | O toque curto nos botões BOOT e PWR | `OK press` |
+| `press home` / `press back` | Vai ao Início, ou volta (o toque curto no PWR) | `OK press` |
+| `press plus [ms]` / `press boot [ms]` | Os botões que andam pelas telas; 600 ms ou mais é segurar | `OK press` |
 | `state` | Qual tela está aberta e se está acesa | `STATE settings on 466x466` (`on`, `dim` ou `off`) |
 
 Toques e botões seguem o mesmo caminho dos de verdade: com a tela apagada o primeiro só acende, um toque para o som de

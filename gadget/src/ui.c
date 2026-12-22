@@ -33,12 +33,12 @@ static pk_panel_t L;  // the board's screen
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
   S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF, S_MESSAGE,
-  S_QUICK,
+  S_QUICK, S_LOCK,
 } screen_t;
 
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET } action_t;
 
-typedef struct { int x, y, w, h; action_t act; int arg; } target_t;
+typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
 typedef enum { INFO_ASSISTANT, INFO_ALARM, INFO_REMINDERS } info_t;
 
@@ -55,8 +55,15 @@ static const pk_ui_status_t *status_now(void) {
   return &st;
 }
 
-static screen_t screen = S_PAGER, stack[6];
-static int stack_scroll[6];  // where each list under this screen was
+static screen_t screen = S_PAGER, stack[8];
+static int stack_scroll[8];  // where each list under this screen was
+
+// The item the buttons are on, by what it does (its place changes with the scroll). `first`: the first one of the
+// screen, once it is drawn. Shown only to who uses the buttons: a touch hides it.
+typedef struct { bool on; action_t act; int arg; } item_t;
+static struct { bool keys, first, drawn; item_t at; } focus;
+static item_t stack_item[8];  // where the buttons were on each screen under this one
+static struct { bool down[2], done; uint32_t t0; int by; } key;  // `by`: the step of a level's button while held
 static int depth, page;  // pager page: 0 Home, then the apps
 static info_t info;
 static char net_pick[33];  // the saved network a Wi-Fi row opened
@@ -157,7 +164,8 @@ static void hold_save(void);
 static void go(screen_t s) {
   hold_save();
   slide.on = false;
-  if (depth < (int)(sizeof stack / sizeof stack[0])) stack_scroll[depth] = scroll, stack[depth++] = screen;
+  if (depth < (int)(sizeof stack / sizeof stack[0])) stack_scroll[depth] = scroll, stack_item[depth] = focus.at, stack[depth++] = screen;
+  focus.at.on = false, focus.first = focus.keys && s != S_MESSAGE, focus.drawn = false;
   screen = s, scroll = 0, pressed = -1;
   entering(s);
 }
@@ -175,7 +183,7 @@ static void back(void) {
   hold_save();
   pressed = -1, slide.on = false;
   if (message_holds()) return;
-  if (depth) leaving(screen), screen = stack[--depth], scroll = stack_scroll[depth];
+  if (depth) leaving(screen), screen = stack[--depth], scroll = stack_scroll[depth], focus.at = stack_item[depth];
   else if (screen != S_PAGER) leaving(screen), screen = S_PAGER;
   else if (page) page = 0;
 }
@@ -187,6 +195,7 @@ static void to_page(int p) {
   if (message_holds()) return;
   for (leaving(screen); depth; depth--) leaving(stack[depth - 1]);
   screen = S_PAGER, page = p, pressed = -1;
+  focus.at.on = false, focus.first = false;
 }
 
 static void home(void) { to_page(0); }
@@ -244,8 +253,10 @@ static void run_clocks(uint32_t now) {
 // ---------------------------------------------------------------- components
 
 static void target(int x, int y, int w, int h, action_t act, int arg) {
-  if (ntargets < (int)(sizeof targets / sizeof targets[0])) targets[ntargets++] = (target_t){x, y, w, h, act, arg};
+  if (ntargets < (int)(sizeof targets / sizeof targets[0])) targets[ntargets++] = (target_t){x, y, w, h, act, arg, false};
 }
+
+static void bright(void) { if (ntargets) targets[ntargets - 1].bright = true; }  // the last target
 
 static bool is_pressed(int x, int y) {
   return pressed >= 0 && targets[pressed].x == x && targets[pressed].y == y;
@@ -340,6 +351,7 @@ static void button(pk_fb_t *fb, int x, int y, int w, const char *label, bkind_t 
   if (icon && !label) pk_art(fb, pk_icon(icon), x + (w - side) / 2, y + (h - side) / 2, D(3), fg);
   else pk_text(fb, label, x + w / 2, y + h / 2 + P(7), kind == B_DANGER ? FONT(19_650) : FONT(18_650), fg, PK_CENTER);
   target(x, y, w, h, kind == B_DISABLED ? A_NONE : act, arg);  // disabled, it still takes its taps: not its neighbor
+  if (kind == B_PRIMARY || kind == B_DANGER) bright();
 }
 
 // Where the buttons at the bottom go: the whole width on a square screen, the chord on a round one (`inset`: further
@@ -613,12 +625,12 @@ static void running_card(pk_fb_t *fb, uint32_t now) {
   int tx = x + ALT(P(70), P(82));
   pk_text(fb, label, tx, y + ALT(P(26), P(28)), FONT(15_500), C(SILVER), PK_LEFT);
   pk_ptext(fb, t, tx, y + ALT(P(36), P(38)), D(2), color, PK_LEFT);
+  if (screen == S_LOCK) return;  // only to look at
   pk_art(fb, pk_icon(paused ? "play" : "pause"), x + w - ALT(P(12), P(18)) - side, y + (h - side) / 2, D(3), C(PAPER));
   target(x + w - TOUCH, y, TOUCH, h, A_CARD, opens);
 }
 
-static void scr_home(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
-  status_bar(fb, st);
+static void clock_face(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   int y = ALT(P(52), P(84)), dot = ALT(P(7), P(11)), date = ALT(P(126), P(188));
   if (st->time_ok) {
     char t[8], d[40];
@@ -635,6 +647,26 @@ static void scr_home(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   running_card(fb, now);
 }
 
+static void scr_home(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
+  status_bar(fb, st);
+  clock_face(fb, st, now);
+}
+
+// What shows when the screen lights again: the time and what is running, and nothing a sleeve or a pocket can press.
+static void scr_lock(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
+  int side = ICON * D(2);
+  if (L.round) {
+    pk_art(fb, pk_icon("lock"), W / 2 - side / 2, P(34), D(2), C(DIM));
+  } else {
+    pk_art(fb, pk_icon("lock"), MARGIN, P(3), D(2), C(DIM));
+    const char *bat = battery_icon(st);
+    if (bat) pk_art(fb, pk_icon(bat), W - MARGIN - side, P(3), D(2), C(PAPER));
+  }
+  clock_face(fb, st, now);
+  ntargets = 0;
+  pk_text(fb, "Arraste para cima", W / 2, ALT(P(228), P(318)), FONT(14_500), C(DIM), PK_CENTER);
+}
+
 typedef struct { const char *art, *label; screen_t opens; info_t info; } tile_t;
 static const tile_t TILES[2][4] = {
     {{"assistant", "Assistente", S_INFO, INFO_ASSISTANT}, {"notices", "Avisos", S_NOTICES, 0},
@@ -644,24 +676,86 @@ static const tile_t TILES[2][4] = {
 
 // Every app on one round page: the Assistant in the middle and the others in a circle around it, straight on black.
 // A finger on one shows a plate under it.
-static void round_app(pk_fb_t *fb, const tile_t *t, const pk_art_t *art, int cx, int top, int dot, int name_y,
-                      const pk_font_t *f) {
-  int w = P(92), h = name_y + P(12) - top, x = cx - w / 2, y = top - P(4);
-  if (is_pressed(x, y)) pk_notched(fb, x, y, w, h, C(GRAPHITE), 6);
-  pk_art(fb, art, cx - art->w * dot / 2, top, dot, C(PAPER));
-  pk_text(fb, t->label, cx, name_y, f, C(PAPER), PK_CENTER);
-  target(x, y, w, h, A_OPEN, (int)t->opens | (int)t->info << 8);
+// The apps of a round screen: a honeycomb that goes on in every direction, dragged with the finger. The 8 come back
+// around. The one in the middle is the largest and has its name; toward the edge they shrink and darken.
+#define APP_STEP P(114)  // between neighbors in a row
+#define APP_ROW P(106)   // between rows
+static struct {
+  int x, y;                // what is in the middle, px from the first app
+  bool dragging, settling;
+  int x0, y0;              // where the drag, or the settling, began
+  int tx, ty;              // where it settles
+  uint32_t t0;
+  int vx, vy, lx, ly;      // the finger's speed, px/s, and its last point
+  uint32_t lt;
+} apps;
+#define APPS_SETTLE_MS 350
+
+static int floor_div(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+
+static void apps_at(uint32_t now, int *x, int *y) {
+  *x = apps.x, *y = apps.y;
+  if (!apps.settling) return;
+  uint32_t t = now - apps.t0;
+  int left = t >= APPS_SETTLE_MS ? 0 : (int)(1000 - t * 1000 / APPS_SETTLE_MS);
+  left = left * left / 1000 * left / 1000;
+  *x = apps.tx - (apps.tx - apps.x0) * left / 1000, *y = apps.ty - (apps.ty - apps.y0) * left / 1000;
 }
 
-static void scr_apps_round(pk_fb_t *fb) {
-  int cx = W / 2, cy = H / 2;
-  round_app(fb, &TILES[0][0], &pk_logo, cx, cy - P(40), P(7), cy + P(46), FONT(15_600));
-  for (int i = 0; i < 7; i++) {
-    const tile_t *t = &TILES[(i + 1) / 4][(i + 1) % 4];
-    float a = (-90 + i * 360 / 7.0f) * 0.017453293f;
-    int x = cx + (int)lroundf(P(130) * cosf(a)), y = cy + (int)lroundf(P(126) * sinf(a));
-    round_app(fb, t, pk_app(t->art), x, y - P(35), D(3), y + P(33), FONT(13_600));
+// Lets go: on in the finger's direction and speed, and stops with an app in the middle.
+static void apps_settle(uint32_t now, int vx, int vy) {
+  apps_at(now, &apps.x, &apps.y);
+  int x = apps.x - vx * 18 / 100, y = apps.y - vy * 18 / 100;
+  int row = floor_div(y + APP_ROW / 2, APP_ROW), odd = (row & 1) * APP_STEP / 2;
+  apps.x0 = apps.x, apps.y0 = apps.y;
+  apps.tx = floor_div(x - odd + APP_STEP / 2, APP_STEP) * APP_STEP + odd, apps.ty = row * APP_ROW;
+  apps.dragging = false, apps.settling = true, apps.t0 = now;
+}
+
+static void apps_drag(int x, int y, uint32_t now) {
+  if (!apps.dragging) {
+    apps_at(now, &apps.x, &apps.y);
+    // The same picture comes back every 8 columns and 16 rows: the numbers stay small.
+    apps.x -= floor_div(apps.x, 8 * APP_STEP) * 8 * APP_STEP, apps.y -= floor_div(apps.y, 16 * APP_ROW) * 16 * APP_ROW;
+    apps.dragging = true, apps.settling = false, apps.x0 = apps.x + x, apps.y0 = apps.y + y;
+    apps.vx = apps.vy = 0, apps.lx = x, apps.ly = y, apps.lt = now;
   }
+  apps.x = apps.x0 - x, apps.y = apps.y0 - y;
+  int dt = (int)(now - apps.lt);
+  if (dt >= 20) {
+    apps.vx = (x - apps.lx) * 1000 / dt, apps.vy = (y - apps.ly) * 1000 / dt;
+    apps.lx = x, apps.ly = y, apps.lt = now;
+  }
+}
+
+static void scr_apps_round(pk_fb_t *fb, uint32_t now) {
+  int ax, ay, mid_y = H / 2 - P(12), edge = P(222);
+  apps_at(now, &ax, &ay);
+  const tile_t *middle = NULL;
+  pk_clip(fb, 0, 0, W, H - P(28));  // none under the mark: they fade out above it
+  int row0 = floor_div(ay + APP_ROW / 2, APP_ROW);
+  for (int row = row0 - 2; row <= row0 + 2; row++) {
+    int odd = (row & 1) * APP_STEP / 2, col0 = floor_div(ax - odd + APP_STEP / 2, APP_STEP);
+    for (int col = col0 - 2; col <= col0 + 2; col++) {
+      int x = W / 2 - ax + col * APP_STEP + odd, y = mid_y - ay + row * APP_ROW, dx = x - W / 2, dy = y - mid_y;
+      int far = (int)sqrtf((float)(dx * dx + dy * dy));
+      if (far > edge) continue;
+      const int i = ((col - (row - (row & 1)) / 2 + 3 * row) % 8 + 8) % 8;  // no app beside itself, and all 8 near
+      const tile_t *t = &TILES[i / 4][i % 4];
+      const pk_art_t *art = i ? pk_app(t->art) : &pk_logo;
+      int dot = i ? P(5) : P(6), half = P(38), scale = 256 - far * 130 / edge;
+      int fade = far < P(124) ? 256 : 256 - (far - P(124)) * 170 / (edge - P(124));
+      if (is_pressed(x - half, y - half)) fade = fade * 5 / 8;
+      pk_fb_t one = *fb;
+      pk_lens(&one, x, y, scale, fade);
+      pk_art(&one, art, W / 2 - art->w * dot / 2, H / 2 - art->h * dot / 2, dot, C(PAPER));
+      target(x - half, y - half, 2 * half, 2 * half, A_OPEN, (int)t->opens | (int)t->info << 8);
+      if (far < P(5)) middle = t;
+    }
+  }
+  pk_sink(fb, H - P(62), P(34));
+  pk_unclip(fb);
+  if (middle && !apps.dragging) pk_text(fb, middle->label, W / 2, mid_y + P(57), FONT(15_600), C(PAPER), PK_CENTER);
 }
 
 static void scr_apps(pk_fb_t *fb, const pk_ui_status_t *st, int p) {
@@ -707,6 +801,7 @@ static void scr_quick(pk_fb_t *fb, const pk_ui_status_t *st) {
              Q[i].on && !is_pressed(x, y) ? C(LEAD) : C(PAPER));
       pk_text(fb, Q[i].label, x + w / 2, y + h + P(17), FONT(14_600), C(PAPER), PK_CENTER);
       target(x, y, w, h + P(22), Q[i].act, Q[i].arg);
+      if (Q[i].on) bright();
     }
   }
   if (L.round) {
@@ -1412,6 +1507,9 @@ static bool run_power(const pk_ui_status_t *st, uint32_t now) {
   static pk_power_t applied;
   static bool told;
   bool relit = lit == PK_SCREEN_OFF && want != PK_SCREEN_OFF;
+  if (want == PK_SCREEN_OFF && lit != PK_SCREEN_OFF && screen != S_LOCK && !keep_lit(st) &&
+      depth < (int)(sizeof stack / sizeof stack[0]))
+    go(S_LOCK);  // what it shows when it lights again; news opens over it
   lit = want;
   if (!told || memcmp(&p, &applied, sizeof p)) {
     applied = p, told = true;
@@ -1462,7 +1560,7 @@ static void step_save(void) {
 // What the hold changed, saved once: when the finger leaves, or before that when something else takes the screen.
 static void hold_save(void) {
   if (hold.count) step_save();
-  hold.count = 0;
+  hold.count = 0, key.by = 0;
 }
 
 // A finger held on - or +: after a moment it repeats until the finger leaves or the end is reached. The timer goes by
@@ -1470,16 +1568,16 @@ static void hold_save(void) {
 // goes slower, to be read.
 #define HOLD_FIRST_MS 450
 static void hold_step(uint32_t now) {
-  if (!touch.down || touch.moved || pressed < 0 || targets[pressed].act != A_STEP || (int32_t)(now - hold.next) < 0)
-    return;
-  int by = targets[pressed].arg;
+  bool finger = touch.down && !touch.moved && pressed >= 0 && targets[pressed].act == A_STEP;
+  if ((!finger && !key.by) || (int32_t)(now - hold.next) < 0) return;
+  int by = key.by ? key.by : targets[pressed].arg;
   if (screen == S_TIMER) {
     int size = hold.count < 5 ? 1 : hold.count < 12 ? 5 : 10, m = tm_.minutes;
     by = by > 0 ? (m / size + 1) * size - m : (m - 1) / size * size - m;
   }
   step(by);
   if (screen != S_VOLUME && sounds_on) play(PK_SOUND_CLICK);  // Volume plays its own
-  touch.held = true, hold.count++;
+  touch.held = finger, hold.count++;
   hold.next = now + (screen == S_SCREEN_TIME || screen == S_AUTO_OFF ? 450 : screen == S_TIMER ? 150 : 200);
 }
 
@@ -1592,7 +1690,7 @@ static int edge_at(int x, int y) {
     int dx = x - W / 2, d = W * W / 4 - dx * dx;
     in = H / 2 - (d > 0 ? (int)sqrtf((float)d) : 0);
   }
-  return y < in + EDGE ? 1 : y >= H - in - EDGE ? 2 : 0;
+  return y < in + EDGE ? 1 : y >= H - in - EDGE ? 2 : x < EDGE + (L.round ? W / 2 - (int)sqrtf((float)(W * W / 4 - (y - H / 2) * (y - H / 2))) : 0) ? 3 : 0;
 }
 
 static bool vertical(slide_kind_t k) { return k == SL_QUICK || k == SL_CLOSE || k == SL_APPS; }
@@ -1610,22 +1708,22 @@ static int slide_along(int dx, int dy) {
 // timer for its button.
 static bool slide_start(int dx, int dy) {
   if (touch.held || (screen == S_MESSAGE && shown.ask) || (screen == S_TIMER && tm_.st == T_DONE)) return false;
-  bool anywhere = screen == S_PAGER || screen == S_QUICK;
+  bool anywhere = screen == S_PAGER || screen == S_QUICK || screen == S_LOCK;
   view_t here = {screen, page, scroll};
   view_t before = depth ? (view_t){stack[depth - 1], page, stack_scroll[depth - 1]} : (view_t){S_PAGER, page, 0};
   slide.still = here;
   if ((dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx)) {
-    if (dy > 0 && screen != S_QUICK && (touch.edge == 1 || anywhere))
+    if (dy > 0 && screen != S_QUICK && screen != S_LOCK && (touch.edge == 1 || anywhere))
       slide.kind = SL_QUICK, slide.moving = (view_t){S_QUICK, 0, 0};
-    else if (dy < 0 && screen == S_QUICK) slide.kind = SL_CLOSE, slide.still = before, slide.moving = here;
-    else if (dy < 0 && (touch.edge == 2 || anywhere) && !(screen == S_PAGER && page))
-      slide.kind = SL_APPS, slide.moving = (view_t){S_PAGER, 1, 0};
+    else if (dy < 0 && (screen == S_QUICK || screen == S_LOCK)) slide.kind = SL_CLOSE, slide.still = before, slide.moving = here;
+    else if (dy < 0 && (touch.edge == 2 || anywhere))  // from the apps, Home
+      slide.kind = SL_APPS, slide.moving = (view_t){S_PAGER, screen == S_PAGER && page ? 0 : 1, 0};
     else return false;
   } else if (screen == S_PAGER) {
     if (dx < 0 && page < PAGES - 1) slide.kind = SL_NEXT, slide.moving = (view_t){S_PAGER, page + 1, 0};
     else if (dx > 0 && page > 0) slide.kind = SL_PREV, slide.moving = (view_t){S_PAGER, page - 1, 0};
     else return false;
-  } else if (dx > 0 && screen != S_POWER) {
+  } else if (dx > 0 && screen != S_POWER && screen != S_LOCK) {
     slide.kind = SL_BACK, slide.still = before, slide.moving = here;
   } else {
     return false;
@@ -1641,7 +1739,7 @@ static void slide_end(uint32_t now) {
   bool done = slide.pos > SWIPE_MIN && slide.pos > slide.peak - P(24);
   if (done) switch (slide.kind) {
       case SL_QUICK: go(S_QUICK); break;
-      case SL_APPS: to_page(1); break;
+      case SL_APPS: to_page(slide.moving.page); break;
       case SL_NEXT: page++; break;
       case SL_PREV: page--; break;
       case SL_CLOSE:
@@ -1702,6 +1800,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   }
   if (down && !touch.down) {
     slide.on = false;  // a move still finishing jumps to its end: the finger is on the new screen
+    focus.keys = focus.first = focus.at.on = false;
     touch = (typeof(touch)){.down = true, .x0 = x, .y0 = y, .x = x, .y = y, .t0 = now, .scroll0 = scroll,
                               .edge = edge_at(x, y)};
     pressed = hit(x, y);
@@ -1713,11 +1812,13 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     int dx = x - touch.x0, dy = y - touch.y0;
     if (!touch.moved && (dx * dx + dy * dy > slop() * slop())) {
       touch.moved = true, pressed = -1;
-      if (!slide_start(dx, dy))
+      if (L.round && screen == S_PAGER && page && !touch.edge) apps_drag(touch.x0, touch.y0, now);
+      else if (!slide_start(dx, dy))
         touch.scrolling = (screen == S_SETTINGS || screen == S_WIFI || screen == S_MESSAGE) &&
                           (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
     }
     if (touch.scrolling) scroll = touch.scroll0 - dy;
+    if (apps.dragging) apps_drag(x, y, now);
     if (slide.on) {
       slide.pos = slide_along(dx, dy);
       if (slide.pos > slide.peak) slide.peak = slide.pos;
@@ -1726,7 +1827,9 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   }
   if (!touch.down) return;
   touch.down = false;
-  if (slide.on) {
+  if (apps.dragging) {
+    apps_settle(now, now - apps.lt > 80 ? 0 : apps.vx, now - apps.lt > 80 ? 0 : apps.vy);
+  } else if (slide.on) {
     slide_end(now);
   } else if (touch.held) {
     hold_save();  // the steps were done while it was held: this is not one more tap
@@ -1758,9 +1861,121 @@ void pk_ui_button(pk_button_t b, uint32_t now) {
     return;
   }
   if (b == PK_BTN_HOME) home();
-  else if (screen == S_PAGER && page == 0) put_out = true;  // nowhere left to go back to: the screen turns off
+  else if (screen == S_LOCK || (screen == S_PAGER && page == 0)) put_out = true;  // nowhere left to go back to: the screen turns off
   else if (screen == S_PAGER) to_page(0);
   else back();
+}
+
+// ---------------------------------------------------------------- the buttons that move through the screens
+
+static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI; }
+static bool a_level(void) {
+  return screen == S_BRIGHT || screen == S_VOLUME || screen == S_SCREEN_TIME || screen == S_AUTO_OFF;
+}
+static bool an_item(const target_t *t) { return t->act != A_NONE && t->act != A_BACK; }
+static int focused(void) {
+  for (int i = 0; focus.at.on && i < ntargets; i++)
+    if (an_item(&targets[i]) && targets[i].act == focus.at.act && targets[i].arg == focus.at.arg) return i;
+  return -1;
+}
+
+// On item i, or the first after it that is one; a list moves so that it is whole on the screen.
+static bool focus_from(int i) {
+  while (i < ntargets && !an_item(&targets[i])) i++;
+  if (i >= ntargets) return false;
+  const target_t *t = &targets[i];
+  focus.at = (item_t){true, t->act, t->arg}, focus.first = false;
+  int over = t->y + t->h - (LIST_FOOT - LIST_SINK);
+  if (in_list() && over > 0) scroll = scroll + over > scroll_max ? scroll_max : scroll + over;
+  return true;
+}
+
+static void focus_first(void) { focus.at.on = false, focus.first = true, focus.drawn = false, scroll = 0; }
+
+static void focus_next(void) {
+  if (screen == S_MESSAGE && scroll < scroll_max) {  // a long text is read before its buttons
+    scroll = scroll + P(60) > scroll_max ? scroll_max : scroll + P(60);
+    return;
+  }
+  if (focus_from(focused() + 1)) return;
+  if (screen != S_PAGER) focus_first();
+  else if (L.round) to_page(!page);
+  else to_page((page + 1) % PAGES), focus_first();
+}
+
+static void focus_act(uint32_t now) {
+  int i = focused(), only = -1, n = 0;
+  for (int k = 0; k < ntargets; k++)
+    if (an_item(&targets[k])) only = k, n++;
+  // A press does only what the person saw it was on: the first one shows it. Only a notice's OK needs no look.
+  if (i < 0 && n == 1 && screen == S_MESSAGE && !shown.ask) i = only;
+  if (i < 0) {
+    if (screen == S_PAGER && page == 0) to_page(1);
+    focus_first();
+    return;
+  }
+  target_t t = targets[i];
+  act(&t, now);
+  if (sounds_on && screen != S_VOLUME) play(PK_SOUND_CLICK);
+}
+
+void pk_ui_key(pk_key_t k, bool down, uint32_t now) {
+  if (key.down[k] == down) return;
+  key.down[k] = down;
+  if (!down) {
+    if (key.by) hold.count = 1, hold_save();  // saved once, at the end
+    if (key.done) return;
+    key.done = true;
+    if (screen == S_LOCK) back();
+    else if (k == PK_KEY_PLUS) focus_next();
+    else focus_act(now);
+    return;
+  }
+  bool was_off = lit == PK_SCREEN_OFF;
+  pk_ui_wake(now);
+  key.t0 = now, key.done = true, pressed = -1, slide.on = false;
+  if (find.on) return find_stop("button");
+  if (was_off) return;  // with the screen off a press only lights it
+  if (screen == S_TIMER && tm_.st == T_DONE) {
+    tm_.st = T_IDLE;  // any button silences the alarm
+    return;
+  }
+  focus.keys = true;
+  if (a_level()) {
+    int unit = screen == S_BRIGHT || screen == S_VOLUME ? 10 : 1;
+    key.by = k == PK_KEY_PLUS ? unit : -unit;
+    hold.next = now + HOLD_FIRST_MS, hold.count = 0;
+    step(key.by);
+    if (screen != S_VOLUME && sounds_on) play(PK_SOUND_CLICK);
+    return;
+  }
+  key.done = false;
+}
+
+// Held: PLUS opens Ajustes and BOOT the Assistant, from anywhere but an approval and the lock.
+static void key_held(uint32_t now) {
+  if (key.done || !(key.down[0] || key.down[1]) || now - key.t0 < 600) return;
+  key.done = true;
+  if (screen == S_LOCK || (screen == S_MESSAGE && shown.ask)) return;
+  screen_t to = key.down[PK_KEY_PLUS] ? S_SETTINGS : S_INFO;
+  if (screen == to && (to == S_SETTINGS || info == INFO_ASSISTANT)) return;
+  to_page(0);
+  if (to == S_INFO) info = INFO_ASSISTANT;
+  go(to);
+}
+
+// The border of the item the buttons are on: yellow, or white around what is yellow or red itself.
+static void draw_focus(pk_fb_t *fb) {
+  int i = focused(), g = P(3);
+  if (i < 0) return;
+  const target_t *t = &targets[i];
+  uint16_t c = t->bright ? C(PAPER) : C(YELLOW);
+  if (in_list()) pk_clip(fb, 0, LIST_Y - g, W, LIST_FOOT - LIST_Y + g);
+  pk_rect(fb, t->x + g, t->y - g, t->w - 2 * g, g, c), pk_rect(fb, t->x + g, t->y + t->h, t->w - 2 * g, g, c);
+  pk_rect(fb, t->x - g, t->y + g, g, t->h - 2 * g, c), pk_rect(fb, t->x + t->w, t->y + g, g, t->h - 2 * g, c);
+  pk_rect(fb, t->x, t->y, g, g, c), pk_rect(fb, t->x + t->w - g, t->y, g, g, c);
+  pk_rect(fb, t->x, t->y + t->h - g, g, g, c), pk_rect(fb, t->x + t->w - g, t->y + t->h - g, g, g, c);
+  pk_unclip(fb);
 }
 
 // ---------------------------------------------------------------- frame
@@ -1784,6 +1999,9 @@ static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 bool pk_ui_tick(uint32_t now) {
   run_clocks(now);
   hold_step(now);
+  key_held(now);
+  if (focus.first && focus.drawn && !focus_from(0)) focus.first = false;
+  if (apps.settling && now - apps.t0 >= APPS_SETTLE_MS) apps_at(now, &apps.x, &apps.y), apps.settling = false;
   if (slide.on && slide.settling && now - slide.t0 >= slide.ms) slide.on = false;
   const pk_ui_status_t *st = status_now();
   bool was_ringing = find.on;
@@ -1813,6 +2031,10 @@ bool pk_ui_tick(uint32_t now) {
   for (const char *p = st->cloud.why; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
   k = hash(k, wifi_on), k = hash(k, quiet);
+  k = hash(k, focus.at.on), k = hash(k, focus.at.act), k = hash(k, (uint32_t)focus.at.arg), k = hash(k, focus.first);
+  int ax, ay;
+  apps_at(now, &ax, &ay);
+  k = hash(k, (uint32_t)ax), k = hash(k, (uint32_t)ay), k = hash(k, apps.dragging);
   k = hash(k, slide.on ? (uint32_t)slide_pos(now) + 1 : 0);
   k = hash(k, (uint32_t)screen_s), k = hash(k, (uint32_t)off_s), k = hash(k, saver);
   k = hash(k, toast.text[0] && now < toast.until);
@@ -1832,10 +2054,10 @@ bool pk_ui_tick(uint32_t now) {
   return changed || relit;
 }
 
-// The mark at the bottom that says "drag me up": to the apps, or the quick access away. Everywhere the drag works but
-// on Home and the apps. A list ends above it (LIST_FOOT).
+// The mark at the bottom that says "drag me up": to the apps, from them to Home, or the quick access away. Everywhere
+// the drag works but on Home and the square apps, which have their page dots there. A list ends above it (LIST_FOOT).
 static void grip(pk_fb_t *fb) {
-  if (screen == S_PAGER || screen == S_FIND || (screen == S_MESSAGE && shown.ask) ||
+  if ((screen == S_PAGER && !(L.round && page)) || screen == S_FIND || (screen == S_MESSAGE && shown.ask) ||
       (screen == S_TIMER && tm_.st == T_DONE))
     return;
   int w = P(36), h = P(3), y = H - ALT(P(5), P(16));
@@ -1847,11 +2069,12 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   switch (screen) {
     case S_PAGER:
       if (page == 0) scr_home(fb, st, now);
-      else if (L.round) scr_apps_round(fb);
+      else if (L.round) scr_apps_round(fb, now);
       else scr_apps(fb, st, page - 1);
       if (!L.round || page == 0) page_dots(fb, PAGES, page, ALT(P(228), P(312)));
       break;
     case S_QUICK: scr_quick(fb, st); break;
+    case S_LOCK: scr_lock(fb, st, now); break;
     case S_SETTINGS: scr_settings(fb, st); break;
     case S_WIFI: scr_wifi(fb, st); break;
     case S_WIFI_NET: scr_wifi_net(fb, st); break;
@@ -1937,7 +2160,8 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
   fb->step = D(3);  // the corners' steps
   pk_window(fb, 0, 0, 0, 0, W, H);
   if (slide.on && !(slide.settling && now - slide.t0 >= slide.ms)) draw_slide(fb, st, now);
-  else draw_screen(fb, st, now);
+  else draw_screen(fb, st, now), draw_focus(fb);
+  focus.drawn = true;
   draw_toast(fb, now);
   pressed = -1;
   if (keep >= 0)
@@ -1956,7 +2180,7 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"cloud", S_CLOUD, 0, true},         {"update", S_UPDATE, 0, true},        {"screen-time", S_SCREEN_TIME, 0, true},
     {"auto-off", S_AUTO_OFF, 0, true},   {"quick", S_QUICK, 0, true},
     {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
-    {"message", S_MESSAGE, 0, false}};
+    {"message", S_MESSAGE, 0, false}, {"lock", S_LOCK, 0, false}};
 
 bool pk_ui_open(const char *name, uint32_t now) {
   pk_ui_wake(now);
@@ -1965,6 +2189,7 @@ bool pk_ui_open(const char *name, uint32_t now) {
       leaving(screen);
       slide.on = false;
       depth = 0, screen = SCREENS[i].s, page = SCREENS[i].page < PAGES ? SCREENS[i].page : PAGES - 1, scroll = 0, info = INFO_ASSISTANT;
+      focus.at.on = focus.first = false;
       entering(screen);
       return true;
     }

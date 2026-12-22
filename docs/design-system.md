@@ -143,7 +143,24 @@ Turning off by itself.
 - **A tap reaches past the drawing.** A finger beside or under a button, up to 24 px off (2.8 mm), presses it: at the
   corner of the glass that is where it lands. Above a button the reach is 6 px, for that is its text. A finger may roll
   12 px on a list, 18 on a button and 28 on − and +, and still tap.
-- **PWR goes back**, and on Home it turns the screen off. Any button lights it again, on the same screen.
+- **PWR goes back**, and on Home it turns the screen off.
+- **The lock** shows whenever the screen lights again: the time, the date and what is running. A tap there does nothing;
+  dragging up (or BOOT or PLUS on a board that has both) returns to where the person was. A notice or an approval opens
+  over it. PWR turns the screen off again.
+- **The apps of a round screen have no end.** They are a honeycomb dragged in any direction, and the 8 come back around.
+  The one in the middle is the largest and has its name; toward the edge they shrink and darken. Letting go carries on a
+  little and always stops with one in the middle. The bottom edge goes up to Home, the left edge back to it.
+- **Everything works without touching the glass** on a board with PLUS, BOOT and PWR. The item the buttons are on has a
+  yellow border (white around a yellow or red button); touching the screen hides it.
+
+  | Button | Press | Hold (0.6 s) | On a screen with − and + |
+  |---|---|---|---|
+  | PLUS | next item, then the next page | Ajustes | more; held, faster |
+  | BOOT | opens it | Assistente | less; held, faster |
+  | PWR | back | turns the gadget off (2.5 s) | saves and goes back |
+
+  A press does only what is highlighted: with nothing highlighted, the first one shows it. So a blind press never
+  answers an approval nor installs an update.
 - An approval that waits for an answer and a ringing timer stay: no gesture closes or covers them.
 - **Quick access:** Wi-Fi, Som (sound) and Economia (saving) are switches, yellow when on; Brilho, Volume and Ajustes
   open their screen. Square: tiles. Round: icons in a circle around the time and the battery. Som off silences

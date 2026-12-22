@@ -44,6 +44,8 @@ int board_battery(void);                            // 0..100, -1 when unknown
 bool board_charging(void);
 bool board_external_power(void);                    // a cable: charging or full
 bool board_boot_down(void);                         // BOOT pressed now
+extern const bool BOARD_KEYS;                       // it has PLUS too: PLUS and BOOT move through the screens (pk_ui_key)
+bool board_plus_down(void);                         // PLUS pressed now; false on a board without it
 pwr_event_t board_pwr(uint32_t now_ms, bool *busy); // `busy`: a press is going on (the loop watches closely)
 void board_sleep_pins(void);                        // what to hold and what wakes the chip while dozing
 void board_off(void);                               // turns the gadget off; returns never

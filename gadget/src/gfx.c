@@ -76,6 +76,11 @@ void pk_fill(pk_fb_t *fb, uint16_t color) {
   }
 }
 
+void pk_lens(pk_fb_t *fb, int x, int y, int scale, int fade) {
+  int ox = at_x(fb, x) - fb->w / 2, oy = at_y(fb, y) - fb->h / 2;
+  fb->ox = ox, fb->oy = oy, fb->scale = fb->scale * scale >> 8, fb->fade = fb->fade * fade >> 8;
+}
+
 void pk_sink(pk_fb_t *fb, int y, int h) {
   int y0 = at_y(fb, y), y1 = at_y(fb, y + h);
   for (int yy = y0 < fb->cy0 ? fb->cy0 : y0; yy < y1 && yy < fb->cy1; yy++) {

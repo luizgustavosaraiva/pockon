@@ -10,7 +10,8 @@ after the frame it caused is on the panel.
   drag <x1> <y1> <x2> <y2> [ms]   a finger moved (scrolls a list, swipes the Home pages)
   scroll up|down              a drag up or down the middle of the screen
   swipe left|right            a drag across the screen (the Home pages)
-  press home|back             the BOOT and PWR buttons' short press
+  press home|back             goes Home, or back (PWR's short press)
+  press plus|boot [ms]        the buttons that move through the screens; 600 ms or more is a hold
   state                       prints the screen shown, whether it is lit (on, dim or off) and the panel's size
   wait <ms>                   a pause
 

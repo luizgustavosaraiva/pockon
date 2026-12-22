@@ -264,13 +264,14 @@ static void set_volume(int pct) { volume = pct; }
 //   open <screen>             opens a screen by name ("OK open" or "ERR no screen <name>")
 //   tap <x> <y>               a short touch there
 //   drag <x1> <y1> <x2> <y2> [ms]   a finger moved from one point to another (scrolls, swipes pages); 300 ms by default
-//   press home|back           the BOOT and PWR buttons' short press
+//   press home|back           goes Home, or back (PWR's short press)
+//   press plus|boot [ms]      the two buttons that move through the screens; 60 ms by default, 600 or more is a hold
 //   state                     "STATE <screen> on|dim|off <width>x<height>"
 // Touch and buttons go through the same paths as the real ones: with the screen off the first one only lights it.
 // Each answer comes after the frame it caused is on the panel, so a "shot" right after shows it.
 #if POCKON_DEBUG
 typedef struct {
-  char op;  // o open, t tap or drag, p press, s state, h shot
+  char op;  // o open, t tap or drag, p press, k plus or boot, s state, h shot
   int x0, y0, x1, y1, ms;
   char name[24];
 } cmd_t;
@@ -343,10 +344,14 @@ static void run_command(char *line) {
     c.op = 't';
   } else if (!strcmp(word, "press") && (!strcmp(arg, "home") || !strcmp(arg, "back"))) {
     c.op = 'p', c.x0 = !strcmp(arg, "home") ? PK_BTN_HOME : PK_BTN_BACK;
+  } else if (!strcmp(word, "press") && (!strcmp(arg, "plus") || !strcmp(arg, "boot"))) {
+    c.op = 'k', c.x0 = !strcmp(arg, "plus") ? PK_KEY_PLUS : PK_KEY_BOOT, c.ms = 60;
+    sscanf(line, "press %*s %d", &c.ms);
+    if (c.ms < 30 || c.ms > 5000) c.ms = 60;
   } else if (!strcmp(word, "state")) {
     c.op = 's';
   } else {
-    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back, state\n", line);
+    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state\n", line);
     return;
   }
   if (xQueueSend(cmds, &c, 0) != pdTRUE) printf("ERR busy: wait for the last answer\n");
@@ -389,6 +394,12 @@ static const char *answer;  // printed after this pass's frame
 static bool debug_step(uint32_t now) {
   if (finger.on) {
     uint32_t t = now - finger.start;
+    if (finger.c.op == 'k') {
+      if (t <= (uint32_t)finger.c.ms) return false;
+      pk_ui_key((pk_key_t)finger.c.x0, false, now);
+      finger.on = false, answer = "OK press";
+      return true;
+    }
     if (t > (uint32_t)finger.c.ms) {
       pk_ui_touch(false, 0, 0, now);
       finger.on = false, answer = finger.c.x0 == finger.c.x1 && finger.c.y0 == finger.c.y1 ? "OK tap" : "OK drag";
@@ -411,6 +422,10 @@ static bool debug_step(uint32_t now) {
     case 'p':
       pk_ui_button((pk_button_t)c.x0, now), answer = "OK press";
       break;
+    case 'k':
+      finger.on = true, finger.c = c, finger.start = now;
+      pk_ui_key((pk_key_t)c.x0, true, now);
+      return false;
     case 's': {
       pk_screen_t l = pk_ui_screen_state();
       snprintf(out, sizeof out, "STATE %s %s %dx%d", pk_ui_screen_name(),
@@ -582,6 +597,14 @@ static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_bri
 
 // ---------------------------------------------------------------- main loop
 
+// A change is taken at once and the contact's bounce after it is not: a press moves the focus one item, not two.
+typedef struct { bool down; uint32_t since; } button_t;
+static bool button_changed(button_t *b, bool down, uint32_t now) {
+  if (down == b->down || now - b->since < 30) return false;
+  b->down = down, b->since = now;
+  return true;
+}
+
 void app_main(void) {
   board_early();
 
@@ -626,7 +649,7 @@ void app_main(void) {
          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
   uint32_t last_bat = 0;
-  bool boot_was = false;
+  button_t boot_btn = {0}, plus_btn = {0};
   uint32_t last_tick = 0;
   for (bool first = true;; first = false) {
     uint32_t now = now_ms();
@@ -648,13 +671,17 @@ void app_main(void) {
     pwr_event_t pwr = board_pwr(now, &pwr_busy);
     if (pwr == PWR_LONG) power_off();
     else if (pwr == PWR_SHORT) pk_ui_button(PK_BTN_BACK, now);
-    bool boot = board_boot_down();
-    if (boot && !boot_was) pk_ui_button(PK_BTN_HOME, now);
-    boot_was = boot;
+    // BOOT and PLUS move through the screens on a board that has both; alone, BOOT goes Home.
+    bool boot = board_boot_down(), plus = board_plus_down();
+    if (button_changed(&boot_btn, boot, now)) {
+      if (BOARD_KEYS) pk_ui_key(PK_KEY_BOOT, boot, now);
+      else if (boot) pk_ui_button(PK_BTN_HOME, now);
+    }
+    if (button_changed(&plus_btn, plus, now)) pk_ui_key(PK_KEY_PLUS, plus, now);
 
     if (now - last_bat >= 5000) board_battery_update(), last_bat = now;
     // Dark, the core is asked once a second (its clocks, news from the service); a button is seen within 50 ms.
-    bool tick = !screen_dark || now - last_tick >= 1000 || pwr_busy || pwr != PWR_NONE || boot || finger_down;
+    bool tick = !screen_dark || now - last_tick >= 1000 || pwr_busy || pwr != PWR_NONE || boot || plus || finger_down;
 #if POCKON_DEBUG
     tick = tick || finger.on || answer;  // a command is seen at once, dark or not
 #endif

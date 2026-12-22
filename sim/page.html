@@ -149,7 +149,13 @@ function button(b) {
   const el = document.createElement("button");
   el.className = "notch-sm";
   el.textContent = b.label;
-  el.title = b.role === "home" ? "Início" : "Voltar (segure 2,5 s para desligar)";
+  el.title = { home: "Início", back: "Voltar (segure 2,5 s para desligar)", plus: "Próximo item (segure: Ajustes)", boot: "Abre o item (segure: Assistente)" }[b.role];
+  if (b.role === "plus" || b.role === "boot") {
+    let held = false;
+    el.onpointerdown = () => { held = true; send({ t: "button", name: b.name, down: true }); };
+    el.onpointerup = el.onpointerleave = () => { if (held) held = false, send({ t: "button", name: b.name, down: false }); };
+    return el;
+  }
   el.onpointerdown = () => {
     if (b.role === "back") holdTimer = setTimeout(() => { holdTimer = null; send({ t: "power-off" }); }, 2500);
     else send({ t: "button", name: b.name });
@@ -169,10 +175,12 @@ let down = false;
 canvas.onpointerdown = (e) => { down = true; canvas.setPointerCapture(e.pointerId); send({ t: "touch", down: true, ...point(e) }); };
 canvas.onpointermove = (e) => { if (down) send({ t: "touch", down: true, ...point(e) }); };
 canvas.onpointerup = canvas.onpointercancel = (e) => { if (!down) return; down = false; send({ t: "touch", down: false, ...point(e) }); };
+const KEYS = { " ": "BOOT", Home: "BOOT", Tab: "PLUS" };
+document.addEventListener("keyup", (e) => { if (e.target.tagName !== "INPUT" && KEYS[e.key]) send({ t: "button", name: KEYS[e.key], down: false }); });
 document.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT") return;
+  if (e.target.tagName === "INPUT" || e.repeat) return;
   if (e.key === "Escape" || e.key === "Backspace") send({ t: "button", name: "PWR" });
-  if (e.key === "Home" || e.key === " ") send({ t: "button", name: "BOOT" });
+  if (KEYS[e.key] && e.target.tagName !== "BUTTON") e.preventDefault(), send({ t: "button", name: KEYS[e.key], down: true });
 });
 $("wifi").onchange = () => send({ t: "wifi", on: $("wifi").checked });
 $("battery").oninput = () => { $("batteryPct").textContent = `${$("battery").value}%`; send({ t: "battery", percent: +$("battery").value }); };

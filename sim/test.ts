@@ -392,7 +392,11 @@ await step("com a tela apagada, o primeiro toque só acende", async () => {
   await sim("/api/tap", SPOT.secondRow);  // on the Brilho row
   await until("acesa", state, (s) => s.screen === "on" && !s.doze, 5000);
   await Bun.sleep(100);
-  expect(Buffer.from(await screenshot()).equals(Buffer.from(before)), "o toque que acendeu também abriu uma tela");
+  expect((await state()).cloud.view === "lock", "o toque que acendeu também abriu uma tela");
+  await shot("lock");
+  await sim("/api/swipe", { x0: SPOT.middle.x, y0: SPOT.middle.y * 1.5, x1: SPOT.middle.x, y1: SPOT.middle.y * 0.5 });
+  await Bun.sleep(400);
+  expect(Buffer.from(await screenshot()).equals(Buffer.from(before)), "desbloquear não voltou para onde estava");
 });
 
 await step("com a tela apagada e o chip cochilando, encontrar chega na hora e acende a tela", async () => {
@@ -432,6 +436,24 @@ await step("Desligamento: só na bateria, depois do tempo escolhido sem uso", as
   for (let i = 0; i < 4; i++) await sim("/api/tap", SPOT.plus);  // back to Nunca
   await sim("/api/battery", { percent: 76, charging: true });
 });
+
+if (board === "waveshare-154")
+  await step("sem tocar na tela: PLUS passa, BOOT abre, PWR volta; segurar abre Ajustes e o Assistente", async () => {
+    const on = async (name: string) => { const s = await state(); expect(s.cloud.view === name, `tela ${s.cloud.view}, não ${name}`); };
+    await sim("/api/open", { screen: "home" });
+    await sim("/api/button", { name: "BOOT" });
+    await on("apps1");
+    await sim("/api/button", { name: "PLUS" });
+    await sim("/api/button", { name: "BOOT" });
+    await on("notices");
+    await sim("/api/button", { name: "PLUS", ms: 800 });
+    await on("settings");
+    await sim("/api/button", { name: "BOOT", ms: 800 });
+    await on("assistant");
+    await shot("keys");
+    await sim("/api/button", { name: "PWR" });
+    await on("home");
+  });
 
 await step("removido da conta, o gadget fica sem dono na hora", async () => {
   await sim("/api/button", { name: "BOOT" });

@@ -477,6 +477,11 @@ void pksim_button(int home) {
   pk_ui_button(home ? PK_BTN_HOME : PK_BTN_BACK, now_ms());
 }
 
+void pksim_key(int boot, int down) {
+  if ((down && wake_if_off()) || power != RUNNING) return;
+  pk_ui_key(boot ? PK_KEY_BOOT : PK_KEY_PLUS, down, now_ms());
+}
+
 void pksim_power_off(void) {
   if (power == RUNNING) power_off();
 }

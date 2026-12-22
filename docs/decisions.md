@@ -53,6 +53,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 42 | Edge gestures and quick access | As on a phone, on every board: up from the bottom edge goes to the apps, down from the top edge opens the quick access (Wi-Fi, sound, saving, brightness, volume, settings). No gesture closes an approval or a ringing timer. Sound off leaves the timer, the pomodoro and finding the gadget. See [Screens](design-system.md#screens). | 2026-12-21 |
 | 43 | Screens move in depth | The screen left shrinks and darkens to the back while the other follows the finger, on every board: it shows where one came from, and black on black needs no line. The screen is drawn on the second core, apart from Wi-Fi and TLS, whose handshakes froze it for 1.4 s. | 2026-12-21 |
 | 44 | MCP with a key per agent | Claude Code, Gemini CLI and others connect to `/mcp` with a key from the dashboard, which says whether it may ask for approvals and is limited in what it sends. Claude Code's own permissions reach the gadget by its HTTP hook, with nothing to install. Only a tap approves; what the gadget cannot show whole is decided on the computer. OAuth comes next. See [MCP](mcp.md). | 2026-12-21 |
+| 45 | A lock, endless apps and buttons alone | The screen lights on a lock, so a pocket presses nothing. The round screen's apps go on in every direction, as on a watch. A board with PLUS, BOOT and PWR works without touch, so one without a touch screen can come later; a button does only what is highlighted. See the [design system](design-system.md). | 2026-12-21 |
 
 ## Later
 

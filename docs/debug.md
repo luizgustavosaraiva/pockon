@@ -40,7 +40,8 @@ the command caused is on the panel, so a screenshot right after shows it.
 | `open <screen>` | Opens a screen by name: `home`, `apps1`, `apps2`, `settings`, `wifi`, `wifi-add`, `brightness`, `volume`, `screen-time`, `auto-off`, `cloud`, `update`, `about`, `power`, `stopwatch`, `timer`, `pomodoro`, `notices`, `assistant` | `OK open` or `ERR no screen <name>` |
 | `tap <x> <y>` | A short touch at that pixel (0 to 239) | `OK tap` |
 | `drag <x1> <y1> <x2> <y2> [ms]` | A finger moved from one point to another in `ms` (300 by default, 30 to 5000) | `OK drag` |
-| `press home` / `press back` | The BOOT and PWR buttons' short press | `OK press` |
+| `press home` / `press back` | Goes Home, or back (PWR's short press) | `OK press` |
+| `press plus [ms]` / `press boot [ms]` | The buttons that move through the screens; 600 ms or more is a hold | `OK press` |
 | `state` | Which screen is shown and whether it is lit | `STATE settings on 466x466` (`on`, `dim` or `off`) |
 
 Touches and buttons go the same way as real ones: with the screen off the first one only lights it, a touch stops the
