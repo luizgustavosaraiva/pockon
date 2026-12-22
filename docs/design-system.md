@@ -139,7 +139,7 @@ Turning off by itself.
   screens: the edge is soft. On letting go the move finishes by itself in up to 0.2 s; going back before letting go
   gives up. The screen changes only on letting go. A tap still opens at once, with no animation.
 - **The mark at the bottom** (36 × 3, gray) says "drag me up". It is on every screen where that works, and not on
-  Home, the apps, an approval or a ringing timer. A list fades out just above it, never under it.
+  Home, the square apps, an approval or a ringing timer. A list fades out just above it, never under it.
 - **A tap reaches past the drawing.** A finger beside or under a button, up to 24 px off (2.8 mm), presses it: at the
   corner of the glass that is where it lands. Above a button the reach is 6 px, for that is its text. A finger may roll
   12 px on a list, 18 on a button and 28 on − and +, and still tap.
@@ -198,7 +198,8 @@ What a round screen changes:
   blocks stay upright, on whole pixels.
 - **Minus and plus** stand beside the value, where the circle is widest.
 - **List rows** are as wide as the circle allows at their height, and the scrollbar is a short arc on the right.
-- **All the apps fit on one page**, in a circle around the Assistant: icons straight on black, no tiles.
+- **The apps are one page without an end**, a honeycomb with the Assistant in the middle: icons straight on black, no
+  tiles.
 - **AI limits stay as bars**, all of one width so they compare at a glance: rings side by side were hard to read.
 
 ![The screens on a round panel](../design/preview/board-round.png)

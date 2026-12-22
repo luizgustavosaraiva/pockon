@@ -142,7 +142,7 @@ Tela apaga e Desligamento.
   movimento termina sozinho em até 0,2 s; voltar o dedo antes de soltar desiste. A tela só muda ao soltar. Um toque
   ainda abre na hora, sem animação.
 - **O tracinho embaixo** (36 × 3, cinza) diz "me arraste para cima". Fica em toda tela em que isso funciona, e não
-  aparece no Início, nos apps, numa aprovação nem num timer tocando. Uma lista some aos poucos logo acima dele, nunca
+  aparece no Início, nos apps da quadrada, numa aprovação nem num timer tocando. Uma lista some aos poucos logo acima dele, nunca
   por baixo.
 - **O toque vai além do desenho.** Um dedo ao lado ou abaixo de um botão, até 24 px fora (2,8 mm), aperta o botão: no
   canto do vidro é ali que ele cai. Acima de um botão o alcance é de 6 px, pois ali está o texto dele. O dedo pode rolar
@@ -203,7 +203,7 @@ O que muda na tela redonda:
 - **Menos e mais** ficam ao lado do valor, onde o círculo é mais largo.
 - **As linhas de lista** têm a largura que o círculo permite na altura delas, e a barra de rolagem é um arco curto à
   direita.
-- **Todos os apps cabem numa página**, em círculo em volta do Assistente: ícones direto no preto, sem blocos.
+- **Os apps são uma página sem fim**, uma colmeia com o Assistente no meio: ícones direto no preto, sem blocos.
 - **Os limites de IA continuam em barras**, todas da mesma largura para comparar de relance: anéis lado a lado eram
   difíceis de ler.
 
