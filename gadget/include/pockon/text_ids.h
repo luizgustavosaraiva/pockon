@@ -264,6 +264,30 @@ typedef enum {
   TX_TOAST_SOUND_ON,  // Sound on
   TX_TOAST_QUIET,  // Only timers ring
   TX_TOAST_FORGOTTEN,  // Network forgotten
+  TX_SETTINGS_PLUGINS,  // Plugins
+  TX_PLUGINS_TITLE,  // PLUGINS
+  TX_PLUGINS_NONE,  // No plugins
+  TX_PLUGINS_NONE_HELP,  // A plugin gives the Pockon something new to do. Install one with a USB cable.
+  TX_PLUGINS_ON,  // On
+  TX_PLUGINS_OFF,  // Off
+  TX_PLUGINS_FAILED,  // Failed
+  TX_PLUGIN_TITLE,  // PLUGIN
+  TX_PLUGIN_IS_ON,  // On. It is with the apps.
+  TX_PLUGIN_IS_OFF,  // Off. What it saved is still here.
+  TX_PLUGIN_SLOW,  // On, but it is slowing the screen down.
+  TX_PLUGIN_HUNG,  // It froze and was turned off. Turn it on again or install another version.
+  TX_PLUGIN_BROKE,  // It broke and was turned off. Turn it on again or install another version.
+  TX_PLUGIN_OLD,  // Made for an older Pockon. Install its new version.
+  TX_PLUGIN_NEW,  // Needs a newer Pockon. See Update, in Settings.
+  TX_PLUGIN_CHIP,  // Made for another gadget. Install the one for this Pockon.
+  TX_PLUGIN_DAMAGED,  // The file is damaged. Install it again.
+  TX_PLUGIN_NO_MEMORY,  // Not enough memory. Turn another plugin off.
+  TX_PLUGIN_REFUSED,  // It could not start. Install another version.
+  TX_PLUGIN_TURN_ON,  // Turn on
+  TX_PLUGIN_TURN_OFF,  // Turn off
+  TX_PLUGIN_REMOVE,  // Remove
+  TX_PLUGIN_REMOVE_TITLE,  // REMOVE?
+  TX_PLUGIN_REMOVE_HELP,  // What it saved goes too.
 #ifdef PK_SIM_TEXTS  // only the simulator says these
   TX_SIM_WIFI_OFF,  // The simulator's Wi-Fi is off on the page. Turn it on to connect.
   TX_SIM_NO_AP,  // No network of its own here

@@ -8,7 +8,7 @@ Run: python3 design/round.py. Output in design/out/round/, design/export/round/ 
 import math, pathlib, shutil, subprocess
 
 import icons, pixfont
-from build import (APPS, APP_STYLES, C, EXPORT, OUT, PREVIEW, REPLY, app_art, app_tile, back_mark, bars, big_time, button, card,
+from build import (APPS, APP_STYLES, C, DICE, EXPORT, OUT, PREVIEW, REPLY, app_art, app_tile, back_mark, bars, big_time, button, card, die,
                    honeycomb, language_row, page_dots, qr, qr_modules,
                    ring, row, scrollbar, segments, title_bar, toast)
 from draw import Svg
@@ -408,6 +408,65 @@ def scr_talk_setup():
     return s
 
 
+def scr_plugins():
+    return rows_list("PLUGINS", [dict(label="Dado", icon="plugin", value="Ligado"),
+                                 dict(label="Clima", icon="plugin", value="Desligado"),
+                                 dict(label="Ônibus", icon="plugin", value="Falhou", value_color=C["orange"])], 0, 3)
+
+
+def scr_plugins_none():
+    s = screen()
+    title_bar(s, "PLUGINS")
+    art(s, "plugin", p(90), D(6), C["yellow"])
+    mid(s, "Nenhum plugin", p(178), 22, C["paper"], 650)
+    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "cabo USB."]):
+        mid(s, line, p(208) + i * p(22), 16, C["silver"])
+    return s
+
+
+def plugin_head(s, name, version, lines, color=C["silver"]):
+    title_bar(s, "PLUGIN")
+    d = D(4)
+    s.pixels(DICE, L.cx - 8 * d, p(74), d)
+    mid(s, name, p(166), 22, C["paper"], 650)
+    mid(s, version, p(187), 15, C["silver"])
+    for i, line in enumerate(lines):
+        mid(s, line, p(212) + i * p(20), 15, color)
+
+
+def scr_plugin():
+    s = screen()
+    plugin_head(s, "Dado", "1.0.0", ["Ligado. Está nos apps."])
+    pair(s, "Remover", "Desligar", "secondary")
+    return s
+
+
+def scr_plugin_failed():
+    s = screen()
+    plugin_head(s, "Dado", "1.0.0", ["Travou e foi desligado. Ligue de", "novo ou instale outra versão."], C["orange"])
+    pair(s, "Remover", "Ligar")
+    return s
+
+
+def scr_plugin_remove():
+    s = screen()
+    title_bar(s, "REMOVER?", back=False)
+    art(s, "trash", p(84), D(6), C["red"])
+    mid(s, "Dado", p(178), 22, C["paper"], 650)
+    mid(s, "O que ele guardou também sai.", p(206), 16, C["silver"])
+    pair(s, "Cancelar", "Remover", "danger")
+    return s
+
+
+def scr_plugin_app():
+    s = screen()
+    title_bar(s, "DADO")
+    side = p(144)
+    die(s, L.cx - side // 9 * 9 // 2, p(92), side, 5)
+    one(s, "Jogar", w=p(190))
+    return s
+
+
 def scr_power():
     s = screen()
     title_bar(s, "DESLIGAR?", back=False)
@@ -447,6 +506,8 @@ SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("02b-apps-grid", scr_a
            ("10-notice", scr_notice), ("11-approval", scr_approval), ("12-listening", scr_listening),
            ("12a-talk", scr_talk), ("12b-talk-cancel", scr_talk_cancel), ("12c-thinking", scr_thinking), ("12d-reply", scr_reply),
            ("12e-talk-failed", scr_talk_failed), ("12f-talk-setup", scr_talk_setup),
+           ("21-plugins", scr_plugins), ("21a-plugins-none", scr_plugins_none), ("21b-plugin", scr_plugin),
+           ("21c-plugin-failed", scr_plugin_failed), ("21d-plugin-remove", scr_plugin_remove), ("21e-plugin-app", scr_plugin_app),
            ("13-power", scr_power), ("14-toast", scr_toast), ("15-update-found", scr_update_found),
            ("16-updating", scr_updating), ("17-limits", scr_limits), ("18-screen-time", scr_screen_time),
            ("19-auto-off", scr_auto_off), ("20-language", scr_language), ("20b-first-start", scr_first_start),

@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "pockon/plugins.h"
+
 static pk_panel_t L;  // the board's screen
 #define W L.w
 #define H L.h
@@ -35,9 +37,11 @@ typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
   S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF, S_MESSAGE,
   S_QUICK, S_LOCK, S_LANGUAGE, S_APP_STYLE, S_TALK,
+  S_PLUGINS, S_PLUGIN, S_PLUGIN_REMOVE, S_PLUGIN_APP,
 } screen_t;
 
-typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE } action_t;
+typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE,
+               A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -58,6 +62,9 @@ static const pk_ui_status_t *status_now(void) {
 
 static screen_t screen = S_PAGER, stack[8];
 static int stack_scroll[8];  // where each list under this screen was
+// The plugin that S_PLUGIN, S_PLUGIN_REMOVE and S_PLUGIN_APP are about, and which of its own screens S_PLUGIN_APP shows.
+typedef struct { uint8_t i; uint16_t screen; } plug_t;
+static plug_t plug, stack_plug[8];
 
 // The item the buttons are on, by what it does (its place changes with the scroll). `first`: the first one of the
 // screen, once it is drawn. Shown only to who uses the buttons: a touch hides it.
@@ -104,7 +111,7 @@ static int scroll, scroll_max;  // Settings list offset, px
 
 // A drag from one screen to another: both are drawn, joined where the finger is, and on letting go the move finishes
 // by itself (or goes back). The screen changes on letting go; what is left is only the picture.
-typedef struct { screen_t screen; int page, scroll; } view_t;
+typedef struct { screen_t screen; int page, scroll; plug_t plug; } view_t;
 typedef enum {
   SL_QUICK,  // the quick access comes down over the screen
   SL_CLOSE,  // the quick access goes up, off the screen it was opened on
@@ -121,7 +128,7 @@ static struct {
   uint32_t t0, ms;
 } slide;
 
-static struct { pk_tx_t text; const char *icon; uint32_t until; } toast;
+static struct { pk_tx_t text; const char *icon; uint32_t until; char words[48]; } toast;  // `words`: a plugin's, not in `text`
 
 static struct { bool running; uint32_t start, acc, lap_start, last_lap; int laps; } sw;
 typedef enum { T_IDLE, T_RUNNING, T_PAUSED, T_DONE } tstate_t;
@@ -167,12 +174,14 @@ static void entering(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(true);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(true);
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(true);
+  if (s == S_PLUGIN_APP) pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_OPEN, .screen = plug.screen});
 }
 
 static void leaving(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(false);
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(false);
+  if (s == S_PLUGIN_APP) pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_CLOSE, .screen = plug.screen});
   if (s == S_TALK) {
     if (host && host->talk_stop) host->talk_stop();
     talk = (typeof(talk)){0};
@@ -188,13 +197,19 @@ static void end_adding(void) {
 
 static void hold_save(void);
 
-static void go(screen_t s) {
+static void go_plug(screen_t s, plug_t p) {
   hold_save();
   slide.on = false;
-  if (depth < (int)(sizeof stack / sizeof stack[0])) stack_scroll[depth] = scroll, stack_item[depth] = focus.at, stack[depth++] = screen;
+  if (depth < (int)(sizeof stack / sizeof stack[0])) stack_scroll[depth] = scroll, stack_item[depth] = focus.at, stack_plug[depth] = plug, stack[depth++] = screen;
   focus.at.on = false, focus.first = focus.keys && s != S_MESSAGE, focus.drawn = false;
-  screen = s, scroll = 0, pressed = -1;
+  screen = s, plug = p, scroll = 0, pressed = -1;
   entering(s);
+}
+static void go(screen_t s) { go_plug(s, plug); }
+
+// Leaves every screen, the ones underneath too.
+static void leave_all(void) {
+  for (leaving(screen); depth; depth--) plug = stack_plug[depth - 1], leaving(stack[depth - 1]);
 }
 
 // Leaving a notice marks it seen; an approval stays until the person picks an option (or it ends elsewhere).
@@ -211,7 +226,10 @@ static void back(void) {
   pressed = -1, slide.on = false;
   if (message_holds()) return;
   focus.first = false;
-  if (depth) leaving(screen), screen = stack[--depth], scroll = stack_scroll[depth], focus.at = stack_item[depth];
+  if (depth) {
+    leaving(screen);
+    screen = stack[--depth], scroll = stack_scroll[depth], focus.at = stack_item[depth], plug = stack_plug[depth];
+  }
   else if (screen != S_PAGER) leaving(screen), screen = S_PAGER;
   else if (page) page = 0, scroll = 0;
 }
@@ -221,7 +239,7 @@ static void to_page(int p) {
   hold_save();
   slide.on = false;
   if (message_holds()) return;
-  for (leaving(screen); depth; depth--) leaving(stack[depth - 1]);
+  leave_all();
   screen = S_PAGER, page = p, scroll = 0, pressed = -1;
   focus.at.on = false, focus.first = false;
 }
@@ -229,7 +247,7 @@ static void to_page(int p) {
 static void home(void) { to_page(0); }
 
 static void show_toast(pk_tx_t text, const char *icon, uint32_t now) {
-  toast.text = text, toast.icon = icon, toast.until = now + 2500;
+  toast.words[0] = 0, toast.text = text, toast.icon = icon, toast.until = now + 2500;
 }
 
 // ---------------------------------------------------------------- time keeping of the apps
@@ -459,6 +477,10 @@ static void row_at(pk_fb_t *fb, int x0, int y, int w, const char *label, uint16_
                    uint16_t icon_color, const char *value, uint16_t value_color, bool chevron, action_t act, int arg) {
   int x = row_plate(fb, x0, y, w, icon, icon_color), right = x0 + w - P(12), side = ICON * D(2);
   if (w < P(190)) chevron = false;  // a short row keeps the room for its name
+  if (chevron && value) {  // the chevron gives its room to a value that is whole only without it
+    int left = right - x - pk_text_width(label, FONT(17_600)) - P(12) - pk_text_width(value, FONT(15_500));
+    if (left >= 0 && left + P(6) < side + P(6)) chevron = false;
+  }
   if (chevron) pk_art(fb, pk_icon("next"), right - side, y + (ROW_H - side) / 2, D(2), C(DIM)), right -= side + P(6);
   // The label keeps its words; the value takes what is left, cut with "…" when it is longer.
   char lb[64], vb[64];
@@ -712,9 +734,27 @@ static const tile_t TILES[] = {
     {"pomodoro", TX_APP_POMODORO, S_POMODORO, 0},            {"stopwatch", TX_APP_STOPWATCH, S_STOPWATCH, 0},
     {"timer", TX_APP_TIMER, S_TIMER, 0},                     {"alarm", TX_APP_ALARM, S_INFO, INFO_ALARM},
     {"reminders", TX_APP_REMINDERS, S_INFO, INFO_REMINDERS}, {"settings", TX_APP_SETTINGS, S_SETTINGS, 0}};
-#define NAPPS (int)(sizeof TILES / sizeof TILES[0])
-#define OPENS(t) ((int)(t)->opens | (int)(t)->info << 8)
-static const pk_art_t *tile_art(const tile_t *t) { return t == TILES ? &pk_logo : pk_app(t->art); }
+#define NTILES (int)(sizeof TILES / sizeof TILES[0])
+
+// The apps the person sees: the core's, the plugins that are on, and Settings, always the last.
+typedef struct { const pk_art_t *art; const char *label; action_t act; int arg; } app_t;
+static int napps(void) {
+  int n = NTILES;
+  pk_plugin_info_t p;
+  for (int i = 0; pk_plugins_get(i, &p); i++) n += p.state == PK_PLUGIN_ON;
+  return n;
+}
+static app_t app_at(int i) {
+  if (i >= NTILES - 1) {
+    int left = i - (NTILES - 1);
+    pk_plugin_info_t p;
+    for (int k = 0; pk_plugins_get(k, &p); k++)
+      if (p.state == PK_PLUGIN_ON && !left--) return (app_t){p.icon, p.name, A_PLUGIN_APP, k};
+    i = NTILES - 1;
+  }
+  const tile_t *t = &TILES[i];
+  return (app_t){i ? pk_app(t->art) : &pk_logo, pk_t(t->label), A_OPEN, (int)t->opens | (int)t->info << 8};
+}
 
 // Endless: a honeycomb that goes on in every direction, dragged with the finger. The apps come back around. The one in
 // the middle is the largest and has its name; toward the edge they shrink and darken.
@@ -739,7 +779,7 @@ static void apps_cell(int x, int y, int *row, int *col) {
   *row = floor_div(y + APP_ROW / 2, APP_ROW);
   *col = floor_div(x - ODD(*row) + APP_STEP / 2, APP_STEP);
 }
-static int app_there(int row, int col) { return ((col - (row - (row & 1)) / 2 + 3 * row) % NAPPS + NAPPS) % NAPPS; }
+static int app_there(int row, int col, int n) { return ((col - (row - (row & 1)) / 2 + 3 * row) % n + n) % n; }
 
 static void apps_at(uint32_t now, int *x, int *y) {
   *x = apps.x, *y = apps.y;
@@ -763,8 +803,9 @@ static void apps_settle(uint32_t now, int vx, int vy) {
 static void apps_drag(int x, int y, uint32_t now) {
   if (!apps.dragging) {
     apps_at(now, &apps.x, &apps.y);
-    // The same picture comes back every 8 columns and 16 rows: the numbers stay small.
-    apps.x -= floor_div(apps.x, 8 * APP_STEP) * 8 * APP_STEP, apps.y -= floor_div(apps.y, 16 * APP_ROW) * 16 * APP_ROW;
+    // The same picture comes back every n columns and 2 n rows: the numbers stay small.
+    int across = napps() * APP_STEP, down = 2 * napps() * APP_ROW;
+    apps.x -= floor_div(apps.x, across) * across, apps.y -= floor_div(apps.y, down) * down;
     apps.dragging = true, apps.settling = false, apps.x0 = apps.x + x, apps.y0 = apps.y + y;
     apps.vx = apps.vy = 0, apps.lx = x, apps.ly = y, apps.lt = now;
   }
@@ -781,7 +822,7 @@ static bool apps_next(uint32_t now) {
   int row, col;
   apps_at(now, &apps.x, &apps.y);
   apps_cell(apps.settling ? apps.tx : apps.x, apps.settling ? apps.ty : apps.y, &row, &col);
-  if (app_there(row, col) == NAPPS - 1) {  // the next time they start again from the first
+  if (app_there(row, col, napps()) == napps() - 1) {  // the next time they start again from the first
     apps.x = apps.y = 0, apps.settling = false;
     return false;
   }
@@ -791,16 +832,17 @@ static bool apps_next(uint32_t now) {
 }
 
 // The app in the middle, or on its way there.
-static const tile_t *apps_middle(void) {
+static app_t apps_middle(void) {
   int row, col;
   apps_cell(apps.settling ? apps.tx : apps.x, apps.settling ? apps.ty : apps.y, &row, &col);
-  return &TILES[app_there(row, col)];
+  return app_at(app_there(row, col, napps()));
 }
 
 static void scr_apps_endless(pk_fb_t *fb, uint32_t now) {
   int ax, ay, row0, col0, mid_y = H / 2 - ALT(P(8), P(12)), edge = ALT(P(170), P(222)), near = ALT(P(88), P(124));
   apps_at(now, &ax, &ay);
-  const tile_t *middle = NULL;
+  int n = napps();
+  app_t middle = {0};
   pk_clip(fb, 0, 0, W, H - ALT(P(12), P(28)));  // none under the mark: they fade out above it
   apps_cell(ax, ay, &row0, &col0);
   for (int row = row0 - 2; row <= row0 + 2; row++) {
@@ -809,22 +851,22 @@ static void scr_apps_endless(pk_fb_t *fb, uint32_t now) {
       int x = W / 2 - ax + col * APP_STEP + ODD(row), y = mid_y - ay + row * APP_ROW, dx = x - W / 2, dy = y - mid_y;
       int far = (int)sqrtf((float)(dx * dx + dy * dy));
       if (far > edge) continue;
-      const tile_t *t = &TILES[app_there(row, col)];
-      const pk_art_t *art = tile_art(t);
-      int dot = t == TILES ? ALT(D(4), P(6)) : ALT(D(3), P(5)), half = ALT(P(31), P(38)), scale = 256 - far * 130 / edge;
+      app_t t = app_at(app_there(row, col, n));
+      const pk_art_t *art = t.art;
+      int dot = art == &pk_logo ? ALT(D(4), P(6)) : ALT(D(3), P(5)), half = ALT(P(31), P(38)), scale = 256 - far * 130 / edge;
       int fade = far < near ? 256 : 256 - (far - near) * 170 / (edge - near);
       if (is_pressed(x - half, y - half)) fade = fade * 5 / 8;
       pk_fb_t one = *fb;
       pk_lens(&one, x, y, scale, fade);
       pk_art(&one, art, W / 2 - art->w * dot / 2, H / 2 - art->h * dot / 2, dot, C(PAPER));
-      target(x - half, y - half, 2 * half, 2 * half, A_OPEN, OPENS(t));
+      target(x - half, y - half, 2 * half, 2 * half, t.act, t.arg);
       if (far < P(5)) middle = t;
     }
   }
   pk_sink(fb, H - ALT(P(30), P(62)), ALT(P(18), P(34)));
   pk_unclip(fb);
-  if (middle && !apps.dragging)
-    pk_text(fb, pk_t(middle->label), W / 2, mid_y + ALT(P(47), P(57)), ALT(FONT(14_600), FONT(15_600)), C(PAPER), PK_CENTER);
+  if (middle.art && !apps.dragging)
+    pk_text(fb, middle.label, W / 2, mid_y + ALT(P(47), P(57)), ALT(FONT(14_600), FONT(15_600)), C(PAPER), PK_CENTER);
 }
 
 static void list_begin(pk_fb_t *fb, int content);
@@ -835,12 +877,12 @@ static void list_end(pk_fb_t *fb, int content, const char *title);
 #define TILE_H P(92)
 #define TILE_STEP P(98)
 static void scr_apps_grid(pk_fb_t *fb) {
-  int rows = (NAPPS + 1) / 2, content = rows * TILE_STEP - (TILE_STEP - TILE_H) + LIST_END;
+  int n = napps(), rows = (n + 1) / 2, content = rows * TILE_STEP - (TILE_STEP - TILE_H) + LIST_END;
   list_begin(fb, content);
   int gap = ALT(GAP, P(6)), tw = ALT((W - 2 * MARGIN - GAP) / 2, P(136));
-  for (int i = 0; i < NAPPS; i++) {
-    const tile_t *t = &TILES[i];
-    const pk_art_t *art = tile_art(t);
+  for (int i = 0; i < n; i++) {
+    app_t t = app_at(i);
+    const pk_art_t *art = t.art;
     int y = LIST_Y + i / 2 * TILE_STEP - scroll, x = W / 2 + (i % 2 ? gap / 2 : -gap / 2 - tw), scale = 256;
     if (y > H || y + TILE_H < LIST_Y) continue;
     pk_fb_t one = *fb;
@@ -854,28 +896,31 @@ static void scr_apps_grid(pk_fb_t *fb) {
       if (scale < 256) pk_lens(&one, W / 2, cy, scale, scale), y = (H - TILE_H) / 2;  // drawn in the middle, seen there
     }
     pk_notched(&one, x, y, tw, TILE_H, is_pressed(tx, ty) ? C(RAISED) : C(GRAPHITE), 6);
-    int dot = t == TILES ? D(4) : D(3);
-    pk_art(&one, art, x + (tw - art->w * dot) / 2, y + (t == TILES ? P(8) : P(10)), dot, C(PAPER));
-    pk_text(&one, pk_t(t->label), x + tw / 2, y + TILE_H - P(10), FONT(14_600), C(PAPER), PK_CENTER);
-    target(tx, ty, w, h, A_OPEN, OPENS(t));
+    int dot = art == &pk_logo ? D(4) : D(3);
+    pk_art(&one, art, x + (tw - art->w * dot) / 2, y + (art == &pk_logo ? P(8) : P(10)), dot, C(PAPER));
+    char lb[40];
+    pk_text(&one, fit(lb, sizeof lb, t.label, FONT(14_600), tw - P(8)), x + tw / 2, y + TILE_H - P(10), FONT(14_600), C(PAPER), PK_CENTER);
+    target(tx, ty, w, h, t.act, t.arg);
   }
   list_end(fb, content, T(APPS_TITLE));
 }
 
 static void scr_apps_list(pk_fb_t *fb) {
-  int content = NAPPS * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
+  int n = napps(), content = n * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
   list_begin(fb, content);
-  for (int i = 0; i < NAPPS; i++) {
-    const tile_t *t = &TILES[i];
-    const pk_art_t *art = tile_art(t);
-    int x, w, y = LIST_Y + i * ROW_STEP - scroll, dot = t == TILES ? ALT(D(4), D(3)) : ALT(D(3), D(2));
+  for (int i = 0; i < n; i++) {
+    app_t t = app_at(i);
+    const pk_art_t *art = t.art;
+    int x, w, y = LIST_Y + i * ROW_STEP - scroll, dot = art == &pk_logo ? ALT(D(4), D(3)) : ALT(D(3), D(2));
     if (y > H || y + ROW_H < LIST_Y) continue;
     pk_span(&L, y, y + ROW_H, ALT(0, P(8)), &x, &w);
     if (w < P(120)) continue;  // the circle is too narrow there for a name
     pk_notched(fb, x, y, w, ROW_H, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
     pk_art(fb, art, x + ALT(P(34), P(30)) - art->w * dot / 2, y + (ROW_H - art->h * dot) / 2, dot, C(PAPER));
-    pk_text(fb, pk_t(t->label), x + ALT(P(68), P(58)), y + ROW_H / 2 + P(6), ALT(FONT(17_600), FONT(15_600)), C(PAPER), PK_LEFT);
-    target(x, y, w, ROW_H, A_OPEN, OPENS(t));
+    const pk_font_t *f = ALT(FONT(17_600), FONT(15_600));
+    char lb[40];
+    pk_text(fb, fit(lb, sizeof lb, t.label, f, w - ALT(P(68), P(58)) - P(12)), x + ALT(P(68), P(58)), y + ROW_H / 2 + P(6), f, C(PAPER), PK_LEFT);
+    target(x, y, w, ROW_H, t.act, t.arg);
   }
   list_end(fb, content, T(APPS_TITLE));
 }
@@ -947,6 +992,7 @@ static const srow_t SETTINGS[] = {{TX_SETTINGS_WIFI, "wifi", S_WIFI, A_NONE},
                                   {TX_SETTINGS_AUTO_OFF, "timer", S_AUTO_OFF, A_NONE},
                                   {TX_SETTINGS_DASHBOARD, "cloud", S_CLOUD, A_NONE},
                                   {TX_SETTINGS_UPDATE, "update", S_UPDATE, A_NONE},
+                                  {TX_SETTINGS_PLUGINS, "plugin", S_PLUGINS, A_NONE},
                                   {TX_SETTINGS_ABOUT, "info", S_ABOUT, A_NONE},
                                   {TX_SETTINGS_POWER_OFF, "power", S_POWER, A_NONE}};
 #define NSETTINGS (int)(sizeof SETTINGS / sizeof SETTINGS[0])
@@ -983,6 +1029,7 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
     else if (SETTINGS[i].opens == S_BRIGHT) snprintf(v, sizeof v, "%d%%", brightness), value = v;
     else if (SETTINGS[i].opens == S_VOLUME) snprintf(v, sizeof v, "%d%%", volume), value = v;
     else if (SETTINGS[i].opens == S_ABOUT) value = st->version;
+    else if (SETTINGS[i].opens == S_PLUGINS) value = pk_plugins_count() ? pk_num(v, pk_plugins_count()) : NULL;
     else if (SETTINGS[i].opens == S_CLOUD) {
       pk_cloud_state_t c = st->cloud.state;
       value = c == PK_CLOUD_PAIRED ? T(VALUE_LINKED) : c == PK_CLOUD_UNPAIRED ? T(VALUE_NOT_LINKED)
@@ -1785,12 +1832,176 @@ static void talk_release(bool send) {
 }
 
 static void draw_toast(pk_fb_t *fb, uint32_t now) {
-  if (!toast.text || now >= toast.until) return;
+  if ((!toast.text && !toast.words[0]) || now >= toast.until) return;
   int x, w, y = ALT(P(176), P(212)), h = P(52), side = ICON * D(3);
   pk_span(&L, y, y + h, 0, &x, &w);
   pk_notched(fb, x, y, w, h, C(RAISED), 6);
   pk_art(fb, pk_icon(toast.icon ? toast.icon : "check"), x + P(12), y + (h - side) / 2, D(3), C(YELLOW));
-  pk_text(fb, pk_t(toast.text), x + P(24) + side, y + P(32), FONT(16_600), C(PAPER), PK_LEFT);
+  char buf[52];
+  const char *words = toast.words[0] ? fit(buf, sizeof buf, toast.words, FONT(16_600), w - P(36) - side) : pk_t(toast.text);
+  pk_text(fb, words, x + P(24) + side, y + P(32), FONT(16_600), C(PAPER), PK_LEFT);
+}
+
+// ---------------------------------------------------------------- plugins (docs/plugins.md)
+
+static void scr_plugins(pk_fb_t *fb) {
+  int n = pk_plugins_count();
+  if (!n) return message(fb, T(PLUGINS_TITLE), pk_icon("plugin"), 6, T(PLUGINS_NONE), T(PLUGINS_NONE_HELP));
+  int content = n * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
+  list_begin(fb, content);
+  pk_plugin_info_t p;
+  for (int i = 0; pk_plugins_get(i, &p); i++) {
+    int y = LIST_Y + i * ROW_STEP - scroll;
+    if (y > H || y + ROW_H < LIST_Y) continue;
+    row(fb, y, p.name, "plugin", p.state == PK_PLUGIN_ON ? T(PLUGINS_ON) : p.state == PK_PLUGIN_OFF ? T(PLUGINS_OFF)
+        : T(PLUGINS_FAILED), p.state == PK_PLUGIN_FAILED ? C(ORANGE) : C(SILVER), true, A_PLUGIN, i);
+  }
+  list_end(fb, content, T(PLUGINS_TITLE));
+}
+
+static void scr_plugin(pk_fb_t *fb) {
+  title_bar(fb, T(PLUGIN_TITLE), true, NULL);
+  pk_plugin_info_t p;
+  if (!pk_plugins_get(plug.i, &p)) return;
+  bool on = p.state == PK_PLUGIN_ON, failed = p.state == PK_PLUGIN_FAILED;
+  const char *now = failed ? pk_t(p.why) : !on ? T(PLUGIN_IS_OFF) : p.slow ? T(PLUGIN_SLOW) : T(PLUGIN_IS_ON);
+  uint16_t color = failed || p.slow ? C(ORANGE) : C(SILVER);
+  char buf[40];
+  if (L.round) {
+    art_mid(fb, p.icon, P(74), D(4), C(PAPER));
+    pk_text(fb, fit(buf, sizeof buf, p.name, FONT(22_650), P(220)), W / 2, P(166), FONT(22_650), C(PAPER), PK_CENTER);
+    pk_text(fb, p.version, W / 2, P(187), FONT(15_500), C(SILVER), PK_CENTER);
+    wrapped_mid(fb, now, P(212), 2, FONT(15_500), color, P(20));
+  } else {
+    pk_art(fb, p.icon, MARGIN, P(48), D(3), C(PAPER));
+    pk_text(fb, fit(buf, sizeof buf, p.name, FONT(19_650), W - 2 * MARGIN - P(60)), MARGIN + P(60), P(68), FONT(19_650), C(PAPER), PK_LEFT);
+    pk_text(fb, p.version, MARGIN + P(60), P(90), FONT(15_500), C(SILVER), PK_LEFT);
+    wrapped(fb, now, MARGIN, P(118), W - 2 * MARGIN, FONT(15_500), color, P(20), PK_LEFT);
+  }
+  pair(fb, (btn_t){T(PLUGIN_REMOVE), B_SECONDARY, A_OPEN, S_PLUGIN_REMOVE},
+       (btn_t){on ? T(PLUGIN_TURN_OFF) : T(PLUGIN_TURN_ON), on ? B_SECONDARY : B_PRIMARY, A_PLUGIN_TURN, 0});
+}
+
+static void scr_plugin_remove(pk_fb_t *fb) {
+  title_bar(fb, T(PLUGIN_REMOVE_TITLE), false, NULL);
+  pk_plugin_info_t p;
+  if (!pk_plugins_get(plug.i, &p)) return;
+  char buf[40];
+  const pk_font_t *f = ALT(FONT(18_650), FONT(22_650));
+  art_mid(fb, pk_icon("trash"), ALT(P(44), P(84)), D(6), C(RED));
+  pk_text(fb, fit(buf, sizeof buf, p.name, f, P(216)), W / 2, ALT(P(124), P(178)), f, C(PAPER), PK_CENTER);
+  pk_text(fb, T(PLUGIN_REMOVE_HELP), W / 2, ALT(P(148), P(206)), ALT(FONT(15_500), FONT(16_500)), C(SILVER), PK_CENTER);
+  pair(fb, (btn_t){T(BUTTON_CANCEL), B_SECONDARY, A_BACK, 0}, (btn_t){T(PLUGIN_REMOVE), B_DANGER, A_CONFIRM, 0});
+}
+
+// The drawing half of pk_api_t: units become the panel's pixels here, and a plugin uses the same pieces as the core.
+static uint32_t tick_now;  // of the last pk_ui_tick
+static pk_fb_t *canvas;    // while a plugin draws
+static int units(int px) { return (px * PK_REFERENCE_DENSITY + L.density / 2) / L.density; }
+
+static void scr_plugin_app(pk_fb_t *fb) {
+  canvas = fb;
+  pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_DRAW, .screen = plug.screen});
+  canvas = NULL;
+}
+
+_Static_assert(PK_TONE_LEAD == (int)PK_LEAD && PK_TONE_PAPER == (int)PK_PAPER && PK_TONE_BLACK == (int)PK_BLACK, "the palette");
+_Static_assert(PK_ALIGN_LEFT == (int)PK_LEFT && PK_ALIGN_RIGHT == (int)PK_RIGHT, "the anchors");
+
+static const pk_font_t *plugin_font(pk_size_t s) {
+  return s == PK_SIZE_SMALL ? FONT(14_500) : s == PK_SIZE_TITLE ? ALT(FONT(18_650), FONT(22_650)) : ALT(FONT(15_500), FONT(16_500));
+}
+static const pk_canvas_t *p_canvas(void) {
+  static pk_canvas_t c;
+  c = (pk_canvas_t){(int16_t)units(W), (int16_t)units(H), L.round, 61, (int16_t)units(LIST_Y), (int16_t)units(BUTTONS_Y)};
+  return &c;
+}
+static pk_color_t p_tone(pk_tone_t t) { return pk_palette[(int)t < PK_COLORS ? (int)t : PK_PAPER]; }
+static void p_title(const char *text) {
+  if (canvas && text) title_bar(canvas, text, true, NULL);
+}
+static void p_button(pk_place_t place, pk_button_kind_t kind, const char *label, uint16_t id) {
+  static const bkind_t KIND[] = {B_PRIMARY, B_SECONDARY, B_DANGER, B_DISABLED};
+  if (!canvas || !label) return;
+  bkind_t k = KIND[kind <= PK_BUTTON_OFF ? kind : 0];
+  if (place == PK_PLACE_ONE) return one(canvas, label, k, A_PLUGIN_DO, id);
+  int x, w, bw = half_width(P(4));
+  pk_span(&L, BUTTONS_Y, BUTTONS_Y + TOUCH, ALT(0, P(4)), &x, &w);
+  button(canvas, place == PK_PLACE_LEFT ? x : x + w - bw, BUTTONS_Y, bw, label, k, NULL, A_PLUGIN_DO, id);
+}
+static bool p_area(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t id) {
+  if (!canvas) return false;
+  bool held = is_pressed(P(x), P(y));
+  target(P(x), P(y), P(w), P(h), A_PLUGIN_DO, id);
+  return held;
+}
+static void p_span(int16_t y0, int16_t y1, int16_t *x, int16_t *w) {
+  int px, pw;
+  pk_span(&L, P(y0), P(y1), 0, &px, &pw);
+  *x = (int16_t)units(px), *w = (int16_t)units(pw);
+}
+static void p_rect(int16_t x, int16_t y, int16_t w, int16_t h, bool corners, pk_color_t color) {
+  if (!canvas || w <= 0 || h <= 0) return;
+  int x0 = P(x), y0 = P(y), x1 = P(x + w), y1 = P(y + h);  // both ends rounded: neighbors touch, without a gap
+  if (corners && x1 - x0 > 4 * canvas->step && y1 - y0 > 4 * canvas->step) pk_notched(canvas, x0, y0, x1 - x0, y1 - y0, color, 6);
+  else pk_rect(canvas, x0, y0, x1 - x0, y1 - y0, color);
+}
+static int16_t p_text(pk_size_t size, int16_t x, int16_t y, pk_align_t align, pk_color_t color, const char *utf8) {
+  if (!canvas || !utf8) return 0;
+  return (int16_t)units(pk_text(canvas, utf8, P(x), P(y), plugin_font(size), color, (pk_anchor_t)align));
+}
+static int16_t p_text_width(pk_size_t size, const char *utf8) {
+  return utf8 ? (int16_t)units(pk_text_width(utf8, plugin_font(size))) : 0;
+}
+static int p_paragraph(pk_size_t size, int16_t y, int lines, pk_color_t color, const char *utf8) {
+  return canvas && utf8 ? wrapped_mid(canvas, utf8, P(y), lines, plugin_font(size), color, P(size == PK_SIZE_TITLE ? 26 : 20)) : 0;
+}
+static int16_t p_pixel_text(int16_t x, int16_t y, uint8_t dot, pk_align_t align, pk_color_t color, const char *utf8) {
+  if (!canvas || !utf8) return 0;
+  return (int16_t)units(pk_ptext(canvas, utf8, P(x), P(y), D(dot), color, (pk_anchor_t)align));
+}
+static int16_t p_pixel_width(uint8_t dot, const char *utf8) { return utf8 ? (int16_t)units(pk_ptext_width(utf8, D(dot))) : 0; }
+static void p_art(int16_t x, int16_t y, uint8_t dot, const char *const *rows, int count, pk_color_t color) {
+  if (!canvas || !rows || count < 1 || count > 240) return;
+  pk_art_t a = {"", (uint8_t)strlen(rows[0]), (uint8_t)count, rows};
+  pk_art(canvas, &a, P(x), P(y), D(dot), color);
+}
+static void p_icon(const char *name, int16_t x, int16_t y, uint8_t dot, pk_color_t color) {
+  if (canvas && name) pk_art(canvas, pk_icon(name), P(x), P(y), D(dot), color);
+}
+static bool p_clock(pk_clock_t *out) {
+  const pk_ui_status_t *st = status_now();
+  *out = (pk_clock_t){(uint8_t)st->hour, (uint8_t)st->min, (uint8_t)st->sec, (uint8_t)st->wday, (uint8_t)st->mday, (uint8_t)st->mon};
+  return st->time_ok;
+}
+static void p_toast(const char *text) {
+  if (!text) return;
+  show_toast(TX_NONE, "plugin", tick_now);
+  size_t n = 0;  // whole characters
+  for (const char *c = text; pk_utf8_next(&c) && (size_t)(c - text) < sizeof toast.words;) n = (size_t)(c - text);
+  memcpy(toast.words, text, n), toast.words[n] = 0;
+}
+static void p_cue(pk_cue_t c) {
+  static const pk_sound_t SOUND[] = {PK_SOUND_CLICK, PK_SOUND_DONE, PK_SOUND_NOTICE};
+  play(SOUND[c <= PK_CUE_NOTICE ? c : 0]);
+}
+static const pk_api_t PLUGIN_SCREEN = {
+    .clock = p_clock, .toast = p_toast, .cue = p_cue, .canvas = p_canvas, .tone = p_tone, .title = p_title,
+    .button = p_button, .area = p_area, .span = p_span, .rect = p_rect, .text = p_text, .text_width = p_text_width,
+    .paragraph = p_paragraph, .pixel_text = p_pixel_text, .pixel_width = p_pixel_width, .art = p_art, .icon = p_icon};
+
+// What the plugins asked for, one step each pass; and one that made the gadget restart is shown, with what to do.
+static void plugins_step(void) {
+  int broke = pk_plugins_broke();
+  if (broke >= 0 && !first_start) to_page(0), go_plug(S_PLUGIN, (plug_t){(uint8_t)broke, 0});
+  pk_plugin_info_t p;
+  for (int i = 0; pk_plugins_get(i, &p); i++) {
+    uint16_t to;
+    pk_plugin_ask_t ask = pk_plugins_asked(i, &to);
+    if (screen != S_PLUGIN_APP || plug.i != i) continue;
+    if (p.state != PK_PLUGIN_ON || ask == PK_ASK_POP) back();  // turned off from the quick access, over its screen
+    else if (ask == PK_ASK_PUSH && depth < (int)(sizeof stack / sizeof stack[0]) - 2) go_plug(S_PLUGIN_APP, (plug_t){(uint8_t)i, to});
+  }
 }
 
 // ---------------------------------------------------------------- input
@@ -1947,6 +2158,7 @@ static void act(const target_t *t, uint32_t now) {
     case A_LANGUAGE:
       pk_set_language(t->arg);
       if (host && host->save) host->save("lang", t->arg);
+      for (int i = 0; i < pk_plugins_count(); i++) pk_plugins_send(i, (pk_event_t){.kind = PK_EV_LANGUAGE});
       if (first_start) first_start = false, home();
       break;
     case A_APP_STYLE:
@@ -1973,7 +2185,24 @@ static void act(const target_t *t, uint32_t now) {
       show_toast(TX_TOAST_FORGOTTEN, "check", now);
       back();
       break;
+    case A_PLUGIN: go_plug(S_PLUGIN, (plug_t){(uint8_t)t->arg, 0}); break;
+    case A_PLUGIN_APP: go_plug(S_PLUGIN_APP, (plug_t){(uint8_t)t->arg, 0}); break;
+    case A_PLUGIN_DO:
+      pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_ACTION, .id = (uint16_t)t->arg, .screen = plug.screen});
+      break;
+    case A_PLUGIN_TURN: {
+      pk_plugin_info_t p;
+      if (pk_plugins_get(plug.i, &p)) pk_plugins_turn(plug.i, p.state != PK_PLUGIN_ON);
+      break;
+    }
     case A_CONFIRM:
+      if (screen == S_PLUGIN_REMOVE) {
+        int gone = plug.i;
+        to_page(1);  // off every screen it may have under this one, then the list without it
+        pk_plugins_remove(gone);
+        go(S_SETTINGS), go(S_PLUGINS);
+        break;
+      }
       if (host && host->power_off) host->power_off();
       break;
     case A_LAP:
@@ -2042,21 +2271,22 @@ static int slide_along(int dx, int dy) {
 static bool slide_start(int dx, int dy) {
   if (touch.held || first_start || (screen == S_MESSAGE && shown.ask) || (screen == S_TIMER && tm_.st == T_DONE)) return false;
   bool anywhere = (screen == S_PAGER && !list_page()) || screen == S_QUICK || screen == S_LOCK;
-  view_t here = {screen, page, scroll};
-  view_t before = depth ? (view_t){stack[depth - 1], page, stack_scroll[depth - 1]} : (view_t){S_PAGER, page, 0};
+  view_t here = {screen, page, scroll, plug};
+  view_t before = depth ? (view_t){stack[depth - 1], page, stack_scroll[depth - 1], stack_plug[depth - 1]}
+                        : (view_t){S_PAGER, page, 0, plug};
   slide.still = here;
   if ((dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx)) {
     if (dy > 0 && screen != S_QUICK && screen != S_LOCK && (touch.edge == 1 || anywhere))
-      slide.kind = SL_QUICK, slide.moving = (view_t){S_QUICK, 0, 0};
+      slide.kind = SL_QUICK, slide.moving = (view_t){S_QUICK, 0, 0, plug};
     else if (dy < 0 && (screen == S_QUICK || screen == S_LOCK)) slide.kind = SL_CLOSE, slide.still = before, slide.moving = here;
     else if (dy < 0 && (touch.edge == 2 || anywhere))  // from the apps, Home
-      slide.kind = SL_APPS, slide.moving = (view_t){S_PAGER, screen == S_PAGER && page ? 0 : 1, 0};
+      slide.kind = SL_APPS, slide.moving = (view_t){S_PAGER, screen == S_PAGER && page ? 0 : 1, 0, plug};
     else return false;
   } else if (screen == S_PAGER) {
-    if (dx < 0 && page < PAGES - 1) slide.kind = SL_NEXT, slide.moving = (view_t){S_PAGER, page + 1, 0};
-    else if (dx > 0 && page > 0) slide.kind = SL_PREV, slide.moving = (view_t){S_PAGER, page - 1, 0};
+    if (dx < 0 && page < PAGES - 1) slide.kind = SL_NEXT, slide.moving = (view_t){S_PAGER, page + 1, 0, plug};
+    else if (dx > 0 && page > 0) slide.kind = SL_PREV, slide.moving = (view_t){S_PAGER, page - 1, 0, plug};
     else return false;
-  } else if (dx > 0 && screen != S_POWER && screen != S_LOCK) {
+  } else if (dx > 0 && screen != S_POWER && screen != S_PLUGIN_REMOVE && screen != S_LOCK) {
     slide.kind = SL_BACK, slide.still = before, slide.moving = here;
   } else {
     return false;
@@ -2115,12 +2345,13 @@ static int slop(void) {
   switch (targets[pressed].act) {
     case A_STEP: return P(28);
     case A_TOGGLE: case A_RESET: case A_LAP: case A_SKIP: case A_CONFIRM: case A_MSG: case A_UPDATE: case A_BACK:
+    case A_PLUGIN_TURN: case A_PLUGIN_DO:
       return P(18);
     default: return TOUCH_SLOP;
   }
 }
 
-static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || list_page(); }
+static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || screen == S_PLUGINS || list_page(); }
 
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   // Any touch stops the ringing, and that touch does nothing else, up to the finger leaving the screen.
@@ -2184,6 +2415,9 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
       bool own_tone = t.act == A_STEP && screen == S_VOLUME;
       act(&t, now);
       if (sounds_on && !own_tone && t.act != A_NONE) play(PK_SOUND_CLICK);
+    } else if (screen == S_PLUGIN_APP) {
+      pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_TAP, .screen = plug.screen, .x = (int16_t)units(touch.x0),
+                                           .y = (int16_t)units(touch.y0)});
     }
   }
   pressed = -1;
@@ -2220,7 +2454,7 @@ static int focused(void) {
     int best = -1, best_d = 0;
     for (int i = 0; i < ntargets; i++) {
       int dx = targets[i].x + targets[i].w / 2 - W / 2, dy = targets[i].y + targets[i].h / 2 - H / 2, d = dx * dx + dy * dy;
-      if (targets[i].arg == focus.at.arg && (best < 0 || d < best_d)) best = i, best_d = d;
+      if (targets[i].act == focus.at.act && targets[i].arg == focus.at.arg && (best < 0 || d < best_d)) best = i, best_d = d;
     }
     return best;
   }
@@ -2232,7 +2466,8 @@ static int focused(void) {
 // On item i, or the first after it that is one; a list moves so that it is whole on the screen.
 static bool focus_from(int i) {
   if (endless_page()) {
-    focus.at = (item_t){true, A_OPEN, OPENS(apps_middle())}, focus.first = false;
+    app_t t = apps_middle();
+    focus.at = (item_t){true, t.act, t.arg}, focus.first = false;
     return true;
   }
   while (i < ntargets && !an_item(&targets[i])) i++;
@@ -2368,6 +2603,7 @@ void pk_ui_init(const pk_ui_host_t *h, const pk_panel_t *panel, int bright, int 
       }
     }
   }
+  pk_plugins_start(&PLUGIN_SCREEN);
 }
 
 static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
@@ -2386,6 +2622,9 @@ bool pk_ui_tick(uint32_t now) {
   if (focus.first && focus.drawn && !focus_from(0)) focus.first = false;
   if (apps.settling && now - apps.t0 >= APPS_SETTLE_MS) apps_at(now, &apps.x, &apps.y), apps.settling = false;
   if (slide.on && slide.settling && now - slide.t0 >= slide.ms) slide.on = false;
+  tick_now = now;
+  uint32_t plugins_rev = pk_plugins_tick();
+  plugins_step();
   const pk_ui_status_t *st = status_now();
   bool was_ringing = find.on;
   find_check(&st->cloud, now);
@@ -2421,7 +2660,8 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (uint32_t)ax), k = hash(k, (uint32_t)ay), k = hash(k, apps.dragging);
   k = hash(k, slide.on ? (uint32_t)slide_pos(now) + 1 : 0);
   k = hash(k, (uint32_t)screen_s), k = hash(k, (uint32_t)off_s), k = hash(k, saver);
-  k = hash(k, toast.text && now < toast.until);
+  k = hash(k, (toast.text || toast.words[0]) && now < toast.until);
+  for (const char *p = toast.words; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
   for (const char *p = screen == S_MESSAGE ? shown.id : ""; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, st->cloud.update), k = hash(k, (uint32_t)st->cloud.update_pct), k = hash(k, (uint32_t)st->cloud.update_size);
@@ -2431,6 +2671,10 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
   k = hash(k, timer_left(now) / 1000), k = hash(k, tm_.st), k = hash(k, (uint32_t)tm_.minutes);
   k = hash(k, pomo_left(now) / 1000), k = hash(k, pomo.running), k = hash(k, pomo.phase), k = hash(k, pomo.round);
+  k = hash(k, plug.i), k = hash(k, plug.screen);
+  if (screen == S_PLUGIN_APP) k = hash(k, plugins_rev);
+  pk_plugin_info_t p;
+  for (int i = 0; pk_plugins_get(i, &p); i++) k = hash(k, p.state * 2 + p.slow + 1);
   if (screen == S_TALK) {
     k = hash(k, tk.state), k = hash(k, tk.rev), k = hash(k, (uint32_t)tk.at), k = hash(k, (uint32_t)tk.said);
     k = hash(k, talk.cancel), k = hash(k, st->cloud.talks);
@@ -2490,6 +2734,10 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
     case S_NOTICES: scr_notices(fb); break;
     case S_INFO: scr_info(fb); break;
     case S_TALK: scr_talk(fb, st, now); break;
+    case S_PLUGINS: scr_plugins(fb); break;
+    case S_PLUGIN: scr_plugin(fb); break;
+    case S_PLUGIN_REMOVE: scr_plugin_remove(fb); break;
+    case S_PLUGIN_APP: scr_plugin_app(fb); break;
   }
   grip(fb);
 }
@@ -2498,17 +2746,18 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
 // gone: smaller and darker, down to black). Only the screen the person is on leaves its targets and its scroll.
 static void draw_view(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now, const view_t *v, int far, int ox, int oy,
                       int x, int y, int w, int h) {
-  bool here = v->screen == screen && (screen != S_PAGER || v->page == page);
+  bool here = v->screen == screen && (screen != S_PAGER || v->page == page) &&
+              (screen != S_PLUGIN_APP || v->plug.screen == plug.screen);
   pk_window(fb, ox, oy, x, y, w, h);
   pk_fill(fb, C(BLACK));
   pk_depth(fb, 256 - far * 80 / 256, 256 - far, P(24));
   if (!here && (fb->wx0 >= fb->wx1 || fb->wy0 >= fb->wy1)) return;  // nothing of it in this strip
-  view_t was = {screen, page, scroll};
+  view_t was = {screen, page, scroll, plug};
   int was_max = scroll_max, was_targets = ntargets;
-  screen = v->screen, page = v->page;
+  screen = v->screen, page = v->page, plug = v->plug;
   if (!here) scroll = v->scroll;
   draw_screen(fb, st, now);
-  screen = was.screen, page = was.page;
+  screen = was.screen, page = was.page, plug = was.plug;
   if (!here) scroll = was.scroll, scroll_max = was_max, ntargets = was_targets;
 }
 
@@ -2575,21 +2824,27 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"notices", S_NOTICES, 0, true},     {"assistant", S_TALK, 0, true},       {"wifi-add", S_WIFI_ADD, 0, true},
     {"cloud", S_CLOUD, 0, true},         {"update", S_UPDATE, 0, true},        {"screen-time", S_SCREEN_TIME, 0, true},
     {"auto-off", S_AUTO_OFF, 0, true},   {"quick", S_QUICK, 0, true},      {"language", S_LANGUAGE, 0, true},
+    {"plugins", S_PLUGINS, 0, true},     {"plugin", S_PLUGIN, 0, false},       {"plugin-remove", S_PLUGIN_REMOVE, 0, false},
+    {"plugin-app", S_PLUGIN_APP, 0, false},
     {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
     {"message", S_MESSAGE, 0, false}, {"lock", S_LOCK, 0, false}};
+
+static void open_at(screen_t s, int p, plug_t pl) {
+  first_start = false;
+  leave_all();
+  slide.on = false;
+  screen = s, page = p, plug = pl, scroll = 0;
+  focus.at.on = focus.first = false;
+  entering(screen);
+}
 
 bool pk_ui_open(const char *name, uint32_t now) {
   pk_ui_wake(now);
   for (size_t i = 0; i < sizeof SCREENS / sizeof SCREENS[0]; i++)
-    if (SCREENS[i].opens && !strcmp(SCREENS[i].name, name)) {
-      first_start = false;
-      leaving(screen);
-      slide.on = false;
-      depth = 0, screen = SCREENS[i].s, page = SCREENS[i].page, scroll = 0;
-      focus.at.on = focus.first = false;
-      entering(screen);
-      return true;
-    }
+    if (SCREENS[i].opens && !strcmp(SCREENS[i].name, name)) return open_at(SCREENS[i].s, SCREENS[i].page, plug), true;
+  pk_plugin_info_t p;
+  for (int i = 0; pk_plugins_get(i, &p); i++)  // a plugin's, by its id
+    if (p.state == PK_PLUGIN_ON && !strcmp(p.id, name)) return open_at(S_PLUGIN_APP, 0, (plug_t){(uint8_t)i, 0}), true;
   return false;
 }
 

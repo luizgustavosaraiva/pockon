@@ -150,6 +150,17 @@ const card = async () => (await api("/api/devices")).body.devices[0];
 // ---------------------------------------------------------------- the steps
 
 await until("o serviço", () => fetch(`${service}/api/health`).then((r) => r.ok), Boolean, 30000);
+// The plugins of the last steps, installed as tools/plugin.py does: before the gadget starts, which is when it loads them.
+for (const folder of ["plugins/dice", "gadget/tests/trouble"]) {
+  const tool = (...args: string[]) => {
+    const r = Bun.spawnSync(["python3", resolve(here, "../tools/plugin.py"), ...args]);
+    if (r.exitCode) throw new Error(`tools/plugin.py ${args[0]}: ${r.stdout}${r.stderr}`);
+  };
+  const file = join(stateDir, "install.pockon");
+  tool("build", resolve(here, "..", folder), "--chip", "host", "-o", file);
+  tool("install", "-s", stateDir, file);
+  rmSync(file);
+}
 // The gadget starts once the service answers: a gadget that finds no service waits a minute before trying again.
 const simPort = freePort();
 gadget = `http://127.0.0.1:${simPort}`;
@@ -594,6 +605,62 @@ await step("removido da conta, o gadget fica sem dono na hora", async () => {
 await step("o estado sobrevive a reiniciar (o token fica guardado)", async () => {
   const files = await Array.fromAsync(new Bun.Glob("*").scan(join(stateDir, "kv")));
   expect(files.includes("dev_token"), `arquivos ${files}`);
+});
+
+// ---------------------------------------------------------------- plugins (docs/plugins.md)
+
+const view = async () => (await state()).cloud.view;
+const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
+
+await step("um plugin instalado vira um app: abre, responde ao botão e volta", async () => {
+  await sim("/api/open", { screen: "dice" });
+  await Bun.sleep(100);
+  await shot("plugin-dice");
+  const before = await screenshot();
+  await sim("/api/tap", SPOT.ok);
+  await Bun.sleep(100);
+  expect(!same(before, await screenshot()), "o dado não se mexeu");
+  expect((await view()) === "plugin-app", `tela ${await view()}`);
+});
+
+for (const [name, spot] of [["trava", SPOT.left], ["quebra", SPOT.right]] as const)
+  await step(`um plugin que ${name} reinicia o gadget, fica desligado e a tela diz por quê`, async () => {
+    await sim("/api/open", { screen: "trouble" });
+    await Bun.sleep(100);
+    if (name === "trava") await shot("plugin-trouble");
+    await sim("/api/tap", spot).catch(() => {});
+    await until("a tela do plugin, depois de reiniciar", view, (v) => v === "plugin", 25000);
+    await Bun.sleep(400);
+    await shot(`plugin-${name}`);
+    const refused = await sim("/api/open", { screen: "trouble" }).then(() => false, () => true);
+    expect(refused, "o plugin desligado ainda abre");
+    await sim("/api/open", { screen: "dice" });  // the other one goes on
+    // On again, by the person.
+    await sim("/api/open", { screen: "plugins" });
+    await Bun.sleep(400);
+    await sim("/api/tap", SPOT.secondRow);
+    await until("a tela dele", view, (v) => v === "plugin", 3000);
+    await Bun.sleep(400);
+    await sim("/api/tap", SPOT.right);
+    await Bun.sleep(100);
+    await sim("/api/open", { screen: "trouble" });
+  });
+
+await step("remover pede a confirmação e leva o plugin embora", async () => {
+  await sim("/api/open", { screen: "plugins" });
+  await Bun.sleep(400);
+  await sim("/api/tap", SPOT.secondRow);
+  await Bun.sleep(400);
+  await sim("/api/tap", SPOT.left);
+  await until("a pergunta", view, (v) => v === "plugin-remove", 3000);
+  await Bun.sleep(400);
+  await shot("plugin-remove");
+  await sim("/api/tap", SPOT.right);
+  await until("a lista", view, (v) => v === "plugins", 3000);
+  await Bun.sleep(400);
+  await shot("plugins");
+  const list = Bun.spawnSync(["python3", resolve(here, "../tools/plugin.py"), "list", "-s", stateDir]).stdout.toString();
+  expect(list.startsWith("dice ") && !list.includes("trouble"), `ficou ${list}`);
 });
 
 console.log(`\n${results.length - failures} de ${results.length} passos ok · prints em ${out}`);

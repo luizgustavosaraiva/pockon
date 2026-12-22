@@ -2,91 +2,29 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/luizgustavosaraiva/pockon/blob/main/schemas/manifest.schema.json",
   "title": "Pockon plugin manifest",
-  "description": "The manifest.json at the root of a plugin's source folder and inside every .pockon package. See docs/plugin-package.md.",
+  "description": "The manifest.json at the root of a plugin's source folder. See docs/plugin-package.md.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "version", "chip", "core_api", "languages"],
-  "anyOf": [{ "required": ["bridge"] }, { "required": ["extensions"] }],
+  "required": ["id", "version"],
   "properties": {
     "$schema": { "type": "string" },
     "id": {
-      "description": "Unique id: lowercase letters, digits and dashes. Names the package file and the folder on the gadget.",
+      "description": "Unique id: lowercase letters, digits and dashes, 2 to 23 of them.",
       "type": "string",
-      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
-      "maxLength": 31
+      "pattern": "^[a-z][a-z0-9-]{1,22}$"
     },
-    "name": { "description": "Name shown to people. A name, not a translation.", "type": "string", "minLength": 1, "maxLength": 40 },
     "version": {
-      "description": "The plugin's version (semver).",
+      "description": "The plugin's version.",
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "maxLength": 15
     },
-    "chip": { "description": "The chip the code is built for.", "enum": ["esp32s3"] },
-    "core_api": {
-      "description": "Core API version the code needs: same major, at least this minor.",
-      "type": "string",
-      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
-    },
-    "bridge": {
-      "description": "Present in a client's plugin.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["client", "code"],
-      "properties": {
-        "client": { "description": "Id of the client half in the service.", "$ref": "#/$defs/id" },
-        "code": { "description": "Folder with the bridge's source, relative to the manifest.", "$ref": "#/$defs/path" }
-      }
-    },
-    "extensions": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["id", "code", "provides"],
-        "properties": {
-          "id": { "$ref": "#/$defs/id" },
-          "code": { "$ref": "#/$defs/path" },
-          "provides": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/capability" } }
-        }
-      }
-    },
-    "requires": {
-      "description": "Capabilities that must exist, or the core refuses to install.",
-      "type": "array",
-      "uniqueItems": true,
-      "items": { "$ref": "#/$defs/capability" }
-    },
-    "optional": {
-      "description": "Capabilities used when they exist and hidden when they don't.",
-      "type": "array",
-      "uniqueItems": true,
-      "items": { "$ref": "#/$defs/capability" }
-    },
-    "psram_budget_kb": {
-      "description": "Most PSRAM the plugin's code may allocate. Enforced by the core.",
+    "ram_kb": {
+      "description": "Most external memory (PSRAM) the plugin's code may allocate, in KB. The core enforces it.",
       "type": "integer",
       "minimum": 0,
-      "maximum": 6144
-    },
-    "languages": {
-      "description": "Must list every language the core supports. See docs/languages.md.",
-      "type": "array",
-      "uniqueItems": true,
-      "items": { "enum": ["en", "pt-BR"] },
-      "allOf": [{ "contains": { "const": "en" } }, { "contains": { "const": "pt-BR" } }]
-    },
-    "homepage": { "type": "string", "format": "uri" },
-    "source": { "description": "Where the plugin's source code lives.", "type": "string", "format": "uri" },
-    "license": { "description": "SPDX license id of the plugin.", "type": "string" }
-  },
-  "$defs": {
-    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 31 },
-    "path": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_./-]*$", "not": { "pattern": "(^|/)\\.\\.(/|$)" } },
-    "capability": {
-      "description": "name@major, lowercase, a dot between area and feature.",
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+@[1-9][0-9]*$"
+      "maximum": 2048,
+      "default": 0
     }
   }
 }

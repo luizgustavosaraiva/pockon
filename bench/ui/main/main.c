@@ -36,6 +36,7 @@
 #include "board.h"
 #include "net.h"
 #include "pockon/cloud.h"
+#include "pockon/plugins.h"
 #include "pockon/port.h"
 #include "pockon/sound.h"
 #include "pockon/talk.h"
@@ -637,6 +638,7 @@ static void play_boot(pk_boot_mode_t mode) {
 
 // Turns off like the Charm: the off animation with its sound, then the board turns off (board_off).
 static void power_off(void) {
+  pk_plugins_stop();
   fast(true);
   if (screen_dark) {  // turning off by itself after a long time without use: the panel was asleep
     send_all = board_panel_sleep(false);

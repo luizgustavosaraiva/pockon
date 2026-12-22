@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/luizgustavosaraiva/pockon/blob/main/schemas/translations.schema.json",
   "title": "Pockon translation file",
-  "description": "One file per language (translations/en.json, translations/pt-BR.json). Every file of a plugin has the same keys and the same {placeholders}; the packing tool checks that across files. See docs/languages.md.",
+  "description": "One file per language (translations/en.json, translations/pt-BR.json). Every file of a plugin has the same keys, which tools/plugin.py checks across files, and `name`, what the person sees the plugin called. See docs/languages.md.",
   "type": "object",
-  "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$", "maxLength": 63 },
+  "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$", "maxLength": 63 },
   "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 500 }
 }

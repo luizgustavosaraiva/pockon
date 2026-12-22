@@ -5,8 +5,36 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "plugin_port.h"
 #include "pockon/ui.h"
 #include "pockon/wifi.h"
+
+#define draw dice_draw
+#include "../../plugins/dice/main.c"  // the sample plugin, as it is
+#undef draw
+
+// One that opens a screen of its own, and says where it was tapped.
+static const pk_api_t *other;
+static bool other_init(const pk_api_t *a) { return other = a, true; }
+static int other_screen, other_x, other_y;
+static char other_saw[32];
+static void other_event(const pk_event_t *ev) {
+  if (ev->kind == PK_EV_OPEN || ev->kind == PK_EV_CLOSE) other_saw[strlen(other_saw)] = (ev->kind == PK_EV_OPEN ? '0' : 'a') + ev->screen;
+  if (ev->kind == PK_EV_TAP) other_x = ev->x, other_y = ev->y;
+  if (ev->kind == PK_EV_ACTION && ev->id == 1) other->push(1);
+  if (ev->kind == PK_EV_ACTION && ev->id == 2) other->pop();
+  if (ev->kind == PK_EV_ACTION && ev->id == 3) other->toast("Guardado para mais tarde, sem pressa");
+  if (ev->kind != PK_EV_DRAW) return;
+  other_screen = ev->screen;
+  other->title(ev->screen ? "MAIS" : "CLIMA");
+  other->paragraph(PK_SIZE_BODY, 100, 2, other->tone(PK_TONE_SILVER), "Uma frase que ocupa mais de uma linha na tela.");
+  other->button(PK_PLACE_LEFT, PK_BUTTON_PLAIN, ev->screen ? "Voltar" : "Mais", ev->screen ? 2 : 1);
+  other->button(PK_PLACE_RIGHT, PK_BUTTON_MAIN, "Salvar", 3);
+}
+#define pockon_plugin other_main
+PK_PLUGIN(other_init, other_event)
+#undef pockon_plugin
+static const t_code_t PLUGINS[] = {{"dice", pockon_plugin}, {"other", other_main}, {0}};
 
 static pk_setup_phase_t phase = PK_SETUP_WAITING;
 static bool usb;  // on a cable: no dozing, no turning off by itself
@@ -107,6 +135,7 @@ static void talk_end(bool send) { note(send ? 's' : 'c'), said.state = send ? PK
 static void talk_stop(void) { note('x'), said.state = PK_TALK_IDLE; }
 static void talk_now(pk_talk_t *out) { *out = said; }
 static int load_setting(const char *key, int fallback) {
+  if (!strcmp(key, "apps") && saved_apps >= 0) return saved_apps;
   return strcmp(key, "lang") || saved_lang < 0 ? fallback : saved_lang;
 }
 static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .wifi_connect = wifi_connect, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
@@ -218,7 +247,7 @@ int main(int argc, char **argv) {
   pk_ui_init(&HOST, panel, 70, 60, true);
   EXPECT((int)pk_language() == saved_lang, "the saved language is not in use");
   const char *names[] = {"home", "apps", "app-style", "settings", "wifi", "brightness", "volume", "about", "power",
-                         "stopwatch", "timer", "pomodoro", "notices", "assistant", "language"};
+                         "stopwatch", "timer", "pomodoro", "notices", "assistant", "language", "plugins"};
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
     pk_ui_open(names[i], 0);
     draw(&fb, 0);
@@ -904,5 +933,95 @@ int main(int argc, char **argv) {
     ON("home");
     EXPECT(saved_lang == PK_LANG_PT_BR && pk_language() == PK_LANG_PT_BR, "a gadget in use changed language");
   }
+  // Plugins: with the apps, on their own screens, turned off, removed, and one that hung.
+  int lang = argc > 3 && !strcmp(argv[3], "en") ? PK_LANG_EN : PK_LANG_PT_BR;
+  char icon[257] = "", row[32];
+  FILE *art = fopen("plugins/dice/icon.txt", "r");
+  EXPECT(art, "run it from the repository");
+  while (fscanf(art, "%31s", row) == 1) strncat(icon, row, 16);
+  fclose(art);
+  static const char EN[] = "name\0Dice\0title\0DICE\0roll\0Roll", PT[] = "name\0Dado\0title\0DADO\0roll\0Jogar";
+  const t_part_t dice[] = {{PK_PART_CODE, "", "dice", 4}, {PK_PART_TEXT, "en", EN, sizeof EN}, {PK_PART_TEXT, "pt-BR", PT, sizeof PT},
+                           {PK_PART_ICON, "", icon, 256}};
+  const t_part_t weather[] = {{PK_PART_CODE, "", "other", 5}, {PK_PART_ICON, "", icon, 256}};
+  t_code = PLUGINS, saved_lang = lang, nets = 1, l += 100000;
+  memset(area, 0xFF, sizeof area);
+  t_seal(t_put(0, "dice", "?", dice, 4)), t_seal(t_put(PK_PACKAGE_STEP, "weather", "Clima", weather, 2));
+#define AT(ms) (l += (ms), clock_us = l * 1000LL, pk_ui_wake(l), pk_ui_tick(l), draw(&fb, l))
+  static const char *const STYLE[] = {"endless", "grid", "list"};
+  for (saved_apps = 0; saved_apps < 3; saved_apps++) {
+    pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("apps", l), AT(100);
+    char name[32];
+    snprintf(name, sizeof name, "plugin-apps-%s", STYLE[saved_apps]);
+    if (saved_apps) drag(120, 200, 60, l), AT(300), drag(120, 200, 60, l), AT(300);
+    save(&fb, dir, name);
+  }
+  // The buttons reach every app, the plugins between Lembretes and Ajustes.
+  saved_apps = 1, pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("apps", l), AT(100);
+  for (int i = 0; i < 8; i++) press(PK_KEY_PLUS, 60, l), AT(500);
+  save(&fb, dir, "plugin-keys"), press(PK_KEY_BOOT, 60, l), AT(100);
+  ON("plugin-app");
+  save(&fb, dir, "plugin-app");
+  tap(OK_BTN, l), AT(100), save(&fb, dir, "plugin-app-rolling");
+  int faces = 0;
+  for (int i = 0; i < 100 && turns; i++) AT(20), faces++;
+  EXPECT(!turns && faces > 20, "the die did not roll and stop");
+  AT(20), save(&fb, dir, "plugin-app-done");
+  // Its own second screen; back by its button and by the gesture; a tap where there is nothing; a toast.
+  pk_ui_open("apps", l), AT(100);
+  for (int i = 0; i < 9; i++) press(PK_KEY_PLUS, 60, l), AT(500);
+  press(PK_KEY_BOOT, 60, l), AT(100);
+  tap(LEFT_BTN, l), AT(100), AT(20);
+  EXPECT(other_screen == 1, "push did not open its screen");
+  tap(LEFT_BTN, l), AT(100), AT(20);
+  EXPECT(other_screen == 0, "pop did not go back");
+  ON("plugin-app");
+  tap(LEFT_BTN, l), AT(100), AT(20), tap(MIDDLE, l), AT(100);
+  EXPECT(other_x >= 105 && other_x <= 195 && other_y == other_x, "tapped at %d, %d", other_x, other_y);
+  for (int k = 0; k <= 5; k++) pk_ui_touch(true, panel->w * (k + 1) / 12, panel->h / 5, l + k * 15);
+  draw(&fb, l + 80), save(&fb, dir, "slide-plugin-back");
+  for (int k = 6; k <= 10; k++) pk_ui_touch(true, panel->w * (k + 1) / 12, panel->h / 5, l + k * 15);
+  pk_ui_touch(false, 0, 0, l + 160), AT(800);
+  EXPECT(other_screen == 0 && !strcmp(other_saw, "01b1b"), "it saw %s", other_saw);
+  tap(RIGHT_BTN, l), AT(100), save(&fb, dir, "plugin-toast");
+  // Settings: the list, one of them, off, on again, removed.
+  AT(3000), pk_ui_open("plugins", l), AT(100), save(&fb, dir, "plugins-list");
+  int first_y = panel->round ? 124 : 71;
+  touch_at(panel->w / 2, first_y, l), AT(100);
+  ON("plugin");
+  save(&fb, dir, "plugin-on");
+  tap(RIGHT_BTN, l), AT(100), save(&fb, dir, "plugin-off");
+  pk_plugin_info_t info;
+  EXPECT(pk_plugins_get(0, &info) && info.state == PK_PLUGIN_OFF, "it is not off");
+  tap(RIGHT_BTN, l), AT(100);
+  EXPECT(pk_plugins_get(0, &info) && info.state == PK_PLUGIN_ON, "it is not on again");
+  tap(LEFT_BTN, l), AT(100);
+  ON("plugin-remove");
+  save(&fb, dir, "plugin-remove");
+  tap(LEFT_BTN, l), AT(100);
+  ON("plugin");
+  EXPECT(pk_plugins_count() == 2, "Cancelar removed it");
+  // It hangs: the gadget starts again on its screen, with what to do. What each state says fits too.
+  pk_ui_open("home", l), AT(100), hangs = true;
+  pk_plugins_send(0, (pk_event_t){.kind = PK_EV_DRAW});
+  EXPECT(restarted, "a plugin that hung did not restart the gadget");
+  pk_ui_init(&HOST, panel, 70, 60, true), AT(100);
+  ON("plugin");
+  save(&fb, dir, "plugin-hung");
+  pk_package_t *head = (pk_package_t *)area;
+  static const char *const WHY[] = {"new", "chip", "damaged"};
+  for (int i = 0; i < 3; i++) {
+    memset(kv, 0, sizeof kv);
+    head->api_minor = i == 0 ? PK_API_MINOR + 1 : 0, head->chip = i == 1 ? PK_CHIP_ESP32S3 : PK_CHIP_HOST;
+    if (i == 2) area[head->size - 16] ^= 1;
+    t_seal(head), pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("plugins", l), AT(100);
+    if (!i) save(&fb, dir, "plugins-failed");
+    touch_at(panel->w / 2, first_y, l), AT(100);
+    char name[32];
+    snprintf(name, sizeof name, "plugin-%s", WHY[i]), save(&fb, dir, name);
+  }
+  tap(LEFT_BTN, l), AT(100), tap(RIGHT_BTN, l), AT(100);
+  ON("plugins");
+  EXPECT(pk_plugins_count() == 1 && pk_plugins_get(0, &info) && !strcmp(info.id, "weather"), "the wrong one is gone");
   return 0;
 }

@@ -1,0 +1,102 @@
+// The plugins' half of pockon/port.h for the tests on the computer: the plugin area and the settings in memory, and
+// "code" that is the name of a function compiled into the test. A hang and a crash are played, not real.
+#pragma once
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pockon/package.h"
+#include "pockon/plugins.h"
+#include "pockon/port.h"
+
+static _Alignas(16) uint8_t area[8 * PK_PACKAGE_STEP];
+static struct { char key[16]; uint8_t v[600]; size_t len; } kv[32];
+static int64_t clock_us;
+static bool restarted, hangs, trial;  // `hangs`: the next event does not return in time
+static char crashed[24];
+static int event_us, blob_writes;     // how long each event takes
+typedef struct { const char *name; int (*entry)(int, char **); } t_code_t;
+static const t_code_t *t_code;        // the test's, up to one without a name
+
+static uint32_t t_crc(uint32_t c, const void *d, size_t n) {
+  const uint8_t *p = d;
+  for (c = ~c; n--;) {
+    c ^= *p++;
+    for (int k = 0; k < 8; k++) c = c >> 1 ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return ~c;
+}
+
+const uint8_t *pk_port_plugin_area(size_t *size) { return *size = sizeof area, area; }
+bool pk_port_plugin_erase(size_t at, size_t len) { return memset(area + at, 0xFF, len), true; }
+uint16_t pk_port_plugin_chip(void) { return PK_CHIP_HOST; }
+void *pk_port_plugin_load(const uint8_t *elf, size_t size, int (**entry)(int, char **), pk_note_t *why) {
+  for (int i = 0; t_code[i].name; i++)
+    if (strlen(t_code[i].name) == size && !memcmp(t_code[i].name, elf, size)) return *entry = t_code[i].entry, malloc(1);
+  pk_note_plain(why, TX_PLUGIN_NO_MEMORY);
+  return NULL;
+}
+void pk_port_plugin_unload(void *code) { free(code); }
+bool pk_port_plugin_run(void (*fn)(void *), void *arg, uint32_t ms, const char *id) {
+  (void)ms, (void)id;
+  if (hangs) return hangs = false;
+  fn(arg);
+  clock_us += event_us;
+  return true;
+}
+bool pk_port_plugin_crashed(char *id, size_t len) { return snprintf(id, len, "%s", crashed), crashed[0]; }
+static int slot_of(const char *key, bool make) {
+  int room = -1;
+  for (int i = 0; i < 32; i++) {
+    if (!strcmp(kv[i].key, key)) return i;
+    if (!kv[i].key[0] && room < 0) room = i;
+  }
+  if (make) snprintf(kv[room].key, sizeof kv[room].key, "%s", key);
+  return make ? room : -1;
+}
+size_t pk_port_blob_get(const char *key, void *out, size_t len) {
+  int i = slot_of(key, false);
+  if (i < 0 || kv[i].len > len) return 0;
+  return memcpy(out, kv[i].v, kv[i].len), kv[i].len;
+}
+void pk_port_blob_set(const char *key, const void *data, size_t len) {
+  int i = slot_of(key, len > 0);
+  blob_writes++;
+  if (i < 0) return;
+  if (!len) kv[i].key[0] = 0;
+  else memcpy(kv[i].v, data, len), kv[i].len = len;
+}
+bool pk_port_kv_get(const char *key, char *out, size_t len) {
+  size_t n = pk_port_blob_get(key, out, len - 1);
+  out[n] = 0;
+  return n;
+}
+void pk_port_kv_set(const char *key, const char *value) { pk_port_blob_set(key, value, value ? strlen(value) : 0); }
+void *pk_port_big(size_t size) { return calloc(1, size); }
+void pk_port_big_free(void *p) { free(p); }
+uint32_t pk_port_random(void) { return 4; }
+int64_t pk_port_now_us(void) { return clock_us; }
+void pk_port_restart(void) { restarted = true; }
+bool pk_port_ota_pending(void) { return trial; }
+
+// Puts a package at `at`; `size` bytes in all, or as few as it needs. Returns its head, to break things in.
+typedef struct { pk_part_kind_t kind; const char *name; const void *data; size_t size; } t_part_t;
+static pk_package_t *t_put(size_t at, const char *id, const char *name, const t_part_t *parts, int n) {
+  pk_package_t *h = (pk_package_t *)(area + at);
+  pk_part_t *p = (pk_part_t *)(h + 1);
+  size_t off = (sizeof *h + (size_t)n * sizeof *p + 15) & ~(size_t)15;
+  *h = (pk_package_t){PK_PACKAGE_MAGIC, PK_PACKAGE_FORMAT, (uint16_t)n, 0, 0, PK_API_MAJOR, PK_API_MINOR, PK_CHIP_HOST, 4, "", "1.0.0", ""};
+  snprintf(h->id, sizeof h->id, "%s", id), snprintf(h->name, sizeof h->name, "%s", name);
+  for (int i = 0; i < n; i++) {
+    p[i] = (pk_part_t){parts[i].kind, "", (uint32_t)off, (uint32_t)parts[i].size, t_crc(0, parts[i].data, parts[i].size)};
+    snprintf(p[i].name, sizeof p[i].name, "%s", parts[i].name);
+    memcpy(area + at + off, parts[i].data, parts[i].size);
+    off = (off + parts[i].size + 15) & ~(size_t)15;
+  }
+  h->size = (uint32_t)off;
+  return h;
+}
+static void t_seal(pk_package_t *h) {
+  h->crc = 0;
+  h->crc = t_crc(0, h, sizeof *h + h->entries * sizeof(pk_part_t));
+}
