@@ -53,7 +53,7 @@ ones are in [Plugin package](plugin-package.md#permissions).
 
 **The limit of this:** a plugin is native code, and the chip has no wall between it and the firmware as a phone has. The
 permissions hold honest plugins and mistakes; a malicious one could go around them. That is why packages are signed
-after a review, and one without a signature runs only after the person accepts a warning.
+after a review, and one without a signature runs only after the person is told that nobody reviewed it, and accepts.
 
 ## Messages: who translates
 

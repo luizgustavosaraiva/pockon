@@ -1,6 +1,6 @@
 // Plugins (docs/plugins.md): the ones that come with Pockon and the files the person sent, what each asks for before it is
 // installed, and which ones each gadget has. The gadget downloads and checks it by itself; here is what it said.
-import { Check, FileUp, ShieldAlert, ShieldCheck, Trash2, X } from "lucide-react";
+import { Check, FileUp, Info, Link2, ShieldCheck, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
@@ -18,12 +18,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { useDevices } from "@/pages/devices";
 
 type Package = {
   id: string;
   mine: boolean;
+  source: string | null;
   plugin: string;
   name: string;
   version: string;
@@ -54,6 +57,7 @@ export function PluginsPage() {
   const [picked, setPicked] = useState<Package | null>(null);
   const [removing, setRemoving] = useState<{ gadget: Gadget; plugin: Installed } | null>(null);
   const [sending, setSending] = useState(false);
+  const [linking, setLinking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   const change = useCallback(async (path: string, init?: RequestInit) => {
@@ -93,9 +97,14 @@ export function PluginsPage() {
       title="PLUGINS"
       text="Cada plugin dá algo novo ao gadget, com um ícone próprio entre os apps. Antes de instalar, você vê o que ele quer usar."
       action={
-        <Button variant="secondary" disabled={sending} onClick={() => file.current?.click()}>
-          <FileUp /> {sending ? "Enviando…" : "Enviar arquivo"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setLinking(true)}>
+            <Link2 /> Colar link
+          </Button>
+          <Button variant="secondary" disabled={sending} onClick={() => file.current?.click()}>
+            <FileUp /> {sending ? "Enviando…" : "Enviar arquivo"}
+          </Button>
+        </div>
       }
     >
         <input
@@ -119,7 +128,7 @@ export function PluginsPage() {
               <div className="text-xs text-silver">
                 {p.version} · {p.author} · {size(p.size)}
               </div>
-              {!p.signed && <div className="text-xs text-orange">Sem assinatura</div>}
+              {!p.signed && <div className="text-xs break-words text-silver">{p.source ? `${p.source} · ` : ""}Não revisado</div>}
             </div>
             {p.mine && (
               <Button
@@ -190,6 +199,23 @@ export function PluginsPage() {
         </div>
       ))}
 
+      <LinkDialog
+        open={linking}
+        onClose={() => setLinking(false)}
+        onAdd={async (link) => {
+          const r = await api<State & { added?: string; count: number }>("/api/plugins/link", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ link }),
+          });
+          setState(r);
+          setLinking(false);
+          const added = r.packages.find((p) => p.id === r.added);
+          if (added) setPicked(added);
+          else toast.success(`${r.count} plugins entraram na lista.`);
+        }}
+      />
+
       <InstallDialog
         pkg={picked}
         gadgets={state.gadgets}
@@ -247,6 +273,59 @@ function JobRow({ job, online, onDrop }: { job: Job; online: boolean; onDrop: ()
   );
 }
 
+// Any repository on GitHub whose release has a .pockon.
+function LinkDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (link: string) => Promise<void> }) {
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (open) setLink(""), setError("");
+  }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form
+          className="grid gap-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true), setError("");
+            await onAdd(link).catch((x: Error) => setError(x.message));
+            setBusy(false);
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Instalar por um link</DialogTitle>
+            <DialogDescription>O repositório de quem fez o plugin. Antes de instalar, você vê o que ele pede.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor="plugin-link">Endereço no GitHub</Label>
+            <Input
+              id="plugin-link"
+              value={link}
+              maxLength={300}
+              placeholder="github.com/fulano/plugin"
+              autoComplete="off"
+              aria-invalid={!!error}
+              aria-describedby="plugin-link-error"
+              onChange={(e) => setLink(e.target.value)}
+              autoFocus
+            />
+            <p id="plugin-link-error" role="alert" className="text-sm text-red empty:hidden">
+              {error}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button disabled={busy || !link.trim()}>{busy ? "Buscando…" : "Continuar"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // What it asks for comes before the button: accepting here is accepting it on the gadget, when the project signed it.
 function InstallDialog({
   pkg,
@@ -285,14 +364,14 @@ function InstallDialog({
             </DialogHeader>
             {pkg.signed ? (
               <p className="flex items-center gap-2 text-sm text-silver">
-                <ShieldCheck className="size-4 text-yellow" aria-hidden /> Assinado pelo Pockon
+                <ShieldCheck className="size-4 text-yellow" aria-hidden /> Revisado pelo Pockon
               </p>
             ) : (
               <p className="notch-sm flex gap-3 bg-raised px-3.5 py-3 text-sm">
-                <ShieldAlert className="mt-0.5 size-4 shrink-0 text-orange" aria-hidden />
+                <Info className="mt-0.5 size-4 shrink-0 text-silver" aria-hidden />
                 <span>
-                  <b className="text-orange">Sem assinatura.</b> Não dá para saber quem fez. Só instale se foi você ou alguém em
-                  quem confia. O gadget também vai perguntar na tela dele.
+                  Não revisado pelo Pockon{pkg.source && <>, veio de <b className="break-all">github.com/{pkg.source}</b></>}. Instale se
+                  confia em quem fez. O gadget também vai perguntar na tela dele.
                 </span>
               </p>
             )}
@@ -330,7 +409,6 @@ function InstallDialog({
                 Cancelar
               </Button>
               <Button
-                variant={pkg.signed ? "default" : "destructive"}
                 disabled={busy || !chosen.length}
                 onClick={async () => {
                   setBusy(true);

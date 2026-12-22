@@ -26,7 +26,7 @@ signed it and what it wants to use; after **Allow and install** the gadget downl
 it is on.
 
 - **Signed by the project:** accepting it in the dashboard is enough; the gadget does not ask again.
-- **Not signed:** the gadget asks too, on its own screen, with a warning. Whoever gets into an account must not be able to
+- **Not signed:** the gadget asks too, on its own screen, and says that Pockon did not review it. Whoever gets into an account must not be able to
   run code of theirs on a gadget.
 - A gadget that is off does it when it comes back. Each one shows in the dashboard what it has, how much room is left, and
   why something did not work, in the gadget's words.

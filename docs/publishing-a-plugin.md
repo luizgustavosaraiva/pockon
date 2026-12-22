@@ -10,8 +10,7 @@ follow the same rules, so a gadget treats them the same.
 **You sign nothing.** For the store, GitHub signs by itself after the review. To give a plugin to someone, the file is enough:
 the dashboard's **Send file** takes it, and the person sees who made it and what it asks for.
 
-Status: option 1 is built and starts with the first merge to `main` after the project's key is in the repository's secrets. Of
-option 2, sending the file works; the rest is planned.
+Status: both are built. The store's workflow has not run yet, and no link was tried with the real GitHub.
 
 ## The rules every plugin follows
 
@@ -45,20 +44,18 @@ number, the workflow warns and keeps the old file. Taking the folder out takes t
 A service of one's own reads this project's store too. `RELEASES_API` points it at another repository; what that one builds is
 not signed by this project, and the person is told.
 
-## Option 2: your own servers
+## Option 2: your own repository
 
-A platform may prefer to host its plugin itself (to release on its own schedule, for example). That works as long
-as the file is the same kind of package:
+No pull request and no one to wait for. Put the built `.pockon` in a release of a public GitHub repository:
 
-- **Signed by the project:** open the same pull request as in option 1. After review, the signed package can be
-  served from your servers too, and the catalog entry lists your URL as an extra source. Gadgets try the sources in
-  order and accept the file from any of them, because the signature is the same.
-- **Signed with your own key:** for your own gadgets or your company's. People turn on developer mode on the gadget
-  and add your public key; the gadget then accepts packages signed with it and shows that developer mode is on. The
-  official catalog doesn't list these packages.
+```sh
+gh release create v1.0.0 build/my-plugin.pockon
+```
 
-Either way, the manifest, translations, code rules and package format are the same. A plugin that doesn't follow
-them is refused by the gadget, wherever it came from, and the gadget says why.
+People paste `github.com/you/my-plugin` in **Plugins › Paste link**. They see where it came from, that Pockon did not review
+it, and what it asks for; the gadget asks on its screen too. One release may have up to 8 plugins.
+
+A newer release shows as **Update** within 6 hours. The link of one release (`…/releases/tag/v1.0.0`) stays on that one.
 
 ## Versions and compatibility
 

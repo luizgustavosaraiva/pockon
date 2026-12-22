@@ -166,7 +166,7 @@ Turning off by itself.
   permissions, its own settings and Remove. One that froze or broke says so there in orange, with what to do, and that
   screen opens by itself once ([Plugins](plugins.md)).
 - **Allow?** comes before a new plugin runs: icon, name, who signed it and what it wants to use, an icon a line. Signed,
-  Allow is yellow; not signed, there is a warning in orange and Allow is red.
+  Without the signature, it says who made it and that Pockon did not review it. Allow is yellow in both.
 - **Memory**, in Settings: a bar for the plugins, one for the apps and one for the system, with what is free.
 - **Agents** (22) is a drawing for the future agentes.chat plugin; it is not in the firmware.
 - **Everything works without touching the glass** on a board with PLUS, BOOT and PWR. The item the buttons are on has a

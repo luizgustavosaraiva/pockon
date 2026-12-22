@@ -2,8 +2,9 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { migrateDb } from "../src/db";
+import { refreshLinks } from "../src/plugins";
 import { refreshStore, storeStatus } from "../src/plugins/store";
-import { setStore, spoilStore } from "./fake-github";
+import { repos, setStore, spoilStore } from "./fake-github";
 import { call, ownerCookie } from "./helpers";
 
 const dir = `${import.meta.dir}/../library`;
@@ -75,4 +76,46 @@ test("a store that breaks keeps what was known; one that is gone leaves the serv
   await refreshStore();
   expect(await shown("kite")).toEqual([]);
   expect((await shown("level")).length).toBe(1);
+});
+
+const link = (text: string) => call("/api/plugins/link", { cookie, body: { link: text } });
+
+test("a link brings the plugin of someone's repository, and its new versions show as they come", async () => {
+  repos.set("maria/kite@latest", { "kite.pockon": made("kite", "1.0.0"), "kite-host.pockon": made("kite", "1.0.0"), "notes.txt": new Uint8Array(3) });
+  const r = await link("https://github.com/maria/kite/");
+  expect(r.status).toBe(201);
+  const { added, packages } = await r.json();
+  const kite = () => state().then((s) => s.packages.find((p: { id: string }) => p.id === added));
+  expect(packages.find((p: { id: string }) => p.id === added)).toMatchObject({ plugin: "kite", version: "1.0.0", signed: false, mine: true, source: "maria/kite" });
+
+  repos.set("maria/kite@latest", { "kite.pockon": made("kite", "1.2.0"), "other.pockon": made("other", "1.0.0") });
+  await refreshLinks();
+  expect((await kite()).version).toBe("1.2.0");
+  expect((await state()).packages.some((p: { plugin: string }) => p.plugin === "other")).toBe(false);
+  repos.set("maria/kite@latest", { "kite.pockon": made("kite", "1.1.0") });
+  await refreshLinks();
+  repos.delete("maria/kite@latest");
+  await refreshLinks();
+  expect((await kite()).version).toBe("1.2.0");
+});
+
+test("a link to one release stays on it; one release may have several plugins", async () => {
+  repos.set("maria/kite@v1", { "wind.pockon": made("wind", "1.0.0"), "rain.pockon": made("rain", "1.0.0") });
+  const r = await (await link("github.com/maria/kite/releases/tag/v1")).json();
+  expect(r.count).toBe(2);
+  expect(r.added).toBeUndefined();
+  expect(r.packages.find((p: { plugin: string }) => p.plugin === "rain").source).toBeNull();
+});
+
+test("a link that is not a plugin's says why, and only GitHub is asked", async () => {
+  repos.set("maria/empty@latest", { "notes.txt": new Uint8Array(3) }).set("maria/broken@latest", { "x.pockon": new Uint8Array(300) });
+  for (const [text, words] of [
+    ["maria", "github.com/fulano"], ["http://127.0.0.1/maria/kite", "github.com/fulano"], ["https://github.com.evil.com/a/b", "github.com/fulano"],
+    ["https://github.com/a/..", "github.com/fulano"], ["github.com/maria/nothing", "não existe"], ["github.com/maria/empty", ".pockon"], ["github.com/maria/broken", "defeito"],
+  ] as const) {
+    const r = await link(text);
+    expect([text, r.status]).toEqual([text, 400]);
+    expect((await r.json()).error).toContain(words);
+  }
+  expect((await call("/api/plugins/link", { body: { link: "github.com/maria/kite" } })).status).toBe(401);
 });

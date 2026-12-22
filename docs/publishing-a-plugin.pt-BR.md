@@ -10,8 +10,7 @@ pessoas. Os dois seguem as mesmas regras, então o gadget trata os dois do mesmo
 **Você não assina nada.** Para a loja, o GitHub assina sozinho depois da revisão. Para dar um plugin a alguém, basta o arquivo:
 o **Enviar arquivo** do painel aceita, e a pessoa vê quem fez e o que ele pede.
 
-Estado: a opção 1 está construída e começa no primeiro merge na `main` depois que a chave do projeto estiver nos segredos do
-repositório. Da opção 2, enviar o arquivo funciona; o resto está planejado.
+Estado: as duas estão construídas. O workflow da loja ainda não rodou, e nenhum link foi testado com o GitHub de verdade.
 
 ## As regras que todo plugin segue
 
@@ -45,20 +44,18 @@ workflow avisa e mantém o arquivo antigo. Tirar a pasta tira o plugin da loja.
 Um serviço próprio também lê a loja deste projeto. O `RELEASES_API` aponta para outro repositório; o que ele compila não é
 assinado por este projeto, e a pessoa é avisada.
 
-## Opção 2: os seus próprios servidores
+## Opção 2: o seu próprio repositório
 
-Uma plataforma pode preferir hospedar o próprio plugin (para lançar no próprio ritmo, por exemplo). Funciona, desde
-que o arquivo seja o mesmo tipo de pacote:
+Sem pull request e sem esperar ninguém. Ponha o `.pockon` compilado numa release de um repositório público do GitHub:
 
-- **Assinado pelo projeto:** abra o mesmo pull request da opção 1. Depois da revisão, o pacote assinado pode ser
-  servido também dos seus servidores, e a entrada do catálogo lista a sua URL como origem extra. Os gadgets tentam as
-  origens em ordem e aceitam o arquivo de qualquer uma, porque a assinatura é a mesma.
-- **Assinado com a sua própria chave:** para os seus gadgets ou os da sua empresa. A pessoa liga o modo desenvolvedor
-  no gadget e acrescenta a sua chave pública; o gadget passa a aceitar pacotes assinados com ela e mostra que o modo
-  desenvolvedor está ligado. O catálogo oficial não lista esses pacotes.
+```sh
+gh release create v1.0.0 build/meu-plugin.pockon
+```
 
-Nos dois casos, o manifest, as traduções, as regras de código e o formato do pacote são os mesmos. Um plugin que não
-segue essas regras é recusado pelo gadget, venha de onde vier, e o gadget diz por quê.
+A pessoa cola `github.com/voce/meu-plugin` em **Plugins › Colar link**. Ela vê de onde veio, que o Pockon não revisou e o que ele
+pede; o gadget também pergunta na tela dele. Uma release pode ter até 8 plugins.
+
+Uma release mais nova aparece como **Atualizar** em até 6 horas. O link de uma release (`…/releases/tag/v1.0.0`) fica nela.
 
 ## Versões e compatibilidade
 

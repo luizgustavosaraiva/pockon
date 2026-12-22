@@ -288,9 +288,10 @@ typedef enum {
   TX_PLUGINS_ASKS,  // New
   TX_PLUGIN_ASK_TITLE,  // ALLOW?
   TX_PLUGIN_CAN_TITLE,  // PERMISSIONS
-  TX_PLUGIN_SIGNED,  // Signed by Pockon
-  TX_PLUGIN_UNSIGNED,  // Not signed
-  TX_PLUGIN_UNSIGNED_HELP,  // There is no way to know who made it. Allow it only if it was you or someone you trust.
+  TX_PLUGIN_SIGNED,  // Reviewed by Pockon
+  TX_PLUGIN_UNSIGNED,  // Not reviewed
+  TX_PLUGIN_BY,  // by {author}
+  TX_PLUGIN_UNSIGNED_HELP,  // Not reviewed by Pockon. Allow it if you trust the author.
   TX_PLUGIN_ASKS_NOTHING,  // It does not ask to use anything.
   TX_PLUGIN_REFUSE,  // Refuse
   TX_PLUGIN_ALLOW,  // Allow
@@ -369,6 +370,7 @@ enum {
   TX_POMODORO_FOCUS_N = 1,  // round
   TX_TALK_LEFT_N = 1,  // seconds
   TX_TALK_ERROR_N = 1,  // code
+  TX_PLUGIN_BY_N = 1,  // author
   TX_PLUGIN_NO_ROOM_N = 1,  // kb
   TX_PLUGIN_INSTALLING_N = 1,  // name
   TX_PLUGIN_INSTALLED_N = 1,  // name

@@ -79,8 +79,8 @@ de tudo que vem antes. O gadget confere sozinho, com a chave pública do projeto
 
 | Pacote | O que a pessoa vê |
 |---|---|
-| Assinado pelo projeto | "Assinado pelo Pockon", o que ele pede, e um **Permitir** amarelo |
-| Sem assinatura, assinado por outra chave, ou mudado depois | "Sem assinatura", um alerta, o que ele pede, e um **Permitir** vermelho |
+| Assinado pelo projeto | "Revisado pelo Pockon", o que ele pede, e um **Permitir** amarelo |
+| Sem assinatura, assinado por outra chave, ou mudado depois | Quem fez, que o Pockon não revisou, e o que ele pede |
 
 Assim os plugins da própria pessoa rodam sem chave nenhuma, depois de um sim bem claro. A chave privada nunca está no
 repositório:

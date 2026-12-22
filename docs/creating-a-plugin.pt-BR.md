@@ -109,5 +109,5 @@ O gadget reinicia e pergunta se pode: ele não tem assinatura, então o botão �
 
 ## Compartilhar
 
-Ainda não há catálogo: veja em [Publicar um plugin](publishing-a-plugin.pt-BR.md) o que está planejado. Por
-enquanto, compartilhe a pasta, e quem confia nela compila e instala.
+Ponha o `.pockon` numa release do seu repositório no GitHub e dê o link às pessoas, ou peça um lugar na loja:
+[Publicar um plugin](publishing-a-plugin.pt-BR.md). Você não assina nada.

@@ -24,6 +24,8 @@ export const env = {
   // Where firmware releases come from (docs/updates.md): a GitHub repository's API address. The service reads the
   // latest release every `releasesEverySeconds`; gadgets download its files straight from GitHub.
   releasesApi: process.env.RELEASES_API ?? "https://api.github.com/repos/luizgustavosaraiva/pockon",
+  // Where a plugin's link is looked up (src/plugins/link.ts). Only the tests change it.
+  githubApi: process.env.GITHUB_API ?? "https://api.github.com",
   releasesEverySeconds: Number(process.env.RELEASES_EVERY_S ?? 600),
   // The plugins that come with the service (docs/plugins.md), each signed by the project.
   libraryDir: process.env.LIBRARY_DIR ?? new URL("../library", import.meta.url).pathname,

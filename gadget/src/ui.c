@@ -1951,16 +1951,20 @@ static void scr_permissions(pk_fb_t *fb, bool ask) {
   if (!pk_plugins_get(plug.i, &p)) return;
   title_bar(fb, ask ? T(PLUGIN_ASK_TITLE) : T(PLUGIN_CAN_TITLE), !ask, NULL);
   char buf[64];
+  char by[64], who[64];
   const char *sign = p.is_signed ? T(PLUGIN_SIGNED) : T(PLUGIN_UNSIGNED);
-  uint16_t sc = p.is_signed ? C(SILVER) : C(ORANGE);
+  if (ask && !p.is_signed) {
+    pk_say(by, sizeof by, TX_PLUGIN_BY, p.author);
+    sign = fit(who, sizeof who, by, FONT(14_500), ALT(W - 2 * MARGIN - P(42), P(200)));
+  }
   if (L.round) {
     art_mid(fb, p.icon, P(70), D(3), C(PAPER));
     pk_text(fb, fit(buf, sizeof buf, p.name, FONT(19_650), P(200)), W / 2, P(138), FONT(19_650), C(PAPER), PK_CENTER);
-    pk_text(fb, sign, W / 2, P(157), FONT(14_500), sc, PK_CENTER);
+    pk_text(fb, sign, W / 2, P(157), FONT(14_500), C(SILVER), PK_CENTER);
   } else {
     pk_art(fb, p.icon, MARGIN, P(38), D(2), C(PAPER));
     pk_text(fb, fit(buf, sizeof buf, p.name, FONT(18_650), W - 2 * MARGIN - P(42)), MARGIN + P(42), P(53), FONT(18_650), C(PAPER), PK_LEFT);
-    pk_text(fb, sign, MARGIN + P(42), P(70), FONT(14_500), sc, PK_LEFT);
+    pk_text(fb, sign, MARGIN + P(42), P(70), FONT(14_500), C(SILVER), PK_LEFT);
   }
   const pk_font_t *f = ALT(FONT(15_500), FONT(16_500));
   int top = ALT(P(80), P(168)), bottom = ask ? ALT(P(163), P(250)) : ALT(P(230), P(300)), view = bottom - top;
@@ -1973,7 +1977,7 @@ static void scr_permissions(pk_fb_t *fb, bool ask) {
   scroll = scroll > scroll_max ? scroll_max : scroll < 0 ? 0 : scroll;
   pk_clip(fb, 0, top, W, view);
   int y = top - scroll;
-  if (lines) wrapped(fb, words, x, y + P(18), w, f, ask && !p.is_signed ? C(ORANGE) : C(SILVER), step, ALT(PK_LEFT, PK_CENTER)), y += lines * step;
+  if (lines) wrapped(fb, words, x, y + P(18), w, f, C(SILVER), step, ALT(PK_LEFT, PK_CENTER)), y += lines * step;
   for (int i = 0; i < PK_CANS; i++) {
     if (!(p.can >> i & 1)) continue;
     int ix = ALT(MARGIN + P(4), W / 2 - P(88)), base = y + P(21);
@@ -1985,7 +1989,7 @@ static void scr_permissions(pk_fb_t *fb, bool ask) {
   pk_unclip(fb);
   scrollbar(fb, top, view, scroll, content);
   if (ask) pair(fb, (btn_t){T(PLUGIN_REFUSE), B_SECONDARY, A_PLUGIN_ANSWER, 0},
-                (btn_t){T(PLUGIN_ALLOW), p.is_signed ? B_PRIMARY : B_DANGER, A_PLUGIN_ANSWER, 1});
+                (btn_t){T(PLUGIN_ALLOW), B_PRIMARY, A_PLUGIN_ANSWER, 1});
 }
 
 // Settings > Memory: the flash for plugins, the big memory their code and data use, and the small one the system lives in.

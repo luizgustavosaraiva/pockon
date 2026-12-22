@@ -54,7 +54,7 @@ Cada permissão é uma área e uma ação, como `motion:read` ou `home:replace`.
 
 **O limite disso:** um plugin é código nativo, e o chip não tem uma parede entre ele e o firmware como um celular tem. As
 permissões seguram plugins honestos e enganos; um malicioso poderia contorná-las. Por isso os pacotes são assinados
-depois de uma revisão, e um sem assinatura só roda depois que a pessoa aceita um alerta.
+depois de uma revisão, e um sem assinatura só roda depois que a pessoa sabe que ninguém o revisou, e aceita.
 
 ## Mensagens: quem traduz
 

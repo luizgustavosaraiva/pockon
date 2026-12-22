@@ -97,6 +97,7 @@ até o gadget dizer como foi, então reiniciar no meio não perde nada.
 |---|---|
 | `GET /api/plugins` | Os pacotes conhecidos, e os plugins e pedidos de cada gadget. As chamadas abaixo respondem o mesmo |
 | `POST /api/plugins` (o arquivo) | Acrescenta um pacote seu, ou a versão nova dele; `400 NOT_A_PACKAGE`, `413 TOO_BIG` |
+| `POST /api/plugins/link` `{"link"}` | Acrescenta os plugins da release de um repositório do GitHub; `400 BAD_LINK` diz por que não deu |
 | `DELETE /api/plugins/:id` | Tira um pacote seu do painel; os gadgets ficam com ele |
 | `POST /api/plugins/:id/install` `{"gadgets": [ids]}` | Pede a instalação; `409 DOES_NOT_FIT` diz por que não dá |
 | `DELETE /api/plugins/on/:gadget/:plugin` | Pede ao gadget para remover |

@@ -97,6 +97,7 @@ the gadget says how it went, so a restart in the middle loses nothing.
 |---|---|
 | `GET /api/plugins` | The packages known, and each gadget's plugins and requests. The calls below answer the same |
 | `POST /api/plugins` (the file) | Adds a package of one's own, or its new version; `400 NOT_A_PACKAGE`, `413 TOO_BIG` |
+| `POST /api/plugins/link` `{"link"}` | Adds the plugins of a GitHub repository's release; `400 BAD_LINK` says why not |
 | `DELETE /api/plugins/:id` | Takes one's own package out of the dashboard; gadgets keep it |
 | `POST /api/plugins/:id/install` `{"gadgets": [ids]}` | Asks for it; `409 DOES_NOT_FIT` says why it can't go there |
 | `DELETE /api/plugins/on/:gadget/:plugin` | Asks the gadget to remove it |

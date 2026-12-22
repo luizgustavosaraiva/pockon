@@ -81,6 +81,8 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 72 | Registros de chamadas | Toda chamada com uma chave ou o login de um agente é registrada: quem, o quê, como foi, quanto demorou. Nunca o que foi escrito nela. 30 dias, no máximo 5.000. | 22/12/2026 |
 | 73 | Conectar uma plataforma | Pelo painel: **Conectar**, a plataforma abre, a pessoa permite. A tela de permissão faz parte do módulo da plataforma. Sistemas simples usam a API. | 22/12/2026 |
 | 74 | A loja vem do GitHub | Um plugin que entra em `plugins/` é compilado, assinado e publicado pelo GitHub, e todo painel o encontra em até 10 minutos, com atualizações. Quem cria um plugin não assina nada. | 22/12/2026 |
+| 75 | Um plugin que ninguém revisou | Aparece com quem fez e "Não revisado pelo Pockon", sem vermelho. As permissões sempre aparecem, e o gadget continua perguntando. Sem lista de chaves de autores confiáveis. Muda o visual da #68. | 22/12/2026 |
+| 76 | Instalar por um link | Basta o endereço de um repositório do GitHub cuja release tem um `.pockon`; as versões novas aparecem como atualização, nunca se instalam sozinhas. | 22/12/2026 |
 
 ## Para depois
 
