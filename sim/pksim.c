@@ -9,18 +9,27 @@
 // Every pksim_* function is called from one thread (host.ts's); the link's thread only touches the core's link.
 #include "cJSON.h"
 #include <curl/curl.h>
+#include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <qrencode.h>
+#include <setjmp.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "pockon/boot.h"
 #include "pockon/cloud.h"
 #include "pockon/gfx.h"
+#include "pockon/package.h"
+#include "pockon/plugins.h"
 #include "pockon/port.h"
 #include "pockon/sound.h"
 #include "pockon/talk.h"
@@ -77,6 +86,23 @@ void pk_port_kv_set(const char *key, const char *value) {
   fclose(f);
 }
 
+size_t pk_port_blob_get(const char *key, void *out, size_t len) {
+  char p[640];
+  kv_path(p, sizeof p, key);
+  FILE *f = fopen(p, "rb");
+  size_t n = f ? fread(out, 1, len, f) : 0;
+  if (f) fclose(f);
+  return n;
+}
+
+void pk_port_blob_set(const char *key, const void *data, size_t len) {
+  char p[640];
+  kv_path(p, sizeof p, key);
+  FILE *f = len ? fopen(p, "wb") : NULL;
+  if (!len) remove(p);
+  if (f) fwrite(data, 1, len, f), fclose(f);
+}
+
 static int setting(const char *key, int fallback) {
   char k[48], v[16];
   snprintf(k, sizeof k, "set.%s", key);
@@ -97,6 +123,7 @@ static volatile bool wifi_on = true, wifi_saved = true, radio_on = true;  // the
 
 bool pk_port_online(void) { return wifi_on && wifi_saved && radio_on; }
 void *pk_port_big(size_t size) { return calloc(1, size); }
+void pk_port_big_free(void *ptr) { free(ptr); }
 int pk_port_wifi_rssi(void) { return pk_port_online() ? -48 : 0; }
 
 typedef struct {
@@ -280,6 +307,95 @@ static void boot(void) {
     snprintf(version, sizeof version, "%s", next);
     pending = true;
   }
+}
+
+// ---------------------------------------------------------------- plugins
+
+// The plugin area is a file of the state folder, as big as the board's (tools/plugin.py install -s); the code is a
+// shared library, loaded by the system. A plugin runs in a thread, so one that hangs can be left behind, and a crash
+// inside it is caught: both restart the gadget, as on the board.
+#define PLUGIN_AREA 0x6E0000
+static int area_fd = -1;
+
+const uint8_t *pk_port_plugin_area(size_t *size) {
+  char p[640];
+  snprintf(p, sizeof p, "%s/plugins.bin", state_dir);
+  area_fd = open(p, O_RDWR | O_CREAT, 0600);
+  if (area_fd < 0 || ftruncate(area_fd, PLUGIN_AREA)) return NULL;
+  void *m = mmap(NULL, PLUGIN_AREA, PROT_READ, MAP_SHARED, area_fd, 0);
+  *size = PLUGIN_AREA;
+  return m == MAP_FAILED ? NULL : m;
+}
+
+bool pk_port_plugin_erase(size_t offset, size_t len) {
+  uint8_t blank[4096];
+  memset(blank, 0xFF, sizeof blank);
+  for (; len; offset += sizeof blank, len -= sizeof blank)
+    if (pwrite(area_fd, blank, sizeof blank, (off_t)offset) != sizeof blank) return false;
+  return true;
+}
+
+uint16_t pk_port_plugin_chip(void) { return PK_CHIP_HOST; }
+uint32_t pk_port_random(void) {
+  uint32_t v = 0;
+  return getrandom(&v, sizeof v, 0) == sizeof v ? v : (uint32_t)mono_us();
+}
+
+void *pk_port_plugin_load(const uint8_t *elf, size_t size, int (**entry)(int, char **), pk_note_t *why) {
+  char p[640];
+  snprintf(p, sizeof p, "%s/code-XXXXXX", state_dir);
+  int fd = mkstemp(p);
+  bool ok = fd >= 0 && write(fd, elf, size) == (ssize_t)size;
+  if (fd >= 0) close(fd);
+  void *lib = ok ? dlopen(p, RTLD_NOW | RTLD_LOCAL) : NULL;
+  if (fd >= 0) remove(p);
+  if (lib) *(void **)entry = dlsym(lib, "pockon_plugin");
+  if (lib && *entry) return lib;
+  if (lib) dlclose(lib);
+  pk_note_plain(why, TX_PLUGIN_DAMAGED);
+  return NULL;
+}
+void pk_port_plugin_unload(void *code) { dlclose(code); }
+
+static struct { void (*fn)(void *); void *arg; sigjmp_buf out; volatile bool on, broke; pthread_t thread; } plugin_job;
+
+static void plugin_signal(int sig) {
+  if (plugin_job.on && pthread_equal(pthread_self(), plugin_job.thread)) siglongjmp(plugin_job.out, sig);
+  signal(sig, SIG_DFL), raise(sig);  // not a plugin's: the simulator's own
+}
+
+static void *plugin_run(void *arg) {
+  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
+  plugin_job.thread = pthread_self();
+  if (sigsetjmp(plugin_job.out, 1)) plugin_job.broke = true;
+  else plugin_job.on = true, plugin_job.fn(plugin_job.arg);
+  plugin_job.on = false;
+  return arg;
+}
+
+bool pk_port_plugin_run(void (*fn)(void *), void *arg, uint32_t ms, const char *id) {
+  struct sigaction mine = {.sa_handler = plugin_signal}, segv, bus;
+  sigaction(SIGSEGV, &mine, &segv), sigaction(SIGBUS, &mine, &bus);
+  plugin_job.fn = fn, plugin_job.arg = arg, plugin_job.broke = false;
+  pthread_t t;
+  bool ok = !pthread_create(&t, NULL, plugin_run, NULL);
+  if (ok) {
+    struct timespec until;
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_sec += ms / 1000, until.tv_nsec += ms % 1000 * 1000000L;
+    if (until.tv_nsec >= 1000000000L) until.tv_sec++, until.tv_nsec -= 1000000000L;
+    ok = !pthread_timedjoin_np(t, NULL, &until);
+    if (!ok) pthread_cancel(t), pthread_join(t, NULL), plugin_job.on = false;
+  }
+  sigaction(SIGSEGV, &segv, NULL), sigaction(SIGBUS, &bus, NULL);
+  if (plugin_job.broke) pk_port_kv_set("sim.broke", id), ok = false;
+  return ok;
+}
+
+bool pk_port_plugin_crashed(char *id, size_t len) {
+  bool broke = pk_port_kv_get("sim.broke", id, len) && id[0];
+  pk_port_kv_set("sim.broke", NULL);
+  return broke;
 }
 
 // ---------------------------------------------------------------- the link's thread
@@ -574,6 +690,7 @@ static enum { BOOTING, RUNNING, TURNING_OFF, OFF } power = BOOTING;
 static uint32_t power_since;
 
 static void power_off(void) {
+  pk_plugins_stop();
   power = TURNING_OFF, power_since = now_ms();
   sounds_n = 0;
 }
@@ -669,6 +786,7 @@ int pksim_frame(uint16_t *out) {
 static bool wake_if_off(void) {
   if (power != OFF) return false;
   power = BOOTING, power_since = now_ms();
+  pk_plugins_resume();
   ui_sound(PK_SOUND_DONE);
   return true;
 }

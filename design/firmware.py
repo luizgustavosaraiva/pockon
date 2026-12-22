@@ -6,7 +6,7 @@ import pathlib, subprocess, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ["gadget/src/ui.c", "gadget/src/gfx.c", "gadget/src/ui_assets.c", "gadget/src/text.c",
-       "gadget/src/text_table.c", "gadget/src/wifi.c", "gadget/tests/render_ui.c"]
+       "gadget/src/text_table.c", "gadget/src/wifi.c", "gadget/src/plugins.c", "gadget/tests/render_ui.c"]
 
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)

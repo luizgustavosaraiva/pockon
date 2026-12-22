@@ -6,6 +6,9 @@ This document explains every piece of Pockon, how they fit together, and what ha
 it is installed until it is updated or removed. The words in **bold** are the project's names for things and are
 used the same way in every document and in the code.
 
+> This is the whole picture, including what is still to come. What a plugin already does on the gadget is in
+> [Plugins](plugins.md).
+
 ## The core
 
 The **core** is the gadget's firmware. It is what makes the gadget work before any plugin is installed:

@@ -105,11 +105,29 @@ void pk_port_kv_set(const char *key, const char *value) {
   nvs_close(h);
 }
 
+size_t pk_port_blob_get(const char *key, void *out, size_t len) {
+  nvs_handle_t h;
+  if (nvs_open("pockon", NVS_READONLY, &h) != ESP_OK) return 0;
+  if (nvs_get_blob(h, key, out, &len) != ESP_OK) len = 0;
+  nvs_close(h);
+  return len;
+}
+
+void pk_port_blob_set(const char *key, const void *data, size_t len) {
+  nvs_handle_t h;
+  if (nvs_open("pockon", NVS_READWRITE, &h) != ESP_OK) return;
+  esp_err_t e = len ? nvs_set_blob(h, key, data, len) : nvs_erase_key(h, key);
+  if (len && e != ESP_OK) printf("UI settings: %s not saved (%s)\n", key, esp_err_to_name(e));
+  nvs_commit(h);
+  nvs_close(h);
+}
+
 int64_t pk_port_now_us(void) { return esp_timer_get_time(); }
 void *pk_port_big(size_t size) {  // the PSRAM; the internal RAM only if it is missing
   void *p = heap_caps_calloc(1, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   return p ? p : calloc(1, size);
 }
+void pk_port_big_free(void *ptr) { heap_caps_free(ptr); }
 bool pk_port_online(void) { return net_online(); }
 
 int pk_port_wifi_rssi(void) {

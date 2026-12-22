@@ -84,6 +84,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | Documento | O que explica |
 |---|---|
 | [Conceitos](docs/concepts.pt-BR.md) | Cada peça em detalhe, como se encaixam e a vida de um plugin, da instalação à atualização |
+| [Plugins](docs/plugins.pt-BR.md) | O que é um plugin no gadget hoje, como instalar, como é carregado e o que acontece quando quebra |
 | [Pacote do plugin](docs/plugin-package.pt-BR.md) | O arquivo do pacote, o manifest, capabilities, traduções e como o core instala |
 | [API do core](docs/core-api.pt-BR.md) | O que o core oferece às bridges e extensions, e as regras que o código delas cumpre |
 | [Idiomas](docs/languages.pt-BR.md) | Como o core, os plugins e os clients lidam com inglês e português |
@@ -102,7 +103,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | [Decisões](docs/decisions.pt-BR.md) | O que foi decidido, quando e por quê |
 | [Benchmarks](docs/benchmarks.pt-BR.md) | As medidas no gadget de verdade e no serviço que sustentam as decisões |
 | [Esquemas](schemas/) | Os JSON Schemas dos manifests de plugin, dos arquivos de tradução e dos arquivos de placa |
-| [Plugin de exemplo](examples/hello-bridge) | Uma bridge completa e mínima, com traduções |
+| [Plugin de exemplo](plugins/dice) | Um dado: um plugin inteiro num arquivo C, para copiar |
 
 O cabeçalho C para o código de plugin é [`gadget/include/pockon/plugin.h`](gadget/include/pockon/plugin.h).
 
@@ -111,7 +112,7 @@ O cabeçalho C para o código de plugin é [`gadget/include/pockon/plugin.h`](ga
 ```
 boards/       uma pasta por fabricante e modelo: pinagem, esquema, especificações (board.json)
 docs/         a documentação, em inglês com a versão em português de cada arquivo
-examples/     plugins de exemplo
+plugins/      plugins, e o exemplo para copiar
 gadget/       a API em C para o código de plugin (o core vem para cá a partir do firmware do Agentes Charm)
 schemas/      os JSON Schemas que todo manifest, arquivo de tradução e arquivo de placa seguem
 bench/        medidas no gadget de verdade (carregar plugin, C contra Rust, rede)

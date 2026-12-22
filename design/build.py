@@ -10,6 +10,7 @@ import icons, pixfont
 from draw import Svg
 from tokens import COLOR as C, MARGIN, GAP
 
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(__file__).resolve().parent / "out"
 PREVIEW = pathlib.Path(__file__).resolve().parent / "preview"
 W = 240
@@ -541,6 +542,87 @@ def scr_talk_setup():
     return s
 
 
+# ---- plugins (docs/plugins.md): what is installed, each one's switch, and the screen of the sample one
+
+DICE = (ROOT / "plugins/dice/icon.txt").read_text().split()
+HUNG = ["Travou e foi desligado.", "Ligue de novo ou instale", "outra versão."]
+
+
+def scr_plugins():
+    s = Svg(W, W)
+    title_bar(s, "PLUGINS")
+    row(s, 40, "Dado", "plugin", "Ligado")
+    row(s, 106, "Clima", "plugin", "Desligado")
+    row(s, 172, "Ônibus", "plugin", "Falhou", value_color=C["orange"])
+    return s
+
+
+def scr_plugins_none():
+    s = Svg(W, W)
+    title_bar(s, "PLUGINS")
+    s.pixels(icons.SYSTEM["plugin"], W // 2 - 27, 52, 6, C["yellow"])
+    s.text("Nenhum plugin", W // 2, 132, 18, C["paper"], 650, "middle")
+    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "cabo USB."]):
+        s.text(line, W // 2, 158 + i * 20, 15, C["silver"], 500, "middle")
+    return s
+
+
+def plugin_head(s, name, version, lines, color=C["silver"]):
+    title_bar(s, "PLUGIN")
+    s.pixels(DICE, MARGIN, 48, 3)
+    s.text(name, MARGIN + 60, 68, 19, C["paper"], 650)
+    s.text(version, MARGIN + 60, 90, 15, C["silver"], 500)
+    for i, line in enumerate(lines):
+        s.text(line, MARGIN, 118 + i * 20, 15, color, 500)
+
+
+def scr_plugin():
+    s = Svg(W, W)
+    plugin_head(s, "Dado", "1.0.0", ["Ligado. Está nos apps."])
+    button(s, MARGIN, 167, 102, "Remover", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Desligar", "secondary")
+    return s
+
+
+def scr_plugin_failed():
+    s = Svg(W, W)
+    plugin_head(s, "Dado", "1.0.0", HUNG, C["orange"])
+    button(s, MARGIN, 167, 102, "Remover", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Ligar", "primary")
+    return s
+
+
+def scr_plugin_remove():
+    s = Svg(W, W)
+    title_bar(s, "REMOVER?", back=False)
+    s.pixels(icons.SYSTEM["trash"], W // 2 - 27, 44, 6, C["red"])
+    s.text("Dado", W // 2, 124, 18, C["paper"], 650, "middle")
+    s.text("O que ele guardou também sai.", W // 2, 148, 15, C["silver"], 500, "middle")
+    button(s, MARGIN, 167, 102, "Cancelar", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Remover", "danger")
+    return s
+
+
+PIPS = {5: [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)]}
+
+
+def die(s, x, y, side, value):
+    """A die of 9 x 9 steps, its pips a step wide."""
+    u = side // 9
+    s.notched(x, y, 9 * u, 9 * u, C["paper"], 6)
+    for c, r in PIPS[value]:
+        s.rect(x + (1 + 3 * c) * u, y + (1 + 3 * r) * u, u, u, C["orange"])
+
+
+def scr_plugin_app():
+    """A plugin's own screen has the core's title and button: it looks like the rest of the gadget."""
+    s = Svg(W, W)
+    title_bar(s, "DADO")
+    die(s, W // 2 - 54, 44, 108, 5)
+    button(s, MARGIN, 167, W - 2 * MARGIN, "Jogar", "primary")
+    return s
+
+
 def scr_power():
     s = Svg(W, W)
     title_bar(s, "DESLIGAR?", back=False)
@@ -631,6 +713,9 @@ SCREENS = [
     ("12a-talk", "Segurar para falar", scr_talk), ("12b-talk-cancel", "Soltar para cancelar", scr_talk_cancel),
     ("12c-thinking", "Pensando", scr_thinking), ("12d-reply", "Resposta", scr_reply),
     ("12e-talk-failed", "Não deu certo", scr_talk_failed), ("12f-talk-setup", "Falta ligar a voz", scr_talk_setup),
+    ("21-plugins", "Plugins", scr_plugins), ("21a-plugins-none", "Nenhum plugin", scr_plugins_none),
+    ("21b-plugin", "Plugin", scr_plugin), ("21c-plugin-failed", "Plugin que falhou", scr_plugin_failed),
+    ("21d-plugin-remove", "Remover plugin", scr_plugin_remove), ("21e-plugin-app", "Tela de um plugin", scr_plugin_app),
     ("13-power", "Desligar", scr_power), ("14-toast", "Toast", scr_toast),
     ("15-update-found", "Versão nova", scr_update_found), ("16-updating", "Atualizando", scr_updating),
     ("17-limits", "Limites da IA", scr_limits), ("18-screen-time", "Tela apaga", scr_screen_time),

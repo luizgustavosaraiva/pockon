@@ -10,8 +10,8 @@ out="$here/build"
 mkdir -p "$out"
 version=()
 [ -n "${PKSIM_VERSION:-}" ] && version=("-DPKSIM_VERSION=\"$PKSIM_VERSION\"")
-cc -std=gnu11 "${version[@]}" -O2 -g -fPIC -shared -Wall -Wextra -Werror -DPK_SIM_TEXTS \
+cc -std=gnu11 "${version[@]}" -O2 -g -fPIC -shared -Wall -Wextra -Werror -DPK_SIM_TEXTS -D_GNU_SOURCE \
   -I"$core/include" $(pkg-config --cflags libcurl libcjson libqrencode opus) \
   "$core"/src/*.c "$here/pksim.c" \
-  $(pkg-config --libs libcurl libcjson libqrencode opus) -lm -lpthread -o "$out/libpksim.so"
+  $(pkg-config --libs libcurl libcjson libqrencode opus) -lm -lpthread -ldl -o "$out/libpksim.so"
 echo "$out/libpksim.so"

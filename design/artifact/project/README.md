@@ -5,7 +5,7 @@ de 240 × 240 px (1,54", 8,66 px por mm) e para a redonda de 466 × 466 px (AMOL
 [`design/`](https://github.com/luizgustavosaraiva/pockon/tree/main/design) no repositório: uma tela daqui é a tela do
 gadget, pixel por pixel.
 
-![Todas as telas](/_blob/596f8e9b62d00660258a270a07ce417c)
+![Todas as telas](/_blob/36a8949acbb1f765d9e5eb7f172362a3)
 
 ## A ideia
 
@@ -63,7 +63,7 @@ Cada conexão tem três estados, sempre no mesmo desenho:
 | ligado, sem conexão | ondas apagadas e o ponto laranja (procurando) | runa em papel |
 | desligado | ondas apagadas e um risco | runa apagada e um risco |
 
-![Ícones](/_blob/776eb34fd392b9ed525f079986a07501)
+![Ícones](/_blob/50c75c26fe3e788dbce2717b48d90aa0)
 
 Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora do desenho.
 
@@ -133,6 +133,8 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
 - **Uma rede salva** tem dois botões: Conectar (amarelo) vai para ela agora e a deixa como a primeira dali em diante;
   Esquecer (vermelho). Enquanto conecta, o botão fica desligado; quando não dá certo, o motivo ocupa o lugar do nome. A
   rede em uso só tem Esquecer.
+- **Um plugin** é um app com telas próprias, e uma linha em Ajustes › Plugins: o estado, Desligar e Remover. Um que
+  travou ou quebrou diz isso ali em laranja, com o que fazer, e essa tela abre sozinha uma vez.
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
 
@@ -186,16 +188,16 @@ O que muda no círculo:
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
-![Telas redondas](/_blob/928e79848ebfd4f97afd28ecb0f15e81)
+![Telas redondas](/_blob/0043af29d6a9cc7624f45dfb069f54a3)
 
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/943f377e97111faa477e6ae0e62246f3)
+![Todas as telas em 240 × 240](/_blob/c8af32947486c6364d01e937b838c2b4)
 
-![Todas as telas na redonda](/_blob/e8f9920731d9272d2835895ad1367de3)
+![Todas as telas na redonda](/_blob/5a0ef61757902f708a0757180027cd22)
 
 ## Página de configuração do Wi-Fi
 
@@ -214,4 +216,5 @@ de ligar e de desligar, com os três tons "tum, dan, dan".
 ## Para quem faz um plugin
 
 Um plugin pode desenhar as próprias telas, mas dentro destas regras: as cores pelos tokens, o toque mínimo de 61 px,
-a fonte pixel em números inteiros de pixels, uma ação amarela por tela, e todo texto vindo das traduções.
+a fonte pixel em números inteiros de pixels, uma ação amarela por tela, e todo texto vindo das traduções. A API dá o mesmo título, os mesmos botões e as mesmas
+cores das telas do core.

@@ -62,6 +62,8 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 51 | The person can pick the Wi-Fi in use | A saved network has **Connect**: the gadget goes to it now, even from another that works, and tries it first from then on. For leaving a public network for one's own hotspot. If it does not work the screen says why and the gadget goes on to the other saved ones, so it is not left offline. See [Setup page](setup-page.md). | 2026-12-21 |
 | 52 | Hold to talk, on our own service | The voice goes to the Pockon service, not to a client's. It hears, answers and speaks with the owner's keys: Gemini, OpenAI, ElevenLabs or a server of one's own, each part with the one picked. The answer comes in writing and spoken in the same request. See [Voice](voice.md). | 2026-12-21 |
 | 53 | Voice is Opus at 24 kHz and 24 kbit/s | Compared with AAC, MP3, Speex and ADPCM: nothing else came close in the same 2.5 KB a second. The Charm's loss came from 16 kHz, not from the codec. In fixed point on the gadget. See [Voice](voice.md#the-codec). | 2026-12-21 |
+| 54 | How plugins are loaded | A plugin's package stays in a flash area of its own and is read there; only its code goes to the external memory, by Espressif's ELF loader, when the gadget turns on. No file system, no index, no internal RAM. See [Plugins](plugins.md). | 2026-12-22 |
+| 55 | A plugin sees only what the core lends | One header and a short list of C functions; the tool refuses anything else. Its code runs in a task of its own: one that freezes or breaks is turned off, and the screen says so. Signature not checked yet, so for now only by USB. See [Plugins](plugins.md#when-it-goes-wrong). | 2026-12-22 |
 
 ## Later
 

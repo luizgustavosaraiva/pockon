@@ -5,7 +5,8 @@
 Once your plugin works (see [Creating a plugin](creating-a-plugin.md)), there are two ways to get it to people. Both
 follow the same rules, so a gadget treats them the same.
 
-Status: the catalog and signing service are being built. The rules below are the contract they will enforce.
+Status: nothing of this page exists yet. Today a plugin is shared as a folder and installed by USB
+([Plugins](plugins.md)). The catalog and signing service are being built. The rules below are the contract they will enforce.
 
 ## The rules every plugin follows
 
