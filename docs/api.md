@@ -9,7 +9,7 @@ agents that speak MCP, and for Claude Code's permissions, see [MCP](mcp.md).
 
 ## A key
 
-In the dashboard, **Integrações › Nova chave**. The key's name is shown above each notice on the gadget
+In the dashboard, **API › Nova chave**. The key's name is shown above each notice on the gadget
 ("Claude Code", "ERP"), so make one per system. It is shown once; the dashboard keeps only its start and when it was
 last used. Deleting it stops whatever uses it at once. A key can be made without
 approvals, for a system that only informs. Each key sends up to 20 messages a minute and has up to 5 approvals waiting.

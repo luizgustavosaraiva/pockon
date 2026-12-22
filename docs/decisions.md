@@ -77,6 +77,9 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 68 | Signed packages | ECDSA P-256, checked on the gadget with the project's public key. One without a signature runs only after a red warning, so one's own plugins need no key. See [Signature](plugin-package.md#signature). | 2026-12-22 |
 | 69 | A plugin is in the memory only while in use | The package stays in the flash, and its texts, images and sounds are read there. The code goes to the external RAM when the plugin opens and leaves when it closes; the one used as Home and those with `background:run` stay. | 2026-12-22 |
 | 70 | Accepting in the dashboard | For a plugin signed by the project, the yes in the dashboard counts on the gadget too. One without a signature is asked about on the gadget as well, so that getting into an account is not enough to run code on it. See [Installing](plugins.md#installing-from-the-dashboard). | 2026-12-22 |
+| 71 | The dashboard's menu | A menu at the side that folds: Devices, Plugins (the store), Agents, Voice; and for developers MCP, API (keys and documentation) and Records. My account at its foot. Each screen has an address. | 2026-12-22 |
+| 72 | Records of calls | Every call with a key or an agent's login is recorded: who, what, how it went, how long. Never what was written in it. 30 days, at most 5,000. | 2026-12-22 |
+| 73 | Connecting a platform | From the dashboard: **Connect**, the platform opens, the person allows. The permission screen is part of the platform's module. Simple systems use the API. | 2026-12-22 |
 
 ## Later
 

@@ -8,7 +8,7 @@ asks for their approval, with the same rules and messages as the [API](api.md).
 ## Connecting
 
 The agent opens the browser, the person logs in to the dashboard and taps **Permitir**. No key is copied. The
-commands for each agent are in the dashboard, **Integrações › Conectar um agente**:
+commands for each agent are in the dashboard, **MCP**:
 
 ```sh
 claude mcp add --scope user --transport http pockon https://pockon.cubo.company/mcp
@@ -27,7 +27,7 @@ them from its next message on, and disconnects it.
 
 ### With a key instead
 
-For what has no browser, a key from **Integrações › Nova chave** goes in the header `Authorization: Bearer pk_…`. It is
+For what has no browser, a key from **API › Nova chave** goes in the header `Authorization: Bearer pk_…`. It is
 also the only way on a Pockon served over plain `http` at home: the browser login needs `https`, or the same computer.
 
 ## Tools

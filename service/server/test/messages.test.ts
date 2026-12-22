@@ -31,7 +31,7 @@ describe("API keys", () => {
   test("a request without a key, or with a wrong one, is refused with how to fix it", async () => {
     const none = await call("/api/v1/gadgets");
     expect(none.status).toBe(401);
-    expect((await none.json()).error).toContain("Integrações");
+    expect((await none.json()).error).toContain("em API");
     expect((await call("/api/v1/gadgets", { token: "pk_wrong" })).status).toBe(401);
   });
 

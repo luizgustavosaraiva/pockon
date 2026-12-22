@@ -3,6 +3,7 @@
 // Each request stands alone: no session is kept.
 import { type CallToolResult, createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { logged } from "./calls";
 import { env } from "./env";
 import { oauthOn } from "./auth";
 import { challenge, oauthSender } from "./oauth";
@@ -26,10 +27,15 @@ const say = (data: object): CallToolResult => ({
 });
 
 // What went wrong as a result the agent reads and can act on, not a protocol error.
-async function attempt(run: () => Promise<object>): Promise<CallToolResult> {
+async function attempt(by: Sender, what: string, run: () => Promise<object>): Promise<CallToolResult> {
+  const t0 = Date.now();
+  const log = (status: number, why?: string) => logged(by, { via: "mcp", what, status, why, t0 });
   try {
-    return say(await run());
+    const r = say(await run());
+    log(200);
+    return r;
   } catch (e) {
+    log(e instanceof SendError ? e.status : 500, e instanceof SendError ? e.message : "Erro no servidor.");
     if (e instanceof SendError) return { isError: true, content: [{ type: "text", text: e.message }] };
     throw e;
   }
@@ -56,7 +62,7 @@ function serverFor(by: Sender): McpServer {
       description: "The gadgets the user let you use: name, whether each is online, and the language to write in.",
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    () => attempt(async () => ({ gadgets: await gadgetsFor(by) })),
+    () => attempt(by, "pockon_gadgets", async () => ({ gadgets: await gadgetsFor(by) })),
   );
 
   if (by.scopes.includes("notify"))
@@ -73,7 +79,7 @@ function serverFor(by: Sender): McpServer {
         }),
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       },
-      (input) => attempt(() => sendNotice(by, clean(input))),
+      (input) => attempt(by, "pockon_notify", () => sendNotice(by, clean(input))),
     );
 
   if (by.scopes.includes("ask")) {
@@ -97,7 +103,7 @@ function serverFor(by: Sender): McpServer {
         }),
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       },
-      (input, ctx) => attempt(async () => explain(await sendAsk(by, clean(input), CALL_WAIT_S, ctx.mcpReq.signal))),
+      (input, ctx) => attempt(by, "pockon_ask", async () => explain(await sendAsk(by, clean(input), CALL_WAIT_S, ctx.mcpReq.signal))),
     );
     server.registerTool(
       "pockon_ask_result",
@@ -107,7 +113,7 @@ function serverFor(by: Sender): McpServer {
         inputSchema: z.object({ id: z.string().max(64).describe("The id pockon_ask returned.") }),
         annotations: { readOnlyHint: true, openWorldHint: false },
       },
-      ({ id }, ctx) => attempt(async () => explain(await askResult(by.userId, id, CALL_WAIT_S, ctx.mcpReq.signal))),
+      ({ id }, ctx) => attempt(by, "pockon_ask_result", async () => explain(await askResult(by.userId, id, CALL_WAIT_S, ctx.mcpReq.signal))),
     );
     server.registerTool(
       "pockon_cancel",
@@ -117,7 +123,7 @@ function serverFor(by: Sender): McpServer {
         inputSchema: z.object({ id: z.string().max(64).describe("The id pockon_ask returned.") }),
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       },
-      ({ id }) => attempt(async () => ({ id, cancelled: (await cancelAsk(by.userId, id)) > 0 })),
+      ({ id }) => attempt(by, "pockon_cancel", async () => ({ id, cancelled: (await cancelAsk(by.userId, id)) > 0 })),
     );
   }
   return server;

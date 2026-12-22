@@ -98,7 +98,7 @@ def pixel_json():
     return {
         "colors": {k: v for k, v in LETTER.items()},
         "glyphs": glyphs,
-        "icons": icons.SYSTEM,
+        "icons": icons.SYSTEM | icons.DASHBOARD,
         "apps": icons.APPS,
         "logo": icons.LOGO,
     }

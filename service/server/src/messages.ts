@@ -5,6 +5,7 @@
 // returns. The gadget holds the open ones: each status request says which it has (`have`), so a waiting request
 // answers as soon as that set changes, and it reports what the person did (`seen`, `answers`). The first answer on
 // any gadget closes the group everywhere.
+import { logged } from "./calls";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -168,8 +169,8 @@ async function allow(by: Sender, scope: Scope) {
   if (!by.scopes.includes(scope))
     throw new SendError(
       scope === "ask"
-        ? "Esta chave só manda avisos. Para pedir aprovações, crie outra no painel, em Integrações."
-        : "Esta chave não manda avisos. Crie outra no painel, em Integrações.",
+        ? "Esta chave só manda avisos. Para pedir aprovações, crie outra no painel, em API."
+        : "Esta chave não manda avisos. Crie outra no painel, em API.",
       "NOT_ALLOWED",
       403,
     );
@@ -258,7 +259,7 @@ async function targets(by: Sender, gadget?: string) {
   const chosen = gadget ? all.filter((g) => g.id === gadget || g.name.toLowerCase() === gadget.toLowerCase()) : all;
   if (!all.length && by.gadgets)
     throw new SendError(
-      "Nenhum gadget liberado para este agente: escolha quais no painel, em Integrações.",
+      "Nenhum gadget liberado para este agente: escolha quais no painel, em Agentes.",
       "NO_GADGET",
       409,
     );
@@ -388,11 +389,17 @@ publicApi.use("*", async (c, next) => {
   const sender = key ? await keyOwner(key) : null;
   if (!sender)
     return c.json(
-      words("Chave da API ausente ou inválida. Crie uma no painel, em Integrações, e envie em Authorization: Bearer.", "BAD_KEY"),
+      words("Chave da API ausente ou inválida. Crie uma no painel, em API, e envie em Authorization: Bearer.", "BAD_KEY"),
       401,
     );
   c.set("sender", sender);
+  const t0 = Date.now();
   await next();
+  const hook = c.req.path.includes("/hooks/");
+  const why = c.res.ok ? null : ((await c.res.clone().json().catch(() => null)) as { error?: string } | null)?.error;
+  // The path as in the docs: ids would only be noise.
+  const path = c.req.path.replace(/^\/api\/v1/, "").replace(/^\/ask\/.+/, "/ask/:id");
+  logged(sender, { via: hook ? "hook" : "api", what: hook ? path.split("/").pop()! : `${c.req.method} ${path}`, status: c.res.status, why, t0 });
 });
 
 const fail = (e: unknown) => {

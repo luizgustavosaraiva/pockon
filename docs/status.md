@@ -10,6 +10,8 @@ Read this first when coming back to the project, and update it in the same commi
 - **Merged on 2026-12-22:** #1, with #2: the voice, and plugins loaded by the firmware. #3 was closed: it put agentes.chat inside
   the service.
 - **Current work:** the plugin base, in one new pull request, following the [plugin model](plugin-model.md).
+- **The dashboard with a menu** (devices, plugins, agents, voice, MCP, API, records, account): built, in a pull request of its own
+  over the plugin base. To be approved by the owner.
 
 ## The plugin base
 

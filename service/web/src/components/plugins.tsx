@@ -3,7 +3,8 @@
 import { Check, FileUp, ShieldAlert, ShieldCheck, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { PixelArt, PixelIcon, PixelText } from "@/components/pixel";
+import { Page } from "@/components/page";
+import { PixelArt, PixelIcon } from "@/components/pixel";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
-import type { Device } from "@/pages/home";
+import { useDevices } from "@/pages/devices";
 
 type Package = {
   id: string;
@@ -47,7 +48,8 @@ const STATE: Record<Installed["state"], string> = {
 const size = (bytes: number) =>
   bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB` : `${Math.ceil(bytes / 1000)} KB`;
 
-export function Plugins({ gadgets: devices }: { gadgets: Device[] }) {
+export function PluginsPage() {
+  const devices = useDevices().devices ?? [];
   const [state, setState] = useState<State | null>(null);
   const [picked, setPicked] = useState<Package | null>(null);
   const [removing, setRemoving] = useState<{ gadget: Gadget; plugin: Installed } | null>(null);
@@ -87,12 +89,15 @@ export function Plugins({ gadgets: devices }: { gadgets: Device[] }) {
   const pack = (plugin: string) => state.packages.find((p) => p.plugin === plugin);
   const named = (p: Installed) => pack(p.id)?.name ?? p.name;
   return (
-    <section className="mt-10">
-      <div className="flex items-center justify-between gap-4">
-        <PixelText text="PLUGINS" dot={3} className="text-silver" />
+    <Page
+      title="PLUGINS"
+      text="Cada plugin dá algo novo ao gadget, com um ícone próprio entre os apps. Antes de instalar, você vê o que ele quer usar."
+      action={
         <Button variant="secondary" disabled={sending} onClick={() => file.current?.click()}>
           <FileUp /> {sending ? "Enviando…" : "Enviar arquivo"}
         </Button>
+      }
+    >
         <input
           ref={file}
           type="file"
@@ -104,11 +109,7 @@ export function Plugins({ gadgets: devices }: { gadgets: Device[] }) {
             e.target.value = "";
           }}
         />
-      </div>
-      <p className="mt-3 max-w-2xl text-sm text-silver">
-        Cada plugin dá algo novo ao gadget, com um ícone próprio entre os apps. Antes de instalar, você vê o que ele quer usar.
-      </p>
-
+      <h2 className="font-semibold">Loja</h2>
       <ul className="mt-4 grid gap-2 sm:grid-cols-2">
         {state.packages.map((p) => (
           <li key={p.id} className="notch-sm flex items-center gap-4 bg-card px-4 py-3">
@@ -139,10 +140,10 @@ export function Plugins({ gadgets: devices }: { gadgets: Device[] }) {
 
       {state.gadgets.map((g) => (
         <div key={g.id} className="mt-6">
-          <h3 className="flex flex-wrap items-baseline gap-x-3 font-semibold">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 font-semibold">
             {g.name}
             {g.plugins && <span className="text-xs font-normal text-silver">{size(g.plugins.free)} livres para plugins</span>}
-          </h3>
+          </h2>
           {!g.plugins ? (
             <p className="mt-2 text-sm text-silver">
               A versão {g.version} do Pockon só instala plugins pelo cabo. Atualize o gadget para instalar por aqui.
@@ -217,7 +218,7 @@ export function Plugins({ gadgets: devices }: { gadgets: Device[] }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </Page>
   );
 }
 
