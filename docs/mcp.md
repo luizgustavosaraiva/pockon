@@ -2,23 +2,31 @@
 
 **English** · [Português](mcp.pt-BR.md)
 
-An agent that speaks MCP (Claude Code, Gemini CLI, Codex and others) sends notices to a person's Pockon and asks for
-their approval, with the same keys, rules and messages as the [API](api.md).
+An agent that speaks MCP (Claude Code, Claude, Gemini CLI, Codex and others) sends notices to a person's Pockon and
+asks for their approval, with the same rules and messages as the [API](api.md).
 
 ## Connecting
 
-Make a key in the dashboard, **Integrações › Nova chave da API**, one per agent. The dialog that shows it has the
-command ready for each one:
+The agent opens the browser, the person logs in to the dashboard and taps **Permitir**. No key is copied. The
+commands for each agent are in the dashboard, **Integrações › Conectar um agente**:
 
 ```sh
-claude mcp add --scope user --transport http pockon https://pockon.cubo.company/mcp \
-  --header "Authorization: Bearer $POCKON_KEY"
+claude mcp add --scope user --transport http pockon https://pockon.cubo.company/mcp
+claude mcp login pockon
 
-gemini mcp add --scope user --transport http pockon https://pockon.cubo.company/mcp \
-  --header "Authorization: Bearer $POCKON_KEY"
+codex mcp add pockon --url https://pockon.cubo.company/mcp
 ```
 
-Any other client: a server of type HTTP at `<your service>/mcp`, with the header `Authorization: Bearer pk_…`.
+On claude.ai and in the Claude app: **Settings › Connectors › Add custom connector**, with the address
+`https://pockon.cubo.company/mcp`. Any other client: a server of type HTTP at `<your service>/mcp`.
+
+The **Permitir** screen shows the agent's name, what it may do (approvals can be unticked) and where the answer goes.
+The dashboard lists the connected agents with their last use, and disconnects any of them.
+
+### With a key instead
+
+For what has no browser, a key from **Integrações › Nova chave** goes in the header `Authorization: Bearer pk_…`. It is
+also the only way on a Pockon served over plain `http` at home: the browser login needs `https`, or the same computer.
 
 ## Tools
 
@@ -67,12 +75,18 @@ Tested with Claude Code 2.1.354: a command allowed on the gadget ran, and one de
 
 ## Security
 
-- **One key per agent**, shown once; only its hash is stored. Deleting it stops the agent at once.
+- **Nobody gets in without the owner's "Permitir".** An agent may introduce itself, which gives it nothing. What nobody
+  allowed within a day is erased.
+- **Disconnecting works at once:** the permission is read on every request, not only when a token ends.
+- **A login is only for the MCP server:** its tokens do not open the dashboard or the API, and renew by themselves.
+- **One key per agent**, for those that use keys: shown once, only its hash is stored. Deleting it stops the agent at once.
 - **A key does only what it was made for:** a system that only informs gets a key without approvals, and the approval
   tools do not even appear to it.
 - **Limits:** 20 messages a minute and 5 approvals waiting, per key. An agent in a loop does not flood the gadget.
 - **Only the gadget answers.** No tool or route approves for the person; an agent cannot approve itself.
 - Requests from web pages of other sites (another `Origin`) are refused.
-- A gadget shows who asks: the key's name, which an agent cannot change through MCP.
+- A gadget shows who asks: the key's name, or the name the agent gave when it was allowed. That one is its own word,
+  so the **Permitir** screen also shows where the answer goes, which it cannot fake.
 
-Next: signing in through the browser (OAuth) instead of pasting a key, which is what claude.ai's connectors need.
+Tested with Claude Code 2.1.354 and Codex. The protocol is [Better Auth](https://www.better-auth.com)'s MCP plugin; what is
+Pockon's is in `service/server/src/oauth.ts`.

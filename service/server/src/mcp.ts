@@ -1,8 +1,11 @@
 // The MCP server (docs/mcp.md): Claude Code, Gemini CLI, Codex or any MCP client sends notices and asks for approvals
-// with the same keys, rules and messages as the API (messages.ts). Each request stands alone: no session is kept.
+// with the same rules and messages as the API (messages.ts), let in by the browser login (oauth.ts) or by an API key.
+// Each request stands alone: no session is kept.
 import { type CallToolResult, createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { env } from "./env";
+import { oauthOn } from "./auth";
+import { challenge, oauthSender } from "./oauth";
 import { ASK_MAX_S, askResult, type AskResult, cancelAsk, forGadget, gadgetsOf, keyOwner, SendError, sendAsk, sendNotice, type Sender } from "./messages";
 
 // Many clients give up on a call after 60 seconds: past this the answer is "pending" and the agent asks again.
@@ -136,12 +139,9 @@ export async function mcp(request: Request): Promise<Response> {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(env.publicUrl).origin) return Response.json({ error: "Origem não permitida." }, { status: 403 });
   const key = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const sender = key ? await keyOwner(key) : null;
-  if (!sender)
-    return Response.json(
-      { error: "Chave ausente ou inválida. Crie uma no painel, em Integrações, e envie em Authorization: Bearer." },
-      { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="Pockon"' } },
-    );
+  const sender = !key || key.startsWith("pk_") || !oauthOn ? await keyOwner(key) : await oauthSender(request);
+  if (!sender) return challenge();
+  if (sender instanceof Response) return sender;
   return handler.fetch(request, {
     authInfo: { token: "", clientId: sender.keyId, scopes: sender.scopes, extra: { sender } },
   });

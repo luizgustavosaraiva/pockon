@@ -1,6 +1,6 @@
-// Integrações: the API keys that let scripts, ERPs and agents send notices and approvals to the gadgets
+// Integrações: the agents connected through the browser (docs/mcp.md), and the API keys that let scripts, ERPs and agents send notices and approvals to the gadgets
 // (docs/api.md). A key is shown whole only once, when made; the list shows its start and when it was last used.
-import { Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
+import { Bot, Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PixelText } from "@/components/pixel";
@@ -28,19 +28,28 @@ import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 
 type Key = { id: string; name: string; prefix: string; scopes: string[]; createdAt: string; lastUsedAt: string | null };
+type Connection = { id: string; name: string; scopes: string[]; createdAt: string; lastUsedAt: string | null };
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "nunca";
 
 export function Integrations() {
   const [keys, setKeys] = useState<Key[] | null>(null);
+  const [agents, setAgents] = useState<Connection[]>([]);
+  const [connecting, setConnecting] = useState(false);
+  const [cutting, setCutting] = useState<Connection | null>(null);
   const [making, setMaking] = useState(false);
   const [made, setMade] = useState<{ key: string; name: string } | null>(null);
   const [removing, setRemoving] = useState<Key | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setKeys((await api<{ keys: Key[] }>("/api/keys")).keys);
+      const [k, a] = await Promise.all([
+        api<{ keys: Key[] }>("/api/keys"),
+        api<{ connections: Connection[] }>("/api/connections"),
+      ]);
+      setKeys(k.keys);
+      setAgents(a.connections);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -49,6 +58,22 @@ export function Integrations() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The agent connects in another tab or in the terminal: the list is up to date when the person comes back.
+  useEffect(() => {
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
+
+  const cut = async (a: Connection) => {
+    try {
+      await api(`/api/connections/${a.id}`, { method: "DELETE" });
+      toast.success(`${a.name} foi desconectado.`);
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const remove = async (k: Key) => {
     try {
@@ -64,13 +89,43 @@ export function Integrations() {
     <section className="mt-10">
       <div className="flex items-center justify-between gap-4">
         <PixelText text="INTEGRAÇÕES" dot={3} className="text-silver" />
-        <Button variant="secondary" onClick={() => setMaking(true)}>
-          <Plus /> Nova chave da API
+        <Button onClick={() => setConnecting(true)}>
+          <Plus /> Conectar um agente
         </Button>
       </div>
       <p className="mt-3 max-w-2xl text-sm text-silver">
-        Com uma chave, agentes (Claude Code, Gemini, Codex) e sistemas (um ERP, um script) mandam avisos e pedem
-        aprovações aos seus gadgets. Faça uma para cada: o nome dela aparece no gadget acima de cada aviso.
+        Agentes (Claude Code, Claude, Gemini, Codex) mandam avisos e pedem aprovações aos seus gadgets. Você permite
+        cada um no navegador, sem copiar chave.
+      </p>
+
+      {agents.length > 0 && (
+        <ul className="mt-4 grid gap-2">
+          {agents.map((a) => (
+            <li key={a.id} className="notch-sm flex items-center gap-3 bg-card px-4 py-3">
+              <Bot className="size-5 shrink-0 text-yellow" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{a.name}</div>
+                <div className="text-xs text-silver">
+                  {a.scopes.includes("ask") ? "avisos e aprovações" : "só avisos"} · conectado em {when(a.createdAt)} · último uso: {when(a.lastUsedAt)}
+                </div>
+              </div>
+              <Button variant="ghost" size="icon" aria-label={`Desconectar ${a.name}`} onClick={() => setCutting(a)}>
+                <Trash2 />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-8 flex items-center justify-between gap-4">
+        <h3 className="font-semibold">Chaves da API</h3>
+        <Button variant="secondary" onClick={() => setMaking(true)}>
+          <Plus /> Nova chave
+        </Button>
+      </div>
+      <p className="mt-2 max-w-2xl text-sm text-silver">
+        Para sistemas sem navegador (um ERP, um script) e para as permissões do Claude Code no gadget. Faça uma para
+        cada: o nome dela aparece no gadget acima de cada aviso.
       </p>
 
       {keys && keys.length > 0 && (
@@ -91,6 +146,22 @@ export function Integrations() {
           ))}
         </ul>
       )}
+
+      <ConnectDialog open={connecting} onOpenChange={setConnecting} />
+      <AlertDialog open={!!cutting} onOpenChange={(o) => !o && setCutting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Desconectar {cutting?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Ele para de falar com os seus gadgets na hora. Para voltar, conecte de novo pelo agente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => cutting && cut(cutting)}>Desconectar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <MakeDialog
         open={making}
@@ -118,6 +189,66 @@ export function Integrations() {
         </AlertDialogContent>
       </AlertDialog>
     </section>
+  );
+}
+
+// How each agent starts the login. None of these has a secret: the browser opens and the person taps "Permitir".
+function ConnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const url = `${window.location.origin}/mcp`;
+  const [use, setUse] = useState(0);
+  const USES = [
+    {
+      name: "Claude Code",
+      how: "Rode no terminal: o navegador abre para você permitir. Depois peça ao Claude: \"me avise no Pockon quando terminar\".",
+      code: `claude mcp add --scope user --transport http pockon ${url}\nclaude mcp login pockon`,
+    },
+    {
+      name: "Claude",
+      how: "No site ou no aplicativo do Claude: Configurações › Conectores › Adicionar conector personalizado. Cole este endereço e toque em Conectar.",
+      code: url,
+    },
+    {
+      name: "Gemini CLI",
+      how: "Rode no terminal. Depois, dentro do Gemini, digite /mcp auth pockon.",
+      code: `gemini mcp add --scope user --transport http pockon ${url}`,
+    },
+    {
+      name: "Codex",
+      how: "Rode no terminal, uma linha por vez. A segunda abre o navegador.",
+      code: `codex mcp add pockon --url ${url}\ncodex mcp login pockon`,
+    },
+    { name: "Outro", how: "Em qualquer agente com MCP por HTTP e login pelo navegador (OAuth), use este endereço:", code: url },
+  ];
+  const shown = USES[use]!;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Conectar um agente</DialogTitle>
+          <DialogDescription>O agente abre esta página no navegador e você toca em Permitir. Não há chave para copiar.</DialogDescription>
+        </DialogHeader>
+        <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Qual agente">
+          {USES.map((u, i) => (
+            <Button key={u.name} type="button" role="tab" aria-selected={i === use} variant={i === use ? "default" : "secondary"} size="sm" onClick={() => setUse(i)}>
+              {u.name}
+            </Button>
+          ))}
+        </div>
+        <p className="mt-3 text-sm text-silver">{shown.how}</p>
+        <pre className="notch-sm mt-2 overflow-x-auto bg-raised p-3 text-xs">{shown.code}</pre>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="mt-2 justify-self-start"
+          onClick={async () => {
+            await navigator.clipboard.writeText(shown.code);
+            toast.success("Copiado.");
+          }}
+        >
+          <Copy /> Copiar
+        </Button>
+      </DialogContent>
+    </Dialog>
   );
 }
 

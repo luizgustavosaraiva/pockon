@@ -2,24 +2,32 @@
 
 [English](mcp.md) · **Português**
 
-Um agente que fala MCP (Claude Code, Gemini CLI, Codex e outros) manda avisos ao Pockon de uma pessoa e pede a
-aprovação dela, com as mesmas chaves, regras e mensagens da [API](api.pt-BR.md).
+Um agente que fala MCP (Claude Code, Claude, Gemini CLI, Codex e outros) manda avisos ao Pockon de uma pessoa e pede a
+aprovação dela, com as mesmas regras e mensagens da [API](api.pt-BR.md).
 
 ## Conectar
 
-Crie uma chave no painel, **Integrações › Nova chave da API**, uma por agente. A janela que mostra a chave já traz o
-comando pronto para cada um:
+O agente abre o navegador, a pessoa entra no painel e toca em **Permitir**. Não há chave para copiar. Os comandos de
+cada agente estão no painel, em **Integrações › Conectar um agente**:
 
 ```sh
-claude mcp add --scope user --transport http pockon https://pockon.cubo.company/mcp \
-  --header "Authorization: Bearer $POCKON_KEY"
+claude mcp add --scope user --transport http pockon https://pockon.cubo.company/mcp
+claude mcp login pockon
 
-gemini mcp add --scope user --transport http pockon https://pockon.cubo.company/mcp \
-  --header "Authorization: Bearer $POCKON_KEY"
+codex mcp add pockon --url https://pockon.cubo.company/mcp
 ```
 
-Em qualquer outro cliente: um servidor do tipo HTTP em `<seu serviço>/mcp`, com o cabeçalho
-`Authorization: Bearer pk_…`.
+No claude.ai e no aplicativo do Claude: **Configurações › Conectores › Adicionar conector personalizado**, com o
+endereço `https://pockon.cubo.company/mcp`. Qualquer outro cliente: um servidor do tipo HTTP em `<seu serviço>/mcp`.
+
+A tela **Permitir** mostra o nome do agente, o que ele poderá fazer (dá para desmarcar as aprovações) e para onde vai a
+resposta. O painel lista os agentes conectados, com o último uso, e desconecta qualquer um.
+
+### Com uma chave
+
+Para o que não tem navegador, uma chave de **Integrações › Nova chave** vai no cabeçalho `Authorization: Bearer pk_…`.
+É também o único jeito num Pockon servido por `http` simples em casa: o login pelo navegador exige `https`, ou o mesmo
+computador.
 
 ## Ferramentas
 
@@ -69,12 +77,18 @@ Testado com o Claude Code 2.1.354: um comando permitido no gadget rodou, e um ne
 
 ## Segurança
 
-- **Uma chave por agente**, mostrada uma vez; só o hash dela é guardado. Apagar a chave para o agente na hora.
+- **Ninguém entra sem o "Permitir" do dono.** Um agente pode se apresentar, e isso não lhe dá nada. O que ninguém
+  permitiu em um dia é apagado.
+- **Desconectar vale na hora:** a permissão é lida a cada pedido, não só quando um token vence.
+- **O login só serve para o servidor MCP:** os tokens dele não abrem o painel nem a API, e se renovam sozinhos.
+- **Uma chave por agente**, para os que usam chave: mostrada uma vez, só o hash dela é guardado. Apagar a chave para o agente na hora.
 - **Uma chave só faz aquilo para que foi criada:** um sistema que só informa recebe uma chave sem aprovações, e as
   ferramentas de aprovação nem aparecem para ele.
 - **Limites:** 20 mensagens por minuto e 5 aprovações esperando, por chave. Um agente em laço não enche o gadget.
 - **Só o gadget responde.** Nenhuma ferramenta ou rota aprova pela pessoa; um agente não aprova a si mesmo.
 - Pedidos de páginas de outros sites (outro `Origin`) são recusados.
-- O gadget mostra quem pede: o nome da chave, que um agente não consegue mudar pelo MCP.
+- O gadget mostra quem pede: o nome da chave, ou o nome que o agente deu ao ser permitido. Esse é a palavra dele, por isso a
+  tela **Permitir** também mostra para onde vai a resposta, que ele não consegue falsificar.
 
-A seguir: entrar pelo navegador (OAuth) em vez de colar uma chave, que é o que os conectores do claude.ai exigem.
+Testado com o Claude Code 2.1.354 e o Codex. O protocolo é do plugin de MCP do [Better Auth](https://www.better-auth.com);
+o que é do Pockon está em `service/server/src/oauth.ts`.

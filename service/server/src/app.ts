@@ -7,6 +7,7 @@ import { keysApi, publicApi } from "./messages";
 import { env } from "./env";
 import { hooks } from "./hooks";
 import { mcp } from "./mcp";
+import { connectionsApi, forgetUnusedClients } from "./oauth";
 import { releasesStatus } from "./releases";
 
 type Vars = { Variables: { user: Session["user"] | null; session: Session["session"] | null } };
@@ -20,6 +21,16 @@ publicApi.route("/hooks", hooks);
 app.route("/api/v1", publicApi);
 // The same for agents that speak MCP (docs/mcp.md), with the same keys.
 app.all("/mcp", (c) => mcp(c.req.raw));
+
+// How an agent finds the login (RFC 8414 and 9728). Public, and read by agents that run in a browser too. What is not
+// there is a 404: never the dashboard's page.
+app.get("/.well-known/*", async (c) => {
+  const res = await auth.handler(c.req.raw);
+  if (!res.ok) return c.json({ error: "Esse caminho não existe." }, 404);
+  const headers = new Headers(res.headers);
+  headers.set("Access-Control-Allow-Origin", "*");
+  return new Response(res.body, { status: res.status, headers });
+});
 
 app.use("/api/*", async (c, next) => {
   const s = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -43,6 +54,11 @@ app.post("/api/auth/sign-up/email", async (c, next) => {
   return next();
 });
 
+app.post("/api/auth/oauth2/register", async (_c, next) => {
+  await forgetUnusedClients();
+  return next();
+});
+
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
 app.get("/api/health", (c) => c.json({ ok: true, releases: releasesStatus() }));
@@ -61,6 +77,7 @@ app.get("/api/me", (c) => {
 
 app.route("/api/devices", dashboardApi);
 app.route("/api/keys", keysApi);
+app.route("/api/connections", connectionsApi);
 
 app.all("/api/*", (c) => c.json({ error: "Esse caminho não existe." }, 404));
 
@@ -76,7 +93,14 @@ app.get("*", async (c) => {
   }
   const index = Bun.file(`${env.webDir}/index.html`);
   if (!(await index.exists())) return c.text("O painel ainda não foi construído: rode `bun run build` em service/.", 503);
-  return new Response(index, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } });
+  return new Response(index, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-cache",
+      // No other site can show the dashboard inside it and have the owner tap "Permitir" without knowing.
+      "Content-Security-Policy": "frame-ancestors 'none'",
+    },
+  });
 });
 
 function sameText(a: string, b: string): boolean {

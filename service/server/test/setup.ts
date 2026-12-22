@@ -3,7 +3,8 @@
 import { SQL } from "bun";
 
 const base = new URL(process.env.TEST_DATABASE_URL ?? "postgres://postgres:proto@127.0.0.1:55432/postgres");
-const name = "pockon_test";
+// TEST_SHARD lets test files run side by side, each on its own database.
+const name = `pockon_test${(process.env.TEST_SHARD ?? "").replace(/\W/g, "")}`;
 const admin = new SQL({ url: base.toString() });
 await admin.unsafe(`drop database if exists ${name} with (force)`);
 await admin.unsafe(`create database ${name}`);

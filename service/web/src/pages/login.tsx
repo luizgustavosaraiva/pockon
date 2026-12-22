@@ -43,6 +43,9 @@ export function LoginPage({ firstRun, needsCode, onDone }: { firstRun: boolean; 
       <form onSubmit={submit} className="notch flex flex-col gap-4 bg-card p-6">
         <div className="mb-1">
           <PixelText text={firstRun ? "CRIAR CONTA" : "ENTRAR"} dot={3} className="text-paper" />
+          {!firstRun && new URLSearchParams(window.location.search).has("sig") && (
+            <p className="mt-3 text-sm text-silver">Um agente quer se conectar ao seu Pockon. Entre para decidir.</p>
+          )}
           {firstRun && (
             <p className="mt-3 text-sm text-silver">
               Este Pockon ainda não tem dono. A conta que você criar agora é a única que entra no painel.
