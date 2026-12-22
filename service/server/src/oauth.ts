@@ -35,7 +35,7 @@ export async function oauthSender(request: Request): Promise<Sender | Response> 
 
 export const challenge = (error?: string) =>
   Response.json(
-    { error: "Acesso ausente ou encerrado. Entre de novo pelo agente, ou crie uma chave no painel, em Integrações." },
+    { error: "Acesso ausente ou encerrado. Entre de novo pelo agente, ou crie uma chave no painel, em API." },
     {
       status: 401,
       headers: {

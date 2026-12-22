@@ -1,5 +1,5 @@
 // The database. The first four tables are the login's (better-auth's layout); Pockon's own tables follow.
-import { boolean, customType, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { Package } from "../plugins/package";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -125,6 +125,26 @@ export const apiToken = pgTable("api_token", {
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   createdAt: created(),
 });
+
+// One call to the API, to the MCP server or to an agent's hook, for the dashboard's Registros: who, what, how it went. What
+// was written in it is not kept here.
+export const callLog = pgTable(
+  "call_log",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    via: text("via").$type<"api" | "mcp" | "hook">().notNull(),
+    by: text("by").notNull(), // the key's or the agent's name, as it was then
+    what: text("what").notNull(), // "POST /notify", "pockon_ask"
+    status: integer("status").notNull(), // as in HTTP; an MCP tool's error has the code the API would answer
+    why: text("why"),
+    ms: integer("ms").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("call_log_user").on(t.userId, t.id)],
+);
 
 // A notice or an approval on one gadget. One request to the API makes a row per gadget, sharing `groupId`: the first
 // answer on any of them closes the others.

@@ -10,6 +10,8 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 - **No `main` desde 22/12/2026:** o #1, com o #2: a voz, e os plugins carregados pelo firmware. O #3 foi fechado: punha o
   agentes.chat dentro do serviço.
 - **Trabalho atual:** a base de plugins, num pull request novo só, seguindo o [modelo de plugins](plugin-model.pt-BR.md).
+- **O painel com menu** (dispositivos, plugins, agentes, voz, MCP, API, registros, conta): feito, num pull request próprio por
+  cima da base de plugins. Para o dono aprovar.
 
 ## A base de plugins
 

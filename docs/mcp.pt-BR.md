@@ -8,7 +8,7 @@ aprovação dela, com as mesmas regras e mensagens da [API](api.pt-BR.md).
 ## Conectar
 
 O agente abre o navegador, a pessoa entra no painel e toca em **Permitir**. Não há chave para copiar. Os comandos de
-cada agente estão no painel, em **Integrações › Conectar um agente**:
+cada agente estão no painel, em **MCP**:
 
 ```sh
 claude mcp add --scope user --transport http pockon https://pockon.cubo.company/mcp
@@ -27,7 +27,7 @@ qualquer um já a partir da próxima mensagem, e desconecta.
 
 ### Com uma chave
 
-Para o que não tem navegador, uma chave de **Integrações › Nova chave** vai no cabeçalho `Authorization: Bearer pk_…`.
+Para o que não tem navegador, uma chave de **API › Nova chave** vai no cabeçalho `Authorization: Bearer pk_…`.
 É também o único jeito num Pockon servido por `http` simples em casa: o login pelo navegador exige `https`, ou o mesmo
 computador.
 

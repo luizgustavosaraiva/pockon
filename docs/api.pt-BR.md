@@ -9,7 +9,7 @@ MCP, e para as permissões do Claude Code, veja [MCP](mcp.pt-BR.md).
 
 ## Uma chave
 
-No painel, **Integrações › Nova chave**. O nome da chave aparece acima de cada aviso no gadget ("Claude Code",
+No painel, **API › Nova chave**. O nome da chave aparece acima de cada aviso no gadget ("Claude Code",
 "ERP"), então crie uma por sistema. Ela aparece uma vez só; o painel guarda só o começo dela e quando foi usada pela
 última vez. Apagar a chave faz o que a usa parar na hora. Uma chave pode ser criada sem aprovações, para um
 sistema que só informa. Cada chave manda até 20 mensagens por minuto e tem até 5 aprovações esperando.

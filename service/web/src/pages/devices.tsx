@@ -1,12 +1,10 @@
-// The dashboard's start: the person's gadgets, adding one with the code its screen shows, finding one (it rings),
+// Dispositivos, the dashboard's start: the person's gadgets, adding one with the code its screen shows, finding one (it rings),
 // renaming and removing.
-import { BellRing, Download, LogOut, MoreHorizontal, Pencil, Plus, Square, Unlink } from "lucide-react";
+import { BellRing, Download, MoreHorizontal, Pencil, Plus, Square, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Integrations } from "@/components/integrations";
-import { Logo, PixelIcon, PixelText } from "@/components/pixel";
-import { Plugins } from "@/components/plugins";
-import { Voice } from "@/components/voice";
+import { Page } from "@/components/page";
+import { PixelIcon } from "@/components/pixel";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,14 +28,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 
 export type Device = {
   id: string;
@@ -67,12 +62,9 @@ const ENDED: Record<string, string> = {
 };
 const ENDED_SHOWN_MS = 10 * 60 * 1000;
 
-export function HomePage({ user, onSignOut }: { user: { name: string; email: string }; onSignOut: () => void }) {
+export function useDevices() {
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [renaming, setRenaming] = useState<Device | null>(null);
-  const [removing, setRemoving] = useState<Device | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -95,6 +87,15 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
     return () => clearInterval(t);
   }, [load, ringing]);
 
+  return { devices, setDevices, failed, load };
+}
+
+export function DevicesPage() {
+  const { devices, setDevices, failed, load } = useDevices();
+  const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<Device | null>(null);
+  const [removing, setRemoving] = useState<Device | null>(null);
+
   const install = async (d: Device) => {
     try {
       const r = await api<{ device: Device }>(`/api/devices/${d.id}/update`, { method: "POST" });
@@ -114,51 +115,17 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
   };
 
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-graphite">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Logo dot={3} />
-            <PixelText text="POCKON" dot={3} />
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="gap-3 px-3" aria-label="Sua conta">
-                <span className="notch-sm grid size-7 place-items-center bg-yellow text-sm font-bold text-lead">
-                  {user.name.trim().charAt(0).toUpperCase() || "?"}
-                </span>
-                <span className="hidden text-silver sm:inline">{user.name}</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-56">
-              <DropdownMenuLabel className="font-normal">
-                <div className="font-semibold text-paper">{user.name}</div>
-                <div className="text-xs text-silver">{user.email}</div>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={async () => {
-                  await authClient.signOut();
-                  onSignOut();
-                }}
-              >
-                <LogOut /> Sair
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <div className="flex items-center justify-between gap-4">
-          <PixelText text="GADGETS" dot={3} className="text-silver" />
-          {!!devices?.length && (
-            <Button onClick={() => setAdding(true)}>
-              <Plus /> Adicionar gadget
-            </Button>
-          )}
-        </div>
-
+    <Page
+      title="DISPOSITIVOS"
+      text="Os seus gadgets: bateria, rede, versão, e o som para achar um perdido."
+      action={
+        devices?.length ? (
+          <Button onClick={() => setAdding(true)}>
+            <Plus /> Adicionar gadget
+          </Button>
+        ) : undefined
+      }
+    >
         {failed && (
           <p role="alert" className="notch-sm mt-5 bg-raised px-4 py-3 text-sm">
             <span className="mr-2 inline-block size-2 bg-red align-middle" aria-hidden />
@@ -195,10 +162,6 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
           </ul>
         )}
 
-        <Plugins gadgets={devices ?? []} />
-        <Voice />
-        <Integrations />
-      </main>
 
       <AddDialog
         open={adding}
@@ -247,7 +210,7 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Page>
   );
 }
 

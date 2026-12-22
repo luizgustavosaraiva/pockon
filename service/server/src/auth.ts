@@ -45,6 +45,8 @@ export const auth = betterAuth({
   disabledPaths: ["/token"], // the JWT plugin's own: agents get tokens from /oauth2/token
   plugins: oauthOn ? agentLogin : [],
   emailAndPassword: { enabled: true, minPasswordLength: 10 },
+  // No mail server is needed to run a Pockon, so a new e-mail counts at once: it is only the owner's login name.
+  user: { changeEmail: { enabled: true, updateEmailWithoutVerification: true } },
   session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
   trustedOrigins: env.dev ? [env.publicUrl, "http://localhost:5173"] : [env.publicUrl],
   // The service runs behind a proxy (Traefik on Dokploy), which says who the visitor is in X-Forwarded-For: the

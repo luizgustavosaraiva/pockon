@@ -121,7 +121,7 @@ export function PermitPage() {
           </Button>
         )}
       </section>
-      <p className="mt-4 text-center text-xs text-dim">No painel, em Integrações, você troca os gadgets ou desconecta quando quiser.</p>
+      <p className="mt-4 text-center text-xs text-dim">No painel, em Agentes, você troca os gadgets ou desconecta quando quiser.</p>
     </main>
   );
 }

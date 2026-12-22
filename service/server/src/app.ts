@@ -2,6 +2,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { auth, hasOwner, type Session } from "./auth";
+import { callsApi } from "./calls";
 import { dashboardApi, gadgetApi } from "./devices";
 import { keysApi, publicApi } from "./messages";
 import { env } from "./env";
@@ -57,6 +58,16 @@ app.post("/api/auth/sign-up/email", async (c, next) => {
   return next();
 });
 
+// Whoever finds the dashboard open must not take the account away: a new e-mail needs the password too.
+app.post("/api/auth/change-email", async (c, next) => {
+  const body = (await c.req.raw.clone().json().catch(() => ({}))) as { password?: unknown };
+  const right = await auth.api
+    .verifyPassword({ body: { password: String(body.password ?? "") }, headers: c.req.raw.headers })
+    .then((r) => r.status, () => false);
+  if (!right) return c.json({ code: "INVALID_PASSWORD", message: "Senha errada." }, 400);
+  return next();
+});
+
 app.post("/api/auth/oauth2/register", async (_c, next) => {
   await forgetUnusedClients();
   return next();
@@ -81,6 +92,7 @@ app.get("/api/me", (c) => {
 app.route("/api/devices", dashboardApi);
 app.route("/api/keys", keysApi);
 app.route("/api/connections", connectionsApi);
+app.route("/api/calls", callsApi);
 app.route("/api/voice", voiceApi);
 app.route("/api/plugins", pluginsApi);
 

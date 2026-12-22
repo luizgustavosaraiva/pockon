@@ -7,6 +7,10 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
 
 ## O que já faz
 
+- **Um menu lateral**, que recolhe (Ctrl+B): Dispositivos, Plugins, Agentes e Voz; para desenvolvedores, MCP, API e Registros.
+- **Registros:** cada chamada à [API](api.pt-BR.md) e ao [servidor MCP](mcp.pt-BR.md), quem fez, como foi e quanto demorou
+  (`GET /api/calls?before=&via=&failed=1`). O que foi escrito nunca aparece. Guardados por 30 dias, no máximo 5.000 chamadas.
+- **Minha conta:** nome, e-mail e senha, e sair dos outros navegadores. Trocar o e-mail pede a senha.
 - **Login:** e-mail e senha. Num Pockon novo, a primeira visita cria a **conta do dono**, que pede o **código de
   instalação** (`SETUP_CODE`), para que quem achar um Pockon novo na internet antes não fique com ele. Depois dela,
   ninguém mais cria conta (um Pockon self-hosted é de uma pessoa; convidar outras vem depois). A sessão dura 30 dias.

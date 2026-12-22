@@ -77,6 +77,9 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 68 | Pacotes assinados | ECDSA P-256, conferida no gadget com a chave pública do projeto. Um sem assinatura só roda depois de um alerta vermelho, então os plugins da própria pessoa não precisam de chave. Veja [Assinatura](plugin-package.pt-BR.md#assinatura). | 22/12/2026 |
 | 69 | Um plugin só fica na memória enquanto é usado | O pacote fica na flash, e os textos, imagens e sons são lidos lá. O código vai para a RAM externa quando o plugin abre e sai quando fecha; ficam o usado como Início e os que têm `background:run`. | 22/12/2026 |
 | 70 | Aceitar pelo painel | Num plugin assinado pelo projeto, o sim do painel vale também no gadget. Um sem assinatura é perguntado no gadget também, para que entrar numa conta não baste para rodar código nele. Veja [Instalar](plugins.pt-BR.md#instalar-pelo-painel). | 22/12/2026 |
+| 71 | O menu do painel | Um menu lateral que recolhe: Dispositivos, Plugins (a loja), Agentes, Voz; e, para desenvolvedores, MCP, API (chaves e documentação) e Registros. Minha conta no pé. Cada tela tem um endereço. | 22/12/2026 |
+| 72 | Registros de chamadas | Toda chamada com uma chave ou o login de um agente é registrada: quem, o quê, como foi, quanto demorou. Nunca o que foi escrito nela. 30 dias, no máximo 5.000. | 22/12/2026 |
+| 73 | Conectar uma plataforma | Pelo painel: **Conectar**, a plataforma abre, a pessoa permite. A tela de permissão faz parte do módulo da plataforma. Sistemas simples usam a API. | 22/12/2026 |
 
 ## Para depois
 

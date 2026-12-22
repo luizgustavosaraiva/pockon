@@ -7,6 +7,10 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
 
 ## What it does today
 
+- **A menu at the side**, which folds (Ctrl+B): Devices, Plugins, Agents and Voice; for developers, MCP, API and Records.
+- **Records:** every call to the [API](api.md) and the [MCP server](mcp.md), who made it, how it went and how long it took
+  (`GET /api/calls?before=&via=&failed=1`). What was written is never in it. Kept for 30 days, at most 5,000 calls.
+- **My account:** name, e-mail and password, and leaving the other browsers. A new e-mail asks for the password.
 - **Login:** e-mail and password. On a new Pockon the first visit makes the **owner's account**, which asks for the
   **setup code** (`SETUP_CODE`), so whoever finds a new Pockon on the internet first can't take it. After it, nobody
   else can make an account (a self-hosted Pockon belongs to one person; inviting others comes later). Sessions last 30 days.

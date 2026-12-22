@@ -1,9 +1,9 @@
 // Voz: talking to the gadget (docs/voice.md). The person adds their own key for a provider, and picks who hears, who
 // answers and who speaks. A key goes to the service once and never comes back: the page shows only its last characters.
-import { AudioLines, Ear, KeyRound, MessageSquareText, Pencil, Plus, Trash2, Volume2 } from "lucide-react";
+import { AudioLines, Ear, KeyRound, MessageSquareText, Mic, Pencil, Plus, Trash2, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { PixelText } from "@/components/pixel";
+import { Empty, Page } from "@/components/page";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,7 +53,7 @@ const send = (method: string, body?: unknown): RequestInit => ({
   ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
 });
 
-export function Voice() {
+export function VoicePage() {
   const [state, setState] = useState<State | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
@@ -92,18 +92,18 @@ export function Voice() {
   const known = state.providers.filter((p) => p.set || p.lost);
 
   return (
-    <section className="mt-10">
-      <div className="flex items-center justify-between gap-4">
-        <PixelText text="VOZ" dot={3} className="text-silver" />
+    <Page
+      title="VOZ"
+      text="Abra o Assistente no gadget, segure a tela e fale: ele ouve, responde e fala a resposta. Usa a sua própria chave, guardada cifrada no seu servidor."
+      action={
         <Button variant={known.length ? "secondary" : "default"} onClick={() => setAdding("gemini")}>
           <Plus /> Adicionar chave
         </Button>
-      </div>
-      <p className="mt-3 max-w-2xl text-sm text-silver">
-        Abra o Assistente no gadget, segure a tela e fale: ele ouve, responde e fala a resposta. Usa a sua própria chave,
-        guardada cifrada no seu servidor.
-      </p>
-
+      }
+    >
+      {!known.length && (
+        <Empty icon={Mic} title="O Assistente ainda não tem voz" text="Coloque a sua chave do Gemini, da OpenAI, da ElevenLabs ou de um servidor seu. Com a do Gemini ele já ouve, responde e fala." />
+      )}
       {known.length > 0 && (
         <ul className="mt-4 grid gap-2">
           {known.map((p) => (
@@ -173,7 +173,7 @@ export function Voice() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </Page>
   );
 }
 
