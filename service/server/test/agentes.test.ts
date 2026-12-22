@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { follow, followAll, plain, TIMES, whole } from "../src/clients/agent";
 import { app } from "../src/app";
 import { client, db, migrateDb } from "../src/db";
@@ -44,6 +44,12 @@ beforeAll(async () => {
   const { code } = await status({ wantCode: true });
   await call("/api/devices/pair", { cookie, body: { code, name: "Mesa" } });
   await call("/api/voice/keys/gemini", { method: "PUT", cookie, body: { key: KEY } });
+});
+
+// The other files use the same account, and nothing says which file runs first.
+afterAll(async () => {
+  await api("", "DELETE");
+  await call("/api/voice/keys/gemini", { method: "DELETE", cookie });
 });
 
 const usual = structuredClone({ next: chat.next, approval: chat.approval, scope: chat.scope, down: false });
