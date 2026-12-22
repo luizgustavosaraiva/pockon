@@ -38,7 +38,7 @@ quadro causado pelo comando está no painel, então um print logo depois já mos
 | Comando | Faz | Resposta |
 |---|---|---|
 | `shot` | Envia o que o painel mostra | `SHOT 466 466`, os pixels RGB565 em linhas base64, `SHOT END` |
-| `open <tela>` | Abre uma tela pelo nome: `home`, `apps`, `app-style`, `settings`, `wifi`, `wifi-add`, `brightness`, `volume`, `screen-time`, `auto-off`, `cloud`, `update`, `about`, `power`, `stopwatch`, `timer`, `pomodoro`, `notices`, `assistant` | `OK open` ou `ERR no screen <nome>` |
+| `open <tela>` | Abre uma tela pelo nome: `home`, `apps`, `app-style`, `settings`, `wifi`, `wifi-add`, `brightness`, `volume`, `screen-time`, `auto-off`, `cloud`, `update`, `about`, `power`, `stopwatch`, `timer`, `pomodoro`, `notices`, `assistant`, `plugins`, ou a de um plugin pelo id dele (`dice`) | `OK open` ou `ERR no screen <nome>` |
 | `tap <x> <y>` | Um toque curto nesse pixel (0 a 239) | `OK tap` |
 | `drag <x1> <y1> <x2> <y2> [ms]` | Um dedo arrastado de um ponto a outro em `ms` (300 por padrão, de 30 a 5000) | `OK drag` |
 | `press home` / `press back` | Vai ao Início, ou volta (o toque curto no PWR) | `OK press` |

@@ -2,118 +2,62 @@
 
 [English](plugin-package.md) · **Português**
 
-Um plugin é um arquivo, `<id>.pockon`. Este documento descreve o que vai dentro dele, como ele é montado a partir de
-uma pasta de código e como o core o instala. Os termos (bridge, extension, capability, assets, translations) estão
-em [Conceitos](concepts.pt-BR.md).
-
-Estado: rascunho. O que foi testado no gadget de verdade está marcado como **testado**; o resto é o desenho a
-construir.
+Um plugin é um arquivo só, `<id>.pockon`, que o [`tools/plugin.py`](../tools/plugin.py) faz a partir de uma pasta. Como
+o core o carrega está em [Plugins](plugins.pt-BR.md); como escrever um, em
+[Criar um plugin](creating-a-plugin.pt-BR.md).
 
 ## Pasta de código
 
-É o que o autor escreve. A ferramenta `pockon pack` transforma a pasta no pacote.
-
 ```
-agentes-chat/
+dice/
 ├── manifest.json
-├── bridge/                 C ou Rust; vira um ELF
-├── extensions/
-│   └── avatar-video/       uma pasta por extension, cada uma vira o próprio ELF
-├── assets/
-│   ├── face-idle.h264
-│   ├── face-talking.h264
-│   └── logo.png            convertida para o formato do painel ao empacotar
-└── translations/
-    ├── en.json
-    └── pt-BR.json
+├── main.c              e qualquer outro .c ao lado
+├── icon.txt            16 linhas de 16 letras
+├── translations/
+│   ├── en.json
+│   └── pt-BR.json
+└── assets/             opcional: qualquer arquivo, lido pelo código com `asset`
 ```
 
-## Manifest
+## Manifesto
 
 ```json
-{
-  "id": "agentes-chat",
-  "name": "agentes.chat",
-  "version": "0.1.0",
-  "chip": "esp32s3",
-  "core_api": "1.0",
-  "bridge": { "client": "agentes-chat", "code": "bridge" },
-  "extensions": [
-    { "id": "avatar-video", "code": "extensions/avatar-video", "provides": ["agent.avatar_video@1"] }
-  ],
-  "requires": ["voice.talk@1", "notice.show@1", "display.video@1"],
-  "optional": ["band.heart_rate@1"],
-  "psram_budget_kb": 512,
-  "languages": ["en", "pt-BR"]
-}
+{ "id": "dice", "version": "1.0.0", "ram_kb": 0 }
 ```
 
-| Campo | Significado |
+| Campo | O que é |
 |---|---|
-| `id` | Único, minúsculo, com hífens. Dá nome ao arquivo e à pasta no gadget. |
-| `version` | A versão do plugin (semver). |
-| `chip` | O chip para o qual o código foi compilado. Um plugin serve a todas as placas com esse chip. |
-| `core_api` | A versão da API do core que o código precisa: mesma principal, pelo menos esta secundária. |
-| `bridge` | Existe no plugin de um client. `client` é o id da metade do client no serviço. |
-| `extensions` | O código de cada extension e as capabilities que ela oferece. |
-| `requires` | Capabilities que precisam existir, ou o core recusa a instalação. |
-| `optional` | Capabilities que o plugin usa quando existem e esconde quando não existem. |
-| `psram_budget_kb` | O máximo de PSRAM que o código do plugin pode alocar. O core faz cumprir. |
-| `languages` | Tem de listar todos os idiomas que o core suporta (veja [Idiomas](languages.pt-BR.md)). |
+| `id` | Único: letras minúsculas, números e traços, até 23 |
+| `version` | Três números |
+| `ram_kb` | O máximo de memória externa que o código pode pedir, até 2048. O core garante. 0 quando não está |
 
-## O arquivo do pacote
+O nome que a pessoa vê é o texto `name` das traduções. O chip e a versão da API são escritos pela ferramenta. O esquema
+é o [`manifest.schema.json`](../schemas/manifest.schema.json).
 
-A ferramenta grava um arquivo binário único, com um cabeçalho fixo, um índice, as entradas e uma assinatura:
+## O arquivo
 
-```
-cabeçalho    marca "PKON", versão do formato, tamanho total
-índice       uma linha por entrada: tipo, caminho, posição, tamanho, crc32
-entradas     manifest.json, código (um ELF por bridge ou extension), assets, traduções (compiladas)
-assinatura   ECDSA P-256 sobre tudo acima
-```
+Little-endian; as structs em C estão em [`package.h`](../gadget/include/pockon/package.h).
 
-- **O código** é um ELF relocável, carregado na PSRAM pelo carregador de ELF do core. **Testado**: uma bridge em C e
-  outra em Rust, cada uma no próprio pacote, lidas da flash, conferidas por CRC e pela versão da API do core, fizeram
-  30 de 30 falas sem recompilar o firmware.
-- **As traduções** são compiladas de JSON para uma tabela compacta (chaves em ordem, um bloco de textos), para o core
-  achar as chaves sem ler JSON.
-- **As imagens** são convertidas para o formato de pixel do painel ao empacotar, então o gadget nunca decodifica PNG.
-- **O vídeo** continua em H.264 e é tocado pela capability `display.video` do core.
+| | Tamanho | O que tem |
+|---|---|---|
+| Cabeça | 96 bytes | `PKON`, formato 1, número de partes, tamanho total, CRC-32 da cabeça e da tabela, versão da API, chip, `ram_kb`, id, versão, nome em inglês |
+| Tabela | 44 bytes por parte | tipo, nome, posição, tamanho, CRC-32 |
+| Partes | em passos de 16 bytes | o código (um ELF, relocável), uma tabela de textos por idioma, o ícone, os assets |
 
-## Como o core instala
+- **Código**: compilado para rodar em qualquer endereço, e sem símbolos. O dado de exemplo tem 1,9 KB.
+- **Textos**: chave, texto, chave, texto, cada um terminado por um byte zero.
+- **Ícone**: as 256 letras do `icon.txt`: `.` nada, `#` a cor do texto, `y` amarelo, `o` laranja, `r` vermelho, `s`
+  prata, e `d`, `g` e `k` cinzas, do claro ao escuro.
 
-1. **Receber.** Pelo USB (site de instalação) ou pelo Wi-Fi (serviço), numa área de espera na flash. O pacote nunca é
-   carregado inteiro na memória.
-2. **Conferir.** Assinatura, chip, `core_api`, capabilities exigidas, idiomas, espaço livre. Qualquer falha para
-   aqui: a versão anterior continua rodando e a tela diz o que está errado e como resolver. **Testado**: uma área
-   vazia e um pacote com um byte trocado foram recusados, com o motivo.
-3. **Colocar no lugar.** Código, assets e traduções vão para a pasta do plugin na área de plugins. A versão anterior
-   fica até a nova provar que funciona.
-4. **Confirmar.** Depois que o gadget liga e roda com a versão nova, ela vira a atual e a antiga é apagada. Se a nova
-   travar ao ligar, o core volta para a antiga.
+## Na flash
 
-## Onde as coisas ficam no gadget
+A área dos plugins é a partição `storage`: 6,9 MB, fora dos dois espaços do firmware. Os pacotes começam em passos de
+64 KB, até 8. Não há sistema de arquivos nem índice: o core encontra cada cabeça no seu passo.
 
-A flash fora dos dois espaços do core é uma área de plugins (uns 7,9 MB numa placa de 16 MB), com um sistema de
-arquivos pequeno:
+A cabeça é gravada por último, então um pacote que não chegou inteiro não existe. Remover um apaga a cabeça dele.
 
-```
-/plugins/agentes-chat/
-    manifest.json
-    code/bridge.elf
-    code/avatar-video.elf
-    assets/...
-    translations/en.bin, pt-BR.bin
-/plugins/agentes-chat.previous/   a última versão, até a nova ser confirmada
-/staging/                         um pacote sendo recebido
-```
+## Depois
 
-Não existe tamanho fixo por plugin: o limite é o espaço livre da placa, que o core informa ao serviço e mostra na
-tela. O sistema de arquivos ainda não foi testado; o teste usou uma partição crua de 1 MB.
-
-## Assinaturas e modo desenvolvedor
-
-- Os plugins oficiais são assinados com a chave do projeto. Uma plataforma pode ter o plugin assinado por nós e
-  servir dos próprios servidores: toda origem serve o mesmo arquivo assinado.
-- No modo desenvolvedor, o gadget aceita também a chave de quem faz o próprio plugin no próprio serviço. A tela
-  mostra que o modo desenvolvedor está ligado.
+- **Assinatura** (ECDSA P-256 do arquivo inteiro), com um modo desenvolvedor para os seus próprios. O formato 1 não tem.
+- **A parte de um client**: com qual metade do serviço ele fala, para o plugin do agentes.chat.
+- **Requer e oferece** no manifesto, para dizer antes de instalar qual capability falta.

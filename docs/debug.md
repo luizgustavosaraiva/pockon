@@ -37,7 +37,7 @@ the command caused is on the panel, so a screenshot right after shows it.
 | Command | Does | Answer |
 |---|---|---|
 | `shot` | Sends what the panel shows | `SHOT 466 466`, the RGB565 pixels in base64 lines, `SHOT END` |
-| `open <screen>` | Opens a screen by name: `home`, `apps`, `app-style`, `settings`, `wifi`, `wifi-add`, `brightness`, `volume`, `screen-time`, `auto-off`, `cloud`, `update`, `about`, `power`, `stopwatch`, `timer`, `pomodoro`, `notices`, `assistant` | `OK open` or `ERR no screen <name>` |
+| `open <screen>` | Opens a screen by name: `home`, `apps`, `app-style`, `settings`, `wifi`, `wifi-add`, `brightness`, `volume`, `screen-time`, `auto-off`, `cloud`, `update`, `about`, `power`, `stopwatch`, `timer`, `pomodoro`, `notices`, `assistant`, `plugins`, or a plugin's by its id (`dice`) | `OK open` or `ERR no screen <name>` |
 | `tap <x> <y>` | A short touch at that pixel (0 to 239) | `OK tap` |
 | `drag <x1> <y1> <x2> <y2> [ms]` | A finger moved from one point to another in `ms` (300 by default, 30 to 5000) | `OK drag` |
 | `press home` / `press back` | Goes Home, or back (PWR's short press) | `OK press` |

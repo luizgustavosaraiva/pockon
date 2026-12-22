@@ -5,7 +5,8 @@
 Quando o seu plugin funcionar (veja [Criar um plugin](creating-a-plugin.pt-BR.md)), existem dois jeitos de levá-lo às
 pessoas. Os dois seguem as mesmas regras, então o gadget trata os dois do mesmo jeito.
 
-Estado: o catálogo e o serviço de assinatura estão sendo construídos. As regras abaixo são o contrato que eles vão
+Estado: nada desta página existe ainda. Hoje um plugin é compartilhado como pasta e instalado por USB
+([Plugins](plugins.pt-BR.md)). O catálogo e o serviço de assinatura estão sendo construídos. As regras abaixo são o contrato que eles vão
 fazer cumprir.
 
 ## As regras que todo plugin segue

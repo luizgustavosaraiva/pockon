@@ -62,6 +62,8 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 51 | A pessoa pode escolher o Wi-Fi em uso | Uma rede salva tem **Conectar**: o gadget vai para ela agora, mesmo saindo de outra que funciona, e passa a tentá-la primeiro. Serve para trocar uma rede pública pelo próprio hotspot. Se não der certo, a tela diz o motivo e o gadget segue para as outras salvas, para não ficar sem rede. Veja [Página de configuração](setup-page.pt-BR.md). | 2026-12-21 |
 | 52 | Segurar para falar, no nosso serviço | A voz vai para o serviço do Pockon, não para o de um client. Ele ouve, responde e fala com as chaves do dono: Gemini, OpenAI, ElevenLabs ou um servidor próprio, cada parte com o escolhido. A resposta vem escrita e falada no mesmo pedido. Veja [Voz](voice.pt-BR.md). | 2026-12-21 |
 | 53 | A voz é Opus a 24 kHz e 24 kbit/s | Comparado com AAC, MP3, Speex e ADPCM: nada chegou perto nos mesmos 2,5 KB por segundo. A perda do Charm vinha dos 16 kHz, não do codec. Em ponto fixo no gadget. Veja [Voz](voice.pt-BR.md#o-codec). | 2026-12-21 |
+| 54 | Como os plugins são carregados | O pacote de um plugin fica numa área só dele da flash e é lido ali; só o código vai para a memória externa, pelo ELF loader da Espressif, quando o gadget liga. Sem sistema de arquivos, sem índice, sem RAM interna. Veja [Plugins](plugins.pt-BR.md). | 2026-12-22 |
+| 55 | Um plugin só enxerga o que o core empresta | Um cabeçalho e uma lista curta de funções C; a ferramenta recusa o resto. O código roda numa tarefa só dele: um que trava ou quebra é desligado, e a tela diz isso. A assinatura ainda não é conferida, então por enquanto só por USB. Veja [Plugins](plugins.pt-BR.md#quando-dá-errado). | 2026-12-22 |
 
 ## Para depois
 

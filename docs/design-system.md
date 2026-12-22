@@ -162,6 +162,8 @@ Turning off by itself.
 - **A saved network** has two buttons: Connect (yellow) goes to it now and makes it the first one from then on; Forget
   (red). While it connects the button is off; when it does not work the reason takes the place of the name. The network
   in use has only Forget.
+- **A plugin** is an app with its own screens, and a row in Settings › Plugins: its state, Turn off and Remove. One that
+  froze or broke says so there in orange, with what to do, and that screen opens by itself once ([Plugins](plugins.md)).
 - **Everything works without touching the glass** on a board with PLUS, BOOT and PWR. The item the buttons are on has a
   yellow border (white around a yellow or red button); touching the screen hides it.
 
@@ -240,4 +242,5 @@ shapes: a new version must not lose any of it. `python3 design/firmware.py` draw
 ## For plugin authors
 
 A plugin can draw its own screens, inside these rules: colors from the tokens, the 61 px touch minimum, the pixel
-font at whole pixels, one yellow action per screen, and every text from the translations.
+font at whole pixels, one yellow action per screen, and every text from the translations. The [API](core-api.md) gives
+the same title, buttons and colors the core's own screens have.

@@ -166,6 +166,8 @@ Tela apaga e Desligamento.
 - **Uma rede salva** tem dois botões: Conectar (amarelo) vai para ela agora e a deixa como a primeira dali em diante;
   Esquecer (vermelho). Enquanto conecta, o botão fica desligado; quando não dá certo, o motivo ocupa o lugar do nome. A
   rede em uso só tem Esquecer.
+- **Um plugin** é um app com telas próprias, e uma linha em Ajustes › Plugins: o estado, Desligar e Remover. Um que
+  travou ou quebrou diz isso ali em laranja, com o que fazer, e essa tela abre sozinha uma vez ([Plugins](plugins.pt-BR.md)).
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
 
@@ -244,4 +246,5 @@ formatos: uma versão nova não pode perder nada disso. `python3 design/firmware
 ## Para quem faz plugin
 
 Um plugin pode desenhar as próprias telas, dentro destas regras: cores pelos tokens, toque mínimo de 61 px, a fonte
-pixel em pixels inteiros, uma ação amarela por tela e todo texto vindo das traduções.
+pixel em pixels inteiros, uma ação amarela por tela e todo texto vindo das traduções. A [API](core-api.pt-BR.md) dá o
+mesmo título, os mesmos botões e as mesmas cores das telas do core.

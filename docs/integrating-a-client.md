@@ -7,6 +7,9 @@ writes that integration. A client has two halves that live in one folder of the 
 on the gadget, and the **client half** that runs in the service and talks to the platform's API. Terms are defined
 in [Concepts](concepts.md).
 
+> Plugins already run on the gadget ([Plugins](plugins.md)); the part that talks to the service, below, does not exist
+> yet. The agentes.chat plugin comes first and settles it.
+
 Status: draft. The service is TypeScript (Bun); the interface below is the contract to implement.
 
 ## Before you start

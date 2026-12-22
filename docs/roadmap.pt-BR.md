@@ -46,12 +46,12 @@ gadget pela API do core. Qual fonte cada ferramenta oferece fica para estudar qu
 
 ## 7. Plugins carregados pelo firmware
 
-Um plugin fica numa área própria da flash. Quando o gadget liga, o core o carrega e ele estende o firmware. Veja
-[Pacote do plugin](plugin-package.pt-BR.md). É o próximo.
+Um plugin fica numa área própria da flash. Quando o gadget liga, o core o carrega e ele estende o firmware.
+Feito, com instalação por USB: veja [Plugins](plugins.pt-BR.md). Depois: por Wi-Fi pelo painel, e assinado.
 
 ## 8. O plugin do agentes.chat
 
-A primeira integração, como plugin, e um pull request pequeno de "devices" no projeto oficial.
+É o próximo. A primeira integração, como plugin, e um pull request pequeno de "devices" no projeto oficial.
 
 ## Mais adiante: pessoas e workspaces (ideia, não começada)
 
