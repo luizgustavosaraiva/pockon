@@ -1,7 +1,8 @@
 // Registros (src/calls.ts), the API's page and the account.
 import { beforeAll, expect, test } from "bun:test";
 import { CALLS } from "../../web/src/lib/api-docs";
-import { migrateDb } from "../src/db";
+import { db, migrateDb } from "../src/db";
+import { callLog } from "../src/db/schema";
 import { publicApi } from "../src/messages";
 import { call, OWNER, ownerCookie } from "./helpers";
 
@@ -19,6 +20,8 @@ const calls = async (query = "") => {
 beforeAll(async () => {
   await migrateDb();
   cookie = await ownerCookie();
+  await Bun.sleep(60); // the last calls of the other files, on the same database
+  await db.delete(callLog);
   key = ((await (await call("/api/keys", { cookie, body: { name: "ERP" } })).json()) as { key: string }).key;
 });
 
@@ -64,4 +67,7 @@ test("a new e-mail needs the password, and then is the login", async () => {
   expect((await call("/api/auth/change-email", { body: { newEmail: "x@example.com", password: OWNER.password } })).status).toBe(400);
   expect((await change(OWNER.password)).status).toBe(200);
   expect((await call("/api/auth/sign-in/email", { body: { email: "nova@example.com", password: OWNER.password } })).status).toBe(200);
+  // Back as it was: the other files use this account.
+  const back = await call("/api/auth/change-email", { cookie, body: { newEmail: OWNER.email, password: OWNER.password } });
+  expect(back.status).toBe(200);
 });
