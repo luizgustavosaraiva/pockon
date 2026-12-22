@@ -455,16 +455,89 @@ def scr_approval():
     return s
 
 
-def scr_listening():
-    s = Svg(W, W)
-    title_bar(s, "ASSISTENTE", right="close")
-    s.pixels(icons.SYSTEM["mic"], W // 2 - 27, 48, 6, C["yellow"])
-    heights = [6, 12, 21, 30, 18, 27, 36, 24, 15, 30, 21, 12, 6]
-    x = W // 2 - (len(heights) * 9 - 3) // 2
+# ---- talking to the Assistant (docs/voice.md): hold, speak, let go; it hears, thinks and answers in text and voice
+
+HEARD = "Que horas é a reunião de amanhã?"
+REPLY = ["A reunião com a equipe é", "amanhã às dez da manhã.", "Quer que eu avise quinze", "minutos antes, para você",
+         "chegar com calma?"]
+LEVELS = [6, 12, 21, 30, 18, 27, 36, 24, 15, 30, 21, 12, 6]
+
+
+def bars(s, y, heights, color):
+    """How loud it is, now and a moment ago: blocks about the middle line `y`."""
+    L = s.L
+    b = L.dot(3) * 2
+    step = b * 3 // 2
+    x = L.cx - (len(heights) * step - b // 2) // 2
     for i, h in enumerate(heights):
-        s.rect(x + i * 9, 132 - h // 2, 6, h - h % 3, C["orange"])
-    s.text("Ouvindo…", W // 2, 182, 18, C["paper"], 650, "middle")
-    s.text("Solte o botão para enviar", W // 2, 206, 14, C["dim"], 500, "middle")
+        h = max(b, L.px(h))
+        s.rect(x + i * step, y - h // 2, b, h, color)
+
+
+def scr_talk():
+    s = Svg(W, W)
+    title_bar(s, "ASSISTENTE")
+    s.pixels(icons.LOGO, W // 2 - 32, 46, 8)
+    s.text("Segure a tela e fale", W // 2, 164, 19, C["paper"], 650, "middle")
+    s.text("Solte para enviar. Deslize", W // 2, 192, 15, C["silver"], 500, "middle")
+    s.text("para fora para cancelar.", W // 2, 212, 15, C["silver"], 500, "middle")
+    return s
+
+
+def scr_listening(cancel=False):
+    s = Svg(W, W)
+    title_bar(s, "ASSISTENTE", back=False)
+    s.pixels(icons.SYSTEM["trash" if cancel else "mic"], W // 2 - 27, 48, 6, C["red" if cancel else "yellow"])
+    bars(s, 134, LEVELS, C["raised" if cancel else "orange"])
+    s.text("Solte para cancelar" if cancel else "Ouvindo…", W // 2, 184, 18, C["paper"], 650, "middle")
+    s.text("Volte o dedo para continuar" if cancel else "Solte para enviar", W // 2, 208, 14, C["dim"], 500, "middle")
+    return s
+
+
+def scr_talk_cancel():
+    return scr_listening(True)
+
+
+def scr_thinking():
+    s = Svg(W, W)
+    title_bar(s, "ASSISTENTE")
+    s.text("Que horas é a reunião", W // 2, 78, 17, C["silver"], 500, "middle")
+    s.text("de amanhã?", W // 2, 101, 17, C["silver"], 500, "middle")
+    for i in range(3):  # three blocks, one lit at a time
+        s.rect(W // 2 - 30 + i * 24, 142, 12, 12, C["yellow" if i == 1 else "raised"])
+    s.text("Pensando…", W // 2, 196, 18, C["paper"], 650, "middle")
+    return s
+
+
+def scr_reply():
+    s = Svg(W, W)
+    title_bar(s, "ASSISTENTE")
+    s.text("Que horas é a reunião de am…", MARGIN, 56, 14, C["dim"], 500)
+    for i, line in enumerate(REPLY):
+        s.text(line, MARGIN, 82 + i * 23, 17, C["paper"], 500)
+    s.pixels(icons.SYSTEM["speaker"], MARGIN, 210, 2, C["yellow"])
+    segments(s, MARGIN + 28, 215, W - 2 * MARGIN - 28, 25, 11, C["yellow"], h=8, gap=2)
+    return s
+
+
+def scr_talk_failed():
+    s = Svg(W, W)
+    title_bar(s, "ASSISTENTE")
+    s.pixels(icons.SYSTEM["warning"], W // 2 - 18, 48, 4)
+    s.text("Não deu certo", W // 2, 116, 19, C["paper"], 650, "middle")
+    for i, line in enumerate(["Gemini recusou a chave.", "Troque em Voz, no painel."]):
+        s.text(line, W // 2, 144 + i * 20, 15, C["silver"], 500, "middle")
+    s.text("Segure para tentar de novo", W // 2, 216, 14, C["dim"], 500, "middle")
+    return s
+
+
+def scr_talk_setup():
+    s = Svg(W, W)
+    title_bar(s, "ASSISTENTE")
+    s.pixels(icons.SYSTEM["mic-off"], W // 2 - 27, 48, 6, C["silver"])
+    s.text("Falta ligar a voz", W // 2, 136, 19, C["paper"], 650, "middle")
+    for i, line in enumerate(["No painel, abra Voz e coloque", "a chave do Gemini, da OpenAI", "ou da ElevenLabs."]):
+        s.text(line, W // 2, 164 + i * 20, 15, C["silver"], 500, "middle")
     return s
 
 
@@ -555,6 +628,9 @@ SCREENS = [
     ("07-stopwatch", "Cronômetro", scr_stopwatch), ("08-timer", "Timer", scr_timer),
     ("09-pomodoro", "Pomodoro", scr_pomodoro), ("10-notice", "Aviso", scr_notice),
     ("11-approval", "Aprovação", scr_approval), ("12-listening", "Ouvindo", scr_listening),
+    ("12a-talk", "Segurar para falar", scr_talk), ("12b-talk-cancel", "Soltar para cancelar", scr_talk_cancel),
+    ("12c-thinking", "Pensando", scr_thinking), ("12d-reply", "Resposta", scr_reply),
+    ("12e-talk-failed", "Não deu certo", scr_talk_failed), ("12f-talk-setup", "Falta ligar a voz", scr_talk_setup),
     ("13-power", "Desligar", scr_power), ("14-toast", "Toast", scr_toast),
     ("15-update-found", "Versão nova", scr_update_found), ("16-updating", "Atualizando", scr_updating),
     ("17-limits", "Limites da IA", scr_limits), ("18-screen-time", "Tela apaga", scr_screen_time),

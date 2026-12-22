@@ -98,12 +98,21 @@ static void save_setting(const char *key, int v) {
   if (!strcmp(key, "lang")) saved_lang = v;
   if (!strcmp(key, "apps")) saved_apps = v;
 }
+// The talk (pockon/talk.h) as the test says it is, and what the screen asked of it.
+static pk_talk_t said;
+static char talked[64];  // b begin, B begin without a voice, s send, c cancel, x stop
+static void note(char c) { talked[strlen(talked)] = c; }
+static void talk_begin(bool voice) { note(voice ? 'b' : 'B'), said = (pk_talk_t){.state = PK_TALK_LISTENING, .left_s = 60, .rev = said.rev + 1}; }
+static void talk_end(bool send) { note(send ? 's' : 'c'), said.state = send ? PK_TALK_SENDING : PK_TALK_IDLE; }
+static void talk_stop(void) { note('x'), said.state = PK_TALK_IDLE; }
+static void talk_now(pk_talk_t *out) { *out = said; }
 static int load_setting(const char *key, int fallback) {
   return strcmp(key, "lang") || saved_lang < 0 ? fallback : saved_lang;
 }
 static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .wifi_connect = wifi_connect, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
-                                  .message_done = message_done};
+                                  .message_done = message_done, .talk_begin = talk_begin, .talk_end = talk_end,
+                                  .talk_stop = talk_stop, .talk = talk_now};
 
 #define EXPECT(cond, ...) \
   if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
@@ -688,6 +697,87 @@ int main(int argc, char **argv) {
     pk_ui_open("wifi-add", g + 8000);
     EXPECT(radio, "adding a network left the radio off");
     pk_ui_open("home", g + 9000);
+  }
+  // Talking to the Assistant: every state, then a finger, BOOT and what ends it.
+  {
+    uint32_t g = 3000000;
+    const pk_cloud_t was = cloud;
+    int mx = panel->w / 2, my = panel->h / 2;
+#define SHOW(name) pk_ui_tick(g += 100), draw(&fb, g), save(&fb, dir, name)
+    static const struct { const char *name; pk_cloud_state_t state; } CANNOT[] = {
+        {"talk-offline", PK_CLOUD_OFFLINE}, {"talk-linking", PK_CLOUD_CONNECTING}, {"talk-unlinked", PK_CLOUD_UNPAIRED},
+        {"talk-failed-link", PK_CLOUD_FAILED}, {"talk-setup", PK_CLOUD_PAIRED}};
+    pk_ui_open("assistant", g);
+    talked[0] = 0, memset(talked, 0, sizeof talked);
+    for (size_t i = 0; i < sizeof CANNOT / sizeof CANNOT[0]; i++) {
+      cloud = (pk_cloud_t){.state = CANNOT[i].state};
+      if (cloud.state == PK_CLOUD_FAILED) pk_note(&cloud.why, TX_CLOUD_SILENT, "pockon.cubo.company");
+      SHOW(CANNOT[i].name);
+      pk_ui_touch(true, mx, my, g += 100), pk_ui_tick(g += 600), pk_ui_touch(false, 0, 0, g += 50);
+      EXPECT(!talked[0], "%s: it listened", CANNOT[i].name);
+    }
+    cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .talks = true};
+    SHOW("talk");
+    pk_ui_touch(true, mx, my, g += 100), pk_ui_tick(g += 100), pk_ui_touch(false, 0, 0, g += 50);
+    EXPECT(!talked[0], "a tap listened");
+    pk_ui_touch(true, mx, my, g += 100), pk_ui_tick(g += 300);
+    EXPECT(!strcmp(talked, "b"), "a held finger did not listen: %s", talked);
+    static const uint8_t LOUD[PK_TALK_LEVELS] = {3, 8, 20, 35, 60, 42, 30, 55, 80, 66, 40, 25, 50, 90, 74, 38, 60, 84, 45, 30, 52, 70, 33, 12};
+    memcpy(said.level, LOUD, sizeof LOUD);
+    SHOW("talk-listening");
+    said.left_s = 9;
+    SHOW("talk-listening-last");
+    said.left_s = 40;
+    pk_ui_touch(true, mx + panel->w / 3, my, g += 100);
+    SHOW("talk-cancel");
+    ON("assistant");  // the finger that speaks slides nothing
+    pk_ui_touch(true, mx + 5, my, g += 100), pk_ui_touch(false, 0, 0, g += 50);
+    EXPECT(!strcmp(talked, "bs"), "back in place, letting go did not send: %s", talked);
+    SHOW("talk-sending");
+    snprintf(said.heard, sizeof said.heard, "%s", saved_lang == PK_LANG_EN ? "What time is the meeting tomorrow?" : "Que horas é a reunião de amanhã?");
+    said.state = PK_TALK_THINKING, said.rev++;
+    SHOW("talk-thinking");
+    // A notice waits for the end of the talk, and the screen stays lit.
+    push_message((pk_msg_t){.id = "talk-n", .title = "Testes", .text = "Passaram"});
+    snprintf(said.reply, sizeof said.reply, "%s", "A reunião com a equipe é amanhã às dez da manhã. Quer que eu avise quinze minutos antes, "
+             "para você chegar com calma? Também vi que a sala mudou: agora é a do segundo andar, ao lado da copa.");
+    said.state = PK_TALK_REPLY, said.voice = true, said.said = 40, said.at = (int)(strstr(said.reply, "Quer") - said.reply), said.rev++;
+    pk_ui_tick(g += 40000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_ON, "the screen went off in a talk");
+    ON("assistant");
+    for (int i = 0; i < 60; i++) pk_ui_tick(g += 16), draw(&fb, g);
+    SHOW("talk-reply");
+    said.voice = false, said.at = 0, said.rev++;
+    snprintf(said.why, sizeof said.why, "Acabou o crédito de ElevenLabs. Confira a conta lá.");
+    for (int i = 0; i < 60; i++) pk_ui_tick(g += 16), draw(&fb, g);
+    drag(120, 190, 20, g += 100), g += 200;
+    SHOW("talk-reply-mute");
+    done_id[0] = 0, said.state = PK_TALK_DONE;
+    pk_ui_tick(g += 50), pk_ui_tick(g += 50);
+    ON("message");
+    draw(&fb, g), tap(OK_BTN, g += 100), pk_ui_tick(g += 100);
+    ON("assistant");
+    SHOW("talk-done");
+    // Held on the answer, it listens again; the other button cancels.
+    memset(talked, 0, sizeof talked);
+    pk_ui_touch(true, mx, my, g += 100), pk_ui_tick(g += 550);
+    pk_ui_key(PK_KEY_PLUS, true, g += 50), pk_ui_key(PK_KEY_PLUS, false, g += 50), pk_ui_touch(false, 0, 0, g += 50);
+    EXPECT(!strcmp(talked, "bc"), "PLUS did not cancel: %s", talked);
+    said = (pk_talk_t){.state = PK_TALK_FAILED, .rev = said.rev + 1};
+    snprintf(said.why, sizeof said.why, "%s", "A chave de ElevenLabs não tem permissão para ouvir. Troque em Voz, no painel.");
+    SHOW("talk-failed");
+    // BOOT, from anywhere: held it listens, let go it sends; leaving stops.
+    memset(talked, 0, sizeof talked);
+    pk_ui_open("home", g += 100), pk_ui_tick(g), draw(&fb, g);
+    EXPECT(!strcmp(talked, "x"), "leaving did not stop: %s", talked);
+    press(PK_KEY_BOOT, 900, g += 100), pk_ui_tick(g += 1000);
+    ON("assistant");
+    EXPECT(!strcmp(talked, "xbs"), "BOOT: %s", talked);
+    pk_ui_button(PK_BTN_BACK, g += 100);
+    EXPECT(!strcmp(talked, "xbsx"), "PWR did not stop: %s", talked);
+    pk_ui_tick(g += 100);
+    cloud = was, said = (pk_talk_t){.rev = said.rev + 1};
+    pk_ui_tick(g += 100);
   }
   // A hold is saved once at its end, also when a button takes the screen away in the middle of it.
   for (int button = 0; button < 2; button++) {

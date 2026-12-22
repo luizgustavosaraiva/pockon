@@ -15,9 +15,10 @@ extern const pk_panel_t BOARD_PANEL;   // the screen: boards/*/board.json "scree
 extern const char *const BOARD_TITLE;  // for people: "Waveshare ESP32-S3-Touch-LCD-1.54"
 extern const char *const BOARD_MODEL;  // boards/*/board.json "id": picks the board's file in each release
 
-// The speaker's codec (an ES8311 on both boards) and its amplifier.
+// The speaker's codec (an ES8311 on both boards) and its amplifier; and the microphones' (an ES7210 on both, MIC1 on
+// the left).
 typedef struct {
-  int mclk, bclk, ws, dout, pa;
+  int mclk, bclk, ws, dout, din, pa;
   float pa_voltage;
 } board_audio_t;
 extern const board_audio_t BOARD_AUDIO;

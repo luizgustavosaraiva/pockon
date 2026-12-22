@@ -23,6 +23,7 @@
 #include "pockon/gfx.h"
 #include "pockon/port.h"
 #include "pockon/sound.h"
+#include "pockon/talk.h"
 #include "pockon/ui.h"
 
 #ifndef PKSIM_VERSION
@@ -315,6 +316,202 @@ static void *cloud_thread(void *arg) {
   return NULL;
 }
 
+// ---------------------------------------------------------------- talking: two threads, the page's microphone and speaker
+
+static pthread_mutex_t talk_mu = PTHREAD_MUTEX_INITIALIZER, sleep_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t sleep_cv = PTHREAD_COND_INITIALIZER;
+static unsigned wakes;  // counted, so each thread sees every one
+static _Thread_local unsigned woke;
+
+void pk_port_talk_lock(void) { pthread_mutex_lock(&talk_mu); }
+void pk_port_talk_unlock(void) { pthread_mutex_unlock(&talk_mu); }
+
+void pk_port_talk_wait(uint32_t ms) {
+  struct timespec until;
+  clock_gettime(CLOCK_REALTIME, &until);
+  until.tv_sec += ms / 1000, until.tv_nsec += (long)(ms % 1000) * 1000000;
+  if (until.tv_nsec >= 1000000000) until.tv_sec++, until.tv_nsec -= 1000000000;
+  pthread_mutex_lock(&sleep_mu);
+  while (woke == wakes && pthread_cond_timedwait(&sleep_cv, &sleep_mu, &until) != ETIMEDOUT) {
+  }
+  woke = wakes;
+  pthread_mutex_unlock(&sleep_mu);
+}
+
+static void *talk_thread(void *run) {
+  ((void (*)(void))run)();
+  return NULL;
+}
+
+void pk_port_talk_wake(void) {
+  static bool made;
+  pthread_t th;
+  if (!made) {
+    made = true;
+    if (!pthread_create(&th, NULL, talk_thread, (void *)pk_talk_audio)) pthread_detach(th);
+    if (!pthread_create(&th, NULL, talk_thread, (void *)pk_talk_net)) pthread_detach(th);
+  }
+  pthread_mutex_lock(&sleep_mu);
+  wakes++;
+  pthread_cond_broadcast(&sleep_cv);
+  pthread_mutex_unlock(&sleep_mu);
+}
+
+// Samples between the page and the core, both ways: a ring each, under one lock.
+#define PIPE (PK_TALK_RATE * 4)
+typedef struct { int16_t s[PIPE]; int at, n; } pipe_t;
+static pipe_t heard, spoken;
+static pthread_mutex_t pipe_mu = PTHREAD_MUTEX_INITIALIZER;
+static bool mic_on;
+static int64_t mic_next, voice_next;  // when the next samples are due, so both keep a sound card's time
+
+static int pipe_put(pipe_t *p, const int16_t *s, int n) {
+  pthread_mutex_lock(&pipe_mu);
+  int i = 0;
+  for (; i < n && p->n < PIPE; i++) p->s[(p->at + p->n++) % PIPE] = s[i];
+  pthread_mutex_unlock(&pipe_mu);
+  return i;
+}
+
+static int pipe_take(pipe_t *p, int16_t *out, int n) {
+  pthread_mutex_lock(&pipe_mu);
+  int i = 0;
+  for (; i < n && p->n; i++, p->n--) out[i] = p->s[p->at], p->at = (p->at + 1) % PIPE;
+  pthread_mutex_unlock(&pipe_mu);
+  return i;
+}
+
+static void pace(int64_t *next, int samples, int ahead_ms) {
+  int64_t now = mono_us();
+  if (*next < now - 200000) *next = now;
+  *next += (int64_t)samples * 1000000 / PK_TALK_RATE;
+  int64_t early = *next - now - (int64_t)ahead_ms * 1000;
+  if (early > 0) pk_port_sleep_ms((uint32_t)(early / 1000));
+}
+
+bool pk_port_mic_open(void) {
+  pthread_mutex_lock(&pipe_mu);
+  heard.n = 0, mic_on = true;
+  pthread_mutex_unlock(&pipe_mu);
+  mic_next = mono_us();
+  return true;
+}
+
+bool pk_port_mic_read(int16_t *pcm, int samples) {
+  pace(&mic_next, samples, 0);
+  int n = pipe_take(&heard, pcm, samples);
+  memset(pcm + n, 0, (size_t)(samples - n) * sizeof *pcm);  // the page sent nothing: silence
+  return true;
+}
+
+void pk_port_mic_close(void) { mic_on = false; }
+bool pk_port_voice_open(void) {
+  voice_next = mono_us();
+  return true;
+}
+void pk_port_voice_write(const int16_t *pcm, int samples) {
+  pipe_put(&spoken, pcm, samples);
+  pace(&voice_next, samples, 100);
+}
+void pk_port_voice_close(bool now) {
+  if (now) spoken.n = 0;
+}
+
+int pksim_mic_on(void) { return mic_on; }
+void pksim_mic(const int16_t *pcm, int samples) {
+  if (mic_on) pipe_put(&heard, pcm, samples);
+}
+int pksim_voice(int16_t *out, int max) { return pipe_take(&spoken, out, max); }
+
+// The talk's request, with libcurl's multi interface: the body waits (paused) for what is said.
+static struct {
+  CURLM *multi;
+  CURL *easy;
+  struct curl_slist *head;
+  uint8_t up[8192], down[65536];
+  size_t up_n, down_n;
+  bool last, paused, done;
+  CURLcode how;
+} net;
+
+static size_t stream_up(char *out, size_t size, size_t n, void *arg) {
+  (void)arg;
+  size_t k = size * n < net.up_n ? size * n : net.up_n;
+  if (!k) return net.last ? 0 : (net.paused = true, CURL_READFUNC_PAUSE);
+  memcpy(out, net.up, k), memmove(net.up, net.up + k, net.up_n -= k);
+  return k;
+}
+
+static size_t stream_down(char *data, size_t size, size_t n, void *arg) {
+  (void)arg;
+  if (net.down_n + size * n > sizeof net.down) return 0;
+  memcpy(net.down + net.down_n, data, size * n), net.down_n += size * n;
+  return size * n;
+}
+
+static void stream_turn(int ms) {
+  int running, left;
+  if (net.paused && (net.up_n || net.last)) net.paused = false, curl_easy_pause(net.easy, CURLPAUSE_CONT);
+  curl_multi_perform(net.multi, &running);
+  if (ms && running) curl_multi_poll(net.multi, NULL, 0, ms, NULL), curl_multi_perform(net.multi, &running);
+  for (CURLMsg *m; (m = curl_multi_info_read(net.multi, &left));)
+    if (m->msg == CURLMSG_DONE) net.done = true, net.how = m->data.result;
+}
+
+bool pk_port_stream_open(const char *url, const char *bearer) {
+  memset(&net, 0, sizeof net);
+  net.multi = curl_multi_init(), net.easy = curl_easy_init();
+  char auth[96];
+  snprintf(auth, sizeof auth, "Authorization: Bearer %s", bearer);
+  net.head = curl_slist_append(curl_slist_append(NULL, "Content-Type: application/octet-stream"), auth);
+  net.head = curl_slist_append(curl_slist_append(net.head, "Transfer-Encoding: chunked"), "Expect:");
+  memset(auth, 0, sizeof auth);
+  curl_easy_setopt(net.easy, CURLOPT_URL, url);
+  curl_easy_setopt(net.easy, CURLOPT_POST, 1L);
+  curl_easy_setopt(net.easy, CURLOPT_HTTPHEADER, net.head);
+  curl_easy_setopt(net.easy, CURLOPT_READFUNCTION, stream_up);
+  curl_easy_setopt(net.easy, CURLOPT_WRITEFUNCTION, stream_down);
+  curl_easy_setopt(net.easy, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
+  curl_easy_setopt(net.easy, CURLOPT_NOSIGNAL, 1L);
+  curl_multi_add_handle(net.multi, net.easy);
+  stream_turn(0);
+  return !net.done;
+}
+
+bool pk_port_stream_send(const uint8_t *data, size_t len) {
+  while (len && !net.done) {
+    size_t k = len < sizeof net.up - net.up_n ? len : sizeof net.up - net.up_n;
+    memcpy(net.up + net.up_n, data, k), net.up_n += k, data += k, len -= k;
+    stream_turn(len ? 10 : 0);
+  }
+  return !net.done;
+}
+
+int pk_port_stream_finish(void) {
+  net.last = true;
+  long status = 0;
+  for (int64_t end = mono_us() + 30000000; !status && mono_us() < end; curl_easy_getinfo(net.easy, CURLINFO_RESPONSE_CODE, &status)) {
+    stream_turn(50);
+    if (net.done && net.how != CURLE_OK) return -1;
+  }
+  return status ? (int)status : -1;
+}
+
+int pk_port_stream_read(uint8_t *out, size_t len) {
+  if (!net.down_n && !net.done) stream_turn(200);
+  if (!net.down_n) return net.done ? net.how == CURLE_OK ? 0 : -1 : PK_STREAM_WAIT;
+  size_t k = net.down_n < len ? net.down_n : len;
+  memcpy(out, net.down, k), memmove(net.down, net.down + k, net.down_n -= k);
+  return (int)k;
+}
+
+void pk_port_stream_close(void) {
+  if (!net.multi) return;
+  curl_multi_remove_handle(net.multi, net.easy);
+  curl_easy_cleanup(net.easy), curl_multi_cleanup(net.multi), curl_slist_free_all(net.head);
+  net.multi = NULL;
+}
+
 // ---------------------------------------------------------------- the core's host
 
 static int battery = 76, volume_pct, brightness_pct;
@@ -394,7 +591,8 @@ static const pk_ui_host_t HOST = {
     .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_power = ui_wifi_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget, .wifi_connect = ui_wifi_connect,
     .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
     .message = pk_cloud_message, .message_done = pk_cloud_message_done,
-    .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};
+    .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive,
+    .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk = pk_talk_status};
 
 // ---------------------------------------------------------------- the API for host.ts
 
@@ -560,6 +758,18 @@ int pksim_cloud(char *out, int len) {
   cJSON_AddStringToObject(u, "why", pk_note_words(&c.update_why, words, sizeof words));
   cJSON_AddStringToObject(u, "rolledBack", c.rolled_back);
   cJSON_AddNumberToObject(j, "messages", c.messages);
+  static pk_talk_t talk;
+  static const char *TALKS[] = {"idle", "listening", "sending", "thinking", "reply", "done", "failed"};
+  pk_talk_status(&talk);
+  cJSON *k = cJSON_AddObjectToObject(j, "talk");
+  cJSON_AddStringToObject(k, "state", TALKS[talk.state]);
+  cJSON_AddStringToObject(k, "heard", talk.heard);
+  cJSON_AddStringToObject(k, "reply", talk.reply);
+  cJSON_AddStringToObject(k, "why", talk.why);
+  cJSON_AddNumberToObject(k, "at", talk.at);
+  cJSON_AddNumberToObject(k, "said", talk.said);
+  cJSON_AddBoolToObject(k, "voice", talk.voice);
+  cJSON_AddBoolToObject(j, "talks", c.talks);
   cJSON_AddStringToObject(j, "view", pk_ui_screen_name());  // the screen shown
   cJSON_AddStringToObject(j, "language", pk_language_codes[pk_language()]);
   int n = cJSON_PrintPreallocated(j, out, len, false) ? (int)strlen(out) : -1;

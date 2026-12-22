@@ -102,6 +102,13 @@ describe("the keys", () => {
     await api("", "PATCH", { think: { provider: "gemini", model: "gemini-3.5-flash-lite" } });
   });
 
+  test("one that missed the change is told at once, not at the end of its wait", async () => {
+    const t = Date.now();
+    const r = (await (await call("/api/device/status", { token: gadget.token, body: { version: "0.3.3", wait: 20, talks: false } })).json()) as any;
+    expect(r.voice).toBe(true);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+
   test("a choice a provider can't do is refused", async () => {
     expect((await api("", "PATCH", { think: { provider: "elevenlabs", model: "x" } })).status).toBe(400);
     expect((await api("", "PATCH", { speak: { provider: "gemini", model: "x" } })).status).toBe(400);
@@ -115,6 +122,7 @@ describe("a talk", () => {
     expect(r.text.h).toEqual(["Que horas são?"]);
     expect(r.text.t).toEqual(["São nove e meia.", "Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto?"]);
     expect(r.kinds.endsWith("e")).toBe(true);
+    expect(r.kinds.match(/s/g)).toHaveLength(2); // the gadget knows which sentence is being said
     expect(r.seconds).toBeCloseTo(1, 1); // two sentences of half a second
     expect(r.bytes / r.seconds).toBeLessThan(4000);
   });
@@ -150,7 +158,7 @@ describe("a talk", () => {
   test("a voice that fails leaves the answer in text, with why", async () => {
     fake.refuse = "credit";
     const r = await talk(await spoken());
-    expect(r.kinds).toBe("httve");
+    expect(r.kinds.replace("s", "")).toBe("httve");
     expect(r.text.v![0]).toBe("Acabou o crédito de ElevenLabs. Confira a conta lá.");
   });
 

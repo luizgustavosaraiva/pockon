@@ -7,6 +7,7 @@
 
 #include "pockon/gfx.h"
 #include "pockon/layout.h"
+#include "pockon/talk.h"
 #include "pockon/text.h"
 
 typedef enum { PK_WIFI_NONE, PK_WIFI_CONNECTING, PK_WIFI_CONNECTED, PK_WIFI_FAILED, PK_WIFI_OFF } pk_wifi_state_t;
@@ -68,6 +69,7 @@ typedef struct {
   char code[8];        // six digits, empty until the service sent one
   int code_left_min;   // minutes the code still works
   char owner[33], name[41];
+  bool talks;          // the owner chose who hears and answers: the Assistant works (docs/voice.md)
   char host[48];       // the service's address, as people type it
   pk_note_t why;
   bool known;          // it registered with a service before: not out of the box
@@ -109,6 +111,7 @@ typedef struct {
 } pk_ui_status_t;
 
 typedef enum {
+  PK_SOUND_NONE = -1,
   PK_SOUND_CLICK,  // a tap that did something (when touch sounds are on)
   PK_SOUND_TICK,   // the new volume, while changing it
   PK_SOUND_DONE,   // a timer phase ended
@@ -161,6 +164,11 @@ typedef struct {
   // or -1 for a notice seen).
   bool (*message)(pk_msg_t *out);
   void (*message_done)(const char *id, int choice);
+  // Talking to the Assistant (pockon/talk.h).
+  void (*talk_begin)(bool voice);
+  void (*talk_end)(bool send);
+  void (*talk_stop)(void);
+  void (*talk)(pk_talk_t *out);
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);
 } pk_ui_host_t;

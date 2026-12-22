@@ -34,14 +34,14 @@ static pk_panel_t L;  // the board's screen
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
   S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF, S_MESSAGE,
-  S_QUICK, S_LOCK, S_LANGUAGE, S_APP_STYLE,
+  S_QUICK, S_LOCK, S_LANGUAGE, S_APP_STYLE, S_TALK,
 } screen_t;
 
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
-typedef enum { INFO_ASSISTANT, INFO_ALARM, INFO_REMINDERS } info_t;
+typedef enum { INFO_ALARM, INFO_REMINDERS } info_t;
 
 static const pk_ui_host_t *host;
 // What the host says now. It is over a kilobyte: one copy for whoever asks, not one on the stack of each, and in the
@@ -135,6 +135,13 @@ static uint32_t last_key;
 static pk_msg_t shown;
 static struct { char id[40]; int rings; uint32_t rang; } announced;
 
+// The talk with the Assistant (docs/voice.md): what the host said last, and what started it. `finger` or `boot`: held
+// now, and letting go sends; `cancel`: the finger went far, and letting go forgets. The answer goes up with its voice
+// until the person scrolls it (`hands`).
+static PK_SLOW_RAM pk_talk_t tk;
+static struct { bool finger, boot, cancel, hands; int goal; } talk;
+static bool talk_busy(void) { return tk.state >= PK_TALK_LISTENING && tk.state <= PK_TALK_REPLY; }
+
 static const int POMO_MIN[] = {25, 5, 15};
 
 // ---------------------------------------------------------------- navigation
@@ -166,6 +173,10 @@ static void leaving(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(false);
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(false);
+  if (s == S_TALK) {
+    if (host && host->talk_stop) host->talk_stop();
+    talk = (typeof(talk)){0};
+  }
 }
 
 // Adding a network ends when the radio goes off or the screen does: left open under another screen it would keep the
@@ -538,8 +549,36 @@ static void big_time(pk_fb_t *fb, const char *text, int y, int dot, uint16_t col
   if (small) pk_ptext(fb, small, x, y + 4 * dot, dot / 2, C(SILVER), PK_LEFT);
 }
 
-// Inter text wrapped to a width, from the baseline y, `step` px between lines; a word longer than the line breaks
-// after its last hyphen that fits, else between characters. Returns the lines drawn.
+// How many bytes of s go on one line `width` wide: whole words; a word longer than the line breaks after its last hyphen
+// that fits, else between characters.
+static int line_len(const char *s, int width, const pk_font_t *f) {
+  char line[96];
+  int fitlen = 0;
+  for (int n = 0;;) {
+    while (s[n] == ' ') n++;
+    while (s[n] && s[n] != ' ' && s[n] != '\n') n++;
+    if (n >= (int)sizeof line) break;
+    memcpy(line, s, n), line[n] = 0;
+    if (pk_text_width(line, f) > width) break;
+    fitlen = n;
+    if (!s[n] || s[n] == '\n') break;
+  }
+  if (fitlen) return fitlen;
+  int n = 0;
+  for (;;) {
+    int next = n + 1;
+    while (s[next] && ((unsigned char)s[next] & 0xC0) == 0x80) next++;
+    if (!s[n] || s[n] == ' ' || next >= (int)sizeof line) break;
+    memcpy(line, s, next), line[next] = 0;
+    if (n && pk_text_width(line, f) > width) break;
+    n = next;
+  }
+  for (int h = n - 1; h > 0; h--)  // better after a hyphen, when one fits: ESP32-S3-Touch- / AMOLED-1.75C
+    if (s[h] == '-') return h + 1;
+  return n ? n : 1;
+}
+
+// Inter text wrapped to a width, from the baseline y, `step` px between lines. Returns the lines drawn.
 static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk_font_t *f, uint16_t color, int step,
                    pk_anchor_t anchor, int top, int bottom);
 
@@ -554,33 +593,7 @@ static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk
   char line[96];
   int lines = 0;
   while (*s) {
-    int fitlen = 0;  // bytes of s that fit on this line, ending at a space
-    for (int n = 0;;) {
-      while (s[n] == ' ') n++;
-      while (s[n] && s[n] != ' ' && s[n] != '\n') n++;
-      if (n >= (int)sizeof line) break;
-      memcpy(line, s, n), line[n] = 0;
-      if (pk_text_width(line, f) > width) break;
-      fitlen = n;
-      if (!s[n] || s[n] == '\n') break;
-    }
-    if (!fitlen) {  // one word wider than the line: as many characters as fit
-      int n = 0;
-      for (;;) {
-        int next = n + 1;
-        while (s[next] && ((unsigned char)s[next] & 0xC0) == 0x80) next++;
-        if (!s[n] || s[n] == ' ' || next >= (int)sizeof line) break;
-        memcpy(line, s, next), line[next] = 0;
-        if (n && pk_text_width(line, f) > width) break;
-        n = next;
-      }
-      fitlen = n ? n : 1;
-      for (int h = n - 1; h > 0; h--)  // better after a hyphen, when one fits: ESP32-S3-Touch- / AMOLED-1.75C
-        if (s[h] == '-') {
-          fitlen = h + 1;
-          break;
-        }
-    }
+    int fitlen = line_len(s, width, f);
     memcpy(line, s, fitlen), line[fitlen] = 0;
     int base = y + lines * step;
     if (fb && base - step + P(4) >= top && base + P(5) <= bottom)
@@ -695,7 +708,7 @@ static void scr_lock(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
 
 typedef struct { const char *art; pk_tx_t label; screen_t opens; info_t info; } tile_t;
 static const tile_t TILES[] = {
-    {"assistant", TX_APP_ASSISTANT, S_INFO, INFO_ASSISTANT}, {"notices", TX_APP_NOTICES, S_NOTICES, 0},
+    {"assistant", TX_APP_ASSISTANT, S_TALK, 0}, {"notices", TX_APP_NOTICES, S_NOTICES, 0},
     {"pomodoro", TX_APP_POMODORO, S_POMODORO, 0},            {"stopwatch", TX_APP_STOPWATCH, S_STOPWATCH, 0},
     {"timer", TX_APP_TIMER, S_TIMER, 0},                     {"alarm", TX_APP_ALARM, S_INFO, INFO_ALARM},
     {"reminders", TX_APP_REMINDERS, S_INFO, INFO_REMINDERS}, {"settings", TX_APP_SETTINGS, S_SETTINGS, 0}};
@@ -1401,7 +1414,7 @@ static void scr_find(pk_fb_t *fb, uint32_t now) {
 #define URGENT_EVERY_MS 4000
 
 static void message_check(const pk_cloud_t *cl, uint32_t now) {
-  if (find.on) return;
+  if (find.on || talk_busy()) return;  // a talk ends first
   if (screen == S_MESSAGE && shown.id[0] && strcmp(cl->message_head, shown.id)) {
     bool was_ask = shown.ask;
     shown.id[0] = 0;
@@ -1597,12 +1610,178 @@ static void scr_notices(pk_fb_t *fb) {
 }
 
 static void scr_info(pk_fb_t *fb) {
-  if (info == INFO_ASSISTANT)
-    message(fb, T(ASSISTANT_TITLE), &pk_logo, 5, T(ASSISTANT_NONE), T(ASSISTANT_HELP));
-  else if (info == INFO_ALARM)
+  if (info == INFO_ALARM)
     message(fb, T(ALARM_TITLE), pk_app("alarm"), 3, T(SOON), T(ALARM_HELP));
   else
     message(fb, T(REMINDERS_TITLE), pk_app("reminders"), 3, T(SOON), T(REMINDERS_HELP));
+}
+
+// ---------------------------------------------------------------- talking to the Assistant (docs/voice.md)
+
+// Why nobody can talk now, or NULL: its head in `head` and what to do in the answer.
+static const char *talk_not(const pk_ui_status_t *st, const char **head, char *buf, size_t n) {
+  const pk_cloud_t *cl = &st->cloud;
+  switch (cl->state) {
+    case PK_CLOUD_OFFLINE: return *head = T(CLOUD_OFFLINE), T(CLOUD_OFFLINE_HELP);
+    case PK_CLOUD_CONNECTING: return *head = T(TALK_LINKING), "";
+    case PK_CLOUD_UNPAIRED: return *head = T(TALK_UNLINKED), T(TALK_UNLINKED_HELP);
+    case PK_CLOUD_FAILED: return *head = T(CLOUD_FAILED), pk_note_words(&cl->why, buf, n);
+    case PK_CLOUD_PAIRED: break;
+  }
+  return cl->talks ? NULL : (*head = T(TALK_SETUP), T(TALK_SETUP_HELP));
+}
+
+static bool can_talk(void) {
+  const char *head;
+  char buf[8];
+  return host && host->talk_begin && !talk_not(status_now(), &head, buf, sizeof buf);
+}
+
+// With the volume at zero, or Som off, the answer comes in text only: no voice is made.
+static void talk_begin(void) {
+  talk.cancel = talk.hands = false, talk.goal = scroll = 0, toast.until = 0;
+  host->talk_begin(volume && !quiet);
+}
+
+// How loud it is, now and a moment ago: blocks about a middle line, the newest at the right.
+static void bars(pk_fb_t *fb, int y, uint16_t color) {
+  int n = ALT(13, 23), b = 2 * D(3), step = b * 3 / 2, most = ALT(P(36), P(60));
+  int x = (W - (n * step - b / 2)) / 2;
+  for (int i = 0; i < n; i++) {
+    int h = tk.level[PK_TALK_LEVELS - n + i] * most / 100;
+    if (h < b) h = b;
+    pk_rect(fb, x + i * step, y - h / 2, b, h, color);
+  }
+}
+
+static void talk_listening(pk_fb_t *fb) {
+  char buf[48];
+  bool off = talk.cancel;
+  title_bar(fb, T(ASSISTANT_TITLE), false, NULL);
+  art_mid(fb, pk_icon(off ? "trash" : "mic"), ALT(P(48), P(84)), D(6), off ? C(RED) : C(YELLOW));
+  bars(fb, ALT(P(134), P(196)), off ? C(RAISED) : C(ORANGE));
+  pk_text(fb, off ? T(TALK_CANCEL) : T(TALK_LISTENING), W / 2, ALT(P(184), P(256)), ALT(FONT(18_650), FONT(19_650)), C(PAPER), PK_CENTER);
+  const char *help = off ? T(TALK_CANCEL_BACK) : T(TALK_LET_GO);
+  if (!off && tk.left_s <= 10) help = pk_say(buf, sizeof buf, TX_TALK_LEFT, PK_NUM(tk.left_s));
+  pk_text(fb, help, W / 2, ALT(P(208), P(282)), FONT(14_500), C(DIM), PK_CENTER);
+}
+
+static void talk_waiting(pk_fb_t *fb, uint32_t now) {
+  title_bar(fb, T(ASSISTANT_TITLE), true, NULL);
+  wrapped_mid(fb, tk.heard, ALT(P(66), P(112)), 3, FONT(17_500), C(SILVER), ALT(P(23), P(24)));
+  int b = 4 * D(3);
+  for (int i = 0; i < 3; i++)  // three blocks, one lit at a time
+    pk_rect(fb, W / 2 - b / 2 + (i - 1) * 2 * b, ALT(P(148), P(196)), b, b, (int)(now / 300 % 3) == i ? C(YELLOW) : C(RAISED));
+  pk_text(fb, tk.state == PK_TALK_SENDING ? T(TALK_SENDING) : T(TALK_THINKING), W / 2, ALT(P(200), P(256)),
+          ALT(FONT(18_650), FONT(19_650)), C(PAPER), PK_CENTER);
+}
+
+// The answer, going up as it is said; below, how far its voice is. Where each line starts is worked out once for a
+// text, not for every strip of every frame.
+#define TALK_LINES 96
+static void talk_reply(pk_fb_t *fb) {
+  static PK_SLOW_RAM struct { uint32_t rev; int n, why; uint16_t from[TALK_LINES], len[TALK_LINES]; } l;
+  const pk_font_t *f = FONT(17_500);
+  const int top = ALT(P(64), P(100)), bottom = ALT(P(200), P(258)), step = ALT(P(23), P(25)), base = ALT(P(18), P(20));
+  const pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
+  char buf[96], line[96];
+  int x, w;
+  pk_span(&L, top, bottom, ALT(0, P(4)), &x, &w);
+  if (!L.round) w -= P(6);  // the scroll bar's
+  if (l.rev != tk.rev) {
+    l.rev = tk.rev, l.n = 0;
+    for (const char *s = tk.reply; *s && l.n < TALK_LINES; l.n++) {
+      l.from[l.n] = s - tk.reply, l.len[l.n] = line_len(s, w, f);
+      for (s += l.len[l.n]; *s == ' ' || *s == '\n'; s++) {}
+    }
+    l.why = tk.why[0] ? wrap_in(NULL, tk.why, x, 0, w, FONT(15_500), 0, P(20), at, 0, 0) : 0;
+  }
+  int view = bottom - top, words = l.n * step, content = words + (l.why ? P(12) + l.why * P(20) : 0) + P(6);
+  scroll_max = content > view ? content - view : 0;
+  if (scroll > scroll_max) scroll = scroll_max;
+  if (scroll < 0) scroll = 0;
+  int now_at = 0;  // the line where the sentence being said starts
+  while (now_at + 1 < l.n && l.from[now_at + 1] <= tk.at) now_at++;
+  talk.goal = now_at * step - step;  // one line of the sentence before stays above it
+  if (talk.goal > scroll_max) talk.goal = scroll_max;
+  if (talk.goal < 0) talk.goal = 0;
+  for (int i = 0; i < l.n; i++) {
+    int y = top - scroll + base + i * step;
+    if (y - base < top - P(4) || y + P(5) > bottom) continue;
+    snprintf(line, sizeof line, "%.*s", l.len[i], tk.reply + l.from[i]);
+    pk_text(fb, line, at == PK_CENTER ? x + w / 2 : x, y, f, C(PAPER), at);
+  }
+  if (l.why) wrap_in(fb, tk.why, x, top - scroll + words + P(12) + P(14), w, FONT(15_500), C(SILVER), P(20), at, top, bottom);
+  scrollbar(fb, top, view, scroll, content);
+  title_bar(fb, T(ASSISTANT_TITLE), true, NULL);
+  int hx, hw;
+  pk_span(&L, ALT(P(44), P(78)), P(92), 0, &hx, &hw);
+  pk_text(fb, fit(buf, sizeof buf, tk.heard, FONT(14_500), hw), ALT(hx, W / 2), ALT(P(56), P(90)), FONT(14_500), C(DIM), at);
+  if (tk.state == PK_TALK_DONE) {
+    pk_text(fb, T(TALK_AGAIN), W / 2, ALT(P(222), P(288)), FONT(14_500), C(DIM), PK_CENTER);
+    return;
+  }
+  const char *icon = tk.voice ? "speaker" : "mute";
+  uint16_t c = tk.voice ? C(YELLOW) : C(DIM);
+  if (L.round) {
+    if (tk.voice) progress(fb, 0, tk.said, 100, C(YELLOW), 0);
+    art_mid(fb, pk_icon(icon), P(270), D(2), c);
+  } else {
+    pk_art(fb, pk_icon(icon), MARGIN, P(208), D(2), c);
+    if (tk.voice) segments(fb, MARGIN + P(28), P(213), W - 2 * MARGIN - P(28), 25, (tk.said + 2) / 4, C(YELLOW), P(8), P(2));
+  }
+}
+
+static void talk_failed(pk_fb_t *fb) {
+  title_bar(fb, T(ASSISTANT_TITLE), true, NULL);
+  art_mid(fb, pk_icon("warning"), ALT(P(48), P(90)), D(4), C(PAPER));
+  pk_text(fb, T(TALK_FAILED), W / 2, ALT(P(112), P(166)), FONT(19_650), C(PAPER), PK_CENTER);
+  wrapped_mid(fb, tk.why, ALT(P(138), P(194)), 3, ALT(FONT(15_500), FONT(16_500)), C(SILVER), ALT(P(20), P(22)));
+  pk_text(fb, T(TALK_RETRY), W / 2, ALT(P(218), P(282)), FONT(14_500), C(DIM), PK_CENTER);
+}
+
+static void scr_talk(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
+  switch (tk.state) {
+    case PK_TALK_LISTENING: talk_listening(fb); return;
+    case PK_TALK_SENDING:
+    case PK_TALK_THINKING: talk_waiting(fb, now); return;
+    case PK_TALK_REPLY:
+    case PK_TALK_DONE: talk_reply(fb); return;
+    case PK_TALK_FAILED: talk_failed(fb); return;
+    case PK_TALK_IDLE: break;
+  }
+  const char *head;
+  char buf[160];
+  const char *body = talk_not(st, &head, buf, sizeof buf);
+  if (body) {
+    message(fb, T(ASSISTANT_TITLE), pk_icon("mic-off"), 6, head, body);
+    return;
+  }
+  title_bar(fb, T(ASSISTANT_TITLE), true, NULL);
+  art_mid(fb, &pk_logo, ALT(P(46), P(96)), ALT(8, D(9)), C(PAPER));
+  pk_text(fb, T(TALK_HOLD), W / 2, ALT(P(164), P(222)), FONT(19_650), C(PAPER), PK_CENTER);
+  wrapped_mid(fb, T(TALK_HOLD_HELP), ALT(P(192), P(250)), 2, FONT(15_500), C(SILVER), P(20));
+}
+
+// A finger that stays where it came down starts the talk; on an answer it may be about to scroll, so a little later.
+#define TALK_FINGER_MS 250
+#define TALK_AWAY P(56)
+static void talk_step(uint32_t now) {
+  if (host && host->talk && (screen == S_TALK || tk.state != PK_TALK_IDLE)) host->talk(&tk);
+  if (screen != S_TALK) return;
+  bool reading = tk.state == PK_TALK_REPLY || tk.state == PK_TALK_DONE;
+  if (touch.down && !touch.moved && !touch.held && !slide.on && !talk.boot && (pressed < 0 || targets[pressed].act != A_BACK) &&
+      now - touch.t0 >= TALK_FINGER_MS * (reading ? 2 : 1) && can_talk())
+    talk.finger = touch.held = true, pressed = -1, talk_begin();
+  if (reading && !talk.hands && scroll != talk.goal) {
+    int by = (talk.goal - scroll) / 6;
+    scroll += by ? by : talk.goal > scroll ? 1 : -1;
+  }
+}
+
+static void talk_release(bool send) {
+  if (host && host->talk_end) host->talk_end(send);
+  talk.finger = talk.boot = talk.cancel = false;
 }
 
 static void draw_toast(pk_fb_t *fb, uint32_t now) {
@@ -1625,7 +1804,7 @@ static bool keep_lit(const pk_ui_status_t *st) {
   bool phone = screen == S_WIFI_ADD && st->setup.phase != PK_SETUP_OFF && st->setup.phase != PK_SETUP_DONE;
   bool code = screen == S_CLOUD && st->cloud.state == PK_CLOUD_UNPAIRED && st->cloud.code[0];
   return find.on || st->cloud.update == PK_UPDATE_DOWNLOADING || st->cloud.update == PK_UPDATE_RESTARTING ||
-         tm_.st == T_DONE || phone || code || (screen == S_MESSAGE && shown.ask);
+         tm_.st == T_DONE || phone || code || talk_busy() || (screen == S_MESSAGE && shown.ask);
 }
 
 // Something counted in minutes is going on: turning off by itself would lose it.
@@ -1641,7 +1820,7 @@ static bool run_power(const pk_ui_status_t *st, uint32_t now) {
   if (put_out || (screen_s && idle >= (uint32_t)screen_s * 1000)) want = PK_SCREEN_OFF;
   else if (screen_s >= 15 && idle >= (uint32_t)screen_s * 1000 - 8000) want = PK_SCREEN_DIM;  // 8 s of warning
   bool on_battery = st->battery >= 0 && !st->usb;
-  bool busy = find.on || st->cloud.update == PK_UPDATE_DOWNLOADING;
+  bool busy = find.on || talk_busy() || st->cloud.update == PK_UPDATE_DOWNLOADING;
   pk_power_t p = {.screen = want,
                   .backlight = want == PK_SCREEN_OFF ? 0 : want == PK_SCREEN_DIM ? (brightness + 3) / 4 : brightness,
                   .doze = want == PK_SCREEN_OFF && saver && on_battery && !busy};
@@ -1966,12 +2145,17 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   if (down) {
     touch.x = x, touch.y = y;
     int dx = x - touch.x0, dy = y - touch.y0;
+    if (talk.finger) {
+      talk.cancel = dx * dx + dy * dy > TALK_AWAY * TALK_AWAY;
+      return;
+    }
     if (!touch.moved && (dx * dx + dy * dy > slop() * slop())) {
       touch.moved = true, pressed = -1;
       if (endless_page() && !touch.edge) apps_drag(touch.x0, touch.y0, now);
       else if (!slide_start(dx, dy))
-        touch.scrolling = (in_list() || screen == S_MESSAGE) &&
+        touch.scrolling = (in_list() || screen == S_MESSAGE || screen == S_TALK) &&
                           (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
+      if (touch.scrolling && screen == S_TALK) talk.hands = true;
     }
     if (touch.scrolling) scroll = touch.scroll0 - dy;
     if (apps.dragging) apps_drag(x, y, now);
@@ -1983,7 +2167,9 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   }
   if (!touch.down) return;
   touch.down = false;
-  if (apps.dragging) {
+  if (talk.finger) {
+    talk_release(!talk.cancel);
+  } else if (apps.dragging) {
     apps_settle(now, now - apps.lt > 80 ? 0 : apps.vx, now - apps.lt > 80 ? 0 : apps.vy);
   } else if (slide.on) {
     slide_end(now);
@@ -2093,6 +2279,7 @@ void pk_ui_key(pk_key_t k, bool down, uint32_t now) {
   if (key.down[k] == down) return;
   key.down[k] = down;
   if (!down) {
+    if (k == PK_KEY_BOOT && talk.boot) talk_release(true);
     if (key.by) hold.count = 1, hold_save();  // saved once, at the end
     if (key.done) return;
     key.done = true;
@@ -2106,6 +2293,7 @@ void pk_ui_key(pk_key_t k, bool down, uint32_t now) {
   key.t0 = now, key.done = true, pressed = -1, slide.on = false;
   if (find.on) return find_stop("button");
   if (was_off) return;  // with the screen off a press only lights it
+  if (talk.boot || talk.finger) return talk_release(false);  // the other button, while speaking: cancels
   if (screen == S_TIMER && tm_.st == T_DONE) {
     tm_.st = T_IDLE;  // any button silences the alarm
     return;
@@ -2122,16 +2310,17 @@ void pk_ui_key(pk_key_t k, bool down, uint32_t now) {
   key.done = false;
 }
 
-// Held: PLUS opens Ajustes and BOOT the Assistant, from anywhere but an approval and the lock.
+// Held: PLUS opens Ajustes, and BOOT the Assistant, already listening until it is let go; from anywhere but an approval
+// and the lock. On the Assistant itself BOOT listens sooner: there it does nothing else.
 static void key_held(uint32_t now) {
-  if (key.done || !(key.down[0] || key.down[1]) || now - key.t0 < 600) return;
+  bool settings = key.down[PK_KEY_PLUS];
+  uint32_t after = !settings && screen == S_TALK ? TALK_FINGER_MS : 600;
+  if (key.done || !(key.down[0] || key.down[1]) || now - key.t0 < after) return;
   key.done = true;
   if (screen == S_LOCK || first_start || (screen == S_MESSAGE && shown.ask)) return;
-  screen_t to = key.down[PK_KEY_PLUS] ? S_SETTINGS : S_INFO;
-  if (screen == to && (to == S_SETTINGS || info == INFO_ASSISTANT)) return;
-  to_page(0);
-  if (to == S_INFO) info = INFO_ASSISTANT;
-  go(to);
+  screen_t to = settings ? S_SETTINGS : S_TALK;
+  if (screen != to) to_page(0), go(to);
+  if (to == S_TALK && can_talk()) talk.boot = true, talk_begin();
 }
 
 // The border of the item the buttons are on: yellow, or white around what is yellow or red itself.
@@ -2193,6 +2382,7 @@ bool pk_ui_tick(uint32_t now) {
   run_clocks(now);
   hold_step(now);
   key_held(now);
+  talk_step(now);
   if (focus.first && focus.drawn && !focus_from(0)) focus.first = false;
   if (apps.settling && now - apps.t0 >= APPS_SETTLE_MS) apps_at(now, &apps.x, &apps.y), apps.settling = false;
   if (slide.on && slide.settling && now - slide.t0 >= slide.ms) slide.on = false;
@@ -2241,6 +2431,16 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
   k = hash(k, timer_left(now) / 1000), k = hash(k, tm_.st), k = hash(k, (uint32_t)tm_.minutes);
   k = hash(k, pomo_left(now) / 1000), k = hash(k, pomo.running), k = hash(k, pomo.phase), k = hash(k, pomo.round);
+  if (screen == S_TALK) {
+    k = hash(k, tk.state), k = hash(k, tk.rev), k = hash(k, (uint32_t)tk.at), k = hash(k, (uint32_t)tk.said);
+    k = hash(k, talk.cancel), k = hash(k, st->cloud.talks);
+    if (tk.state == PK_TALK_LISTENING) {
+      for (int i = 0; i < PK_TALK_LEVELS; i++) k = hash(k, tk.level[i]);
+      if (tk.left_s <= 10) k = hash(k, (uint32_t)tk.left_s);
+    } else if (tk.state == PK_TALK_SENDING || tk.state == PK_TALK_THINKING) {
+      k = hash(k, now / 300 % 3);
+    }
+  }
   bool relit = run_power(st, now);
   bool changed = k != last_key;
   last_key = k;
@@ -2252,7 +2452,7 @@ bool pk_ui_tick(uint32_t now) {
 // the drag works but on Home, which has its page dots there. A list ends above it (LIST_FOOT).
 static void grip(pk_fb_t *fb) {
   if (first_start || (screen == S_PAGER && !page) || screen == S_FIND || (screen == S_MESSAGE && shown.ask) ||
-      (screen == S_TIMER && tm_.st == T_DONE))
+      (screen == S_TIMER && tm_.st == T_DONE) || (screen == S_TALK && tk.state == PK_TALK_LISTENING))
     return;
   int w = P(36), h = P(3), y = H - ALT(P(5), P(16));
   pk_rect(fb, W / 2 - w / 2, y, w, h, C(DIM));
@@ -2289,6 +2489,7 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
     case S_POMODORO: scr_pomodoro(fb, now); break;
     case S_NOTICES: scr_notices(fb); break;
     case S_INFO: scr_info(fb); break;
+    case S_TALK: scr_talk(fb, st, now); break;
   }
   grip(fb);
 }
@@ -2371,7 +2572,7 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"settings", S_SETTINGS, 0, true},   {"wifi", S_WIFI, 0, true},            {"brightness", S_BRIGHT, 0, true},
     {"volume", S_VOLUME, 0, true},       {"about", S_ABOUT, 0, true},          {"power", S_POWER, 0, true},
     {"stopwatch", S_STOPWATCH, 0, true}, {"timer", S_TIMER, 0, true},          {"pomodoro", S_POMODORO, 0, true},
-    {"notices", S_NOTICES, 0, true},     {"assistant", S_INFO, 0, true},       {"wifi-add", S_WIFI_ADD, 0, true},
+    {"notices", S_NOTICES, 0, true},     {"assistant", S_TALK, 0, true},       {"wifi-add", S_WIFI_ADD, 0, true},
     {"cloud", S_CLOUD, 0, true},         {"update", S_UPDATE, 0, true},        {"screen-time", S_SCREEN_TIME, 0, true},
     {"auto-off", S_AUTO_OFF, 0, true},   {"quick", S_QUICK, 0, true},      {"language", S_LANGUAGE, 0, true},
     {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
@@ -2384,7 +2585,7 @@ bool pk_ui_open(const char *name, uint32_t now) {
       first_start = false;
       leaving(screen);
       slide.on = false;
-      depth = 0, screen = SCREENS[i].s, page = SCREENS[i].page, scroll = 0, info = INFO_ASSISTANT;
+      depth = 0, screen = SCREENS[i].s, page = SCREENS[i].page, scroll = 0;
       focus.at.on = focus.first = false;
       entering(screen);
       return true;
@@ -2393,7 +2594,7 @@ bool pk_ui_open(const char *name, uint32_t now) {
 }
 
 const char *pk_ui_screen_name(void) {
-  if (screen == S_INFO) return info == INFO_ALARM ? "alarm" : info == INFO_REMINDERS ? "reminders" : "assistant";
+  if (screen == S_INFO) return info == INFO_ALARM ? "alarm" : "reminders";
   for (size_t i = 0; i < sizeof SCREENS / sizeof SCREENS[0]; i++)
     if (SCREENS[i].s == screen && (screen != S_PAGER || SCREENS[i].page == page)) return SCREENS[i].name;
   return "?";

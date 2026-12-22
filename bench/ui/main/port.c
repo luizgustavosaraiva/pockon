@@ -16,11 +16,13 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "net.h"
 #include "nvs.h"
 #include "pockon/cloud.h"
 #include "pockon/port.h"
+#include "pockon/talk.h"
 
 #ifndef SERVICE_URL
 #define SERVICE_URL "https://pockon.cubo.company"
@@ -214,6 +216,102 @@ bool pk_port_ota_rolled_back(char *version, size_t len) {
   return true;
 }
 
+// ---------------------------------------------------------------- talking (docs/voice.md)
+
+// Two tasks, made at the first talk, with their stacks in the PSRAM: Opus needs a deep one and the internal RAM is for
+// the Wi-Fi and the screen. A task whose stack is there must never write to the flash; these don't.
+#define AUDIO_STACK (16 * 1024)
+#define NET_STACK (10 * 1024)
+static SemaphoreHandle_t talk_lock;
+static TaskHandle_t talk_task[2];
+
+void pk_port_talk_lock(void) { xSemaphoreTake(talk_lock, portMAX_DELAY); }
+void pk_port_talk_unlock(void) { xSemaphoreGive(talk_lock); }
+void pk_port_talk_wait(uint32_t ms) { ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ms)); }
+
+static void talk_run(void *arg) { ((void (*)(void))arg)(); }
+
+void pk_port_talk_wake(void) {
+  if (!talk_task[0]) {
+    xTaskCreatePinnedToCoreWithCaps(talk_run, "talk", AUDIO_STACK, pk_talk_audio, 6, &talk_task[0], 0, MALLOC_CAP_SPIRAM);
+    xTaskCreatePinnedToCoreWithCaps(talk_run, "talk net", NET_STACK, pk_talk_net, 4, &talk_task[1], 0, MALLOC_CAP_SPIRAM);
+  }
+  for (int i = 0; i < 2; i++)
+    if (talk_task[i]) xTaskNotifyGive(talk_task[i]);
+}
+
+// The client is kept from one talk to the next with its TLS session: a whole handshake takes this chip 3 s, one that
+// goes on from a session much less.
+static esp_http_client_handle_t stream;
+static bool streaming;
+static int64_t stream_t0;
+static int stream_sent;
+
+static int stream_ms(void) { return (int)((esp_timer_get_time() - stream_t0) / 1000); }
+
+bool pk_port_stream_open(const char *url, const char *bearer) {
+  stream_t0 = esp_timer_get_time(), stream_sent = 0;
+  if (!stream) {
+    esp_http_client_config_t cfg = {.url = url, .method = HTTP_METHOD_POST, .crt_bundle_attach = esp_crt_bundle_attach,
+                                    .buffer_size = 2048, .save_client_session = true};
+    if (!(stream = esp_http_client_init(&cfg))) return false;
+    esp_http_client_set_header(stream, "Content-Type", "application/octet-stream");
+  } else if (esp_http_client_set_url(stream, url) != ESP_OK) {
+    return false;
+  }
+  esp_http_client_set_timeout_ms(stream, 10000);
+  char auth[80];
+  snprintf(auth, sizeof auth, "Bearer %s", bearer);
+  esp_http_client_set_header(stream, "Authorization", auth);
+  memset(auth, 0, sizeof auth);
+  esp_err_t e = esp_http_client_open(stream, -1);  // a body in chunks, its length not known yet
+  esp_http_client_delete_header(stream, "Authorization");
+  streaming = e == ESP_OK;
+  printf("UI talk: %s in %d ms, free internal RAM %u bytes\n", streaming ? "connected" : esp_err_to_name(e), stream_ms(),
+         (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  return streaming;
+}
+
+static bool stream_write(const void *data, int len) {
+  for (const char *p = data; len;) {
+    int n = esp_http_client_write(stream, p, len);
+    if (n <= 0) {
+      printf("UI talk: the connection broke after %d bytes and %d ms\n", stream_sent, stream_ms());
+      return false;
+    }
+    p += n, len -= n, stream_sent += n;
+  }
+  return true;
+}
+
+bool pk_port_stream_send(const uint8_t *data, size_t len) {
+  char size[12];
+  int n = snprintf(size, sizeof size, "%x\r\n", (unsigned)len);
+  return stream_write(size, n) && stream_write(data, len) && stream_write("\r\n", 2);
+}
+
+int pk_port_stream_finish(void) {
+  if (!stream_write("0\r\n\r\n", 5)) return -1;
+  int sent = stream_ms();
+  bool answered = esp_http_client_fetch_headers(stream) >= 0;
+  int status = answered ? esp_http_client_get_status_code(stream) : -1;
+  printf("UI talk: %d bytes sent by %d ms, answer %d at %d ms\n", stream_sent, sent, status, stream_ms());
+  esp_http_client_set_timeout_ms(stream, 500);  // from here a read says "nothing yet" twice a second
+  return status > 0 ? status : -1;
+}
+
+int pk_port_stream_read(uint8_t *out, size_t len) {
+  int n = esp_http_client_read(stream, (char *)out, len);
+  if (n == -ESP_ERR_HTTP_EAGAIN) return PK_STREAM_WAIT;
+  if (n > 0) return n;
+  return !n && esp_http_client_is_complete_data_received(stream) ? 0 : -1;
+}
+
+void pk_port_stream_close(void) {
+  if (streaming) esp_http_client_close(stream);
+  streaming = false;
+}
+
 static void cloud_task(void *arg) {
   for (;;) {
     uint32_t wait = pk_cloud_step();
@@ -223,6 +321,7 @@ static void cloud_task(void *arg) {
 
 void port_cloud_start(const char *version, const char *board, const char *model, void (*fill)(pk_ui_status_t *st)) {
   lock = xSemaphoreCreateMutex();
+  talk_lock = xSemaphoreCreateMutex();
   pk_cloud_init(SERVICE_URL, version, board, model, fill);
   xTaskCreatePinnedToCore(cloud_task, "cloud", 8192, NULL, 3, &task, 0);
 }

@@ -8,7 +8,7 @@ Run: python3 design/round.py. Output in design/out/round/, design/export/round/ 
 import math, pathlib, shutil, subprocess
 
 import icons, pixfont
-from build import (APPS, APP_STYLES, C, EXPORT, OUT, PREVIEW, app_art, app_tile, back_mark, big_time, button, card,
+from build import (APPS, APP_STYLES, C, EXPORT, OUT, PREVIEW, REPLY, app_art, app_tile, back_mark, bars, big_time, button, card,
                    honeycomb, language_row, page_dots, qr, qr_modules,
                    ring, row, scrollbar, segments, title_bar, toast)
 from draw import Svg
@@ -335,17 +335,76 @@ def scr_updating():
     return s
 
 
-def scr_listening():
+def scr_talk():
     s = screen()
     title_bar(s, "ASSISTENTE")
-    art(s, "mic", p(84), D(6), C["yellow"])
-    heights = [6, 12, 21, 33, 24, 42, 30, 18, 36, 54, 39, 24, 45, 60, 42, 27, 48, 33, 18, 30, 21, 12, 6]
-    b = D(2) * 3
-    x = L.cx - (len(heights) * b * 3 // 2 - b // 2) // 2
-    for i, h in enumerate(heights):
-        s.rect(x + i * b * 3 // 2, p(196) - h // 2, b, h, C["orange"])
-    mid(s, "Ouvindo…", p(256), 20, C["paper"], 650)
-    mid(s, "Solte o botão para enviar", p(282), 14, C["dim"])
+    d = D(9)
+    s.pixels(icons.LOGO, L.cx - len(icons.LOGO[0]) * d // 2, p(96), d)
+    mid(s, "Segure a tela e fale", p(222), 19, C["paper"], 650)
+    mid(s, "Solte para enviar. Deslize", p(250), 15, C["silver"])
+    mid(s, "para fora para cancelar.", p(270), 15, C["silver"])
+    return s
+
+
+LEVELS = [6, 12, 21, 33, 24, 42, 30, 18, 36, 54, 39, 24, 45, 60, 42, 27, 48, 33, 18, 30, 21, 12, 6]
+
+
+def scr_listening(cancel=False):
+    s = screen()
+    title_bar(s, "ASSISTENTE", back=False)
+    art(s, "trash" if cancel else "mic", p(84), D(6), C["red" if cancel else "yellow"])
+    bars(s, p(196), LEVELS, C["raised" if cancel else "orange"])
+    mid(s, "Solte para cancelar" if cancel else "Ouvindo…", p(256), 19, C["paper"], 650)
+    mid(s, "Volte o dedo para continuar" if cancel else "Solte para enviar", p(282), 14, C["dim"])
+    return s
+
+
+def scr_talk_cancel():
+    return scr_listening(True)
+
+
+def scr_thinking():
+    s = screen()
+    title_bar(s, "ASSISTENTE")
+    mid(s, "Que horas é a reunião", p(124), 17, C["silver"])
+    mid(s, "de amanhã?", p(148), 17, C["silver"])
+    b = D(3) * 4
+    for i in range(3):
+        s.rect(L.cx - b // 2 + (i - 1) * 2 * b, p(196), b, b, C["yellow" if i == 1 else "raised"])
+    mid(s, "Pensando…", p(256), 19, C["paper"], 650)
+    return s
+
+
+def scr_reply():
+    """The voice goes round the edge as it plays; the text goes up with it."""
+    s = screen()
+    title_bar(s, "ASSISTENTE")
+    level(s, .45)
+    mid(s, "Que horas é a reunião de amanhã?", p(92), 14, C["dim"])
+    for i, line in enumerate(REPLY):
+        mid(s, line, p(126) + i * p(25), 17, C["paper"])
+    art(s, "speaker", p(270), D(2), C["yellow"])
+    return s
+
+
+def scr_talk_failed():
+    s = screen()
+    title_bar(s, "ASSISTENTE")
+    art(s, "warning", p(90), D(4))
+    mid(s, "Não deu certo", p(172), 19, C["paper"], 650)
+    mid(s, "Gemini recusou a chave.", p(202), 16, C["silver"])
+    mid(s, "Troque em Voz, no painel.", p(224), 16, C["silver"])
+    mid(s, "Segure para tentar de novo", p(282), 14, C["dim"])
+    return s
+
+
+def scr_talk_setup():
+    s = screen()
+    title_bar(s, "ASSISTENTE")
+    art(s, "mic-off", p(90), D(6), C["silver"])
+    mid(s, "Falta ligar a voz", p(184), 19, C["paper"], 650)
+    for i, line in enumerate(["No painel, abra Voz e coloque", "a chave do Gemini, da OpenAI", "ou da ElevenLabs."]):
+        mid(s, line, p(214) + i * p(22), 16, C["silver"])
     return s
 
 
@@ -386,6 +445,8 @@ SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("02b-apps-grid", scr_a
            ("05b-wifi-setup", scr_wifi_setup), ("05c-network", scr_network), ("06-brightness", scr_brightness), ("06b-volume", scr_volume),
            ("07-stopwatch", scr_stopwatch), ("08-timer", scr_timer), ("09-pomodoro", scr_pomodoro),
            ("10-notice", scr_notice), ("11-approval", scr_approval), ("12-listening", scr_listening),
+           ("12a-talk", scr_talk), ("12b-talk-cancel", scr_talk_cancel), ("12c-thinking", scr_thinking), ("12d-reply", scr_reply),
+           ("12e-talk-failed", scr_talk_failed), ("12f-talk-setup", scr_talk_setup),
            ("13-power", scr_power), ("14-toast", scr_toast), ("15-update-found", scr_update_found),
            ("16-updating", scr_updating), ("17-limits", scr_limits), ("18-screen-time", scr_screen_time),
            ("19-auto-off", scr_auto_off), ("20-language", scr_language), ("20b-first-start", scr_first_start),

@@ -225,8 +225,30 @@ typedef enum {
   TX_NOTICES_NONE,  // No notices
   TX_NOTICES_HELP,  // Notices from agents and systems open on the screen as they arrive.
   TX_ASSISTANT_TITLE,  // ASSISTANT
-  TX_ASSISTANT_NONE,  // No plugin connected
-  TX_ASSISTANT_HELP,  // The Assistant comes with the agentes.chat plugin.
+  TX_TALK_HOLD,  // Hold the screen and speak
+  TX_TALK_HOLD_HELP,  // Let go to send. Slide away to cancel.
+  TX_TALK_LISTENING,  // Listening…
+  TX_TALK_LET_GO,  // Let go to send
+  TX_TALK_LEFT,  // Sends in {seconds} s
+  TX_TALK_CANCEL,  // Let go to cancel
+  TX_TALK_CANCEL_BACK,  // Slide back to go on
+  TX_TALK_SENDING,  // Understanding…
+  TX_TALK_THINKING,  // Thinking…
+  TX_TALK_FAILED,  // It did not work
+  TX_TALK_RETRY,  // Hold to try again
+  TX_TALK_AGAIN,  // Hold to say more
+  TX_TALK_SETUP,  // Voice is not set up
+  TX_TALK_SETUP_HELP,  // In the dashboard, open Voz and add a key from Gemini, OpenAI or ElevenLabs.
+  TX_TALK_LINKING,  // Reaching the dashboard…
+  TX_TALK_UNLINKED,  // Link an account
+  TX_TALK_UNLINKED_HELP,  // Open Dashboard, in Settings, and type the code there.
+  TX_TALK_NO_MIC,  // The microphone did not start. Restart Pockon.
+  TX_TALK_NO_SPEAKER,  // The speaker did not start. Restart Pockon.
+  TX_TALK_NO_MEMORY,  // No memory to talk. Restart Pockon.
+  TX_TALK_SILENT,  // The dashboard did not answer. Check the Wi-Fi and try again.
+  TX_TALK_OLD,  // Your dashboard does not talk yet. Update the service.
+  TX_TALK_ERROR,  // The dashboard answered error {code}. Try again.
+  TX_TALK_CUT,  // The answer was cut off. Check the Wi-Fi and try again.
   TX_ALARM_TITLE,  // ALARM
   TX_ALARM_HELP,  // The Alarm comes in a next version.
   TX_REMINDERS_TITLE,  // REMINDERS
@@ -293,4 +315,6 @@ enum {
   TX_ABOUT_VERSION_N = 1,  // version
   TX_STOPWATCH_LAP_N = 2,  // n, time
   TX_POMODORO_FOCUS_N = 1,  // round
+  TX_TALK_LEFT_N = 1,  // seconds
+  TX_TALK_ERROR_N = 1,  // code
 };

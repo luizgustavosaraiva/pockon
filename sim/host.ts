@@ -131,6 +131,9 @@ const { symbols: sim } = dlopen(libPath, {
   pksim_sound: { args: [], returns: FFIType.i32 },
   pksim_sound_loud: { args: [FFIType.i32], returns: FFIType.i32 },
   pksim_sound_pcm: { args: [FFIType.i32, FFIType.ptr, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  pksim_mic_on: { args: [], returns: FFIType.i32 },
+  pksim_mic: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.void },
+  pksim_voice: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
   pksim_cloud: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
 });
 
@@ -144,11 +147,19 @@ if (sim.pksim_start(cstr(stateDir), cstr(server), cstr(board.title), cstr(board.
 }
 
 const frame = new Uint16Array(W * H);
-const cloudBuf = Buffer.alloc(2048);
+const cloudBuf = Buffer.alloc(16384);
 const RATE = 16000;
 const pcm = new Int16Array(RATE * 2);
 const SOUND_NAMES = ["click", "tick", "done", "alarm", "find", "notice", "ask"];
 const played: Record<string, number> = {};
+// Talking (docs/voice.md): 24 kHz both ways. The page's microphone or a test gives what the gadget hears; what it says
+// plays on the page and is kept, the last answer only, for tests.
+const TALK_RATE = 24000;
+let toSay: Int16Array = new Int16Array(); // from POST /api/mic, given as fast as the core listens
+let said: Uint8Array[] = [];
+const saidMs = () => Math.round((said.reduce((n, b) => n + b.length, 0) / 2 / TALK_RATE) * 1000);
+const voiceBuf = new Int16Array(TALK_RATE);
+let micOn = false;
 
 function cloud() {
   const n = sim.pksim_cloud(cloudBuf, cloudBuf.length);
@@ -213,6 +224,10 @@ const http = Bun.serve<undefined>({
   hostname: "127.0.0.1",
   async fetch(req, srv) {
     const url = new URL(req.url);
+    if (req.method === "POST" && url.pathname === "/api/mic") {
+      toSay = new Int16Array(await req.arrayBuffer()); // 16-bit mono, 24 kHz: heard from the next talk on
+      return json(state());
+    }
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     switch (`${req.method} ${url.pathname}`) {
       case "GET /":
@@ -223,6 +238,15 @@ const http = Bun.serve<undefined>({
         return json(state());
       case "GET /api/screen.png":
         return new Response(png(), { headers: { "content-type": "image/png", "cache-control": "no-store" } });
+      case "GET /api/voice.pcm":
+        return new Response(Buffer.concat(said));
+      case "POST /api/hold": // a finger held at x, y, then moved to x1, y1 when given, for ms
+        sim.pksim_touch(1, body.x, body.y);
+        await sleep(Math.min(Number(body.ms) || 500, 70000));
+        if (body.x1 !== undefined) sim.pksim_touch(1, body.x1, body.y1), await sleep(200);
+        sim.pksim_touch(0, body.x, body.y);
+        await sleep(40);
+        return json(state());
       case "POST /api/tap":
         await tap(body.x, body.y);
         return json(state());
@@ -284,6 +308,11 @@ const http = Bun.serve<undefined>({
       clients.delete(ws);
     },
     message(_ws, msg) {
+      if (typeof msg !== "string") { // the page's microphone
+        const b = new Int16Array(new Uint8Array(msg).buffer);
+        if (b.length) sim.pksim_mic(b, b.length);
+        return;
+      }
       const m = JSON.parse(String(msg));
       if (m.t === "touch") sim.pksim_touch(m.down ? 1 : 0, Math.round(m.x), Math.round(m.y));
       else if (m.t === "button") {
@@ -317,6 +346,7 @@ function state() {
     charging,
     cloud: cloud(),
     played,
+    saidMs: saidMs(),
   };
 }
 
@@ -335,6 +365,21 @@ setInterval(() => {
     const n = sim.pksim_sound_pcm(s, pcm, pcm.length, RATE);
     const loud = !!sim.pksim_sound_loud(s);
     broadcast(JSON.stringify({ t: "sound", name, rate: RATE, volume: loud ? 100 : sim.pksim_volume(), pcm: Buffer.from(pcm.buffer, 0, n * 2).toString("base64") }));
+  }
+  const listening = !!sim.pksim_mic_on();
+  if (listening !== micOn) {
+    if ((micOn = listening)) said = [];
+    else toSay = new Int16Array();
+    broadcast(JSON.stringify({ t: "mic", on: micOn && !toSay.length, rate: TALK_RATE }));
+  }
+  if (micOn && toSay.length) {
+    const part = toSay.slice(0, (TALK_RATE * 16) / 1000 + 8);
+    sim.pksim_mic(part, part.length), (toSay = toSay.slice(part.length));
+  }
+  for (let n; (n = sim.pksim_voice(voiceBuf, voiceBuf.length)); ) {
+    const b = new Uint8Array(voiceBuf.buffer.slice(0, n * 2));
+    said.push(b);
+    broadcast(JSON.stringify({ t: "voice", rate: TALK_RATE, volume: sim.pksim_volume(), pcm: Buffer.from(b).toString("base64") }));
   }
   const now = JSON.stringify(state());
   if (now !== lastState) (lastState = now), broadcast(`{"t":"state",${now.slice(1)}`);

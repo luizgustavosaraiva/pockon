@@ -119,6 +119,7 @@ const Status = z.object({
   model: Model.optional(),
   updating: z.string().max(40).optional(),
   updateFailed: z.object({ version: z.string().max(40), why: z.string().max(200) }).optional(),
+  talks: z.boolean().optional(), // what it knows of `voice` below, so a change that it missed is told at once
   // Notices and approvals (messages.ts): the ones the gadget holds now, the notices seen and the approvals answered.
   have: z.array(z.string().max(64)).max(16).optional(),
   seen: z.array(z.string().max(64)).max(16).optional(),
@@ -197,7 +198,8 @@ gadgetApi.post("/status", async (c) => {
   // Nothing new for the gadget: wait for news (a find request, or its end) up to the time asked.
   const asked = (r: typeof fresh) => r.updateState === "requested" && !s.updating;
   const news = (r: typeof fresh) => (findOpen(r) ? r.findId : "") !== (s.ringing ?? "") || asked(r);
-  if (fresh.ownerId && s.wait && !code && !news(fresh) && !changed(messages)) {
+  const told = !fresh.ownerId || s.talks === undefined || s.talks === (await canTalk(fresh.ownerId));
+  if (fresh.ownerId && s.wait && !code && told && !news(fresh) && !changed(messages)) {
     await waitForNews(d.id, s.wait, c.req.raw.signal);
     const [again] = await db.select().from(device).where(eq(device.id, d.id));
     if (!again) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);

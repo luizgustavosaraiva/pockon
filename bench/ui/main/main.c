@@ -36,7 +36,9 @@
 #include "board.h"
 #include "net.h"
 #include "pockon/cloud.h"
+#include "pockon/port.h"
 #include "pockon/sound.h"
+#include "pockon/talk.h"
 #include "port.h"
 #include "qrcode.h"
 
@@ -46,7 +48,7 @@
 #define LCD_W BOARD_PANEL.w
 #define LCD_H BOARD_PANEL.h
 #define STRIP_BYTES (64 * 1024)  // a big panel's strip: more is hardly faster, and the RAM is for Wi-Fi and plugins
-#define RATE 16000
+#define RATE PK_TALK_RATE  // 24 kHz: the voice whole, both ways (docs/voice.md), and the core's sounds
 #define TZ "<-03>3"   // Brasília time; a setting later
 
 static uint16_t *strip;           // where the picture is drawn, `strip_rows` rows at a time (all of them on a small panel)
@@ -56,7 +58,7 @@ typedef struct { uint32_t a, b; int16_t x0, x1; } row_t;
 static row_t *shown, *drawn;      // each row on the panel, and as just drawn
 static bool send_all;             // the panel woke without its picture: the next frame goes whole
 static i2c_master_bus_handle_t i2c;
-static esp_codec_dev_handle_t speaker;
+static esp_codec_dev_handle_t speaker, mic;
 static int volume = 60, brightness = 70;
 
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
@@ -167,27 +169,37 @@ static void set_brightness(int pct) { backlight(pct); }
 
 static QueueHandle_t sounds;
 
+#define MCLK 512  // the clock's multiple of RATE: 12.288 MHz, the one the ES7210 has a setting for at 24 kHz
+
 static void audio_init(void) {
-  i2s_chan_handle_t tx;
+  i2s_chan_handle_t tx, rx;
   i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
   chan.auto_clear = true;
-  ESP_ERROR_CHECK(i2s_new_channel(&chan, &tx, NULL));
+  chan.dma_desc_num = 4;  // 40 ms each way: these are internal RAM, and the talk's task keeps ahead of them
+  ESP_ERROR_CHECK(i2s_new_channel(&chan, &tx, &rx));
   i2s_std_config_t std = {
       .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(RATE),
       .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
       .gpio_cfg = {.mclk = BOARD_AUDIO.mclk, .bclk = BOARD_AUDIO.bclk, .ws = BOARD_AUDIO.ws, .dout = BOARD_AUDIO.dout,
-                   .din = I2S_GPIO_UNUSED},
+                   .din = BOARD_AUDIO.din},
   };
-  std.clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
+  std.clk_cfg.mclk_multiple = MCLK;
   ESP_ERROR_CHECK(i2s_channel_init_std_mode(tx, &std));
-  audio_codec_i2s_cfg_t i2s_cfg = {.port = I2S_NUM_0, .tx_handle = tx};
+  ESP_ERROR_CHECK(i2s_channel_init_std_mode(rx, &std));
+  audio_codec_i2s_cfg_t i2s_cfg = {.port = I2S_NUM_0, .tx_handle = tx, .rx_handle = rx};
+  const audio_codec_data_if_t *i2s = audio_codec_new_i2s_data(&i2s_cfg);
   audio_codec_i2c_cfg_t i2c_cfg = {.port = I2C_NUM_0, .addr = ES8311_CODEC_DEFAULT_ADDR, .bus_handle = i2c};
   es8311_codec_cfg_t es8311 = {.ctrl_if = audio_codec_new_i2c_ctrl(&i2c_cfg), .gpio_if = audio_codec_new_gpio(),
-                               .codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC, .pa_pin = BOARD_AUDIO.pa, .use_mclk = true,
+                               .codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC, .pa_pin = BOARD_AUDIO.pa, .use_mclk = true, .mclk_div = MCLK,
                                .hw_gain = {.pa_voltage = BOARD_AUDIO.pa_voltage, .codec_dac_voltage = 3.3}};
   esp_codec_dev_cfg_t cfg = {.dev_type = ESP_CODEC_DEV_TYPE_OUT, .codec_if = es8311_codec_new(&es8311),
-                             .data_if = audio_codec_new_i2s_data(&i2s_cfg)};
+                             .data_if = i2s};
   speaker = esp_codec_dev_new(&cfg);
+  audio_codec_i2c_cfg_t in_i2c = {.port = I2C_NUM_0, .addr = ES7210_CODEC_DEFAULT_ADDR, .bus_handle = i2c};
+  es7210_codec_cfg_t es7210 = {.ctrl_if = audio_codec_new_i2c_ctrl(&in_i2c), .mic_selected = ES7210_SEL_MIC1 | ES7210_SEL_MIC2,
+                               .mclk_div = MCLK};
+  esp_codec_dev_cfg_t in_cfg = {.dev_type = ESP_CODEC_DEV_TYPE_IN, .codec_if = es7210_codec_new(&es7210), .data_if = i2s};
+  mic = esp_codec_dev_new(&in_cfg);
 }
 
 // The codec takes 0..100 on a decibel scale; the setting maps onto its useful part, and 0 is silence.
@@ -201,14 +213,14 @@ static SemaphoreHandle_t audio_lock;
 static bool codec_open;
 
 static void write_mono(const int16_t *mono) {
-  static int16_t stereo[CHUNK * 2];
+  EXT_RAM_BSS_ATTR static int16_t stereo[CHUNK * 2];
   for (int i = 0; i < CHUNK; i++) stereo[2 * i] = stereo[2 * i + 1] = mono[i];
   esp_codec_dev_write(speaker, stereo, sizeof stereo);
 }
 
 static bool codec_on(int vol) {
   if (!codec_open) {
-    esp_codec_dev_sample_info_t fmt = {.bits_per_sample = 16, .channel = 2, .sample_rate = RATE};
+    esp_codec_dev_sample_info_t fmt = {.bits_per_sample = 16, .channel = 2, .sample_rate = RATE, .mclk_multiple = MCLK};
     if (esp_codec_dev_open(speaker, &fmt) != ESP_CODEC_DEV_OK) return false;
     codec_open = true;
     esp_codec_dev_set_out_vol(speaker, codec_volume(vol));
@@ -224,7 +236,7 @@ static void codec_off(void) {
 }
 
 static void play_sound(pk_sound_t s, int vol) {
-  static int16_t mono[CHUNK];
+  EXT_RAM_BSS_ATTR static int16_t mono[CHUNK];
   if (!vol) return;
   xSemaphoreTake(audio_lock, portMAX_DELAY);
   fast(true);
@@ -243,13 +255,80 @@ static void sound_task(void *arg) {
   pk_sound_t s;
   for (;;) {
     if (xQueueReceive(sounds, &s, codec_open ? pdMS_TO_TICKS(3000) : portMAX_DELAY)) {
-      play_sound(s, pk_sound_loud(s) ? 100 : volume);
+      if (s != PK_SOUND_NONE) play_sound(s, pk_sound_loud(s) ? 100 : volume);
     } else {
       xSemaphoreTake(audio_lock, portMAX_DELAY);
       codec_off();
       xSemaphoreGive(audio_lock);
     }
   }
+}
+
+// ---------------------------------------------------------------- the talk's microphone and speaker (pockon/port.h)
+
+// Both are the talk's audio task's. It holds the speaker's lock while the answer plays, so the core's sounds wait.
+#define MIC_GAIN_DB 30.0f
+#define MIC_START_MS 80  // the ES7210 thumps, at full scale, as it turns on
+
+bool pk_port_mic_open(void) {
+  esp_codec_dev_sample_info_t fmt = {.bits_per_sample = 16, .channel = 2, .sample_rate = RATE, .mclk_multiple = MCLK};
+  if (!mic || esp_codec_dev_open(mic, &fmt) != ESP_CODEC_DEV_OK) return false;
+  esp_codec_dev_set_in_gain(mic, MIC_GAIN_DB);
+  fast(true);
+  int16_t start[CHUNK];
+  for (int i = 0; i < MIC_START_MS / 10; i++) pk_port_mic_read(start, CHUNK);
+  return true;
+}
+
+bool pk_port_mic_read(int16_t *pcm, int samples) {
+  EXT_RAM_BSS_ATTR static int16_t stereo[CHUNK * 2];
+  for (int done = 0; done < samples; done += CHUNK) {
+    int n = samples - done < CHUNK ? samples - done : CHUNK;
+    if (esp_codec_dev_read(mic, stereo, n * 2 * sizeof *stereo) != ESP_CODEC_DEV_OK) return false;
+    for (int i = 0; i < n; i++) pcm[done + i] = stereo[2 * i];  // the left one is MIC1
+  }
+  return true;
+}
+
+void pk_port_mic_close(void) {
+  esp_codec_dev_close(mic);
+  fast(false);
+}
+
+EXT_RAM_BSS_ATTR static int16_t voice_left[CHUNK];  // less than a chunk, waiting for the rest
+static int voice_n;
+
+bool pk_port_voice_open(void) {
+  xSemaphoreTake(audio_lock, portMAX_DELAY);
+  voice_n = 0;
+  if (codec_on(volume)) {
+    fast(true);
+    return true;
+  }
+  xSemaphoreGive(audio_lock);
+  return false;
+}
+
+void pk_port_voice_write(const int16_t *pcm, int samples) {
+  static int at = -1;
+  if (at != volume) esp_codec_dev_set_out_vol(speaker, codec_volume(at = volume));  // turned while it speaks
+  for (int i = 0; i < samples; i++) {
+    voice_left[voice_n++] = pcm[i];
+    if (voice_n == CHUNK) write_mono(voice_left), voice_n = 0;
+  }
+}
+
+void pk_port_voice_close(bool now) {
+  if (!now) {  // the last piece, then silence until it left the speaker
+    memset(voice_left + voice_n, 0, (CHUNK - voice_n) * sizeof *voice_left);
+    write_mono(voice_left);
+    memset(voice_left, 0, sizeof voice_left);
+    for (int i = 0; i < 6; i++) write_mono(voice_left);
+  }
+  fast(false);
+  xSemaphoreGive(audio_lock);
+  pk_sound_t none = PK_SOUND_NONE;
+  xQueueSend(sounds, &none, 0);  // sound_task turns the amplifier off after its usual time
 }
 
 static void ui_sound(pk_sound_t s) { xQueueSend(sounds, &s, 0); }
@@ -593,7 +672,9 @@ static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_bri
                                   .wifi_power = net_power, .wifi_setup = net_setup, .wifi_forget = net_forget, .wifi_connect = net_connect, .qr = ui_qr,
                                   .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found,
                                   .message = pk_cloud_message, .message_done = pk_cloud_message_done,
-                                  .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};
+                                  .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive,
+                                  .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop,
+                                  .talk = pk_talk_status};
 
 // ---------------------------------------------------------------- main loop
 

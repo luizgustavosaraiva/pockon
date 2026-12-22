@@ -4,6 +4,7 @@
 //   up    [length, 2 bytes, big endian][Opus packet] …, until the person lets go
 //   down  [kind, 1 byte][length, 2 bytes, big endian][content] …
 //         h what was heard   t a sentence of the answer   a an Opus packet of its voice
+//         s its voice starts on sentence n: one byte, from 0
 //         f it failed: why   v the answer has no voice: why   e the end (without it the answer was cut off)
 import type { Context } from "hono";
 import { gadgetOf } from "../gadget";
@@ -108,6 +109,7 @@ export async function talk(c: Context): Promise<Response> {
     const turns: Turn[] = [...before(d!.id, Date.now()), { from: "person", text: heard }];
     // The answer is written and spoken side by side: the voice works on the first sentence while the next is written.
     const waiting: string[] = [];
+    let said = 0;
     let wake = () => {}, written = false, voiceWhy = "", text = "";
     const speaking = (async () => {
       if (!v.speak || !withVoice) return;
@@ -119,6 +121,7 @@ export async function talk(c: Context): Promise<Response> {
             await new Promise<void>((go) => (wake = go));
             continue;
           }
+          await send("s", Uint8Array.of(said++));
           for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, waiting.shift()!, stop.signal)) {
             opus ??= await opusOut(s.rate);
             for (const p of opus.add(s.pcm)) await send("a", p);

@@ -61,6 +61,7 @@ base.pathname = `/${dbName}`;
 
 // Releases come from a fake GitHub (the service's test one): the gadget downloads its files from it.
 const { fakeGithub, setRelease } = await import("../service/server/test/fake-github");
+const { fake: voices, KEY: voiceKey, server: voiceServer, tone } = await import("../service/server/test/fake-voices");
 const image = (text: string) => new TextEncoder().encode(text.padEnd(64 * 1024, "."));
 
 const servicePort = freePort();
@@ -306,6 +307,68 @@ await step("o acesso rápido desliga o Wi-Fi do gadget, a tela diz por quê, e l
   await sim("/api/tap", SPOT.quickWifi);
   await until("voltar", state, (s) => s.cloud.state === "paired", 10000);
   await sim("/api/open", { screen: "home" });
+});
+
+await step("sem uma chave de voz o Assistente diz o que falta e não ouve", async () => {
+  await sim("/api/open", { screen: "assistant" });
+  await Bun.sleep(100);
+  await shot("talk-setup");
+  await sim("/api/hold", { ...SPOT.middle, ms: 700 });
+  expect((await state()).cloud.talk.state === "idle", "ouviu sem poder responder");
+});
+
+const say = (pcm = tone(1.5, 24000)) => fetch(`${gadget}/api/mic`, { method: "POST", body: pcm });
+
+await step("com a chave, segurar e falar: ele ouve, responde em texto e fala a resposta", async () => {
+  const kept = await api("/api/voice/keys/custom", { method: "PUT", body: { key: voiceKey, baseUrl: `http://127.0.0.1:${voiceServer.port}/openai` } });
+  expect(kept.status === 200, `chave ${JSON.stringify(kept.body)}`);
+  await api("/api/voice", { method: "PATCH", body: { think: { provider: "custom", model: "llama" } } });
+  await until("o gadget saber", state, (s) => s.cloud.talks, 5000);
+  await say();
+  const held = sim("/api/hold", { ...SPOT.middle, ms: 1900 });
+  await Bun.sleep(900);
+  expect((await state()).cloud.talk.state === "listening", "não ouve com o dedo na tela");
+  await shot("talk-listening");
+  await held;
+  const s = await until("a resposta falada", state, (s) => s.cloud.talk.state === "done", 15000);
+  await shot("talk-done");
+  expect(s.cloud.talk.heard === voices.heard && s.cloud.talk.reply === voices.answer, JSON.stringify(s.cloud.talk));
+  expect(s.cloud.talk.said === 100 && Math.abs(s.saidMs - 1000) <= 80, `${s.saidMs} ms de voz para 1000`);
+  const sent = voices.calls.findLast((c) => c.path === "/openai/audio/transcriptions")!;
+  const seconds = (sent.bytes! - 44) / 32000;
+  expect(seconds > 1.4 && seconds < 2.2, `chegaram ${seconds} s da fala`);  // from the hold to letting go
+});
+
+await step("deslizar para fora cancela: nada é enviado", async () => {
+  const before = voices.calls.length;
+  await say();
+  await sim("/api/hold", { ...SPOT.middle, ms: 900, x1: SPOT.middle.x * 1.8, y1: SPOT.middle.y });
+  await Bun.sleep(300);
+  expect((await state()).cloud.talk.state === "idle", "não cancelou");
+  expect(voices.calls.length === before, "a fala cancelada foi enviada");
+});
+
+await step("sem crédito para a voz, a resposta fica em texto e a tela diz por quê", async () => {
+  voices.refuse = "busy";
+  await say();
+  await sim("/api/hold", { ...SPOT.middle, ms: 1200 });
+  const s = await until("a resposta", state, (s) => s.cloud.talk.state === "done", 10000);
+  voices.refuse = "";
+  await Bun.sleep(100);
+  await shot("talk-no-voice");
+  expect(s.cloud.talk.reply === voices.answer && !s.cloud.talk.voice && /ocupado/.test(s.cloud.talk.why), JSON.stringify(s.cloud.talk));
+});
+
+await step("sair da tela para a voz na hora", async () => {
+  voices.answer = "Uma frase comprida para falar. ".repeat(8).trim();
+  await say();
+  await sim("/api/hold", { ...SPOT.middle, ms: 1200 });
+  await until("a voz", state, (s) => s.cloud.talk.state === "reply" && s.saidMs > 200, 10000);
+  await sim("/api/open", { screen: "home" });
+  await Bun.sleep(300);
+  const { saidMs } = await state();
+  await Bun.sleep(500);
+  expect((await state()).saidMs === saidMs && (await state()).cloud.talk.state === "idle", "continuou falando");
 });
 
 await step("uma versão nova aparece no gadget e no painel", async () => {

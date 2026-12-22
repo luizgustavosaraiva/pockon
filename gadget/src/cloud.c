@@ -72,7 +72,9 @@ static void set(pk_cloud_state_t s, const pk_note_t *why) {
 }
 
 static void save_token(const char *t) {
+  pk_port_cloud_lock();  // a talk reads it too (pk_cloud_link)
   snprintf(token, sizeof token, "%s", t);
+  pk_port_cloud_unlock();
   pk_port_kv_set("dev_token", t);
 }
 
@@ -163,6 +165,7 @@ static uint32_t send_status(void) {
   if (install && cloud.update == PK_UPDATE_AVAILABLE) snprintf(updating, sizeof updating, "%s", cloud.update_version);
   snprintf(failed, sizeof failed, "%s", report_failed);
   pk_note_words(&report_why, failed_why, sizeof failed_why);
+  bool talks = cloud.talks;
   // What the person did, and what the gadget still holds.
   int told_n = ndone;
   bool asking = false;
@@ -197,6 +200,7 @@ static uint32_t send_status(void) {
   cJSON_AddStringToObject(b, "ip", st.ip);
   cJSON_AddBoolToObject(b, "wantCode", need_code);
   if (ringing[0]) cJSON_AddStringToObject(b, "ringing", ringing);
+  cJSON_AddBoolToObject(b, "talks", talks);
   cJSON_AddItemToObject(b, "have", have);
   cJSON_AddItemToObject(b, "seen", seen);
   cJSON_AddItemToObject(b, "answers", answers);
@@ -270,6 +274,7 @@ static uint32_t send_status(void) {
     cJSON *find = cJSON_GetObjectItem(j, "find");
     snprintf(cloud.find_id, sizeof cloud.find_id, "%s", str(find, "id"));
     snprintf(cloud.find_by, sizeof cloud.find_by, "%s", str(find, "by"));
+    cloud.talks = cJSON_IsTrue(cJSON_GetObjectItem(j, "voice"));
   } else {
     cloud.state = PK_CLOUD_UNPAIRED, cloud.owner[0] = cloud.name[0] = cloud.find_id[0] = 0;
     inbox_n = 0, cloud.messages = 0, cloud.message_head[0] = 0;
@@ -419,6 +424,14 @@ void pk_cloud_server(char *out, size_t len) {
   pk_port_cloud_lock();
   snprintf(out, len, "%s", next_base[0] ? next_base : base);
   pk_port_cloud_unlock();
+}
+
+bool pk_cloud_link(char *url, size_t url_len, const char *path, char *bearer, size_t len) {
+  pk_port_cloud_lock();
+  snprintf(url, url_len, "%s%s", base, path);
+  snprintf(bearer, len, "%s", token);
+  pk_port_cloud_unlock();
+  return bearer[0];
 }
 
 // Between two exchanges, in the link's own task. The token goes first: cut off here, the gadget is only unlinked.

@@ -53,3 +53,31 @@ bool pk_port_ota_pending(void);
 void pk_port_ota_confirm(void);
 // The version that was tried and went back, when the last update did not start well (false when none).
 bool pk_port_ota_rolled_back(char *version, size_t len);
+
+// ---- talking (docs/voice.md)
+
+// Makes the two tasks that run pk_talk_audio() and pk_talk_net(), the first time; later it only wakes both.
+void pk_port_talk_wake(void);
+// In one of them: waits for pk_port_talk_wake(), or `ms`.
+void pk_port_talk_wait(uint32_t ms);
+void pk_port_talk_lock(void);
+void pk_port_talk_unlock(void);
+
+// The microphone and the speaker, 16-bit mono at PK_TALK_RATE. mic_read waits for the samples and voice_write for room,
+// so both keep the time. voice_close lets what was written finish, or not (`now`).
+bool pk_port_mic_open(void);
+bool pk_port_mic_read(int16_t *pcm, int samples);
+void pk_port_mic_close(void);
+bool pk_port_voice_open(void);
+void pk_port_voice_write(const int16_t *pcm, int samples);
+void pk_port_voice_close(bool now);
+
+// One POST whose body goes in pieces while it is made, and whose answer comes in pieces: one at a time.
+// open: false when the server can't be reached. finish: the body is over; the HTTP status, or -1. read: the bytes that
+// came, 0 at the end, -1 when the connection broke, PK_STREAM_WAIT when nothing came for a while.
+#define PK_STREAM_WAIT (-2)
+bool pk_port_stream_open(const char *url, const char *bearer);
+bool pk_port_stream_send(const uint8_t *data, size_t len);
+int pk_port_stream_finish(void);
+int pk_port_stream_read(uint8_t *out, size_t len);
+void pk_port_stream_close(void);
