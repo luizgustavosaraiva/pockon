@@ -64,7 +64,10 @@
     "16-updating.png",
     "17-limits.png",
     "18-screen-time.png",
-    "19-auto-off.png"
+    "19-auto-off.png",
+    "20-language.png",
+    "20b-first-start.png",
+    "20c-settings-en.png"
    ],
    "files": {
     "01-face.png": {
@@ -198,6 +201,24 @@
      "blob": "dcf97e812d551f01aaa895bf9e481da5",
      "size": 1047,
      "type": "image/png"
+    },
+    "20-language.png": {
+     "name": "20-language.png",
+     "blob": "066a3fb1bb877b185a0e83ee57e24ea6",
+     "size": 4142,
+     "type": "image/png"
+    },
+    "20b-first-start.png": {
+     "name": "20b-first-start.png",
+     "blob": "307962332aff8eb2f6af718458dbe393",
+     "size": 4259,
+     "type": "image/png"
+    },
+    "20c-settings-en.png": {
+     "name": "20c-settings-en.png",
+     "blob": "d43911a31c7096e1ffd3d374173cca7d",
+     "size": 10796,
+     "type": "image/png"
     }
    }
   },
@@ -219,26 +240,26 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "6ca9eb6f6b921b0de62b45e9620d8ac6",
-     "size": 196368,
+     "blob": "832e68a38ed8cbc2e72eb77eb582be28",
+     "size": 215418,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "3c875f8006f688bd12e3a6bfd3643d8d",
-     "size": 404965,
+     "blob": "86fb4ea14c33d9257531c8fa97b67670",
+     "size": 472339,
      "type": "image/png"
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "2858eb83a421f903922fffab8b5aba5c",
-     "size": 138989,
+     "blob": "b86f74df6822a2c74ff5a1a4d7c414c6",
+     "size": 170587,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "e66e8493b888bb561d90257d5e872c59",
-     "size": 1171372,
+     "blob": "4992899e8a5a57e4b20ad9c2baba0e95",
+     "size": 1467278,
      "type": "image/png"
     },
     "icons.png": {
@@ -317,7 +338,10 @@
     "16-updating.png",
     "17-limits.png",
     "18-screen-time.png",
-    "19-auto-off.png"
+    "19-auto-off.png",
+    "20-language.png",
+    "20b-first-start.png",
+    "20c-settings-en.png"
    ],
    "files": {
     "01-face.png": {
@@ -439,6 +463,24 @@
      "blob": "68e98720a565d62ffcd55822ee26e51e",
      "size": 6062,
      "type": "image/png"
+    },
+    "20-language.png": {
+     "name": "20-language.png",
+     "blob": "1ea801d1a4bf0e9b82786dc2d8a4e4a0",
+     "size": 13709,
+     "type": "image/png"
+    },
+    "20b-first-start.png": {
+     "name": "20b-first-start.png",
+     "blob": "cbc892aa7eba4c367d98badcc49466f0",
+     "size": 13692,
+     "type": "image/png"
+    },
+    "20c-settings-en.png": {
+     "name": "20c-settings-en.png",
+     "blob": "29530d75b4ade48f4ef1aade9d2bbc85",
+     "size": 20550,
+     "type": "image/png"
     }
    }
   }
@@ -450,8 +492,8 @@
  },
  "lastChange": {
   "by": "Luiz Gustavo Saraiva",
-  "at": "2026-12-22T00:27:58Z",
+  "at": "2026-12-22T01:09:14Z",
   "via": "Claude Code",
-  "note": "Todas as telas redesenhadas com o tracinho embaixo, o Pomodoro novo e os apps sem fim; folha dos gestos."
+  "note": "Telas de idioma nos dois formatos e telas do firmware refeitas."
  }
 }

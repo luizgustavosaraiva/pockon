@@ -214,8 +214,8 @@ function ConnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
     },
     {
       name: "Codex",
-      how: "Rode no terminal, uma linha por vez. A segunda abre o navegador.",
-      code: `codex mcp add pockon --url ${url}\ncodex mcp login pockon`,
+      how: "Rode no terminal. O navegador abre sozinho.",
+      code: `codex mcp add pockon --url ${url}`,
     },
     { name: "Outro", how: "Em qualquer agente com MCP por HTTP e login pelo navegador (OAuth), use este endereço:", code: url },
   ];
