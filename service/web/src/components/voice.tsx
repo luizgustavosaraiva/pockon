@@ -32,7 +32,7 @@ type Provider = {
   hint: string | null;
   baseUrl: string | null;
 };
-type State = { providers: Provider[]; ready: boolean } & Record<Part, Chosen | null>;
+type State = { providers: Provider[]; ready: boolean; agent: string | null } & Record<Part, Chosen | null>;
 type Test = { text?: string; audio?: string; heard?: string; failed?: string };
 
 const PARTS: { id: Part; label: string; icon: typeof Ear }[] = [
@@ -222,6 +222,7 @@ function PartRow({ part, state, onChoose }: { part: (typeof PARTS)[number]; stat
         {draft && <Text key={`${draft.provider}-model`} label="Modelo" value={draft.model} onDone={(model) => keep({ ...draft, model })} />}
         {draft && part.id === "speak" && <VoicePicker key={draft.provider} chosen={draft} onDone={(voice) => keep({ ...draft, voice })} />}
       </div>
+      {part.id === "think" && state.agent && <p className="text-xs text-silver">No gadget, quem responde agora é {state.agent}, do agentes.chat.</p>}
     </div>
   );
 }

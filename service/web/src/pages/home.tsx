@@ -3,6 +3,7 @@
 import { BellRing, Download, LogOut, MoreHorizontal, Pencil, Plus, Square, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { AgentesChat } from "@/components/agentes-chat";
 import { Integrations } from "@/components/integrations";
 import { Logo, PixelIcon, PixelText } from "@/components/pixel";
 import { Voice } from "@/components/voice";
@@ -67,6 +68,7 @@ const ENDED: Record<string, string> = {
 const ENDED_SHOWN_MS = 10 * 60 * 1000;
 
 export function HomePage({ user, onSignOut }: { user: { name: string; email: string }; onSignOut: () => void }) {
+  const [voiceAt, setVoiceAt] = useState(0); // who answers changed: the voice's card reads it again
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -194,7 +196,8 @@ export function HomePage({ user, onSignOut }: { user: { name: string; email: str
           </ul>
         )}
 
-        <Voice />
+        <Voice key={voiceAt} />
+        <AgentesChat onChange={() => setVoiceAt((n) => n + 1)} />
         <Integrations />
       </main>
 

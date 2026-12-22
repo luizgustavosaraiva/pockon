@@ -9,6 +9,7 @@ import { hooks } from "./hooks";
 import { mcp } from "./mcp";
 import { connectionsApi, forgetUnusedClients } from "./oauth";
 import { releasesStatus } from "./releases";
+import { agentesChatApi } from "./clients/routes";
 import { voiceApi } from "./voice/settings";
 
 type Vars = { Variables: { user: Session["user"] | null; session: Session["session"] | null } };
@@ -80,6 +81,7 @@ app.route("/api/devices", dashboardApi);
 app.route("/api/keys", keysApi);
 app.route("/api/connections", connectionsApi);
 app.route("/api/voice", voiceApi);
+app.route("/api/agentes-chat", agentesChatApi);
 
 app.all("/api/*", (c) => c.json({ error: "Esse caminho não existe." }, 404));
 

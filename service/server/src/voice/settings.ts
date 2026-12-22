@@ -1,37 +1,18 @@
 // The owner's choices for talking to the gadget (docs/voice.md): a key for each provider, and who hears, answers and
 // speaks. Served to the dashboard at /api/voice. A key goes in and never comes out: only its last four characters do.
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "../auth";
+import { agentOf } from "../clients/link";
 import { db } from "../db";
 import { type VoicePart, voiceKey, voiceSettings } from "../db/schema";
-import { env } from "../env";
+import { sealer } from "../seal";
 import { wav } from "./audio";
 import { type Access, DEFAULTS, hear, NAMES, type Part, PARTS, type Provider, PROVIDERS, speak, think, voices } from "./providers";
 import { whyWords } from "./words";
 
-// AES-256-GCM with a key made from BETTER_AUTH_SECRET, which is not in the database: a copy of the database alone opens
-// nothing. The owner and the provider are bound to it, so a row copied over another does not open either.
-const secret = Buffer.from(hkdfSync("sha256", env.authSecret, "", "pockon voice keys v1", 32));
-
-function seal(text: string, bound: string): string {
-  const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", secret, iv).setAAD(Buffer.from(bound));
-  return Buffer.concat([iv, c.update(text, "utf8"), c.final(), c.getAuthTag()]).toString("base64");
-}
-
-// Null when it does not open: BETTER_AUTH_SECRET changed, and the owner types the key again.
-function open(sealed: string, bound: string): string | null {
-  const b = Buffer.from(sealed, "base64");
-  try {
-    const d = createDecipheriv("aes-256-gcm", secret, b.subarray(0, 12)).setAAD(Buffer.from(bound)).setAuthTag(b.subarray(-16));
-    return d.update(b.subarray(12, -16), undefined, "utf8") + d.final("utf8");
-  } catch {
-    return null;
-  }
-}
+const { seal, open } = sealer("pockon voice keys v1");
 
 type KeyRow = typeof voiceKey.$inferSelect;
 const access = (r: KeyRow): Access => ({
@@ -59,19 +40,21 @@ export async function voiceOf(userId: string): Promise<Voice> {
 
 /** The gadget can talk: someone hears and someone answers (without a voice the answer comes in text). */
 export async function canTalk(userId: string): Promise<boolean> {
-  const v = await voiceOf(userId);
-  return !!v.hear && !!v.think;
+  const [v, agent] = await Promise.all([voiceOf(userId), agentOf(userId)]);
+  return !!v.hear && !!(v.think || agent);
 }
 
 const listeners: ((userId: string) => void)[] = [];
 /** Told when an owner's choices change, so the gadgets hear about it at once. */
 export const onVoiceChange = (f: (userId: string) => void) => void listeners.push(f);
-const changed = (userId: string) => listeners.forEach((f) => f(userId));
+/** Who answers changed: here, or the agent picked in agentes.chat. */
+export const changed = (userId: string) => listeners.forEach((f) => f(userId));
 
 async function view(userId: string) {
-  const [[s], keys] = await Promise.all([
+  const [[s], keys, agent] = await Promise.all([
     db.select().from(voiceSettings).where(eq(voiceSettings.userId, userId)),
     db.select().from(voiceKey).where(eq(voiceKey.userId, userId)),
+    agentOf(userId),
   ]);
   return {
     providers: PROVIDERS.map((id) => {
@@ -83,6 +66,7 @@ async function view(userId: string) {
     hear: s?.hear ?? null,
     think: s?.think ?? null,
     speak: s?.speak ?? null,
+    agent: agent?.name ?? null, // who answers in the place of `think`: an agent of agentes.chat
     ready: await canTalk(userId),
   };
 }

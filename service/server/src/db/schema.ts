@@ -170,3 +170,32 @@ export const voiceSettings = pgTable("voice_settings", {
   speak: jsonb("speak").$type<VoicePart>(),
   updatedAt: updated(),
 });
+
+// agentes.chat (docs/agentes-chat.md): the owner's login there, made in the browser, and the agent that hold to talk
+// speaks with. The login is encrypted (clients/link.ts) and never leaves the service.
+export const agentesChat = pgTable("agentes_chat", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  baseUrl: text("base_url").notNull(), // https://agentes.chat, or a server of one's own
+  clientId: text("client_id").notNull(), // what this service registered as there
+  tokens: text("tokens"), // encrypted; null once the login ended there, until the owner connects again
+  decides: boolean("decides").notNull(), // the owner allowed deciding approvals from here
+  agentId: text("agent_id"), // null: hold to talk goes to Pockon's own assistant
+  agentName: text("agent_name"),
+  createdAt: created(),
+  updatedAt: updated(),
+});
+
+// What was asked from a gadget and has no answer yet: followed until it has one, also after a restart.
+export const agentesChatTask = pgTable("agentes_chat_task", {
+  id: text("id").primaryKey(), // the task's id there
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  deviceId: text("device_id")
+    .notNull()
+    .references(() => device.id, { onDelete: "cascade" }),
+  agentName: text("agent_name").notNull(),
+  createdAt: created(),
+});

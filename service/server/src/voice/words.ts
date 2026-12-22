@@ -1,6 +1,10 @@
 // Why a talk did not work, for people: what happened and how to fix it, in the gadget's language. Written to fit the
 // gadget's screen: two short sentences.
+import { LinkError } from "../clients/link";
 import { NAMES, type Part, type Reason, VoiceError } from "./providers";
+
+/** An error already in words for the person, in the gadget's language. */
+export class Told extends Error {}
 
 type Language = "pt-BR" | "en";
 
@@ -44,6 +48,28 @@ const OTHER = {
     empty: "A resposta veio vazia. Tente de novo.",
     broken: "O serviço falhou nesta conversa. Tente de novo.",
     long: "A fala passou de um minuto. Fale um pouco menos.",
+    deny: "Negar",
+    approve: "Aprovar",
+    agentDone: "{} terminou, sem mensagem.",
+    agentMore: "O resto está no agentes.chat.",
+    agentWorks: "{} ainda está trabalhando nisso. A resposta chega aqui como aviso.",
+    agentNeeds: "{} precisa da sua aprovação.",
+    agentAsks: "{} fez uma pergunta.",
+    agentAnswered: "{} respondeu.",
+    agentStopped: "{} parou.",
+    agentFailed: "{} não conseguiu terminar. Veja o motivo no agentes.chat.",
+    agentCanceled: "A tarefa de {} foi cancelada no agentes.chat.",
+    agentSilent: "{} não respondeu a esta mensagem. Confira no agentes.chat se está ativo.",
+    agentLost: "Perdi a resposta de {}.",
+    agentSee: "Abra a conversa no agentes.chat.",
+    approvalElsewhere: "Decida no agentes.chat.",
+    approvalBig: "Não cabe inteiro nesta tela. Decida no agentes.chat.",
+    approvalFailed: "A decisão não chegou",
+    linkEnded: "A ligação com o agentes.chat acabou. Conecte de novo no painel.",
+    linkRefused: "O agentes.chat não aceitou o pedido. Tente de novo.",
+    linkBusy: "Muitos pedidos ao agentes.chat. Tente de novo em um minuto.",
+    linkSilent: "O agentes.chat não respondeu. Tente de novo.",
+    linkNotThere: "Não há um agentes.chat com apps de IA nesse endereço. Confira o endereço.",
   },
   en: {
     unpaired: "This gadget is not linked to an account. Open Dashboard, in Settings.",
@@ -52,13 +78,37 @@ const OTHER = {
     empty: "The answer came empty. Try again.",
     broken: "The service failed in this conversation. Try again.",
     long: "That was over a minute. Say a little less.",
+    deny: "Deny",
+    approve: "Approve",
+    agentDone: "{} finished, with no message.",
+    agentMore: "The rest is in agentes.chat.",
+    agentWorks: "{} is still working on it. The answer comes here as a notice.",
+    agentNeeds: "{} needs your approval.",
+    agentAsks: "{} asked a question.",
+    agentAnswered: "{} answered.",
+    agentStopped: "{} stopped.",
+    agentFailed: "{} could not finish. See why in agentes.chat.",
+    agentCanceled: "The task for {} was canceled in agentes.chat.",
+    agentSilent: "{} did not answer this message. Check in agentes.chat that it is active.",
+    agentLost: "I lost the answer from {}.",
+    agentSee: "Open the conversation in agentes.chat.",
+    approvalElsewhere: "Decide in agentes.chat.",
+    approvalBig: "It does not fit whole on this screen. Decide in agentes.chat.",
+    approvalFailed: "The decision did not arrive",
+    linkEnded: "The agentes.chat login ended. Connect again on the dashboard.",
+    linkRefused: "agentes.chat did not accept the request. Try again.",
+    linkBusy: "Too many requests to agentes.chat. Try again in a minute.",
+    linkSilent: "agentes.chat did not answer. Try again.",
+    linkNotThere: "There is no agentes.chat with AI apps at that address. Check the address.",
   },
 } as const;
 
 const language = (l: string): Language => (l === "en" ? "en" : "pt-BR");
-export const say = (l: string, id: keyof (typeof OTHER)["en"]) => OTHER[language(l)][id];
+export const say = (l: string, id: keyof (typeof OTHER)["en"], who = "") => OTHER[language(l)][id].replace("{}", who);
 
 export function whyWords(l: string, e: unknown): string {
+  if (e instanceof Told) return e.message;
+  if (e instanceof LinkError) return say(l, ({ ended: "linkEnded", refused: "linkRefused", busy: "linkBusy", silent: "linkSilent", notThere: "linkNotThere" } as const)[e.reason]);
   if (!(e instanceof VoiceError)) return say(l, "broken");
   const lang = language(l), own = e.provider === "custom";
   const who = own ? (lang === "en" ? "Your server" : "Seu servidor") : NAMES[e.provider];

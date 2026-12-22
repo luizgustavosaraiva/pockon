@@ -5,8 +5,11 @@
 //   down  [kind, 1 byte][length, 2 bytes, big endian][content] …
 //         h what was heard   t a sentence of the answer   a an Opus packet of its voice
 //         s its voice starts on sentence n: one byte, from 0
+//         w still working on it: empty, now and then, while an agent of agentes.chat takes its time
 //         f it failed: why   v the answer has no voice: why   e the end (without it the answer was cut off)
 import type { Context } from "hono";
+import { throughAgent } from "../clients/agent";
+import { agentOf } from "../clients/link";
 import { gadgetOf } from "../gadget";
 import { forGadget } from "../messages";
 import { decode, level, opusOut, packetReader, wav, HEARD_RATE } from "./audio";
@@ -96,8 +99,8 @@ export async function talk(c: Context): Promise<Response> {
 
   async function answer() {
     if (!d!.ownerId) return failed(say(lang, "unpaired"));
-    const v = await voiceOf(d!.ownerId);
-    if (!v.hear || !v.think) return failed(say(lang, "missing"));
+    const userId = d!.ownerId, [v, agent] = await Promise.all([voiceOf(userId), agentOf(userId)]);
+    if (!v.hear || !(v.think || agent)) return failed(say(lang, "missing"));
     if (packets === "long") return failed(say(lang, "long"));
     const pcm = await decode(packets);
     if (pcm.length > SPEECH_MAX_S * HEARD_RATE) return failed(say(lang, "long"));
@@ -146,8 +149,11 @@ export async function talk(c: Context): Promise<Response> {
         waiting.push(s), wake();
       }
     };
+    const answering = agent
+      ? throughAgent({ userId, deviceId: d!.id, language: lang, agent }, heard, stop.signal, () => send("w", ""))
+      : think(v.think!.access, v.think!.model, instructions(lang, new Date()), turns, stop.signal);
     try {
-      for await (const piece of think(v.think.access, v.think.model, instructions(lang, new Date()), turns, stop.signal)) {
+      for await (const piece of answering) {
         await give(cut(piece));
         if (text.length > ANSWER_MAX) break;
       }
@@ -158,7 +164,7 @@ export async function talk(c: Context): Promise<Response> {
     }
     if (!text) return failed(say(lang, "empty"));
     if (voiceWhy) await send("v", forGadget(voiceWhy));
-    lately.set(d!.id, { turns: [...turns, { from: "assistant" as const, text }].slice(-TURNS), at: Date.now() });
+    if (!agent) lately.set(d!.id, { turns: [...turns, { from: "assistant" as const, text }].slice(-TURNS), at: Date.now() });
     await send("e", "");
   }
 

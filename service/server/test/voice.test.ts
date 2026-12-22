@@ -7,6 +7,7 @@ import { BASES } from "../src/voice/providers";
 import { sentences } from "../src/voice/talk";
 import { fake, KEY, RATE, server, tone } from "./fake-voices";
 import { call, ORIGIN, ownerCookie } from "./helpers";
+import { spoken, talkAs } from "./talking";
 
 const at = `http://127.0.0.1:${server.port}`;
 let cookie = "";
@@ -35,32 +36,7 @@ afterEach(() => {
   Object.assign(fake, usual, { calls: [] });
 });
 
-// What a gadget sends: [length][packet] …
-async function spoken(seconds = 1, pcm = tone(seconds, RATE)) {
-  const o = await opusOut(RATE);
-  const packets = [...o.add(new Uint8Array(pcm.buffer)), ...o.end()];
-  o.free();
-  return Buffer.concat(packets.flatMap((p) => [Buffer.from([p.length >> 8, p.length & 255]), Buffer.from(p)]));
-}
-
-async function talk(body: BodyInit, token = gadget.token, query = "") {
-  const res = await app.fetch(new Request(`${ORIGIN}/api/device/talk${query}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body }));
-  if (!res.ok) return { status: res.status, kinds: "", text: {} as Record<string, string[]>, seconds: 0, bytes: 0 };
-  const b = new Uint8Array(await res.arrayBuffer());
-  const text: Record<string, string[]> = {}, voice: Uint8Array[] = [];
-  let kinds = "";
-  for (let i = 0; i < b.length; ) {
-    const kind = String.fromCharCode(b[i]!), n = (b[i + 1]! << 8) | b[i + 2]!, content = b.slice(i + 3, i + 3 + n);
-    kinds += kind;
-    if (kind === "a") voice.push(content);
-    else (text[kind] ??= []).push(new TextDecoder().decode(content));
-    i += 3 + n;
-  }
-  const d = await createDecoder({ sampleRate: RATE, channels: 1 });
-  const samples = voice.reduce((s, p) => s + d.decode(p).length, 0);
-  d.free();
-  return { status: 200, kinds, text, seconds: samples / RATE, bytes: voice.reduce((s, p) => s + p.length, 0) };
-}
+const talk = (body: BodyInit, token = gadget.token, query = "") => talkAs(token, body, query);
 
 describe("the keys", () => {
   test("only the account's person sees them, and a wrong one is not kept", async () => {
