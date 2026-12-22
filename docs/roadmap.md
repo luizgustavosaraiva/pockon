@@ -30,7 +30,13 @@ version does not start. Started from the gadget (**Ajustes › Atualizar**) or t
 
 Next: a development channel (a build of `main` on every push) and signed images before the first public release.
 
-## 5. AI limits
+## 5. Voice
+
+Hold to talk: the service hears, answers and speaks with the owner's keys. Done. See [Voice](voice.md).
+
+Later: a notice that arrives already with a voice.
+
+## 6. AI limits
 
 A screen with how much is left of each AI tool's usage window, as segment bars: Claude Code, Codex and others.
 The bar's color follows how full it is (yellow, then orange from 70 %, red from 90 %), with when it renews.
@@ -38,7 +44,12 @@ The bar's color follows how full it is (yellow, then orange from 70 %, red from 
 The gadget cannot read these limits itself: a program on the computer, next to the tools, reads them and sends them
 to the gadget through the core's API. Which source each tool offers is to be studied when this starts.
 
-## 6. The agentes.chat plugin
+## 7. Plugins loaded by the firmware
+
+A plugin lives in its own area of the flash. When the gadget turns on, the core loads it and it extends the firmware.
+See [Plugin package](plugin-package.md). Next.
+
+## 8. The agentes.chat plugin
 
 The first integration, as a plugin, and a small "devices" pull request upstream.
 

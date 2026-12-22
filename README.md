@@ -96,6 +96,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [API: notices and approvals](docs/api.md) | Sending notices and approvals from any system, with a key from the dashboard |
 | [MCP](docs/mcp.md) | Claude Code, Gemini CLI and other agents: notices, approvals and permissions on the gadget |
 | [Updates over the internet](docs/updates.md) | Releases from a tag, how a gadget downloads, checks and goes back by itself |
+| [Voice](docs/voice.md) | Hold to talk: the providers, the codec and its measurements, and how a talk travels |
 | [Roadmap](docs/roadmap.md) | What comes next: core screens, Wi-Fi by QR, updates over the internet, AI limits |
 | [Decisions](docs/decisions.md) | What was decided, when and why |
 | [Benchmarks](docs/benchmarks.md) | Measurements on the real gadget and on the service that back the decisions |

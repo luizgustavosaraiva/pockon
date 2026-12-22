@@ -186,6 +186,9 @@ Tela apaga e Desligamento.
 
 ![Os gestos das bordas e o acesso rápido](../design/preview/gestures.png)
 
+- **Falar com o Assistente:** o logo convida; o microfone amarelo e a onda laranja ouvem; a lixeira vermelha diz que
+  soltar cancela; três blocos pensam; a resposta rola junto com a voz, e o progresso dela é a barra embaixo (o anel na
+  tela redonda). Sem voz para usar, o microfone aparece cortado e a tela diz o que fazer. Veja [Voz](voice.pt-BR.md).
 - **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Lembretes, Ajustes, Lanterna, Relógio.
 - **Conectar por QR:** o gadget abre uma rede própria e mostra um QR; o celular entra nela e abre a
   [página de configuração](setup-page.pt-BR.md).

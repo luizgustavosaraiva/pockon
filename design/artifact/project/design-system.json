@@ -61,6 +61,12 @@
     "10-notice.png",
     "11-approval.png",
     "12-listening.png",
+    "12a-talk.png",
+    "12b-talk-cancel.png",
+    "12c-thinking.png",
+    "12d-reply.png",
+    "12e-talk-failed.png",
+    "12f-talk-setup.png",
     "13-power.png",
     "14-toast.png",
     "15-update-found.png",
@@ -177,8 +183,8 @@
     },
     "12-listening.png": {
      "name": "12-listening.png",
-     "blob": "7c97171c1e4c333b88a00b836267cd81",
-     "size": 8086,
+     "blob": "c239667d21315473ad545274863ebc22",
+     "size": 7017,
      "type": "image/png"
     },
     "13-power.png": {
@@ -240,6 +246,42 @@
      "blob": "d43911a31c7096e1ffd3d374173cca7d",
      "size": 10796,
      "type": "image/png"
+    },
+    "12a-talk.png": {
+     "name": "12a-talk.png",
+     "blob": "96023318bd978269b833d2aa225f7e73",
+     "size": 13902,
+     "type": "image/png"
+    },
+    "12b-talk-cancel.png": {
+     "name": "12b-talk-cancel.png",
+     "blob": "586b760bf64eb09870dacf4a6bda1a6f",
+     "size": 9855,
+     "type": "image/png"
+    },
+    "12c-thinking.png": {
+     "name": "12c-thinking.png",
+     "blob": "e0d8f54616daf43531f96d2ef4cec899",
+     "size": 10643,
+     "type": "image/png"
+    },
+    "12d-reply.png": {
+     "name": "12d-reply.png",
+     "blob": "5397a7b12ab17cbe8a218ddc556e9f27",
+     "size": 25844,
+     "type": "image/png"
+    },
+    "12e-talk-failed.png": {
+     "name": "12e-talk-failed.png",
+     "blob": "85137c7e9abe7fe243a08d02acd8624d",
+     "size": 16283,
+     "type": "image/png"
+    },
+    "12f-talk-setup.png": {
+     "name": "12f-talk-setup.png",
+     "blob": "f140fbcec3d0e332d60bcdbe3fb2cf86",
+     "size": 17012,
+     "type": "image/png"
     }
    }
   },
@@ -261,14 +303,14 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "553bc91cddbf832a49930f4fa9200b95",
-     "size": 237644,
+     "blob": "596f8e9b62d00660258a270a07ce417c",
+     "size": 332052,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "24f39792e67c09aa2849d047fab076d6",
-     "size": 567912,
+     "blob": "928e79848ebfd4f97afd28ecb0f15e81",
+     "size": 768066,
      "type": "image/png"
     },
     "gestures.png": {
@@ -279,20 +321,20 @@
     },
     "navigation.png": {
      "name": "navigation.png",
-     "blob": "c87da5b6e3d84a0a202daf84b0ea623b",
-     "size": 195610,
+     "blob": "34a3de7d1daa30329a5f8b1e343fc2fe",
+     "size": 195521,
      "type": "image/png"
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "b6e67001dfc6809bbff20605f9cc913f",
-     "size": 383466,
+     "blob": "943f377e97111faa477e6ae0e62246f3",
+     "size": 461528,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "b40e6881599a2f8c49636958488dee3b",
-     "size": 1708342,
+     "blob": "e8f9920731d9272d2835895ad1367de3",
+     "size": 1971397,
      "type": "image/png"
     },
     "icons.png": {
@@ -357,6 +399,12 @@
     "10-notice.png",
     "11-approval.png",
     "12-listening.png",
+    "12a-talk.png",
+    "12b-talk-cancel.png",
+    "12c-thinking.png",
+    "12d-reply.png",
+    "12e-talk-failed.png",
+    "12f-talk-setup.png",
     "13-power.png",
     "14-toast.png",
     "15-update-found.png",
@@ -467,8 +515,8 @@
     },
     "12-listening.png": {
      "name": "12-listening.png",
-     "blob": "91de6203721aaa570c7685b530f19d9e",
-     "size": 16693,
+     "blob": "ad34449dc808b85f040ee07757183761",
+     "size": 15036,
      "type": "image/png"
     },
     "13-power.png": {
@@ -529,6 +577,42 @@
      "name": "20c-settings-en.png",
      "blob": "29530d75b4ade48f4ef1aade9d2bbc85",
      "size": 20550,
+     "type": "image/png"
+    },
+    "12a-talk.png": {
+     "name": "12a-talk.png",
+     "blob": "96ebb81254368d38d328ef3316728924",
+     "size": 23384,
+     "type": "image/png"
+    },
+    "12b-talk-cancel.png": {
+     "name": "12b-talk-cancel.png",
+     "blob": "63635d08cbef1e5d7439e539d32553d3",
+     "size": 19125,
+     "type": "image/png"
+    },
+    "12c-thinking.png": {
+     "name": "12c-thinking.png",
+     "blob": "6475ec30672cd75e24afde3cb2ac9859",
+     "size": 20154,
+     "type": "image/png"
+    },
+    "12d-reply.png": {
+     "name": "12d-reply.png",
+     "blob": "b1620a414898b541ec963a7de65d3080",
+     "size": 40783,
+     "type": "image/png"
+    },
+    "12e-talk-failed.png": {
+     "name": "12e-talk-failed.png",
+     "blob": "d54007476c60462ec4b3fe7de1cd5274",
+     "size": 27201,
+     "type": "image/png"
+    },
+    "12f-talk-setup.png": {
+     "name": "12f-talk-setup.png",
+     "blob": "9bf427bcf62aa804060e4fba6e379a6e",
+     "size": 28279,
      "type": "image/png"
     }
    }

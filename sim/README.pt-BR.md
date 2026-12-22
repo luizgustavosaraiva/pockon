@@ -22,8 +22,8 @@ O tamanho, o formato da tela e os botões vêm de [`boards/*/board.json`](../boa
 
 ## Uso
 
-Precisa de um compilador C, do Bun e dos cabeçalhos da libcurl, cJSON e libqrencode (Debian/Ubuntu:
-`libcurl4-openssl-dev libcjson-dev libqrencode-dev`; Arch: `curl cjson qrencode`).
+Precisa de um compilador C, do Bun e dos cabeçalhos da libcurl, cJSON, libqrencode e libopus (Debian/Ubuntu:
+`libcurl4-openssl-dev libcjson-dev libqrencode-dev libopus-dev`; Arch: `curl cjson qrencode opus`).
 
 ```sh
 sim/build.sh                                         # compila sim/build/libpksim.so
@@ -56,6 +56,9 @@ Rode um simulador por vez para cada placa: dois no mesmo `--state` dividiriam a 
 | `POST /api/wifi {on}` · `/api/battery {percent, charging}` | O mundo em volta |
 | `POST /api/advance {ms}` | Adianta o relógio do gadget (timers, o limite de 2 minutos do encontrar) |
 | `POST /api/power-off` | Como segurar o PWR |
+| `POST /api/mic` (PCM de 16 bits, mono, 24 kHz) | O que o microfone ouve na próxima conversa, no lugar do da página |
+| `POST /api/hold {x, y, ms, x1?, y1?}` | Um dedo segurado, depois movido para `x1`, `y1` se vierem |
+| `GET /api/voice.pcm` | O que o gadget falou por último, no mesmo formato |
 
 ## Teste
 

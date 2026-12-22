@@ -5,7 +5,7 @@ de 240 × 240 px (1,54", 8,66 px por mm) e para a redonda de 466 × 466 px (AMOL
 [`design/`](https://github.com/luizgustavosaraiva/pockon/tree/main/design) no repositório: uma tela daqui é a tela do
 gadget, pixel por pixel.
 
-![Todas as telas](/_blob/6ca9eb6f6b921b0de62b45e9620d8ac6)
+![Todas as telas](/_blob/596f8e9b62d00660258a270a07ce417c)
 
 ## A ideia
 
@@ -153,8 +153,11 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
 
 ![Os gestos das bordas e o acesso rápido](/_blob/7a3da16227c77a2edba32841c0534b0b)
 
-![Bloqueio, apps sem fim, só botões e segurar para falar](/_blob/c87da5b6e3d84a0a202daf84b0ea623b)
+![Bloqueio, apps sem fim, só botões e segurar para falar](/_blob/34a3de7d1daa30329a5f8b1e343fc2fe)
 
+- **Falar com o Assistente:** o logo convida; o microfone amarelo e a onda laranja ouvem; a lixeira vermelha diz que
+  soltar cancela; três blocos pensam; a resposta rola junto com a voz, e o progresso dela é a barra embaixo (o anel na
+  tela redonda). Sem voz para usar, o microfone aparece cortado e a tela diz o que fazer.
 - **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Lembretes, Ajustes, Lanterna, Relógio.
 - **Conectar Wi-Fi:** o gadget abre uma rede própria; o QR leva o celular até ela, e o celular abre a página para
   escolher a rede da casa. A página também tem o endereço do painel, e os plugins acrescentam os campos deles.
@@ -183,16 +186,16 @@ O que muda no círculo:
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
-![Telas redondas](/_blob/3c875f8006f688bd12e3a6bfd3643d8d)
+![Telas redondas](/_blob/928e79848ebfd4f97afd28ecb0f15e81)
 
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/2858eb83a421f903922fffab8b5aba5c)
+![Todas as telas em 240 × 240](/_blob/943f377e97111faa477e6ae0e62246f3)
 
-![Todas as telas na redonda](/_blob/e66e8493b888bb561d90257d5e872c59)
+![Todas as telas na redonda](/_blob/e8f9920731d9272d2835895ad1367de3)
 
 ## Página de configuração do Wi-Fi
 

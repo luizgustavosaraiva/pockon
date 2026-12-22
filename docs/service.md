@@ -15,6 +15,7 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
 - **Find the gadget:** a button in the dashboard makes the gadget ring at full volume until someone finds it
   (see below).
 
+- **Voice:** the provider, the key, the model and the voice the Assistant uses, with a test. See [Voice](voice.md).
 - **Updates:** the service reads the project's latest release on GitHub and offers it to each gadget; the dashboard
   shows the new version with an **Update** button. See [Updates over the internet](updates.md).
 
@@ -35,7 +36,8 @@ guessed. **Remove from account** frees the gadget: it keeps working and shows a 
 | Call | Body | Answer |
 |---|---|---|
 | `POST /api/device/register` | `{"board", "version", "model"?, "language"?}` | `201 {"id", "token", "statusEvery"}` |
-| `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "statusEvery"}` |
+| `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "statusEvery"}` |
+| `POST /api/device/talk` with the same token | the person's voice | the answer, written and spoken: see [Voice](voice.md#how-it-works) |
 
 `wait` (up to 25 seconds) holds the answer until there is news. `ringing` is the find request the gadget rings for,
 so a waiting request answers only when that changes. `found: {"id", "how"}` tells that someone stopped it on the
@@ -136,7 +138,7 @@ the new file in `server/drizzle/`. The server applies pending migrations when it
 |---|---|---|
 | `PUBLIC_URL` | in production | Where people open the dashboard, e.g. `https://pockon.cubo.company`. Login cookies are made for it. |
 | `DATABASE_URL` | in production | `postgres://user:password@host:5432/database` |
-| `BETTER_AUTH_SECRET` | in production | Signs sessions. Make one with `openssl rand -base64 32`; keep it secret. |
+| `BETTER_AUTH_SECRET` | in production | Signs sessions and encrypts the [voice](voice.md) keys. Make one with `openssl rand -base64 32`; keep it secret, and the same. |
 | `SETUP_CODE` | in production | Asked for when the owner's account is made. Any text, e.g. `openssl rand -hex 6`. Unused once the owner exists. |
 | `PORT` | no | Default 3000. |
 | `RELEASES_API` | no | Where releases are read: a GitHub repository's API address. Default this project's. |

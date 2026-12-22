@@ -14,6 +14,7 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
   remove.
 - **Encontrar o gadget:** um botão no painel faz o gadget tocar no volume máximo até alguém achar (veja abaixo).
 
+- **Voz:** o provedor, a chave, o modelo e a voz que o Assistente usa, com um teste. Veja [Voz](voice.pt-BR.md).
 - **Atualizações:** o serviço lê a release mais nova do projeto no GitHub e oferece a cada gadget. O painel mostra a
   versão nova com um botão **Atualizar**. Veja [Atualização pela internet](updates.pt-BR.md).
 
@@ -35,7 +36,8 @@ quando pedirem.
 | Chamada | Corpo | Resposta |
 |---|---|---|
 | `POST /api/device/register` | `{"board", "version", "model"?, "language"?}` | `201 {"id", "token", "statusEvery"}` |
-| `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "statusEvery"}` |
+| `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "statusEvery"}` |
+| `POST /api/device/talk` com o mesmo token | a voz da pessoa | a resposta, escrita e falada: veja [Voz](voice.pt-BR.md#como-funciona) |
 
 `wait` (até 25 segundos) segura a resposta até haver novidade. `ringing` é o pedido de encontrar pelo qual o gadget
 está tocando, para um pedido em espera só responder quando isso mudar. `found: {"id", "how"}` avisa que alguém parou
@@ -136,7 +138,7 @@ arquivo novo em `server/drizzle/`. O servidor aplica as migrações pendentes ao
 |---|---|---|
 | `PUBLIC_URL` | em produção | Onde as pessoas abrem o painel, ex.: `https://pockon.cubo.company`. Os cookies do login são feitos para ele. |
 | `DATABASE_URL` | em produção | `postgres://usuario:senha@host:5432/banco` |
-| `BETTER_AUTH_SECRET` | em produção | Assina as sessões. Gere com `openssl rand -base64 32`; guarde em segredo. |
+| `BETTER_AUTH_SECRET` | em produção | Assina as sessões e cifra as chaves de [voz](voice.pt-BR.md). Gere com `openssl rand -base64 32`; guarde em segredo, e sempre o mesmo. |
 | `SETUP_CODE` | em produção | Pedido na criação da conta do dono. Qualquer texto, ex.: `openssl rand -hex 6`. Sem uso depois que o dono existe. |
 | `PORT` | não | Padrão 3000. |
 | `RELEASES_API` | não | De onde as releases são lidas: o endereço da API de um repositório no GitHub. Padrão: o deste projeto. |

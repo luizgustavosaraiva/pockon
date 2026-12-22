@@ -182,6 +182,10 @@ Turning off by itself.
 
 ![The edge gestures and the quick access](../design/preview/gestures.png)
 
+- **Talking to the Assistant:** the logo invites; the yellow microphone and the orange wave listen; the red bin says that
+  letting go cancels; three blocks think; the answer scrolls with the voice, whose progress is the bar at the bottom
+  (the ring on a round screen). Without a voice to use, the microphone is crossed out and the screen says what to do.
+  See [Voice](voice.md).
 - **Default apps:** Assistant, Notices, Pomodoro, Stopwatch, Timer, Alarm, Reminders, Settings, Flashlight, Clock.
 - **Connect by QR:** the gadget opens its own network and shows a QR; the phone joins it and opens the
   [setup page](setup-page.md).

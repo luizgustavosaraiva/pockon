@@ -25,7 +25,7 @@ nunca desliga com o cronômetro, o temporizador ou o pomodoro rodando, tocando p
 - Com a tela apagada, o **primeiro** toque ou botão **só acende**. Mais nada acontece, então um gadget no bolso não
   aperta nada sozinho. Na Waveshare, que não tem interrupção do toque, quem acende são os botões.
 - **Fica acesa** enquanto toca para ser encontrado, enquanto baixa uma atualização, enquanto o temporizador toca e
-  enquanto o código de pareamento ou o QR do Wi-Fi está na tela.
+  enquanto o código de pareamento ou o QR do Wi-Fi está na tela, durante uma [conversa](voice.pt-BR.md).
 
 ## Alcançável cochilando
 
@@ -39,7 +39,7 @@ encontrar acende a tela e toca em menos de 2 segundos.
 | Tela acesa | 80 MHz entre quadros, 240 MHz para desenhar e tocar | dorme entre os beacons (`PK_RADIO_SAVE`) |
 | Tela apagada, na bateria, Economia ligada | cochila (light sleep), um botão acorda | acorda a cada poucos beacons, cerca de 300 ms (`PK_RADIO_DEEP`) |
 | Tela apagada, no cabo | não cochila | `PK_RADIO_SAVE` |
-| Tocando ou baixando | não cochila | sem economia (`PK_RADIO_AWAKE`) |
+| Tocando, baixando ou conversando | não cochila | sem economia (`PK_RADIO_AWAKE`) |
 | Economia desligada | nunca cochila | sem economia |
 
 ## Na Waveshare
