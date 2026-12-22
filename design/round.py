@@ -8,8 +8,8 @@ Run: python3 design/round.py. Output in design/out/round/, design/export/round/ 
 import math, pathlib, shutil, subprocess
 
 import icons, pixfont
-from build import (C, EXPORT, OUT, PREVIEW, back_mark, big_time, button, card, page_dots, qr, qr_modules, ring, row,
-                   scrollbar, segments, title_bar, toast)
+from build import (C, EXPORT, OUT, PREVIEW, back_mark, big_time, button, card, language_row, page_dots, qr, qr_modules,
+                   ring, row, scrollbar, segments, title_bar, toast)
 from draw import Svg
 from layout import board
 
@@ -136,6 +136,35 @@ def scr_settings():
                                  dict(label="Bluetooth", icon="bluetooth", on=True),
                                  dict(label="Brilho", icon="brightness", value="70%"),
                                  dict(label="Volume", icon="speaker", chevron=False)], 0, 10)
+
+
+def scr_settings_en():
+    return rows_list("SETTINGS", [dict(label="Wi-Fi", icon="wifi", value="Home"),
+                                  dict(label="Language", icon="language", value="EN"),
+                                  dict(label="Screen off", icon="sleep", value="30 s"),
+                                  dict(label="Volume", icon="speaker", chevron=False)], 0, 10)
+
+
+def languages(s, y, chosen):
+    for i in range(2):
+        x, w = L.span(y, y + p(62), p(14))
+        row(s, y, x=x, w=w, **language_row(i, chosen))
+        y += p(68)
+    return s
+
+
+def scr_language():
+    s = screen()
+    title_bar(s, "IDIOMA")
+    return languages(s, p(104), 0)
+
+
+def scr_first_start():
+    s = screen()
+    art(s, "language", p(34), D(4), C["yellow"])
+    s.ptext("IDIOMA", L.cx, p(86), D(2), C["paper"], "middle")
+    s.ptext("LANGUAGE", L.cx, p(108), D(2), C["silver"], "middle")
+    return languages(s, p(140), None)
 
 
 def scr_wifi():
@@ -322,7 +351,8 @@ SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("04-settings", scr_set
            ("10-notice", scr_notice), ("11-approval", scr_approval), ("12-listening", scr_listening),
            ("13-power", scr_power), ("14-toast", scr_toast), ("15-update-found", scr_update_found),
            ("16-updating", scr_updating), ("17-limits", scr_limits), ("18-screen-time", scr_screen_time),
-           ("19-auto-off", scr_auto_off)]
+           ("19-auto-off", scr_auto_off), ("20-language", scr_language), ("20b-first-start", scr_first_start),
+           ("20c-settings-en", scr_settings_en)]
 
 
 def main():

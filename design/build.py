@@ -256,6 +256,42 @@ def scr_settings_2():
     return s
 
 
+def scr_settings_en():
+    s = Svg(W, W)
+    title_bar(s, "SETTINGS")
+    row(s, 40, "Wi-Fi", "wifi", "Home")
+    row(s, 106, "Language", "language", "EN")
+    row(s, 172, "Screen off", "sleep", "30 s")
+    return s
+
+
+LANGUAGES = ["Português", "English"]
+
+
+def language_row(i, chosen):
+    """One row per language, each in its own words; the check marks the one in use."""
+    return dict(label=LANGUAGES[i], icon="check" if i == chosen else None, chevron=False)
+
+
+def scr_language():
+    s = Svg(W, W)
+    title_bar(s, "IDIOMA")
+    for i in range(2):
+        row(s, 56 + i * 68, **language_row(i, 0))
+    return s
+
+
+def scr_first_start():
+    """A gadget out of the box asks the language before anything else: the title is in every one, none is chosen."""
+    s = Svg(W, W)
+    s.pixels(icons.SYSTEM["language"], W // 2 - 18, 10, 4, C["yellow"])
+    s.ptext("IDIOMA", W // 2, 56, 2, C["paper"], "middle")
+    s.ptext("LANGUAGE", W // 2, 76, 2, C["silver"], "middle")
+    for i in range(2):
+        row(s, 104 + i * 68, **language_row(i, None))
+    return s
+
+
 def scr_wifi():
     s = Svg(W, W)
     title_bar(s, "WI-FI")
@@ -459,7 +495,8 @@ SCREENS = [
     ("13-power", "Desligar", scr_power), ("14-toast", "Toast", scr_toast),
     ("15-update-found", "Versão nova", scr_update_found), ("16-updating", "Atualizando", scr_updating),
     ("17-limits", "Limites da IA", scr_limits), ("18-screen-time", "Tela apaga", scr_screen_time),
-    ("19-auto-off", "Desligamento", scr_auto_off),
+    ("19-auto-off", "Desligamento", scr_auto_off), ("20-language", "Idioma", scr_language),
+    ("20b-first-start", "Primeiro início", scr_first_start), ("20c-settings-en", "Ajustes em inglês", scr_settings_en),
 ]
 
 
