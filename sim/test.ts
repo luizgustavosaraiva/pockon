@@ -696,6 +696,72 @@ await step("remover pede a confirmação e leva o plugin embora", async () => {
   expect(list.startsWith("dice ") && !list.includes("trouble"), `ficou ${list}`);
 });
 
+// ---------------------------------------------------------------- plugins from the dashboard
+
+const plugins = async () => (await api("/api/plugins")).body;
+const onGadget = async () => (await plugins()).gadgets[0];
+// A package for the simulator, signed by nobody: only the project has its key.
+const levelFile = (version: string) => {
+  const dir = mkdtempSync(join(tmpdir(), "pockon-level-"));
+  const run = (...cmd: string[]) => {
+    const r = Bun.spawnSync(cmd);
+    if (r.exitCode) throw new Error(`${cmd[0]}: ${r.stdout}${r.stderr}`);
+  };
+  run("cp", "-r", `${resolve(here, "../plugins/level")}/.`, dir);
+  const manifest = join(dir, "manifest.json");
+  run("sed", "-i", `s/"version": "[^"]*"/"version": "${version}"/`, manifest);
+  run("python3", resolve(here, "../tools/plugin.py"), "build", dir, "--chip", "host", "-o", join(dir, "level.pockon"));
+  const file = Bun.file(join(dir, "level.pockon")).arrayBuffer();
+  return file.finally(() => rmSync(dir, { recursive: true, force: true }));
+};
+const upload = async (file: ArrayBuffer) =>
+  (await (await fetch(`${service}/api/plugins`, { method: "POST", headers: { origin: service, cookie }, body: file })).json()).added as string;
+
+await step("o painel sabe quais plugins o gadget tem", async () => {
+  if ((await state()).cloud.state !== "paired") {  // a step before took it out of the account
+    await sim("/api/open", { screen: "cloud" });
+    const { code } = (await until("o código", state, (s) => /^\d{6}$/.test(s.cloud.code))).cloud;
+    expect((await api("/api/devices/pair", { body: { code } })).status === 200, "não ligou de novo");
+  }
+  const g = await until("a lista", onGadget, (g) => g.plugins?.list.length === 1);
+  expect(g.plugins.list[0].id === "dice" && g.plugins.list[0].state === "on" && g.plugins.free > 1e6, JSON.stringify(g));
+});
+
+await step("um plugin mandado pelo painel chega pela rede, e sem assinatura o gadget pergunta", async () => {
+  await sim("/api/open", { screen: "home" });
+  const id = await upload(await levelFile("1.0.0"));
+  const asked = await api(`/api/plugins/${id}/install`, { body: { gadgets: [(await onGadget()).id] } });
+  expect(asked.status === 200, `pedido ${asked.status} ${JSON.stringify(asked.body)}`);
+  await until("a pergunta", view, (v) => v === "plugin-ask", 8000);
+  await Bun.sleep(400);
+  await shot("dashboard-plugin-ask");
+  await until("o painel saber", onGadget, (g) => g.jobs[0]?.state === "done" && g.plugins.list.some((p: { id: string; state: string }) => p.id === "level" && p.state === "asks"));
+  await sim("/api/tap", SPOT.right);
+  await until("o painel saber que foi permitido", onGadget, (g) => g.plugins.list.some((p: { id: string; state: string }) => p.id === "level" && p.state === "on"), 30000);
+  await sim("/api/open", { screen: "level" });
+  await Bun.sleep(400);
+  await shot("dashboard-plugin-level");
+  expect((await view()) === "plugin-app", `tela ${await view()}`);
+});
+
+await step("uma versão nova entra no lugar da outra sem perguntar de novo", async () => {
+  await sim("/api/open", { screen: "home" });
+  const id = await upload(await levelFile("1.0.1"));
+  await api(`/api/plugins/${id}/install`, { body: { gadgets: [(await onGadget()).id] } });
+  await until("a versão nova", onGadget, (g) => g.plugins.list.some((p: { id: string; version: string; state: string }) => p.id === "level" && p.version === "1.0.1" && p.state === "on"), 25000);
+  await Bun.sleep(300);
+  await shot("dashboard-plugin-installed");
+  expect((await view()) !== "plugin-ask", "perguntou de novo");
+});
+
+await step("remover pelo painel tira o plugin do gadget, e a tela diz", async () => {
+  const r = await api(`/api/plugins/on/${(await onGadget()).id}/level`, { method: "DELETE" });
+  expect(r.status === 200, `pedido ${r.status}`);
+  await until("sair da lista", onGadget, (g) => g.plugins.list.length === 1 && g.jobs[0]?.state === "done", 25000);
+  await shot("dashboard-plugin-removed");
+  expect(await sim("/api/open", { screen: "level" }).then(() => false, () => true), "ainda abre");
+});
+
 console.log(`\n${results.length - failures} de ${results.length} passos ok · prints em ${out}`);
 cleanup();
 process.exit(failures ? 1 : 0);

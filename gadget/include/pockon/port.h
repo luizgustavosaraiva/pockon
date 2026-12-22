@@ -33,11 +33,11 @@ void pk_port_cloud_wake(void);
 
 // ---- updates (docs/updates.md)
 
-// GET `url`, following redirects, giving the body of the final answer to `chunk` piece by piece (it returns false
+// GET `url` (with `bearer`, unless NULL: only for the service, never where a redirect may take it), following redirects, giving the body of the final answer to `chunk` piece by piece (it returns false
 // to stop). `length` gets the body's size when the answer says it, else -1. Returns the final HTTP status, or -1 with
 // `why` when no answer came.
 typedef bool (*pk_port_chunk_fn)(const uint8_t *data, size_t len, void *arg);
-int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
+int pk_port_http_get(const char *url, const char *bearer, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
                      pk_note_t *why);
 
 // Writing a firmware into the slot not running: begin, write in order, end (the port checks the image and makes it

@@ -336,12 +336,13 @@ static size_t boxed(const char *id, const char *version, size_t asset) {
   memcpy(box, area, n), memcpy(area, was, sizeof area);
   return n;
 }
+static bool accepted;  // in the dashboard, before it came
 static bool arrives(const char *id, size_t n, pk_note_t *why) {
   *why = (pk_note_t){0};
   if (!pk_plugins_put_begin(id, n, why)) return false;
   for (size_t at = 0; at < n; at += 1000)
     if (!pk_plugins_put(box + at, n - at < 1000 ? n - at : 1000, why)) return false;
-  return pk_plugins_put_end(why);
+  return pk_plugins_put_end(accepted, why);
 }
 static void meanwhile(void) { pk_plugins_tick(); }
 static void installing(void) {
@@ -380,7 +381,7 @@ static void installing(void) {
   n = boxed("p4", "2.0.0", 2 * K);
   CHECK(!arrives("p5", n, &why) && why.id == TX_PLUGIN_DAMAGED);
   boxed("p4", "2.0.0", 2 * K);
-  CHECK(pk_plugins_put_begin("p4", n, &why) && pk_plugins_put(box, 5000, &why) && !pk_plugins_put_end(&why));  // cut
+  CHECK(pk_plugins_put_begin("p4", n, &why) && pk_plugins_put(box, 5000, &why) && !pk_plugins_put_end(false, &why));  // cut
   pk_plugins_tick();
   CHECK(pk_plugins_count() == 20 && !strcmp(info(4).version, "1.0.0"));
   boot();
@@ -392,6 +393,45 @@ static void installing(void) {
   CHECK(pk_plugins_count() == 1 && !strcmp(info(0).version, "2.0.0") && info(0).state == PK_PLUGIN_ON);
   boot();
   CHECK(pk_plugins_count() == 1 && !strcmp(info(0).version, "2.0.0"));
+  t_sleep = NULL;
+}
+
+static bool hears(uint32_t *rev, const char *what) {
+  char *t = pk_plugins_text(rev);
+  bool ok = what ? t && strstr(t, what) : !t;
+  if (!ok) printf("the dashboard is told %s\n", t ? t : "nothing");
+  pk_port_big_free(t);
+  return ok;
+}
+static void from_dashboard(void) {
+  pk_note_t why;
+  uint32_t rev = 0;
+  clean(), boot(), t_sleep = meanwhile;
+  pk_plugins_tick();
+  CHECK(hears(&rev, "\"list\":[]") && hears(&rev, NULL));
+  // Accepted there and signed: it runs with no question here, and the dashboard hears that it is in.
+  accepted = true;
+  CHECK(arrives("a", boxed("a", "1.0.0", 100), &why) && info(0).state == PK_PLUGIN_ON && pk_plugins_open(0));
+  CHECK(hears(&rev, "\"id\":\"a\",\"version\":\"1.0.0\"") && hears(&rev, NULL));
+  boot(), pk_plugins_tick();
+  CHECK(info(0).state == PK_PLUGIN_ON);
+  // Nobody signed it: the person is asked here, whatever the dashboard says.
+  size_t n = boxed("b", "1.0.0", 100);
+  box[n - 64] ^= 1;
+  CHECK(arrives("b", n, &why) && !info(1).is_signed && info(1).state == PK_PLUGIN_ASKS);
+  rev = 0;
+  CHECK(hears(&rev, "\"state\":\"asks\",\"signed\":false"));
+  // Turned off here, and removed from there, with what it was allowed.
+  pk_plugins_turn(0, false), pk_plugins_tick();
+  CHECK(hears(&rev, "\"state\":\"off\""));
+  CHECK(pk_plugins_drop("a") && pk_plugins_count() == 1 && pk_plugins_find("a") < 0 && hears(&rev, "\"id\":\"b\""));
+  accepted = false;
+  CHECK(arrives("a", boxed("a", "1.0.0", 100), &why) && info(1).state == PK_PLUGIN_ASKS);
+  CHECK(pk_plugins_drop("nobody"));
+  // As JSON wants it, whole characters only.
+  char out[16];
+  CHECK(pk_json_put(out, sizeof out, "a\"\\\n\xc3\xa9") == 7 && !strcmp(out, "a\\\"\\\\\xc3\xa9"));
+  CHECK(pk_json_put(out, 4, "ab\xc3\xa9") == 2 && !strcmp(out, "ab"));
   t_sleep = NULL;
 }
 
@@ -473,7 +513,8 @@ static void removed(void) {
 
 int main(void) {
   t_code = CODE;
-  good(), refused(), values(), timers(), offers(), service(), trouble(), removed(), asks(), allowed(), closed(), installing();
+  good(), refused(), values(), timers(), offers(), service(), trouble(), removed(), asks(), allowed(), closed(), installing(),
+  from_dashboard();
   printf("test_plugins: %s\n", bad ? "FAILED" : "ok");
   return bad != 0;
 }

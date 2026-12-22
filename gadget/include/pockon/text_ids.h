@@ -267,7 +267,7 @@ typedef enum {
   TX_SETTINGS_PLUGINS,  // Plugins
   TX_PLUGINS_TITLE,  // PLUGINS
   TX_PLUGINS_NONE,  // No plugins
-  TX_PLUGINS_NONE_HELP,  // A plugin gives the Pockon something new to do. Install one with a USB cable.
+  TX_PLUGINS_NONE_HELP,  // A plugin gives the Pockon new functions. Install one from the dashboard.
   TX_PLUGINS_ON,  // On
   TX_PLUGINS_OFF,  // Off
   TX_PLUGINS_FAILED,  // Failed
@@ -299,6 +299,10 @@ typedef enum {
   TX_PLUGIN_SETTINGS,  // Its settings
   TX_PLUGIN_NO_ROOM,  // It does not fit: {kb} KB missing. Remove another plugin.
   TX_PLUGIN_NOT_WRITTEN,  // It could not be saved. Try again.
+  TX_PLUGIN_INSTALLING,  // Installing {name}
+  TX_PLUGIN_INSTALLED,  // {name} installed
+  TX_PLUGIN_REMOVED,  // {name} removed
+  TX_PLUGIN_NOT_INSTALLED,  // {name} was not installed
   TX_CAN_MESSAGES_SEND,  // Send messages
   TX_CAN_MESSAGES_RECEIVE,  // Receive messages
   TX_CAN_NOTICES_SHOW,  // Show notices
@@ -366,5 +370,9 @@ enum {
   TX_TALK_LEFT_N = 1,  // seconds
   TX_TALK_ERROR_N = 1,  // code
   TX_PLUGIN_NO_ROOM_N = 1,  // kb
+  TX_PLUGIN_INSTALLING_N = 1,  // name
+  TX_PLUGIN_INSTALLED_N = 1,  // name
+  TX_PLUGIN_REMOVED_N = 1,  // name
+  TX_PLUGIN_NOT_INSTALLED_N = 1,  // name
   TX_MEMORY_FREE_N = 2,  // free, total
 };

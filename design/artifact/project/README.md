@@ -5,7 +5,7 @@ de 240 × 240 px (1,54", 8,66 px por mm) e para a redonda de 466 × 466 px (AMOL
 [`design/`](https://github.com/luizgustavosaraiva/pockon/tree/main/design) no repositório: uma tela daqui é a tela do
 gadget, pixel por pixel.
 
-![Todas as telas](/_blob/58c901d5d5cddac54605dbcdf588a54f)
+![Todas as telas](/_blob/be257393a5572f4798c6194aa4e1b578)
 
 ## A ideia
 
@@ -193,16 +193,16 @@ O que muda no círculo:
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
-![Telas redondas](/_blob/837045018db70e4b47faa6abaa1caa51)
+![Telas redondas](/_blob/9e3ffc4213ca01d4d4c45cbf4817c029)
 
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/2585c50e764a4b18c5769bbf2e7f245b)
+![Todas as telas em 240 × 240](/_blob/abbd65dcc551e8faaebb1923ab3dbb1a)
 
-![Todas as telas na redonda](/_blob/2f26baad078915180b803fd5bcda9cd3)
+![Todas as telas na redonda](/_blob/ecbaf0c01fe7c0e514b56d1633d821f8)
 
 ## Página de configuração do Wi-Fi
 

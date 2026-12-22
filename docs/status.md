@@ -22,9 +22,12 @@ Read this first when coming back to the project, and update it in the same commi
 | Use as Home, a row in Settings, notices | done; tried only on the computer, no real plugin uses them yet |
 | Settings › Memory | done |
 | Motion sensor, and the Level plugin as the proof | done; the direction of the bubble waits for someone to tilt both boards |
-| Installing by Wi-Fi, from the dashboard, with a library | the gadget's half is written and tested on the computer; the service and the dashboard are next |
+| Installing by Wi-Fi, from the dashboard, with a library | done; tried on the square board against a service at home: half a second for a small one, 17 s for 3 MB. Not tried on the round board, nor over https from production |
 | Messages between a platform and its plugin | the event and the permissions exist; the service's half is next |
 | Answering when the person holds to talk; replacing sounds, quick access, lock | planned, when a plugin needs them |
+
+Internal memory on the square board, with this: 81.7 KB free at rest (the floor is 76.4). While a 3 MB plugin downloads it goes
+down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
@@ -39,7 +42,7 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 ## Waiting for the owner
 
 - Merging #1.
-- The plugin screens (21 to 21i) and Memory (23): built already, to be approved or changed.
+- The plugin screens (21 to 21i), Memory (23) and the dashboard's Plugins: built already, to be approved or changed.
 - Tilting both boards with the Level open: the bubble must go to the higher side.
 - Keeping a copy of the signing key somewhere safe.
 - Releasing firmware 0.3.3.

@@ -22,9 +22,12 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 | Usar como Início, uma linha em Ajustes, avisos | feito; testado só no computador, nenhum plugin de verdade usa ainda |
 | Ajustes › Memória | feito |
 | Sensor de movimento, com o plugin Nível como prova | feito; o sentido da bolha espera alguém inclinar as duas placas |
-| Instalar por Wi-Fi, pelo painel, com uma biblioteca | a metade do gadget está escrita e testada no computador; faltam o serviço e o painel |
+| Instalar por Wi-Fi, pelo painel, com uma biblioteca | feito; testado na placa quadrada contra um serviço em casa: meio segundo para um pequeno, 17 s para 3 MB. Não testado na redonda, nem por https da produção |
 | Mensagens entre uma plataforma e o plugin dela | o evento e as permissões existem; falta a metade do serviço |
 | Responder ao segurar para falar; trocar sons, acesso rápido, bloqueio | planejado, quando um plugin precisar |
+
+Memória interna na placa quadrada, com isso: 81,7 KB livres em repouso (o piso é 76,4). Enquanto um plugin de 3 MB baixa, ela
+cai a 65,2 KB, pelos buffers da rede, e volta.
 
 ## Próximos passos, em ordem
 
@@ -39,7 +42,7 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 ## Esperando o dono
 
 - O merge do #1.
-- As telas de plugins (21 a 21i) e a Memória (23): já construídas, para aprovar ou mudar.
+- As telas de plugins (21 a 21i), a Memória (23) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Inclinar as duas placas com o Nível aberto: a bolha tem que ir para o lado mais alto.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
 - Publicar o firmware 0.3.3.

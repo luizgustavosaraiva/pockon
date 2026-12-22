@@ -75,7 +75,13 @@ static struct {
   int broke;                 // one to show the person, or -1
   volatile size_t arrived;   // a new package is whole at arrived - 1; 0 for none
   char home[24];             // the one in the place of Home
-  char evict[24];            // one to take out of the flash for its next version, under the link's lock
+  volatile bool arrived_allowed;  // the person accepted it in the dashboard
+  char evict[24];            // one to take out of the flash, under the link's lock
+  bool forget;               // evict: for good, with what it kept
+  volatile bool settled;     // nothing of the above waits, and `text` is of now
+  uint32_t seen;             // what `text` was made from, folded
+  char *text;                // pk_plugins_text, under the link's lock
+  uint32_t text_rev;
   bool dead;                 // one hung: nothing runs until the restart
   struct { char name[32]; uint16_t version; const void *functions; slot_t *by; } offer[OFFERS];
 } all;
@@ -214,6 +220,12 @@ static bool allowed_before(const slot_t *s) {
   state_key(s, 'a', key);
   if (!pk_port_kv_get(key, v, sizeof v) || sscanf(v, "%lx%c", &can, &sign) != 2) return false;
   return !(s->can & ~(uint32_t)can) && (sign != 's' || s->sign);
+}
+
+static void allowed_now(const slot_t *s) {
+  char key[16], v[16];
+  state_key(s, 'a', key), snprintf(v, sizeof v, "%lx%c", (unsigned long)s->can, s->sign ? 's' : 'n');
+  pk_port_kv_set(key, v);
 }
 
 static slot_t *slot_make(size_t at, const pk_package_t *h) {
@@ -668,9 +680,7 @@ void pk_plugins_answer(int i, bool allow) {
   if (i < 0 || i >= all.count || all.slot[i]->state != PK_PLUGIN_ASKS) return;
   slot_t *s = all.slot[i];
   if (!allow) return pk_plugins_remove(i);
-  char key[16], v[16];
-  state_key(s, 'a', key), snprintf(v, sizeof v, "%lx%c", (unsigned long)s->can, s->sign ? 's' : 'n');
-  pk_port_kv_set(key, v);
+  allowed_now(s);
   settle(i);
   if (s->state == PK_PLUGIN_ON && !intact(s)) s->state = PK_PLUGIN_FAILED, s->why = TX_PLUGIN_DAMAGED;  // told now, not later
 }
@@ -726,6 +736,24 @@ void pk_plugins_room(size_t *free, size_t *largest, size_t *total) {
 
 static struct { size_t at, size, got; char id[24]; uint8_t *first; } put;  // `first`: the head's sector, written last
 
+// Whether the screen's task did what was asked of it.
+static bool wait_settled(void) {
+  all.settled = false;
+  for (int i = 0; i < 100 && !all.settled; i++) pk_port_sleep_ms(50);
+  return all.settled;
+}
+
+static void ask_out(const char *id, bool forget) {
+  pk_port_cloud_lock();
+  all.forget = forget, snprintf(all.evict, sizeof all.evict, "%s", id);
+  pk_port_cloud_unlock();
+}
+
+bool pk_plugins_drop(const char *id) {
+  ask_out(id, true);
+  return wait_settled();
+}
+
 bool pk_plugins_put_begin(const char *id, size_t size, pk_note_t *why) {
   size_t most = 0, free;
   pk_port_big_free(put.first), memset(&put, 0, sizeof put);
@@ -733,9 +761,8 @@ bool pk_plugins_put_begin(const char *id, size_t size, pk_note_t *why) {
   long at = all.area ? place(size, NULL, NULL, NULL) : -1;
   if (at < 0 && all.area && (at = place(size, id, &free, &most)) >= 0) {
     // Only without the version before: the screen's task stops it and takes it out.
-    pk_port_cloud_lock(), snprintf(all.evict, sizeof all.evict, "%s", id), pk_port_cloud_unlock();
-    for (int i = 0; i < 100 && all.evict[0]; i++) pk_port_sleep_ms(50);
-    if (all.evict[0]) at = -1;
+    ask_out(id, false);
+    if (!wait_settled()) at = -1;
   }
   if (at < 0) {
     pk_note(why, TX_PLUGIN_NO_ROOM, PK_NUM((int)((size - most + 1023) / 1024)));
@@ -761,7 +788,7 @@ bool pk_plugins_put(const uint8_t *data, size_t len, pk_note_t *why) {
   return true;
 }
 
-bool pk_plugins_put_end(pk_note_t *why) {
+bool pk_plugins_put_end(bool allowed, pk_note_t *why) {
   const pk_package_t *h = (const pk_package_t *)put.first;
   size_t head = put.size < SECTOR ? put.size : SECTOR;
   bool ok = h && put.got == put.size && pk_port_plugin_erase(put.at, SECTOR), wrote = ok;
@@ -780,7 +807,8 @@ bool pk_plugins_put_end(pk_note_t *why) {
     pk_note_plain(why, wrote ? TX_PLUGIN_DAMAGED : TX_PLUGIN_NOT_WRITTEN);
     return false;
   }
-  all.arrived = put.at + 1;
+  all.arrived_allowed = allowed, all.arrived = put.at + 1;
+  wait_settled();  // so the dashboard is told with it in the list; a new firmware on trial makes it wait longer
   return true;
 }
 
@@ -803,12 +831,16 @@ static void take_arrived(void) {
     if (!slot_add(s)) return pk_port_big_free(s);
     i = all.count - 1;
   }
+  if (all.arrived_allowed && s->sign) allowed_now(s);
   settle(i), all.rev++;
 }
 
 static void evict(void) {
   int i = pk_plugins_find(all.evict);
-  if (i >= 0) {
+  if (i >= 0 && all.forget) {
+    pk_plugins_remove(i);
+    if (all.dead) return;
+  } else if (i >= 0) {
     rest(all.slot[i]);
     if (all.dead) return;
     erase(all.slot[i]), pk_port_big_free(all.slot[i]);
@@ -817,6 +849,58 @@ static void evict(void) {
   }
   all.rev++;
   pk_port_cloud_lock(), all.evict[0] = 0, pk_port_cloud_unlock();
+}
+
+// ---------------------------------------------------------------- what the dashboard is told
+
+size_t pk_json_put(char *out, size_t room, const char *text) {
+  size_t n = 0;
+  for (size_t len; *text; text += len) {
+    for (len = 1; (text[len] & 0xC0) == 0x80;) len++;
+    if ((uint8_t)*text < ' ') continue;
+    bool slash = *text == '"' || *text == '\\';
+    if (n + len + slash >= room) break;
+    if (slash) out[n++] = '\\';
+    memcpy(out + n, text, len), n += len;
+  }
+  if (room) out[n] = 0;
+  return n;
+}
+
+static void write_text(void) {
+  static const char *const STATE[] = {"off", "on", "failed", "asks"};
+  size_t room = 128 + (size_t)all.count * 256, n, free, largest, total;
+  char *t = pk_port_big(room);
+  if (!t) return;
+  pk_plugins_room(&free, &largest, &total);
+  n = (size_t)snprintf(t, room, "\"chip\":%d,\"api\":[%d,%d],\"free\":%u,\"largest\":%u,\"list\":[", pk_port_plugin_chip(),
+                       PK_API_MAJOR, PK_API_MINOR, (unsigned)free, (unsigned)largest);
+  for (int i = 0; i < all.count; i++) {
+    pk_plugin_info_t p;
+    char name[80], version[34];
+    pk_plugins_get(i, &p);
+    pk_json_put(name, sizeof name, p.name), pk_json_put(version, sizeof version, p.version);
+    n += (size_t)snprintf(t + n, room - n, "%s{\"id\":\"%s\",\"version\":\"%s\",\"name\":\"%s\",\"state\":\"%s\",\"signed\":%s,\"size\":%u}",
+                          i ? "," : "", p.id, version, name, STATE[p.state], p.is_signed ? "true" : "false", (unsigned)p.size);
+  }
+  snprintf(t + n, room - n, "]");
+  pk_port_cloud_lock();
+  char *was = all.text;
+  all.text = t, all.text_rev++;
+  pk_port_cloud_unlock();
+  pk_port_big_free(was);
+}
+
+char *pk_plugins_text(uint32_t *rev) {
+  char *out = NULL;
+  pk_port_cloud_lock();
+  if (all.text && all.text_rev != *rev) {
+    size_t n = strlen(all.text) + 1;
+    out = pk_port_big(n);
+    if (out) memcpy(out, all.text, n), *rev = all.text_rev;
+  }
+  pk_port_cloud_unlock();
+  return out;
 }
 
 bool pk_plugins_send(int i, pk_event_t ev) {
@@ -858,5 +942,10 @@ uint32_t pk_plugins_tick(void) {
     }
     if (s->keep_at && now >= s->keep_at && !all.dead) save(s);
   }
+  // What the dashboard is told follows what is here: a sum of it shows when it changed.
+  uint32_t now_is = (uint32_t)pk_language() + 1;
+  for (int i = 0; i < all.count; i++) now_is = (now_is * 31 + all.slot[i]->head->crc) * 31 + all.slot[i]->state;
+  if (now_is != all.seen && !all.waiting && !all.dead) all.seen = now_is, write_text();
+  if (!all.arrived && !all.evict[0]) all.settled = true;
   return all.rev;
 }

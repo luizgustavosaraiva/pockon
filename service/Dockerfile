@@ -13,9 +13,10 @@ RUN bun build server/src/index.ts --target bun --minify-syntax --minify-whitespa
 
 FROM oven/bun:1.5.0-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000 WEB_DIR=/app/web MIGRATIONS_DIR=/app/drizzle
+ENV NODE_ENV=production PORT=3000 WEB_DIR=/app/web MIGRATIONS_DIR=/app/drizzle LIBRARY_DIR=/app/library
 COPY --from=build /out/server.js server.js
 COPY --from=build /app/server/drizzle drizzle
+COPY --from=build /app/server/library library
 COPY --from=build /app/web/dist web
 USER bun
 EXPOSE 3000

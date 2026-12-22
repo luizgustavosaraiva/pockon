@@ -76,6 +76,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 67 | The free memory is the only limit | No fixed number of plugins: one may take the whole area. The room is checked when installing, and a refusal says how much is missing. | 2026-12-22 |
 | 68 | Signed packages | ECDSA P-256, checked on the gadget with the project's public key. One without a signature runs only after a red warning, so one's own plugins need no key. See [Signature](plugin-package.md#signature). | 2026-12-22 |
 | 69 | A plugin is in the memory only while in use | The package stays in the flash, and its texts, images and sounds are read there. The code goes to the external RAM when the plugin opens and leaves when it closes; the one used as Home and those with `background:run` stay. | 2026-12-22 |
+| 70 | Accepting in the dashboard | For a plugin signed by the project, the yes in the dashboard counts on the gadget too. One without a signature is asked about on the gadget as well, so that getting into an account is not enough to run code on it. See [Installing](plugins.md#installing-from-the-dashboard). | 2026-12-22 |
 
 ## Later
 

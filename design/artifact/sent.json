@@ -149,7 +149,7 @@
  },
  "Telas/21a-plugins-none.png": {
   "from": "design/export/screens/21a-plugins-none.svg",
-  "sha256": "42b74ea9c0990235ec36876c490ae847969d9ba01966ce0b1458e6972f351c86"
+  "sha256": "e2e654dd12a5d578d8b430bf1f711a30f0d69f1838df56879d34e741e4c8bd9a"
  },
  "Telas/21b-plugin.png": {
   "from": "design/export/screens/21b-plugin.svg",
@@ -201,11 +201,11 @@
  },
  "Folhas/board-screens.png": {
   "from": "design/preview/board-screens.png",
-  "sha256": "9fcbd178acc0cba6993aba0581ca92f1fa00294ab3033d5cf60b62d6c90df68a"
+  "sha256": "8dd677a8458241dd13967b05928c3bcfd6fb6ace6fb5efa00a1f3f2fabf47f56"
  },
  "Folhas/board-round.png": {
   "from": "design/preview/board-round.png",
-  "sha256": "8ae6edaeb8ce96cffa979d980f82568a1f405dce7fe46804573484bdcaaf2a3f"
+  "sha256": "96445c35caee4ad78ea483c4826fb7067328527db9965ad1a7ca1d576d7bd007"
  },
  "Folhas/gestures.png": {
   "from": "design/preview/gestures.png",
@@ -217,11 +217,11 @@
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "12c6d8f4d4f10b535556ec7cfca248142f98b964cd386b44446b77c03b773fc9"
+  "sha256": "65054fcf06fdc95c9f3884c853dd7c3c519a2ecf823484da35dc5d9ab49a1604"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "c6b9c088cbbdc495bcdd7e7d9c122c9453d1b7f19a40c1e0945609a17b235f74"
+  "sha256": "10a4b9e6efa11be9ed7510fa25eb1f5374af771e0bb909dc514d67dfe6f87b6c"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
@@ -381,7 +381,7 @@
  },
  "Telas redondas/21a-plugins-none.png": {
   "from": "design/export/round/21a-plugins-none.svg",
-  "sha256": "6034722ffbf7c6aa8fb9be12dc8e8cd2a4a4119b6b61826276b31cf0166d6e30"
+  "sha256": "d95a6526ac87795362e1d1dc43c4b7b4ef3d511438de8ccc6b5945ce6860a682"
  },
  "Telas redondas/21b-plugin.png": {
   "from": "design/export/round/21b-plugin.svg",
@@ -433,7 +433,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "92a05b53e6b44dd21c6e4e9d50afb7c23387af0223e2a2c736f4ec1baf5f7217"
+  "sha256": "879be8a65c74320c87786aa1d5c1f7b58a597ef91fa2c943ef346cfc923aa792"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -441,7 +441,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "81a7304e9478d49f7dc6aba83b80c3713f3870a6f288daa0f90d769a2179a035"
+  "sha256": "57772c8f1b5592a98ab3491597c61ad35398a783f76c65e486c8dc2385f096e6"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",

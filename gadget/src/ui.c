@@ -2130,6 +2130,34 @@ static bool notice_of_plugin(const char *from, const char *title, const char *te
   snprintf(local.text, sizeof local.text, "%s", text), snprintf(local.id, sizeof local.id, FROM_PLUGIN "%lu", (unsigned long)++n);
   return true;
 }
+// What the dashboard asked to install or remove, in the core's own words: a toast, or a notice when it did not work.
+static bool plugin_asks(void) {
+  pk_plugin_info_t p;
+  for (int i = 0; pk_plugins_get(i, &p); i++)
+    if (p.state == PK_PLUGIN_ASKS) return true;
+  return false;
+}
+static void job_step(const pk_cloud_t *c, uint32_t now) {
+  static uint32_t seen;
+  if (c->job_n == seen) return;
+  if (c->job == PK_JOB_NONE) {
+    seen = c->job_n;
+    return;
+  }
+  char words[sizeof local.title], why[sizeof local.text];
+  if (c->job == PK_JOB_FAILED) {
+    pk_say(words, sizeof words, TX_PLUGIN_NOT_INSTALLED, c->job_name), pk_note_words(&c->job_why, why, sizeof why);
+    if (!notice_of_plugin(pk_t(TX_SETTINGS_DASHBOARD), words, why)) return;  // one is on its way: after it
+  } else if (c->job != PK_JOB_INSTALLED || !plugin_asks()) {  // the question says it, and the toast would cover its buttons
+    if (c->job == PK_JOB_INSTALLING) pk_say(words, sizeof words, TX_PLUGIN_INSTALLING, c->job_name);
+    else if (c->job == PK_JOB_REMOVED) pk_say(words, sizeof words, TX_PLUGIN_REMOVED, c->job_name);
+    else pk_say(words, sizeof words, TX_PLUGIN_INSTALLED, c->job_name);
+    tick_now = now, p_toast(words);
+  }
+  seen = c->job_n;
+  pk_ui_wake(now);
+}
+
 static void p_cue(pk_cue_t c) {
   static const pk_sound_t SOUND[] = {PK_SOUND_CLICK, PK_SOUND_DONE, PK_SOUND_NOTICE};
   play(SOUND[c <= PK_CUE_NOTICE ? c : 0]);
@@ -2156,7 +2184,7 @@ static void plugins_step(uint32_t now) {
   bool busy = first_start || find.on || talk_busy() || screen == S_MESSAGE || screen == S_LOCK || screen == S_WIFI_ADD ||
               screen == S_UPDATE || screen == S_POWER || screen == S_PLUGIN_ASK || depth > 5;
   int asks = busy ? -1 : pk_plugins_asks();
-  if (asks >= 0) pk_ui_wake(now), go_plug(S_PLUGIN_ASK, (plug_t){(uint16_t)asks, 0});
+  if (asks >= 0) pk_ui_wake(now), toast.until = 0, go_plug(S_PLUGIN_ASK, (plug_t){(uint16_t)asks, 0});
   pk_plugin_info_t p;
   int h = pk_plugins_home();
   if (h >= 0) {
@@ -2825,6 +2853,7 @@ bool pk_ui_tick(uint32_t now) {
   bool was_ringing = find.on;
   find_check(&st->cloud, now);
   if (find.on && !was_ringing) pk_ui_wake(now);  // news from the service lights the screen
+  job_step(&st->cloud, now);
   message_check(&st->cloud, now);
   // An install started (here or from the dashboard): its screen opens, so the person sees the progress.
   static pk_update_state_t was_update;

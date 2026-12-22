@@ -17,11 +17,35 @@ loads it when the person opens it. This page says how that works today. To make 
   do. The rest of the gadget goes on.
 - A firmware update never touches the plugins, and installing a plugin never touches the firmware.
 
-As many as fit in 6.9 MB. For now a plugin is installed by USB, from a computer (below).
+As many as fit in 6.9 MB.
 
-## Installing
+## Installing from the dashboard
 
-With the gadget on the cable and [ESP-IDF](creating-a-plugin.md#1-what-you-need) on the computer:
+**Plugins**, in the dashboard, has the ones that come with Pockon and takes a file (`.pockon`) of yours. Install shows who
+signed it and what it wants to use; after **Allow and install** the gadget downloads it by Wi-Fi, within a second or so when
+it is on.
+
+- **Signed by the project:** accepting it in the dashboard is enough; the gadget does not ask again.
+- **Not signed:** the gadget asks too, on its own screen, with a warning. Whoever gets into an account must not be able to
+  run code of theirs on a gadget.
+- A gadget that is off does it when it comes back. Each one shows in the dashboard what it has, how much room is left, and
+  why something did not work, in the gadget's words.
+- **Remove** works from there too.
+
+It goes like this ([the calls](service.md#plugins)):
+
+1. The dashboard's request is in the gadget's next status answer: the package's size and SHA-256.
+2. The gadget finds room before downloading. The new version goes beside the one before; only when both do not fit does that
+   one leave first.
+3. It downloads from the service with its own token, into the flash, and checks the SHA-256 and every part of the package.
+   The head is written last: cut off in the middle, nothing is installed, and it tries again.
+4. It says how it went, and which plugins it has now.
+
+The service reads a package's head, texts and icon. It never runs what is inside.
+
+## Installing by USB
+
+For who makes one, or a gadget with no internet. With the gadget on the cable and [ESP-IDF](creating-a-plugin.md#1-what-you-need) on the computer:
 
 ```sh
 . $IDF_PATH/export.sh
@@ -92,6 +116,5 @@ and removes it, on every board.
 
 ## Not there yet
 
-- Installing by Wi-Fi, from the dashboard.
 - The way for a platform's messages, through the service: `ask` and `messages:receive` have nobody on the other side yet.
 - Answering in the place of the Assistant, and changing the sounds, the quick access or the lock screen.

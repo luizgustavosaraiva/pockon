@@ -16,11 +16,34 @@ pessoa o abre. Esta página diz como isso funciona hoje. Para fazer um, veja [Cr
   gadget segue.
 - Uma atualização de firmware nunca mexe nos plugins, e instalar um plugin nunca mexe no firmware.
 
-Cabem quantos couberem em 6,9 MB. Por enquanto um plugin é instalado por USB, de um computador (abaixo).
+Cabem quantos couberem em 6,9 MB.
 
-## Instalar
+## Instalar pelo painel
 
-Com o gadget no cabo e o [ESP-IDF](creating-a-plugin.pt-BR.md#1-do-que-você-precisa) no computador:
+**Plugins**, no painel, tem os que vêm com o Pockon e aceita um arquivo (`.pockon`) seu. Instalar mostra quem assinou e o que
+ele quer usar; depois de **Permitir e instalar**, o gadget baixa pelo Wi-Fi, em cerca de um segundo se estiver ligado.
+
+- **Assinado pelo projeto:** aceitar no painel basta; o gadget não pergunta de novo.
+- **Sem assinatura:** o gadget também pergunta, na tela dele, com um alerta. Quem entrar numa conta não pode conseguir rodar
+  código dele num gadget.
+- Um gadget desligado faz isso quando voltar. Cada um mostra no painel o que tem, quanto espaço sobra e por que algo não deu
+  certo, nas palavras do gadget.
+- **Remover** também funciona por lá.
+
+Funciona assim ([as chamadas](service.pt-BR.md#plugins)):
+
+1. O pedido do painel vai na próxima resposta de estado do gadget: o tamanho e o SHA-256 do pacote.
+2. O gadget acha o espaço antes de baixar. A versão nova vai ao lado da anterior; só quando as duas não cabem é que a
+   anterior sai antes.
+3. Ele baixa do serviço com o próprio token, direto na flash, e confere o SHA-256 e cada parte do pacote. A cabeça é gravada
+   por último: se cortar no meio, nada é instalado, e ele tenta de novo.
+4. Ele diz como foi, e quais plugins tem agora.
+
+O serviço lê a cabeça, os textos e o ícone de um pacote. Nunca roda o que está dentro.
+
+## Instalar por USB
+
+Para quem faz um plugin, ou para um gadget sem internet. Com o gadget no cabo e o [ESP-IDF](creating-a-plugin.pt-BR.md#1-do-que-você-precisa) no computador:
 
 ```sh
 . $IDF_PATH/export.sh
@@ -91,7 +114,6 @@ em todas as placas.
 
 ## O que ainda não tem
 
-- Instalar por Wi-Fi, pelo painel.
 - O caminho das mensagens de uma plataforma, pelo serviço: o `ask` e o `messages:receive` ainda não têm ninguém do outro
   lado.
 - Responder no lugar do Assistente, e trocar os sons, o acesso rápido ou a tela de bloqueio.

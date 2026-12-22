@@ -78,6 +78,30 @@ Postgres).
 | `POST /api/devices/:id/find` | `{"device"}` com `find: {"ringing": true, "since"}`; `409 OFFLINE` se offline |
 | `DELETE /api/devices/:id/find` | `{"device"}` com `find: {"ringing": false, "endedHow": "dashboard", "endedAt"}` |
 
+## Plugins
+
+O porquê de cada passo está em [Plugins](plugins.pt-BR.md#instalar-pelo-painel). Uma resposta de estado pode trazer uma coisa a
+fazer: `"plugin": {"id", "do": "install", "plugin", "name", "size", "sha256", "allowed"}`, ou `"do": "remove"`. Ela vem de novo
+até o gadget dizer como foi, então reiniciar no meio não perde nada.
+
+| Chamada (gadget, com o token dele) | O que faz |
+|---|---|
+| `POST /api/device/plugins` | Os plugins que ele tem, o espaço livre, o chip e a versão da API, sempre que isso muda. Com `"done": {"id", "ok", "why"?}` depois de algo pedido |
+| `GET /api/device/plugins/:id` | O pacote de algo que pediram para ele instalar; qualquer outro é um 404 |
+
+| Chamada (painel, com sessão) | O que faz |
+|---|---|
+| `GET /api/plugins` | Os pacotes conhecidos, e os plugins e pedidos de cada gadget. As chamadas abaixo respondem o mesmo |
+| `POST /api/plugins` (o arquivo) | Acrescenta um pacote seu, ou a versão nova dele; `400 NOT_A_PACKAGE`, `413 TOO_BIG` |
+| `DELETE /api/plugins/:id` | Tira um pacote seu do painel; os gadgets ficam com ele |
+| `POST /api/plugins/:id/install` `{"gadgets": [ids]}` | Pede a instalação; `409 DOES_NOT_FIT` diz por que não dá |
+| `DELETE /api/plugins/on/:gadget/:plugin` | Pede ao gadget para remover |
+| `DELETE /api/plugins/jobs/:gadget/:plugin` | Desiste de um pedido, ou dispensa um que falhou |
+
+Os pacotes que vêm com o serviço estão em [`service/server/library`](../service/server/library), cada um assinado pelo projeto.
+Uma versão nova é feita e assinada à mão, por quem tem a chave:
+`python tools/plugin.py build plugins/level --key <a chave>.pem -o service/server/library/level-1.0.0.pockon`.
+
 ## Como é feito
 
 | Parte | O quê | Onde |
@@ -141,6 +165,7 @@ arquivo novo em `server/drizzle/`. O servidor aplica as migrações pendentes ao
 | `BETTER_AUTH_SECRET` | em produção | Assina as sessões e cifra as chaves de [voz](voice.pt-BR.md). Gere com `openssl rand -base64 32`; guarde em segredo, e sempre o mesmo. |
 | `SETUP_CODE` | em produção | Pedido na criação da conta do dono. Qualquer texto, ex.: `openssl rand -hex 6`. Sem uso depois que o dono existe. |
 | `PORT` | não | Padrão 3000. |
+| `LIBRARY_DIR` | não | Os plugins que vêm com o serviço. O contêiner define. |
 | `RELEASES_API` | não | De onde as releases são lidas: o endereço da API de um repositório no GitHub. Padrão: o deste projeto. |
 | `RELEASES_EVERY_S` | não | De quanto em quanto tempo, em segundos. Padrão 600. |
 

@@ -8,6 +8,7 @@ import { env } from "./env";
 import { hooks } from "./hooks";
 import { mcp } from "./mcp";
 import { connectionsApi, forgetUnusedClients } from "./oauth";
+import { gadgetPlugins, pluginsApi } from "./plugins";
 import { releasesStatus } from "./releases";
 import { voiceApi } from "./voice/settings";
 
@@ -17,6 +18,7 @@ export const app = new Hono<Vars>();
 
 // The gadget's API comes first and has no login session: a gadget sends its own token.
 app.route("/api/device", gadgetApi);
+app.route("/api/device", gadgetPlugins);
 // The public API (docs/api.md) has no login session either: an API key.
 publicApi.route("/hooks", hooks);
 app.route("/api/v1", publicApi);
@@ -80,6 +82,7 @@ app.route("/api/devices", dashboardApi);
 app.route("/api/keys", keysApi);
 app.route("/api/connections", connectionsApi);
 app.route("/api/voice", voiceApi);
+app.route("/api/plugins", pluginsApi);
 
 app.all("/api/*", (c) => c.json({ error: "Esse caminho não existe." }, 404));
 

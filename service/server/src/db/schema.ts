@@ -1,5 +1,6 @@
 // The database. The first four tables are the login's (better-auth's layout); Pockon's own tables follow.
-import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, customType, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import type { Package } from "../plugins/package";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () =>
@@ -58,6 +59,14 @@ export const verification = pgTable("verification", {
   updatedAt: updated(),
 });
 
+export type GadgetPlugins = {
+  chip: number;
+  api: [number, number];
+  free: number; // bytes, in all and in the biggest piece
+  largest: number;
+  list: { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number }[];
+};
+
 // A gadget. It registers itself the first time it reaches the service and keeps its token (only its hash is here).
 // It belongs to nobody until its owner types the code it shows into the dashboard.
 export const device = pgTable("device", {
@@ -93,6 +102,8 @@ export const device = pgTable("device", {
   updateState: text("update_state"),
   updateWhy: text("update_why"),
   updateAt: timestamp("update_at", { withTimezone: true }),
+  // What the gadget says of its plugins (docs/plugins.md). Null: its firmware installs none from here.
+  plugins: jsonb("plugins").$type<GadgetPlugins>(),
   createdAt: created(),
   updatedAt: updated(),
 });
@@ -170,3 +181,43 @@ export const voiceSettings = pgTable("voice_settings", {
   speak: jsonb("speak").$type<VoicePart>(),
   updatedAt: updated(),
 });
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
+
+// The plugins a person sent (docs/plugins.md), besides the ones that come with the service. A newer file of the same
+// plugin takes the place of the one before.
+export const pluginPackage = pgTable(
+  "plugin_package",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    pluginId: text("plugin_id").notNull(),
+    chip: integer("chip").notNull(),
+    about: jsonb("about").$type<Package>().notNull(),
+    file: bytea("file").notNull(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("plugin_package_one").on(t.userId, t.pluginId, t.chip)],
+);
+
+// Installing or removing a plugin on a gadget: open until the gadget says how it went, then how it went.
+export const pluginJob = pgTable(
+  "plugin_job",
+  {
+    deviceId: text("device_id")
+      .notNull()
+      .references(() => device.id, { onDelete: "cascade" }),
+    pluginId: text("plugin_id").notNull(),
+    id: text("id").notNull(),
+    what: text("what").$type<"install" | "remove">().notNull(),
+    packageId: text("package_id"), // install: a row above, or "library:<file>"
+    about: jsonb("about").$type<Package>(), // install: the package the person accepted, by its SHA-256
+    name: text("name").notNull(),
+    state: text("state").$type<"asked" | "done" | "failed">().notNull().default("asked"),
+    why: text("why"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceId, t.pluginId] })],
+);

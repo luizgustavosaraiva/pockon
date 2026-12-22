@@ -305,8 +305,8 @@
     },
     "21a-plugins-none.png": {
      "name": "21a-plugins-none.png",
-     "blob": "6b876bab1c8a800e42cccee8fe331576",
-     "size": 14781,
+     "blob": "5b1452f08016539e7974be9ee41d53ce",
+     "size": 14085,
      "type": "image/png"
     },
     "21b-plugin.png": {
@@ -401,14 +401,14 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "58c901d5d5cddac54605dbcdf588a54f",
-     "size": 513965,
+     "blob": "be257393a5572f4798c6194aa4e1b578",
+     "size": 513109,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "837045018db70e4b47faa6abaa1caa51",
-     "size": 1144805,
+     "blob": "9e3ffc4213ca01d4d4c45cbf4817c029",
+     "size": 1143385,
      "type": "image/png"
     },
     "gestures.png": {
@@ -425,14 +425,14 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "2585c50e764a4b18c5769bbf2e7f245b",
-     "size": 562285,
+     "blob": "abbd65dcc551e8faaebb1923ab3dbb1a",
+     "size": 561860,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "2f26baad078915180b803fd5bcda9cd3",
-     "size": 2498323,
+     "blob": "ecbaf0c01fe7c0e514b56d1633d821f8",
+     "size": 2497394,
      "type": "image/png"
     },
     "icons.png": {
@@ -735,8 +735,8 @@
     },
     "21a-plugins-none.png": {
      "name": "21a-plugins-none.png",
-     "blob": "87c813889ee009a111e858a1ad4d50c0",
-     "size": 25877,
+     "blob": "9c0888acc5adcffb50719b526d16d11a",
+     "size": 24774,
      "type": "image/png"
     },
     "21b-plugin.png": {

@@ -563,7 +563,7 @@ def scr_plugins_none():
     title_bar(s, "PLUGINS")
     s.pixels(icons.SYSTEM["plugin"], W // 2 - 27, 52, 6, C["yellow"])
     s.text("Nenhum plugin", W // 2, 132, 18, C["paper"], 650, "middle")
-    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "cabo USB."]):
+    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "painel."]):
         s.text(line, W // 2, 158 + i * 20, 15, C["silver"], 500, "middle")
     return s
 

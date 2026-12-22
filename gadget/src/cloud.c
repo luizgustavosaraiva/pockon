@@ -15,6 +15,9 @@
 // downloads straight from the release, checks its SHA-256, writes it into the other slot and restarts. The new
 // firmware is on trial until it reaches the service or runs a minute; if it restarts before, the gadget goes back
 // to the one before and says so.
+//
+// Plugins (docs/plugins.md): the gadget tells the service which ones it has, whenever that changes, and the service answers
+// a status with one to install or remove. It downloads the package from the service, checks its SHA-256 and says how it went.
 #include "pockon/cloud.h"
 
 #include <stdio.h>
@@ -22,6 +25,7 @@
 #include <strings.h>
 
 #include "cJSON.h"
+#include "pockon/plugins.h"
 #include "pockon/port.h"
 #include "pockon/sha256.h"
 
@@ -57,6 +61,11 @@ static int ndone;
 // The service's answer: big with notices in it, so in the big memory too.
 #define REPLY_LEN 8192
 static char *reply;
+
+// The plugin to install or remove, one at a time, and how the last one went until the service knows.
+static struct { char id[64], plugin[24], sha[65]; bool remove, allowed; size_t size; } job;
+static struct { char id[64]; bool ok; pk_note_t why; } job_done;
+static uint32_t plugins_told;  // the list the service has
 
 static const char *host_of(const char *url) {
   return url + (strncmp(url, "https://", 8) ? (strncmp(url, "http://", 7) ? 0 : 7) : 8);
@@ -266,6 +275,16 @@ static uint32_t send_status(void) {
       cloud.update = PK_UPDATE_NONE, cloud.update_version[0] = 0;
     }
   }
+  cJSON *pl = cJSON_GetObjectItem(j, "plugin"), *psize = cJSON_GetObjectItem(pl, "size");
+  const char *what = str(pl, "do");
+  memset(&job, 0, sizeof job);
+  job.remove = !strcmp(what, "remove");
+  if (job.remove || (!strcmp(what, "install") && cJSON_IsNumber(psize) && psize->valueint > 0)) {
+    copy_(job.id, sizeof job.id, pl, "id"), copy_(job.plugin, sizeof job.plugin, pl, "plugin");
+    copy_(job.sha, sizeof job.sha, pl, "sha256"), job.allowed = cJSON_IsTrue(cJSON_GetObjectItem(pl, "allowed"));
+    job.size = job.remove ? 0 : (size_t)psize->valueint;
+    if (job.id[0]) copy_(cloud.job_name, sizeof cloud.job_name, pl, "name");
+  }
   cloud.why.id = 0;
   if (cJSON_IsTrue(cJSON_GetObjectItem(j, "paired"))) {
     cloud.state = PK_CLOUD_PAIRED, cloud.code[0] = 0;
@@ -355,7 +374,7 @@ static void do_update(void) {
   pk_sha256_init(&d.sha);
   if (!pk_port_ota_begin(d.size, version, &d.why)) return update_failed(version, &d.why);
   int64_t length = -1;
-  int st = pk_port_http_get(url, 30000, take_piece, &d, &length, &d.why);
+  int st = pk_port_http_get(url, NULL, 30000, take_piece, &d, &length, &d.why);
   if (st != 200 || d.got != d.size) {
     pk_port_ota_abort();
     if (st > 0 && st != 200) pk_note(&d.why, TX_UPDATE_GITHUB, PK_NUM(st), version);
@@ -375,6 +394,88 @@ static void do_update(void) {
   pk_port_cloud_unlock();
   pk_port_sleep_ms(1500);  // the screen shows "Restarting" first
   pk_port_restart();
+}
+
+// ---------------------------------------------------------------- plugins from the dashboard
+
+static void job_is(int state, const pk_note_t *why) {
+  pk_port_cloud_lock();
+  cloud.job = state, cloud.job_why = why ? *why : (pk_note_t){0}, cloud.job_n++;
+  pk_port_cloud_unlock();
+}
+
+typedef struct {
+  pk_sha256_t sha;
+  size_t got;
+  pk_note_t why;
+} fetch_t;
+
+static bool take_package(const uint8_t *data, size_t len, void *arg) {
+  fetch_t *f = arg;
+  pk_sha256_update(&f->sha, data, len), f->got += len;
+  return pk_plugins_put(data, len, &f->why);
+}
+
+static bool fetch_plugin(pk_note_t *why) {
+  static fetch_t f;
+  char path[96], url[200], bearer[sizeof token], sha[65];
+  memset(&f, 0, sizeof f);
+  if (!pk_plugins_put_begin(job.plugin, job.size, why)) return false;
+  snprintf(path, sizeof path, "/api/device/plugins/%s", job.id);
+  if (!pk_cloud_link(url, sizeof url, path, bearer, sizeof bearer)) return pk_note_plain(why, TX_TALK_UNLINKED_HELP), false;
+  pk_sha256_init(&f.sha);
+  int64_t length = -1;
+  int st = pk_port_http_get(url, bearer, 30000, take_package, &f, &length, &f.why);
+  memset(bearer, 0, sizeof bearer);
+  pk_sha256_hex(&f.sha, sha);
+  *why = f.why;
+  if (st > 0 && st != 200) return pk_note(why, TX_CLOUD_ERROR, PK_NUM(st)), false;
+  if (st < 0 || why->id) return false;
+  if (f.got != job.size)
+    return pk_note(why, TX_UPDATE_STOPPED, PK_NUM((int)(f.got / 1024)), PK_NUM((int)(job.size / 1024))), false;
+  if (strcmp(sha, job.sha)) return pk_note_plain(why, TX_PLUGIN_DAMAGED), false;
+  return pk_plugins_put_end(job.allowed, why);
+}
+
+static void do_job(void) {
+  pk_note_t why = {0};
+  printf("UI plugin: %s %s\n", job.remove ? "removing" : "installing", job.plugin);
+  if (!job.remove) job_is(PK_JOB_INSTALLING, NULL);
+  bool ok = job.remove ? pk_plugins_drop(job.plugin) : fetch_plugin(&why);
+  if (!ok && !why.id) pk_note_plain(&why, TX_PLUGIN_NOT_WRITTEN);
+  char words[160];
+  if (!ok) printf("UI plugin: %s failed: %s\n", job.plugin, pk_note_words_in(PK_LANG_EN, &why, words, sizeof words));
+  memcpy(job_done.id, job.id, sizeof job_done.id), job_done.ok = ok, job_done.why = why;
+  job.id[0] = 0;
+  job_is(!ok ? PK_JOB_FAILED : job.remove ? PK_JOB_REMOVED : PK_JOB_INSTALLED, &why);
+}
+
+// Tells the service which plugins there are, and how the last one asked for went. False when it has to be tried again.
+static bool tell_plugins(void) {
+  static char *list;  // the last one read, until it was told
+  char *newer = pk_plugins_text(&plugins_told);
+  if (newer) pk_port_big_free(list), list = newer;
+  if (!list) return true;
+  static bool again;  // `list` was not told yet
+  again |= newer != NULL;
+  if (!again && !job_done.id[0]) return true;
+  size_t room = strlen(list) + 512, n;
+  char *body = pk_port_big(room), out[128], words[160], why_[200];
+  if (!body) return true;
+  n = (size_t)snprintf(body, room, "{%s", list);
+  if (job_done.id[0]) {
+    pk_note_words(&job_done.why, words, sizeof words), pk_json_put(why_, sizeof why_, words);
+    n += (size_t)snprintf(body + n, room - n, ",\"done\":{\"id\":\"%s\",\"ok\":%s%s%s%s}", job_done.id, job_done.ok ? "true" : "false",
+                          job_done.ok ? "" : ",\"why\":\"", job_done.ok ? "" : why_, job_done.ok ? "" : "\"");
+  }
+  snprintf(body + n, room - n, "}");
+  pk_note_t why = {0};
+  int st = post("/api/device/plugins", body, 15000, out, sizeof out, &why);
+  pk_port_big_free(body);
+  // An older service does not know this address, and asks for nothing.
+  if (st != 200 && st != 404 && st != 400) return false;
+  again = false, job_done.id[0] = 0;
+  return true;
 }
 
 // ---------------------------------------------------------------- the service's address
@@ -451,6 +552,7 @@ static void change_server(void) {
   memcpy(cloud.rolled_back, rolled, sizeof rolled);
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
   inbox_n = 0, ndone = 0, install = false;
+  job.id[0] = job_done.id[0] = 0, plugins_told = 0;
   found_id[0] = report_failed[0] = update_url[0] = 0;
   pk_port_cloud_unlock();
 }
@@ -470,7 +572,14 @@ uint32_t pk_cloud_step(void) {
     set(PK_CLOUD_FAILED, &why);
     return RETRY_MS;
   }
+  if (cloud.state == PK_CLOUD_PAIRED) (void)tell_plugins();  // when it fails, the status below says why on the screen
   uint32_t next = send_status();
+  if (cloud.state != PK_CLOUD_PAIRED) plugins_told = 0;  // the next account hears it all
+  if (job.id[0] && !install) {
+    if (!strcmp(job.id, job_done.id)) return 2000;  // done, and the service did not hear it yet
+    do_job();
+    return 0;
+  }
   if (install) {
     do_update();  // returns only when it failed
     return 0;     // tell the service at once

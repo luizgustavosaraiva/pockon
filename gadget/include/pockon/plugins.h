@@ -79,7 +79,16 @@ void pk_plugins_room(size_t *free, size_t *largest, size_t *total);
 // version before, which leaves once this one is whole; when both do not fit, that one leaves first. end checks all of it.
 bool pk_plugins_put_begin(const char *id, size_t size, pk_note_t *why);
 bool pk_plugins_put(const uint8_t *data, size_t len, pk_note_t *why);
-bool pk_plugins_put_end(pk_note_t *why);
+// `allowed`: the person already accepted what it asks for, in the dashboard. That counts only for a signed one.
+bool pk_plugins_put_end(bool allowed, pk_note_t *why);
+// The same as pk_plugins_remove, from the link's task.
+bool pk_plugins_drop(const char *id);
+
+// What there is, for the dashboard: the inside of a JSON object, in the big memory (the caller frees it), or NULL when there
+// is nothing newer than `rev`, which is then brought up to date. Called by the link's task.
+char *pk_plugins_text(uint32_t *rev);
+// `text` as it goes between quotes in JSON, whole characters only. Returns how much it wrote.
+size_t pk_json_put(char *out, size_t room, const char *text);
 
 // Something its platform sent. A closed plugin is loaded for it. False when it may not receive.
 bool pk_plugins_message(int i, const char *data, size_t len);

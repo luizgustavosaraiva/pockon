@@ -201,13 +201,20 @@ static size_t give(char *data, size_t size, size_t n, void *arg) {
   return size * n;
 }
 
-int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
+int pk_port_http_get(const char *url, const char *bearer, int timeout_ms, pk_port_chunk_fn chunk, void *arg, int64_t *length,
                      pk_note_t *why) {
   CURL *c = curl_easy_init();
   if (!c) return pk_note_plain(why, TX_UPDATE_NO_MEMORY), -1;
   get_t g = {chunk, arg, false};
   curl_easy_setopt(c, CURLOPT_URL, url);
-  curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+  struct curl_slist *head = NULL;
+  if (bearer) {
+    char auth[80];
+    snprintf(auth, sizeof auth, "Authorization: Bearer %s", bearer);
+    head = curl_slist_append(NULL, auth);
+    curl_easy_setopt(c, CURLOPT_HTTPHEADER, head);
+  }
+  curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, bearer ? 0L : 1L);
   curl_easy_setopt(c, CURLOPT_MAXREDIRS, 5L);
   curl_easy_setopt(c, CURLOPT_FAILONERROR, 0L);
   curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)timeout_ms * 10);
@@ -220,6 +227,7 @@ int pk_port_http_get(const char *url, int timeout_ms, pk_port_chunk_fn chunk, vo
   curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
   curl_easy_getinfo(c, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &len);
   curl_easy_cleanup(c);
+  curl_slist_free_all(head);
   if (length) *length = len;
   if (g.stopped) return (int)status;
   if (e != CURLE_OK) {

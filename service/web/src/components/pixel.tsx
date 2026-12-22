@@ -71,6 +71,16 @@ export function PixelIcon({ name, dot = 3, className, label }: { name: string; d
   );
 }
 
+// A plugin's own icon, as its package has it: 16 rows of 16 letters in one line.
+export function PixelArt({ art, dot = 2, className }: { art: string; dot?: number; className?: string }) {
+  const rows = Array.from({ length: 16 }, (_, r) => art.slice(r * 16, r * 16 + 16));
+  return (
+    <svg aria-hidden className={className} width={16 * dot} height={16 * dot} viewBox={`0 0 ${16 * dot} ${16 * dot}`} shapeRendering="crispEdges">
+      {dots(rows, undefined, dot)}
+    </svg>
+  );
+}
+
 export function Logo({ dot = 4, className }: { dot?: number; className?: string }) {
   const rows = pixel.logo as string[];
   const w = rows[0]!.length, h = rows.length;

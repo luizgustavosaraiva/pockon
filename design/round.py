@@ -431,7 +431,7 @@ def scr_plugins_none():
     title_bar(s, "PLUGINS")
     art(s, "plugin", p(90), D(6), C["yellow"])
     mid(s, "Nenhum plugin", p(178), 22, C["paper"], 650)
-    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "cabo USB."]):
+    for i, line in enumerate(["Um plugin dá novas funções", "ao Pockon. Instale um pelo", "painel."]):
         mid(s, line, p(208) + i * p(22), 16, C["silver"])
     return s
 
