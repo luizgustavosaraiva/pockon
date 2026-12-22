@@ -5,7 +5,7 @@
 What the core offers to a plugin's code, and the rules that code follows. The whole API is one commented header,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); this page is the map.
 
-Version 0.4. Until version 1 it may change without notice, and a plugin made for another major version is refused.
+Version 0.5. Until version 1 it may change without notice, and a plugin made for another major version is refused.
 
 ## The shape of a plugin
 
@@ -17,7 +17,7 @@ PK_PLUGIN(init, on_event)
 
 | Event | When |
 |---|---|
-| `PK_EV_START`, `PK_EV_STOP` | It was loaded; it is about to leave, or the gadget turns off: the last chance to save |
+| `PK_EV_START`, `PK_EV_STOP` | It was loaded, because the person opened it or something came for it; it is about to leave: the last chance to save |
 | `PK_EV_OPEN`, `PK_EV_CLOSE` | One of its screens came up, or left. 0 is the one the apps open |
 | `PK_EV_DRAW` | Draw a screen, whole, on black. It may come several times for one picture, so it changes nothing |
 | `PK_EV_ACTION` | The person used a button or an area, by touch or with the gadget's buttons |
@@ -25,6 +25,10 @@ PK_PLUGIN(init, on_event)
 | `PK_EV_TIMER` | A timer it asked for |
 | `PK_EV_LANGUAGE` | The gadget changed its language |
 | `PK_EV_ANSWER` | What the service answered to `ask`, or why it did not |
+| `PK_EV_MESSAGE` | Its platform sent something (`messages:receive`), also with the plugin closed |
+
+Two of its screens are opened by the core, when the person allowed it: `PK_SCREEN_HOME` in the place of Home, and
+`PK_SCREEN_SETTINGS` from its row in Settings. It draws them as any other.
 
 ## What it can do
 
@@ -39,6 +43,9 @@ PK_PLUGIN(init, on_event)
 | Remembering | `get`, `set`: up to 480 bytes, kept by name |
 | Its texts and files | `t`, `language`, `asset` (read in the flash, with no copy) |
 | Its other half on the service | `ask` ([below](#talking-to-the-service)) |
+| The motion sensor | `motion`: gravity on the screen's axes (`motion:read`) |
+| Calling the person | `notice` (`notices:show`) |
+| Its permissions | `allowed` |
 | Other plugins | `provide`, `capability` |
 | Others | `random`, `log` (on the USB console) |
 
@@ -47,6 +54,8 @@ panel's pixels. The same package runs on every board with the same chip.
 
 From the C library a plugin may call only what is in
 [`plugin_lent.h`](../gadget/include/pockon/plugin_lent.h).
+
+Without the [permission](plugin-package.md#permissions), a function that needs one returns false and says so on the console.
 
 ## Talking to the service
 
@@ -59,8 +68,8 @@ person's language and ready to show.
 - It uses the voice's connection and task, so it takes no internal RAM of its own; a person who talks goes first.
 - The plugin never sees the gadget's token.
 
-On the service it is `POST /api/device/plugin/<id>` with the gadget's token. For now only the plugins in this repository
-have another half there ([`devices.ts`](../service/server/src/devices.ts)).
+It takes `messages:send`. **The service does not answer it yet:** the channel is the next step
+([Where we are](status.md)), and until then `ask` ends with a message that says so.
 
 ## Rules for plugin code
 

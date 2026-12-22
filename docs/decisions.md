@@ -72,6 +72,10 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 63 | Installing from the dashboard | A file or one from a library of known packages, by Wi-Fi. A platform may have its own button that leads there. | 2026-12-22 |
 | 64 | Memory within sight | Settings › Memory shows what is in use and free, and what each plugin takes. One that does not fit is refused, with how much is missing. | 2026-12-22 |
 | 65 | agentes.chat: one small pull request | It sends the conversation's events outside and takes the decisions back, after a permission screen, in the place of the Charm's five pull requests. The plugin does what the Charm does. Makes 24 more precise. | 2026-12-22 |
+| 66 | Permissions by area and action | As in AWS or Cloudflare: `motion:read`, `home:replace`, `settings:add`. One list, read by the core and the tool. The gadget itself asks, before the first run and again when a new version wants more. Makes 60 more precise. See [Permissions](plugin-package.md#permissions). | 2026-12-22 |
+| 67 | The free memory is the only limit | No fixed number of plugins: one may take the whole area. The room is checked when installing, and a refusal says how much is missing. | 2026-12-22 |
+| 68 | Signed packages | ECDSA P-256, checked on the gadget with the project's public key. One without a signature runs only after a red warning, so one's own plugins need no key. See [Signature](plugin-package.md#signature). | 2026-12-22 |
+| 69 | A plugin is in the memory only while in use | The package stays in the flash, and its texts, images and sounds are read there. The code goes to the external RAM when the plugin opens and leaves when it closes; the one used as Home and those with `background:run` stay. | 2026-12-22 |
 
 ## Later
 

@@ -89,6 +89,10 @@ void pk_port_stream_close(void);
 const uint8_t *pk_port_plugin_area(size_t *size);
 bool pk_port_plugin_erase(size_t offset, size_t len);  // whole 4 KB sectors
 
+bool pk_port_plugin_write(size_t offset, const void *data, size_t len);  // where it was erased
+// ECDSA P-256: `rs` signs the SHA-256 `hash` for the public key `xy`.
+bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]);
+
 // The chip packages are made for here (PK_CHIP_*). load puts the code where it can run and gives its way in, or NULL
 // with `why`; it runs inside pk_port_plugin_run.
 uint16_t pk_port_plugin_chip(void);
@@ -106,3 +110,12 @@ size_t pk_port_blob_get(const char *key, void *out, size_t len);
 void pk_port_blob_set(const char *key, const void *data, size_t len);
 
 uint32_t pk_port_random(void);
+
+// The motion sensor, as pk_motion_t (pockon/plugin.h) says: false when the board has none. It rests by itself when nobody
+// reads it for a while.
+bool pk_port_motion(int16_t xyz[3]);
+
+// ---- memory (Settings > Memory)
+
+typedef struct { size_t free, total; } pk_memory_t;
+void pk_port_memory(pk_memory_t *internal, pk_memory_t *big);

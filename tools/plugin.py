@@ -3,6 +3,8 @@
 
   tools/plugin.py build plugins/dice                  -> plugins/dice/build/dice.pockon, for the ESP32-S3
   tools/plugin.py build plugins/dice --chip host      -> the same for the simulator (dice-host.pockon)
+  tools/plugin.py sign x.pockon --key k.pem           signs it, for who has the key (docs/plugin-package.md)
+  tools/plugin.py show x.pockon                       what it is, what it asks for, and whether it is signed
   tools/plugin.py list    -p /dev/ttyACM0             what is installed
   tools/plugin.py install -p /dev/ttyACM0 x.pockon    installs it, or updates it; the gadget restarts
   tools/plugin.py install -s <state folder> x.pockon  the same on the simulator's gadget (start it again after)
@@ -11,14 +13,15 @@ A plugin's folder: manifest.json, the code (main.c and any other .c), translatio
 (16 rows of 16 letters, as in design/icons.py) and assets/, when it has any. Building for the gadget needs ESP-IDF's
 compiler and installing its esptool: run `. $IDF_PATH/export.sh` first. The package's layout is in
 gadget/include/pockon/package.h."""
-import argparse, json, re, struct, subprocess, sys, tempfile, zlib
+import argparse, hashlib, json, re, struct, subprocess, sys, tempfile, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INCLUDE = ROOT / "gadget/include"
-MAGIC, FORMAT, STEP = 0x4E4F4B50, 1, 0x10000
-HEAD, PART = "<IHHIIHHHH24s16s32s", "<I28sIII"  # pk_package_t, pk_part_t
-CODE, TEXT, ICON, ASSET = 1, 2, 3, 4
+MAGIC, FORMAT, STEP = 0x4E4F4B50, 2, 4096
+HEAD, PART = "<IHHIIHHHH24s16s32s28sI", "<I28sIII"  # pk_package_t, pk_part_t
+SIGN, SIGN_MAGIC = "<II8s64s", 0x47534B50  # pk_signature_t
+CODE, TEXT, ICON, ASSET, PERMISSION = 1, 2, 3, 4, 5
 CHIPS = {"esp32s3": 9, "host": 0xFFFF}
 AREA, AREA_SIZE = 0x820000, 0x6E0000  # "storage" in bench/ui/partitions.csv
 LANGUAGES = ["en", "pt-BR"]
@@ -30,6 +33,11 @@ class Refused(Exception):
 
 def constant(name):
     return int(re.search(rf"#define {name} (\d+)", (INCLUDE / "pockon/plugin.h").read_text()).group(1))
+
+
+def permissions():
+    """The names a manifest may list, as the core knows them (pockon/permissions.h)."""
+    return re.findall(r'^PK_PERMISSION\(\w+, "([^"]+)"', (INCLUDE / "pockon/permissions.h").read_text(), re.M)
 
 
 # ---------------------------------------------------------------- building
@@ -78,7 +86,7 @@ def texts(folder):
 
 def read_manifest(folder):
     m = json.loads((folder / "manifest.json").read_text())
-    extra = m.keys() - {"$schema", "id", "version", "ram_kb"}
+    extra = m.keys() - {"$schema", "id", "version", "ram_kb", "author", "source", "license", "permissions"}
     if extra:
         raise Refused(f"manifest.json: \"{sorted(extra)[0]}\" is unknown")
     if not re.fullmatch(r"[a-z][a-z0-9-]{1,22}", str(m.get("id"))):
@@ -87,6 +95,14 @@ def read_manifest(folder):
         raise Refused("manifest.json: \"version\" is like 1.0.0")
     if type(m.get("ram_kb", 0)) is not int or not 0 <= m.get("ram_kb", 0) <= 2048:
         raise Refused("manifest.json: \"ram_kb\" goes from 0 to 2048")
+    if not isinstance(m.get("author"), str) or not 0 < len(m["author"].encode()) <= 27:
+        raise Refused("manifest.json: \"author\" is who made it, up to 27 letters")
+    asked = m.get("permissions", [])
+    if not isinstance(asked, list) or len(set(map(str, asked))) != len(asked):
+        raise Refused("manifest.json: \"permissions\" is a list, each one once")
+    for one in asked:
+        if one not in permissions():
+            raise Refused(f"manifest.json: there is no permission \"{one}\". There are {', '.join(permissions())}")
     return m
 
 
@@ -108,13 +124,70 @@ def pack(m, chip, parts):
         data += b"\0" * (-len(data) % 16)
         body, at = body + data, at + len(data)
     head = [MAGIC, FORMAT, len(parts), at, 0, constant("PK_API_MAJOR"), constant("PK_API_MINOR"), CHIPS[chip],
-            m.get("ram_kb", 0), m["id"].encode(), m["version"].encode(), m["name"].encode()[:31].decode(errors="ignore").encode()]
+            m.get("ram_kb", 0), m["id"].encode(), m["version"].encode(), m["name"].encode()[:31].decode(errors="ignore").encode(),
+            m["author"].encode(), 0]
     head[4] = zlib.crc32(struct.pack(HEAD, *head) + table)
     whole = struct.pack(HEAD, *head) + table
-    return whole + b"\0" * (first - len(whole)) + body
+    whole += b"\0" * (first - len(whole)) + body
+    if any(whole.startswith(struct.pack("<I", MAGIC), p) for p in range(STEP, len(whole), STEP)):
+        raise Refused("a file in assets/ looks like a package just where the gadget looks for one: change it a little")
+    return whole
 
 
-def build(folder, chip, out=None):
+def sign(data, key):
+    """The package with its signature (pk_signature_t) by the P-256 key of the PEM file, made with openssl."""
+    head = list(struct.unpack_from(HEAD, data))
+    data = data[:head[3]]
+    head[4], head[13] = 0, struct.calcsize(SIGN)
+    table = data[struct.calcsize(HEAD):struct.calcsize(HEAD) + head[2] * struct.calcsize(PART)]
+    head[4] = zlib.crc32(struct.pack(HEAD, *head) + table)
+    data = struct.pack(HEAD, *head) + data[struct.calcsize(HEAD):]
+    run = lambda *a, **k: subprocess.run(["openssl", *a], check=True, capture_output=True, **k).stdout
+    public = run("ec", "-in", key, "-pubout", "-outform", "DER")[-64:]
+    der = run("dgst", "-sha256", "-sign", key, input=data)
+    at, rs = 2 if der[1] < 0x80 else 3, b""  # SEQUENCE { INTEGER r, INTEGER s }
+    for _ in range(2):
+        n = der[at + 1]
+        rs += int.from_bytes(der[at + 2:at + 2 + n], "big").to_bytes(32, "big")
+        at += 2 + n
+    return data + struct.pack(SIGN, SIGN_MAGIC, 0, public[:8], rs)
+
+
+def project_key():
+    words = (INCLUDE / "pockon/signing_key.h").read_text()
+    return bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", words))
+
+
+def signed(data, xy=None):
+    """Whether the project's key (or `xy`) signed these bytes."""
+    head, xy = struct.unpack_from(HEAD, data), xy or project_key()
+    if head[13] != struct.calcsize(SIGN) or len(data) != head[3] + head[13]:
+        return False
+    magic, _, key, rs = struct.unpack_from(SIGN, data, head[3])
+    if magic != SIGN_MAGIC or key != xy[:8]:
+        return False
+    der = b""
+    for n in rs[:32], rs[32:]:
+        n = n.lstrip(b"\0")
+        n = b"\0" + n if not n or n[0] & 0x80 else n
+        der += b"\x02" + bytes([len(n)]) + n
+    public = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d03010703420004") + xy
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "key").write_bytes(public), (Path(tmp) / "sig").write_bytes(b"\x30" + bytes([len(der)]) + der)
+        r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", f"{tmp}/key", "-keyform", "DER", "-signature", f"{tmp}/sig"],
+                           input=data[:head[3]], capture_output=True)
+    return r.returncode == 0
+
+
+def show(data):
+    head = struct.unpack_from(HEAD, data)
+    parts = [struct.unpack_from(PART, data, struct.calcsize(HEAD) + i * struct.calcsize(PART)) for i in range(head[2])]
+    words = lambda b: b.split(b"\0")[0].decode(errors="replace")
+    print(f"{words(head[9])} {words(head[10])}, by {words(head[12])}, {len(data)} bytes, " + ("signed" if signed(data) else "not signed by the project"))
+    print("asks for: " + (", ".join(words(p[1]) for p in parts if p[0] == PERMISSION) or "nothing"))
+
+
+def build(folder, chip, out=None, key=None):
     folder = Path(folder)
     m, words = read_manifest(folder), texts(folder)
     m["name"] = words["en"]["name"]
@@ -124,11 +197,14 @@ def build(folder, chip, out=None):
         parts = [(CODE, "", code.read_bytes())]
     parts += [(TEXT, lang, b"".join(f"{k}\0{v}\0".encode() for k, v in t.items())) for lang, t in words.items()]
     parts.append((ICON, "", icon(folder)))
+    parts += [(PERMISSION, one, b"") for one in m.get("permissions", [])]
     assets = folder / "assets"
     parts += [(ASSET, f.relative_to(assets).as_posix(), f.read_bytes()) for f in sorted(assets.rglob("*")) if f.is_file()]
     if len(parts) > 64:
         raise Refused("it has more than 60 assets")
     data = pack(m, chip, parts)
+    if key:
+        data = sign(data, key)
     out = Path(out) if out else folder / "build" / (m["id"] + ("" if chip == "esp32s3" else f"-{chip}") + ".pockon")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
@@ -143,9 +219,9 @@ def read_head(data):
     if len(data) < struct.calcsize(HEAD):
         return None
     h = struct.unpack(HEAD, data[:struct.calcsize(HEAD)])
-    if h[0] != MAGIC or h[1] != FORMAT or h[3] > AREA_SIZE:
+    if h[0] != MAGIC or h[1] != FORMAT or h[3] + h[13] > AREA_SIZE:
         return None
-    return h[9].split(b"\0")[0].decode(errors="replace"), h[10].split(b"\0")[0].decode(errors="replace"), h[3]
+    return h[9].split(b"\0")[0].decode(errors="replace"), h[10].split(b"\0")[0].decode(errors="replace"), h[3] + h[13]
 
 
 def installed(area):
@@ -163,14 +239,13 @@ def installed(area):
 
 def place(have, size):
     """The first free room for `size` bytes among the installed ones."""
-    at = 0
-    for start, _, _, length in have:
+    at, most = 0, 0
+    for start, _, _, length in [*have, (AREA_SIZE, "", "", 0)]:
         if start - at >= size:
             return at
-        at = start + -(-length // STEP) * STEP
-    if AREA_SIZE - at < size:
-        raise Refused("there is no room: remove another plugin first")
-    return at
+        most, at = max(most, start - at), start + -(-length // STEP) * STEP
+    raise Refused(f"there is no room: it takes {-(-size // 1024)} KB and {most // 1024} KB are free in one piece. "
+                  "Remove another plugin first")
 
 
 def install(area, data):
@@ -181,9 +256,14 @@ def install(area, data):
         raise Refused("it was built for another chip (--chip)")
     have = installed(area)
     before = [h for h in have if h[1] == head[0]]
-    if not before and len(have) >= 8:
-        raise Refused("there are 8 plugins already: remove one first")
-    at = place(have, len(data))
+    try:
+        at = place(have, len(data))
+    except Refused:  # only without the version before: it leaves first
+        at = place([h for h in have if h not in before], len(data))
+        for h in before:
+            area.erase(h[0])
+        print(f"{head[0]}: the version before left first, there is no room for both")
+        before = []
     # The head goes last: a package that did not arrive whole is not there. Then the version before leaves.
     if len(data) > 4096:
         area.write(at + 4096, data[4096:])
@@ -256,6 +336,12 @@ def main():
     b.add_argument("folder")
     b.add_argument("--chip", choices=CHIPS, default="esp32s3")
     b.add_argument("-o", "--out")
+    b.add_argument("--key", help="signs it with this key (PEM)")
+    for name in "sign", "show":
+        s = sub.add_parser(name)
+        s.add_argument("package")
+        if name == "sign":
+            s.add_argument("--key", required=True)
     for name in "list", "install":
         s = sub.add_parser(name)
         where = s.add_mutually_exclusive_group(required=True)
@@ -266,7 +352,16 @@ def main():
     a = p.parse_args()
     try:
         if a.what == "build":
-            build(a.folder, a.chip, a.out)
+            build(a.folder, a.chip, a.out, a.key)
+            return
+        if a.what in ("sign", "show"):
+            data = Path(a.package).read_bytes()
+            if not read_head(data):
+                raise Refused("it is not a .pockon package")
+            if a.what == "sign":
+                data = sign(data, a.key)
+                Path(a.package).write_bytes(data)
+            show(data)
             return
         data = Path(a.package).read_bytes() if a.what == "install" else None
         area = Gadget(a.port) if a.port else Folder(a.state)

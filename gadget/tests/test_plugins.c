@@ -34,11 +34,17 @@ static void clean(void) {
   crashed[0] = 0, restarted = hangs = trial = false, event_us = 0, clock_us = 1000000;
 }
 // A restart: the runtime forgets, the flash and the settings stay.
-static void start(void) {
+static bool noticed(const char *from, const char *title, const char *text);
+static void boot(void) {
   memset(got, 0, sizeof got), in_event = NULL, restarted = false;
   static const pk_api_t none;
-  pk_plugins_start(&none);
+  pk_plugins_start(&none, noticed);
 }
+// The person allows each one that asks and opens it.
+static void allow(void) {
+  for (int i = 0; i < pk_plugins_count(); i++) pk_plugins_answer(i, true), pk_plugins_open(i);
+}
+static void start(void) { boot(), allow(); }
 static pk_package_t *put(size_t at, const char *id, const char *code) {
   t_part_t parts[] = PARTS(code);
   pk_package_t *h = t_put(at, id, "Plain", parts, 4);
@@ -93,7 +99,7 @@ static void refused(void) {
     if (k == 3) h->entries = 65;
     if (k == 4) memset(h->id, 'a', sizeof h->id);
     if (k == 5) memset(p[1].name, 'a', sizeof p->name);
-    if (k == 6) h->format = 2;
+    if (k == 6) h->format = 1;
     if (k != 3) t_seal(h);
     start();
     CHECK(pk_plugins_count() == 0);
@@ -150,7 +156,7 @@ static void values(void) {
   start();
   CHECK(info(0).state == PK_PLUGIN_OFF && !got[PK_EV_START]);
   pk_plugins_turn(0, true);
-  CHECK(info(0).state == PK_PLUGIN_ON && got[PK_EV_START] == 1);
+  CHECK(info(0).state == PK_PLUGIN_ON && !got[PK_EV_START] && pk_plugins_open(0) && got[PK_EV_START] == 1);
   in_event = kept, pk_plugins_send(0, (pk_event_t){.kind = PK_EV_OPEN});
 }
 
@@ -197,12 +203,204 @@ static void offers(void) {
   in_event = look, pk_plugins_send(1, (pk_event_t){.kind = PK_EV_OPEN, .id = 0});
 }
 
+// Puts one that wants `can` (up to 3 names), signed or not.
+static pk_package_t *wants(size_t at, const char *id, const char *version, bool sign, const char *a, const char *b, const char *c) {
+  t_part_t parts[8] = PARTS("note");
+  int n = 4;
+  if (a) parts[n++] = (t_part_t){PK_PART_PERMISSION, a, "", 0};
+  if (b) parts[n++] = (t_part_t){PK_PART_PERMISSION, b, "", 0};
+  if (c) parts[n++] = (t_part_t){PK_PART_PERMISSION, c, "", 0};
+  pk_package_t *h = t_put(at, id, "Plain", parts, n);
+  snprintf(h->version, sizeof h->version, "%s", version);
+  if (sign) t_sign(h);
+  else t_seal(h);
+  return h;
+}
+
+static void asks(void) {
+  // New: it does nothing until the person answers, and asks once each start.
+  clean();
+  wants(0, "x", "1.0.0", true, "motion:read", "notices:show", NULL);
+  boot();
+  CHECK(info(0).state == PK_PLUGIN_ASKS && info(0).is_signed && info(0).can == (1u << PK_CAN_MOTION_READ | 1u << PK_CAN_NOTICES_SHOW));
+  CHECK(!strcmp(info(0).author, "Test") && !pk_plugins_open(0) && !got[PK_EV_START]);
+  CHECK(pk_plugins_asks() == 0 && pk_plugins_asks() == -1);
+  pk_plugins_turn(0, true);
+  CHECK(info(0).state != PK_PLUGIN_ON);
+  boot();
+  CHECK(pk_plugins_asks() == 0);
+  // Allowed: on, and its code comes only when it is opened.
+  pk_plugins_answer(0, true);
+  CHECK(info(0).state == PK_PLUGIN_ON && !info(0).loaded && !got[PK_EV_START]);
+  CHECK(pk_plugins_open(0) && info(0).loaded && info(0).memory && got[PK_EV_START] == 1);
+  pk_plugins_close(0);
+  CHECK(info(0).state == PK_PLUGIN_ON && !info(0).loaded && got[PK_EV_STOP] == 1);
+  boot();
+  CHECK(info(0).state == PK_PLUGIN_ON && pk_plugins_asks() == -1);
+  // Its next version: the same or less goes on; more asks again; so does one that lost the signature.
+  const struct { bool sign; const char *a, *b, *c; pk_plugin_state_t then; } NEXT[] = {
+      {true, "motion:read", "notices:show", NULL, PK_PLUGIN_ON}, {true, "motion:read", NULL, NULL, PK_PLUGIN_ON},
+      {true, "motion:read", "notices:show", "messages:send", PK_PLUGIN_ASKS}, {false, "motion:read", NULL, NULL, PK_PLUGIN_ASKS}};
+  for (size_t i = 0; i < sizeof NEXT / sizeof NEXT[0]; i++) {
+    memset(area, 0xFF, sizeof area);
+    wants(0, "x", "1.1.0", NEXT[i].sign, NEXT[i].a, NEXT[i].b, NEXT[i].c);
+    boot();
+    CHECK(info(0).state == NEXT[i].then);
+  }
+  // Refused: it goes away.
+  pk_plugins_answer(0, false);
+  CHECK(pk_plugins_count() == 0);
+  boot();
+  CHECK(pk_plugins_count() == 0);
+  // One that wants something this core never heard of needs a newer one.
+  wants(0, "x", "1.0.0", true, "teleport:use", NULL, NULL);
+  boot();
+  CHECK(info(0).state == PK_PLUGIN_FAILED && info(0).why == TX_PLUGIN_NEW);
+  // Signed by nobody, by another key, or changed after it was signed.
+  for (int k = 0; k < 3; k++) {
+    clean();
+    pk_package_t *h = wants(0, "x", "1.0.0", k > 0, NULL, NULL, NULL);
+    pk_signature_t *g = (pk_signature_t *)((uint8_t *)h + h->size);
+    if (k == 1) g->key[0] ^= 1;
+    if (k == 2) area[h->size - 14] ^= 1;
+    boot();
+    CHECK(info(0).state == PK_PLUGIN_ASKS && !info(0).is_signed);
+  }
+}
+
+static char told[80];
+static bool noticed(const char *from, const char *title, const char *text) {
+  return snprintf(told, sizeof told, "%s|%s|%s", from, title, text), true;
+}
+static void with(const pk_event_t *ev) {
+  (void)ev;
+  pk_motion_t m;
+  CHECK(api->allowed("motion:read") && !api->allowed("messages:send") && !api->allowed("x"));
+  CHECK(api->motion(&m) && m.x == 120 && m.y == -70 && m.z == 990 && api->notice("Oi", NULL) && !strcmp(told, "Clima|Oi|"));
+  CHECK(!api->ask("a", 1) && !t_asked[0]);
+  no_motion = true;
+  CHECK(!api->motion(&m));
+  no_motion = false;
+}
+static void without(const pk_event_t *ev) {
+  (void)ev;
+  pk_motion_t m;
+  told[0] = 0;
+  CHECK(!api->motion(&m) && !api->notice("Oi", "x") && !told[0] && !api->allowed("motion:read"));
+}
+static void allowed(void) {
+  clean(), pk_set_language(PK_LANG_PT_BR);
+  wants(0, "x", "1.0.0", true, "motion:read", "notices:show", NULL), put(PK_PACKAGE_STEP, "y", "note");
+  start();
+  in_event = with, pk_plugins_send(0, (pk_event_t){.kind = PK_EV_OPEN});
+  in_event = without, pk_plugins_send(1, (pk_event_t){.kind = PK_EV_OPEN});
+}
+
+static void heard(const pk_event_t *ev) { CHECK(ev->kind == PK_EV_MESSAGE && ev->len == 2 && !memcmp(ev->data, "oi", 2)); }
+static void closed(void) {
+  clean();
+  wants(0, "back", "1.0.0", true, "background:run", NULL, NULL);
+  wants(PK_PACKAGE_STEP, "mail", "1.0.0", true, "messages:receive", NULL, NULL);
+  wants(2 * PK_PACKAGE_STEP, "face", "1.0.0", true, "home:replace", NULL, NULL);
+  start();
+  for (int i = 0; i < 3; i++) pk_plugins_close(i);
+  CHECK(info(0).loaded && !info(1).loaded && !info(2).loaded);
+  memset(got, 0, sizeof got);
+  // A message wakes the one that may receive, which leaves again.
+  CHECK(!pk_plugins_message(0, "oi", 2) && !got[PK_EV_MESSAGE] && !pk_plugins_message(9, "oi", 2));
+  CHECK(pk_plugins_message(1, "oi", 2) && got[PK_EV_MESSAGE] == 1 && got[PK_EV_START] == 1 && got[PK_EV_STOP] == 1 && !info(1).loaded);
+  CHECK(pk_plugins_open(1));
+  in_event = heard;
+  CHECK(pk_plugins_message(1, "oi", 2) && info(1).loaded);
+  // In the place of Home: only one that may, and it is remembered.
+  pk_plugins_home_set(1);
+  CHECK(pk_plugins_home() == -1);
+  pk_plugins_home_set(2);
+  boot();
+  CHECK(pk_plugins_home() == 2);
+  pk_plugins_turn(2, false);
+  CHECK(pk_plugins_home() == -1);
+  pk_plugins_turn(2, true), pk_plugins_home_set(-1);
+  CHECK(pk_plugins_home() == -1);
+}
+
+// A package made somewhere else, that then comes in pieces of 1000 bytes.
+static uint8_t box[sizeof area];
+static size_t boxed(const char *id, const char *version, size_t asset) {
+  static uint8_t was[sizeof area], big[sizeof area];
+  memcpy(was, area, sizeof area);
+  t_part_t parts[] = {{PK_PART_CODE, "", "note", 4}, {PK_PART_ASSET, "big", big, asset}};
+  pk_package_t *h = t_put(0, id, id, parts, 2);
+  snprintf(h->version, sizeof h->version, "%s", version), t_sign(h);
+  size_t n = h->size + h->tail;
+  memcpy(box, area, n), memcpy(area, was, sizeof area);
+  return n;
+}
+static bool arrives(const char *id, size_t n, pk_note_t *why) {
+  *why = (pk_note_t){0};
+  if (!pk_plugins_put_begin(id, n, why)) return false;
+  for (size_t at = 0; at < n; at += 1000)
+    if (!pk_plugins_put(box + at, n - at < 1000 ? n - at : 1000, why)) return false;
+  return pk_plugins_put_end(why);
+}
+static void meanwhile(void) { pk_plugins_tick(); }
+static void installing(void) {
+  pk_note_t why;
+  const size_t K = PK_PACKAGE_STEP;
+  clean(), boot(), t_sleep = meanwhile;
+  size_t free, most, total;
+  pk_plugins_room(&free, &most, &total);
+  CHECK(free == 40 * K && most == free && total == free);
+  // As many as fit: far over the eight there once were.
+  for (int i = 0; i < 20; i++) {
+    char id[8];
+    snprintf(id, sizeof id, "p%d", i);
+    CHECK(arrives(id, boxed(id, "1.0.0", 100), &why));
+    pk_plugins_tick();
+    CHECK(info(i).state == PK_PLUGIN_ASKS && info(i).is_signed && !strcmp(info(i).id, id));
+  }
+  pk_plugins_room(&free, &most, &total);
+  CHECK(pk_plugins_count() == 20 && free == 20 * K && most == free);
+  // One that does not fit says how much is missing, and touches nothing.
+  CHECK(!arrives("big", boxed("big", "1.0.0", 21 * K), &why) && why.id == TX_PLUGIN_NO_ROOM && atoi(why.values) >= 4);
+  CHECK(pk_plugins_count() == 20);
+  // The new version of one goes beside it, keeps its place, what it was allowed and what it kept.
+  allow();
+  in_event = keep, pk_plugins_send(3, (pk_event_t){.kind = PK_EV_OPEN});
+  later(1100);
+  CHECK(arrives("p3", boxed("p3", "1.1.0", 5 * K), &why));
+  pk_plugins_tick();
+  CHECK(pk_plugins_count() == 20 && !strcmp(info(3).version, "1.1.0") && info(3).state == PK_PLUGIN_ON && pk_plugins_open(3));
+  in_event = kept, pk_plugins_send(3, (pk_event_t){.kind = PK_EV_OPEN});
+  later(2000);
+  // Damaged on the way, or not what it said it was: nothing changes, and the room is free again.
+  size_t n = boxed("p4", "2.0.0", 2 * K);
+  box[n - 200] ^= 1;
+  CHECK(!arrives("p4", n, &why) && why.id == TX_PLUGIN_DAMAGED);
+  n = boxed("p4", "2.0.0", 2 * K);
+  CHECK(!arrives("p5", n, &why) && why.id == TX_PLUGIN_DAMAGED);
+  boxed("p4", "2.0.0", 2 * K);
+  CHECK(pk_plugins_put_begin("p4", n, &why) && pk_plugins_put(box, 5000, &why) && !pk_plugins_put_end(&why));  // cut
+  pk_plugins_tick();
+  CHECK(pk_plugins_count() == 20 && !strcmp(info(4).version, "1.0.0"));
+  boot();
+  CHECK(pk_plugins_count() == 20);
+  // The biggest fits only without the version before, which leaves first.
+  clean(), boot();
+  CHECK(arrives("one", boxed("one", "1.0.0", 38 * K), &why)), pk_plugins_tick(), allow();
+  CHECK(arrives("one", boxed("one", "2.0.0", 38 * K), &why)), pk_plugins_tick();
+  CHECK(pk_plugins_count() == 1 && !strcmp(info(0).version, "2.0.0") && info(0).state == PK_PLUGIN_ON);
+  boot();
+  CHECK(pk_plugins_count() == 1 && !strcmp(info(0).version, "2.0.0"));
+  t_sleep = NULL;
+}
+
 static void ask_service(const pk_event_t *ev) { (void)ev, CHECK(api->ask("oi", 2) && !api->ask("de novo", 7)); }
 static void good_answer(const pk_event_t *ev) { CHECK(ev->kind == PK_EV_ANSWER && !ev->id && ev->len == 3 && !strcmp(ev->data, "ola")); }
 static void bad_answer(const pk_event_t *ev) { CHECK(ev->id == 1 && !strcmp(ev->data, "sem rede")); }
 static void service(void) {
   clean();
-  put(0, "x", "note"), put(PK_PACKAGE_STEP, "y", "note");
+  put(0, "x", "note"), wants(PK_PACKAGE_STEP, "y", "1.0.0", false, "messages:send", NULL, NULL);
   start();
   in_event = ask_service, pk_plugins_send(1, (pk_event_t){.kind = PK_EV_OPEN});
   CHECK(!strcmp(t_asked, "y:oi"));
@@ -245,11 +443,11 @@ static void trouble(void) {
   // A firmware on trial loads none until it is kept.
   clean();
   put(0, "x", "note"), trial = true;
-  start();
+  boot();
   later(2000);
   CHECK(pk_plugins_count() == 1 && info(0).state != PK_PLUGIN_ON && !got[PK_EV_START]);
   trial = false;
-  later(2000);
+  later(2000), allow();
   CHECK(info(0).state == PK_PLUGIN_ON && got[PK_EV_START] == 1);
 }
 
@@ -262,7 +460,9 @@ static void removed(void) {
   pk_plugins_remove(1);
   CHECK(pk_plugins_count() == 2 && !strcmp(info(1).id, "z") && info(1).state == PK_PLUGIN_ON);
   CHECK(pk_plugins_send(1, (pk_event_t){.kind = PK_EV_DRAW}));
-  for (int i = 0; i < 32; i++) CHECK(!kv[i].key[0]);  // what it kept is gone
+  int left = 0;
+  for (int i = 0; i < 64; i++) left += kv[i].key[0] != 0;
+  CHECK(left == 2);  // what the other two were allowed; of this one, nothing
   start();
   CHECK(pk_plugins_count() == 2 && !strcmp(info(0).id, "x") && !strcmp(info(1).id, "z"));
   pk_plugins_stop();
@@ -273,7 +473,7 @@ static void removed(void) {
 
 int main(void) {
   t_code = CODE;
-  good(), refused(), values(), timers(), offers(), service(), trouble(), removed();
+  good(), refused(), values(), timers(), offers(), service(), trouble(), removed(), asks(), allowed(), closed(), installing();
   printf("test_plugins: %s\n", bad ? "FAILED" : "ok");
   return bad != 0;
 }

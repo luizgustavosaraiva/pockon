@@ -1,5 +1,6 @@
-// The plugins installed on the gadget: finds them in their part of the flash, loads the ones that are on, runs them
-// under watch and keeps what they remember (docs/plugins.md). Everything here is called by the task that draws.
+// The plugins installed on the gadget: finds them in their part of the flash, asks the person before one runs, loads it
+// while it is open, runs it under watch and keeps what it remembers (docs/plugins.md). Everything here is called by the
+// task that draws, but pk_plugins_put_*, which the link's task calls.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -8,9 +9,21 @@
 #include "pockon/text.h"
 #include "pockon/ui_assets.h"
 
-#define PK_PLUGINS_MAX 8
+// As many as fit in the flash: this is only how far a number of theirs goes.
+#define PK_PLUGINS_MAX 1024
 
-typedef enum { PK_PLUGIN_OFF, PK_PLUGIN_ON, PK_PLUGIN_FAILED } pk_plugin_state_t;
+// ASKS: new here, or it wants more than was allowed: it does nothing until the person answers. ON: with the apps; its
+// code is in the memory only while it is in use.
+typedef enum { PK_PLUGIN_OFF, PK_PLUGIN_ON, PK_PLUGIN_FAILED, PK_PLUGIN_ASKS } pk_plugin_state_t;
+
+typedef enum {
+#define PK_PERMISSION(id, name, icon, words) PK_CAN_##id,
+#include "pockon/permissions.h"
+#undef PK_PERMISSION
+  PK_CANS
+} pk_can_t;
+typedef struct { const char *name, *icon; pk_tx_t words; } pk_can_info_t;
+extern const pk_can_info_t pk_can_info[PK_CANS];
 
 typedef struct {
   const char *id, *version;
@@ -20,13 +33,19 @@ typedef struct {
   pk_tx_t why;       // FAILED: what happened and what to do
   bool slow;         // ON, and often over its time
   const pk_art_t *icon;  // 16 x 16
+  const char *author;
+  bool is_signed;    // by the project's key, and nothing changed since
+  uint32_t can;      // what it wants to use: a bit for each pk_can_t
+  bool loaded;       // its code is in the memory now
+  uint32_t memory;   // what it takes there
 } pk_plugin_info_t;
 
 // What a plugin asked for during an event, for the screens to do once it returned.
 typedef enum { PK_ASK_NOTHING, PK_ASK_PUSH, PK_ASK_POP } pk_plugin_ask_t;
 
-// Finds and loads. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest.
-void pk_plugins_start(const pk_api_t *screen);
+// Finds them. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest.
+// `notice` puts one on the screen (false: there is no room now).
+void pk_plugins_start(const pk_api_t *screen, bool (*notice)(const char *from, const char *title, const char *text));
 int pk_plugins_broke(void);  // the plugin that made the gadget restart, to show the person once; else -1
 void pk_plugins_stop(void);  // the port calls it before the gadget turns off: they save what they keep
 // Starts again those that pk_plugins_stop() stopped, when no restart followed it: the simulator turned off and on.
@@ -37,7 +56,35 @@ bool pk_plugins_get(int i, pk_plugin_info_t *out);
 void pk_plugins_turn(int i, bool on);
 void pk_plugins_remove(int i);  // the ones after it move one place back
 
-// Gives an event to a plugin that is on; the time is filled in. False when it is not on.
+// The person's answer to one that asks: it stays, or it goes away.
+void pk_plugins_answer(int i, bool allow);
+int pk_plugins_asks(void);   // one that asks and the person was not shown yet, once; or -1
+
+// The plugin in the place of Home, or -1 for the core's own.
+int pk_plugins_home(void);
+void pk_plugins_home_set(int i);
+
+int pk_plugins_find(const char *id);
+bool pk_plugins_can(int i, pk_can_t what);
+
+// Its code comes into the memory, or may leave it. A screen of it is about to show: open, which is false when it does not
+// load (its info says why). None shows any more: close; it stays while it may run closed.
+bool pk_plugins_open(int i);
+void pk_plugins_close(int i);
+
+// The flash for plugins: free, the biggest that fits, and all of it.
+void pk_plugins_room(size_t *free, size_t *largest, size_t *total);
+
+// Installing from the internet, in the link's task: a package of `size` bytes comes in pieces, in order. It goes beside the
+// version before, which leaves once this one is whole; when both do not fit, that one leaves first. end checks all of it.
+bool pk_plugins_put_begin(const char *id, size_t size, pk_note_t *why);
+bool pk_plugins_put(const uint8_t *data, size_t len, pk_note_t *why);
+bool pk_plugins_put_end(pk_note_t *why);
+
+// Something its platform sent. A closed plugin is loaded for it. False when it may not receive.
+bool pk_plugins_message(int i, const char *data, size_t len);
+
+// Gives an event to a plugin that is loaded; the time is filled in. False when it is not.
 bool pk_plugins_send(int i, pk_event_t ev);
 pk_plugin_ask_t pk_plugins_asked(int i, uint16_t *screen);  // once: the next call has nothing
 

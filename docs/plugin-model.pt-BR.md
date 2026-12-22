@@ -49,21 +49,12 @@ Declaradas no manifesto, mostradas antes de instalar ("quer usar o sensor de mov
 listadas depois em Ajustes › Plugins. Sem uma permissão, o plugin não recebe aquela função do core nem aquele dado do
 serviço. Uma versão nova que pede mais pergunta de novo à pessoa.
 
-Primeira lista, a fechar durante a construção:
-
-| Permissão | Deixa o plugin |
-|---|---|
-| `messages` | trocar mensagens com a plataforma dele, pelo serviço |
-| `voice` | receber o que a pessoa disse, e falar |
-| `notices` | mostrar avisos e perguntas enquanto está fechado |
-| `home` | ser usado como tela de Início |
-| `assistant` | responder quando a pessoa segura para falar |
-| `motion` | ler o acelerômetro e o giroscópio |
-| `background` | rodar enquanto está fechado |
+Cada permissão é uma área e uma ação, como `motion:read` ou `home:replace`. As que já funcionam e as planejadas estão em
+[Pacote do plugin](plugin-package.pt-BR.md#permissões).
 
 **O limite disso:** um plugin é código nativo, e o chip não tem uma parede entre ele e o firmware como um celular tem. As
-permissões seguram plugins honestos e enganos; um malicioso poderia contorná-las. Por isso os pacotes serão assinados e
-revisados, e os feitos pela própria pessoa rodam num modo desenvolvedor.
+permissões seguram plugins honestos e enganos; um malicioso poderia contorná-las. Por isso os pacotes são assinados
+depois de uma revisão, e um sem assinatura só roda depois que a pessoa aceita um alerta.
 
 ## Mensagens: quem traduz
 
@@ -102,8 +93,9 @@ armazenamento, e quanto cada plugin ocupa. O que não cabe é recusado, dizendo 
 | RAM externa (PSRAM, 8 MB) | os plugins que estão rodando |
 | Flash, 6,9 MB para plugins | os instalados |
 
-Para caber muitos instalados, o código de um plugin deve entrar na memória quando ele abre e sair quando fecha; só fica o
-que tem `background`. O de exemplo carrega em menos de 5 ms.
+Para caber muitos instalados, o código de um plugin entra na memória quando ele abre e sai quando fecha; só fica o que tem
+`background:run` ou foi escolhido como Início. Não há um número fixo de plugins: o limite é a memória livre, conferida ao
+instalar. O de exemplo carrega em menos de 5 ms.
 
 ## agentes.chat, o primeiro
 

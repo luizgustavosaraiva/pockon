@@ -7,43 +7,41 @@ Read this first when coming back to the project, and update it in the same commi
 ## Now
 
 - **Released:** firmware 0.3.2, for the square and the round board.
-- **Waiting to be merged**, in this order: #3 into #2, #2 into #1, #1 into `main`. They bring the voice, plugins loaded by
-  the firmware and a first connection to agentes.chat. Production then runs the migrations 0009 and 0010.
-- **Current work:** making the code follow the [plugin model](plugin-model.md), before writing the real agentes.chat plugin.
+- **Waiting for the owner to merge:** #1 into `main` (it already has #2). It brings the voice and plugins loaded by the
+  firmware; production then runs the migration 0009. #3 was closed: it put agentes.chat inside the service.
+- **Current work:** the plugin base, in one new pull request, following the [plugin model](plugin-model.md).
 
-## Where the code still differs from the model
+## The plugin base
 
-| Today | The model |
+| Part | State |
 |---|---|
-| The service has agentes.chat inside: `service/server/src/clients/`, two tables, sentences in `voice/words.ts` | Nothing of a platform in the service |
-| The dashboard has an agentes.chat card (`agentes-chat.tsx`) | One general Plugins screen |
-| `ask` reaches only plugins written into `devices.ts` | A channel that any installed plugin can use |
-| A plugin is one app; it cannot be Home nor answer hold to talk | `home` and `assistant` permissions |
-| No permissions in the manifest | Declared, shown and enforced |
-| Installed only by USB | From the dashboard, by Wi-Fi, with a library |
-| Every enabled plugin is in the memory from the start, at most 8 | Loaded when opened |
-| No memory screen | Settings › Memory |
-| No motion sensor offered to plugins | `motion` |
-
-The firmware itself has no code of a platform.
+| agentes.chat out of the service and the dashboard | done |
+| Package format 2: author, permissions, signature, no fixed number | done |
+| The gadget asks before a plugin runs, and enforces what was allowed | done |
+| In the memory only while it is open | done |
+| Use as Home, a row in Settings, notices | done; tried only on the computer, no real plugin uses them yet |
+| Settings › Memory | done |
+| Motion sensor, and the Level plugin as the proof | done; the direction of the bubble waits for someone to tilt both boards |
+| Installing by Wi-Fi, from the dashboard, with a library | the gadget's half is written and tested on the computer; the service and the dashboard are next |
+| Messages between a platform and its plugin | the event and the permissions exist; the service's half is next |
+| Answering when the person holds to talk; replacing sounds, quick access, lock | planned, when a plugin needs them |
 
 ## Next, in order
 
-1. **Plugin base, all general:** permissions, the message channel, Home and Assistant, loading when opened, installing from
-   the dashboard, Settings › Memory. The proof is a small plugin that has nothing to do with agentes.chat.
-2. **Take agentes.chat out** of the service and the dashboard.
-3. **The event module on agentes.chat's side**, tried first on the owner's test server.
-4. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
-5. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
-6. **The pull request to agentes.chat**, after the owner tries it on the gadget.
+1. **The rest of the plugin base** (above).
+2. **The event module on agentes.chat's side**, tried first on the owner's test server.
+3. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
+4. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
+5. **The pull request to agentes.chat**, after the owner tries it on the gadget.
 
-After that: development channel, signed packages and images, AI limits, Bluetooth, Alarm, notices with a voice.
+After that: development channel, signed images, AI limits, Bluetooth, Alarm, notices with a voice.
 
 ## Waiting for the owner
 
-- The go-ahead for step 1, after confirming that the plugin model says what they mean.
-- The new screens (permissions, Plugins in the dashboard, Memory), when they are drawn.
-- The plugin screens already drawn (21 to 21e).
+- Merging #1.
+- The plugin screens (21 to 21i) and Memory (23): built already, to be approved or changed.
+- Tilting both boards with the Level open: the bubble must go to the higher side.
+- Keeping a copy of the signing key somewhere safe.
 - Releasing firmware 0.3.3.
 
 ## Never tested yet

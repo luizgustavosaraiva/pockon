@@ -23,6 +23,7 @@
 
 const char *const BOARD_TITLE = "Waveshare ESP32-S3-Touch-AMOLED-1.75C";
 const char *const BOARD_MODEL = "waveshare-amoled-175c";
+const int8_t BOARD_MOTION[3] = {1, 2, 3};
 
 // Pins: boards/waveshare/esp32-s3-touch-amoled-1.75c/board.json.
 #define LCD_CS 12

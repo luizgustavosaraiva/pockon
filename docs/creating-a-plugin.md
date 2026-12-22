@@ -18,7 +18,8 @@ Only want to notify, ask for approval or show a message from an agent? You need 
 
 ## 2. The folder
 
-Copy `plugins/dice` and change `manifest.json`: the `id` and the `version`. What each file is, in
+Copy `plugins/dice` and change `manifest.json`: the `id`, the `version`, the `author` and the
+[`permissions`](plugin-package.md#permissions) it needs. [`plugins/level`](../plugins/level) is a sample that uses one. What each file is, in
 [Plugin package](plugin-package.md#source-folder).
 
 ## 3. The texts
@@ -89,7 +90,8 @@ python tools/plugin.py build my-plugin
 python tools/plugin.py install -p /dev/ttyACM0 my-plugin/build/my-plugin.pockon
 ```
 
-The gadget restarts with it. On the USB console, `PLUGIN my-plugin 1.0.0: on` says it was loaded, and what the code
+The gadget restarts and asks whether to allow it: it has no signature, so the button is red. On the USB console,
+`PLUGIN my-plugin 1.0.0: not signed, on` says it was found, and what the code
 sends to `log` comes there too. With a [debug build](debug.md), `open my-plugin` and `shot` show its screen.
 
 ## Common mistakes
@@ -98,6 +100,7 @@ sends to `log` comes there too. With a [debug build](debug.md), `open my-plugin`
 |---|---|
 | `it calls X, which the core does not lend` | Only the functions of [`plugin_lent.h`](../gadget/include/pockon/plugin_lent.h) exist on the gadget |
 | "Needs a newer version" on the gadget | It was built with a newer API: update the gadget |
+| `it did not ask for X` on the console | The permission is missing in the manifest |
 | Nothing is drawn | Drawing outside `PK_EV_DRAW` does nothing: call `redraw` and draw there |
 | "Is slow" | An event took too long several times: do less in each one, with a `timer` |
 | "Froze", or "broke" | A loop with no end, or a bad address. The console shows where it broke |
@@ -105,5 +108,5 @@ sends to `log` comes there too. With a [debug build](debug.md), `open my-plugin`
 
 ## Sharing it
 
-There is no catalog and no signature yet: see [Publishing a plugin](publishing-a-plugin.md) for what is planned. For
+There is no catalog yet: see [Publishing a plugin](publishing-a-plugin.md) for what is planned. For
 now, share the folder, and who trusts it builds and installs it.

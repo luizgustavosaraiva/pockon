@@ -18,7 +18,9 @@ Só quer avisar, pedir uma aprovação ou mostrar uma mensagem de um agente? Nã
 
 ## 2. A pasta
 
-Copie `plugins/dice` e mude o `manifest.json`: o `id` e a `version`. O que é cada arquivo, em
+Copie `plugins/dice` e mude o `manifest.json`: o `id`, a `version`, o `author` e as
+[`permissions`](plugin-package.pt-BR.md#permissões) de que ele precisa. O [`plugins/level`](../plugins/level) é um exemplo que
+usa uma. O que é cada arquivo, em
 [Pacote do plugin](plugin-package.pt-BR.md#pasta-de-código).
 
 ## 3. Os textos
@@ -89,7 +91,8 @@ python tools/plugin.py build my-plugin
 python tools/plugin.py install -p /dev/ttyACM0 my-plugin/build/my-plugin.pockon
 ```
 
-O gadget reinicia com ele. No console USB, `PLUGIN my-plugin 1.0.0: on` diz que foi carregado, e o que o código manda ao
+O gadget reinicia e pergunta se pode: ele não tem assinatura, então o botão é vermelho. No console USB,
+`PLUGIN my-plugin 1.0.0: not signed, on` diz que foi encontrado, e o que o código manda ao
 `log` sai ali também. Com um [build debug](debug.pt-BR.md), `open my-plugin` e `shot` mostram a tela dele.
 
 ## Erros comuns
@@ -98,6 +101,7 @@ O gadget reinicia com ele. No console USB, `PLUGIN my-plugin 1.0.0: on` diz que 
 |---|---|
 | `it calls X, which the core does not lend` | Só as funções de [`plugin_lent.h`](../gadget/include/pockon/plugin_lent.h) existem no gadget |
 | "Precisa de uma versão mais nova" no gadget | Foi compilado com uma API mais nova: atualize o gadget |
+| `it did not ask for X` no console | Falta a permissão no manifesto |
 | Nada é desenhado | Desenhar fora de `PK_EV_DRAW` não faz nada: chame `redraw` e desenhe lá |
 | "Está lento" | Um evento demorou demais várias vezes: faça menos em cada um, com um `timer` |
 | "Travou" ou "quebrou" | Um laço sem fim, ou um endereço errado. O console mostra onde quebrou |
@@ -105,5 +109,5 @@ O gadget reinicia com ele. No console USB, `PLUGIN my-plugin 1.0.0: on` diz que 
 
 ## Compartilhar
 
-Ainda não há catálogo nem assinatura: veja em [Publicar um plugin](publishing-a-plugin.pt-BR.md) o que está planejado. Por
+Ainda não há catálogo: veja em [Publicar um plugin](publishing-a-plugin.pt-BR.md) o que está planejado. Por
 enquanto, compartilhe a pasta, e quem confia nela compila e instala.

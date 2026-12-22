@@ -18,6 +18,7 @@
 #include "freertos/task.h"
 #include "pockon/package.h"
 #include "pockon/port.h"
+#include "psa/crypto.h"
 
 #define STACK (12 * 1024)
 
@@ -41,6 +42,29 @@ const uint8_t *pk_port_plugin_area(size_t *size) {
 
 bool pk_port_plugin_erase(size_t offset, size_t len) {
   return area() && esp_partition_erase_range(area(), offset, len) == ESP_OK;
+}
+
+bool pk_port_plugin_write(size_t offset, const void *data, size_t len) {
+  return area() && esp_partition_write(area(), offset, data, len) == ESP_OK;
+}
+
+bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]) {
+  uint8_t point[65] = {4};  // not compressed
+  memcpy(point + 1, xy, 64);
+  psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT;
+  psa_set_key_type(&a, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
+  psa_set_key_usage_flags(&a, PSA_KEY_USAGE_VERIFY_HASH);
+  psa_set_key_algorithm(&a, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+  psa_key_id_t key;
+  if (psa_crypto_init() != PSA_SUCCESS || psa_import_key(&a, point, sizeof point, &key) != PSA_SUCCESS) return false;
+  bool ok = psa_verify_hash(key, PSA_ALG_ECDSA(PSA_ALG_SHA_256), hash, 32, rs, 64) == PSA_SUCCESS;
+  psa_destroy_key(key);
+  return ok;
+}
+
+void pk_port_memory(pk_memory_t *internal, pk_memory_t *big) {
+  *internal = (pk_memory_t){heap_caps_get_free_size(MALLOC_CAP_INTERNAL), heap_caps_get_total_size(MALLOC_CAP_INTERNAL)};
+  *big = (pk_memory_t){heap_caps_get_free_size(MALLOC_CAP_SPIRAM), heap_caps_get_total_size(MALLOC_CAP_SPIRAM)};
 }
 
 uint16_t pk_port_plugin_chip(void) { return PK_CHIP_ESP32S3; }

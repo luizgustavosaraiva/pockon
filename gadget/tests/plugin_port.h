@@ -9,9 +9,11 @@
 #include "pockon/package.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
+#include "pockon/sha256.h"
+#include "pockon/signing_key.h"
 
-static _Alignas(16) uint8_t area[8 * PK_PACKAGE_STEP];
-static struct { char key[16]; uint8_t v[600]; size_t len; } kv[32];
+static _Alignas(16) uint8_t area[40 * PK_PACKAGE_STEP];
+static struct { char key[16]; uint8_t v[600]; size_t len; } kv[64];
 static int64_t clock_us;
 static bool restarted, hangs, trial;  // `hangs`: the next event does not return in time
 static char crashed[24];
@@ -30,6 +32,20 @@ static uint32_t t_crc(uint32_t c, const void *d, size_t n) {
 
 const uint8_t *pk_port_plugin_area(size_t *size) { return *size = sizeof area, area; }
 bool pk_port_plugin_erase(size_t at, size_t len) { return memset(area + at, 0xFF, len), true; }
+bool pk_port_plugin_write(size_t at, const void *data, size_t len) {
+  for (size_t i = 0; i < len; i++)
+    if (area[at + i] != 0xFF) return false;  // it was not erased
+  return memcpy(area + at, data, len), true;
+}
+// A signature is good when it repeats the hash: the real one is checked by the simulator and by tools/test_plugin.py.
+bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]) { return (void)xy, !memcmp(hash, rs, 32); }
+static bool no_motion;
+bool pk_port_motion(int16_t v[3]) { return v[0] = 120, v[1] = -70, v[2] = 990, !no_motion; }
+void pk_port_memory(pk_memory_t *in, pk_memory_t *big) { *in = (pk_memory_t){88 << 10, 342 << 10}, *big = (pk_memory_t){6300 << 10, 8 << 20}; }
+void pk_port_cloud_lock(void) {}
+void pk_port_cloud_unlock(void) {}
+static void (*t_sleep)(void);  // what the screen's task does meanwhile
+void pk_port_sleep_ms(uint32_t ms) { if (t_sleep) t_sleep(); clock_us += ms * 1000LL; }
 uint16_t pk_port_plugin_chip(void) { return PK_CHIP_HOST; }
 void *pk_port_plugin_load(const uint8_t *elf, size_t size, int (**entry)(int, char **), pk_note_t *why) {
   for (int i = 0; t_code[i].name; i++)
@@ -48,7 +64,7 @@ bool pk_port_plugin_run(void (*fn)(void *), void *arg, uint32_t ms, const char *
 bool pk_port_plugin_crashed(char *id, size_t len) { return snprintf(id, len, "%s", crashed), crashed[0]; }
 static int slot_of(const char *key, bool make) {
   int room = -1;
-  for (int i = 0; i < 32; i++) {
+  for (int i = 0; i < 64; i++) {
     if (!strcmp(kv[i].key, key)) return i;
     if (!kv[i].key[0] && room < 0) room = i;
   }
@@ -97,7 +113,7 @@ static pk_package_t *t_put(size_t at, const char *id, const char *name, const t_
   pk_package_t *h = (pk_package_t *)(area + at);
   pk_part_t *p = (pk_part_t *)(h + 1);
   size_t off = (sizeof *h + (size_t)n * sizeof *p + 15) & ~(size_t)15;
-  *h = (pk_package_t){PK_PACKAGE_MAGIC, PK_PACKAGE_FORMAT, (uint16_t)n, 0, 0, PK_API_MAJOR, PK_API_MINOR, PK_CHIP_HOST, 4, "", "1.0.0", ""};
+  *h = (pk_package_t){PK_PACKAGE_MAGIC, PK_PACKAGE_FORMAT, (uint16_t)n, 0, 0, PK_API_MAJOR, PK_API_MINOR, PK_CHIP_HOST, 4, "", "1.0.0", "", "Test", 0};
   snprintf(h->id, sizeof h->id, "%s", id), snprintf(h->name, sizeof h->name, "%s", name);
   for (int i = 0; i < n; i++) {
     p[i] = (pk_part_t){parts[i].kind, "", (uint32_t)off, (uint32_t)parts[i].size, t_crc(0, parts[i].data, parts[i].size)};
@@ -111,4 +127,13 @@ static pk_package_t *t_put(size_t at, const char *id, const char *name, const t_
 static void t_seal(pk_package_t *h) {
   h->crc = 0;
   h->crc = t_crc(0, h, sizeof *h + h->entries * sizeof(pk_part_t));
+}
+// With the project's signature after it (as pk_port_verify above takes it).
+static void t_sign(pk_package_t *h) {
+  h->tail = sizeof(pk_signature_t), t_seal(h);
+  pk_signature_t g = {.magic = PK_SIGNATURE_MAGIC};
+  memcpy(g.key, PK_SIGNING_KEY, sizeof g.key);
+  pk_sha256_t sha;
+  pk_sha256_init(&sha), pk_sha256_update(&sha, h, h->size), pk_sha256_raw(&sha, g.rs);
+  memcpy((uint8_t *)h + h->size, &g, sizeof g);
 }

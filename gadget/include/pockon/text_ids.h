@@ -272,8 +272,6 @@ typedef enum {
   TX_PLUGINS_OFF,  // Off
   TX_PLUGINS_FAILED,  // Failed
   TX_PLUGIN_TITLE,  // PLUGIN
-  TX_PLUGIN_IS_ON,  // On. It is with the apps.
-  TX_PLUGIN_IS_OFF,  // Off. What it saved is still here.
   TX_PLUGIN_SLOW,  // On, but it is slowing the screen down.
   TX_PLUGIN_HUNG,  // It froze and was turned off. Turn it on again or install another version.
   TX_PLUGIN_BROKE,  // It broke and was turned off. Turn it on again or install another version.
@@ -284,11 +282,36 @@ typedef enum {
   TX_PLUGIN_NO_MEMORY,  // Not enough memory. Turn another plugin off.
   TX_PLUGIN_REFUSED,  // It could not start. Install another version.
   TX_PLUGIN_NO_SERVICE,  // The dashboard does not know this plugin. Update the service.
-  TX_PLUGIN_TURN_ON,  // Turn on
-  TX_PLUGIN_TURN_OFF,  // Turn off
   TX_PLUGIN_REMOVE,  // Remove
   TX_PLUGIN_REMOVE_TITLE,  // REMOVE?
   TX_PLUGIN_REMOVE_HELP,  // What it saved goes too.
+  TX_PLUGINS_ASKS,  // New
+  TX_PLUGIN_ASK_TITLE,  // ALLOW?
+  TX_PLUGIN_CAN_TITLE,  // PERMISSIONS
+  TX_PLUGIN_SIGNED,  // Signed by Pockon
+  TX_PLUGIN_UNSIGNED,  // Not signed
+  TX_PLUGIN_UNSIGNED_HELP,  // There is no way to know who made it. Allow it only if it was you or someone you trust.
+  TX_PLUGIN_ASKS_NOTHING,  // It does not ask to use anything.
+  TX_PLUGIN_REFUSE,  // Refuse
+  TX_PLUGIN_ALLOW,  // Allow
+  TX_PLUGIN_HOME,  // Home screen
+  TX_PLUGIN_PERMISSIONS,  // Permissions
+  TX_PLUGIN_SETTINGS,  // Its settings
+  TX_PLUGIN_NO_ROOM,  // It does not fit: {kb} KB missing. Remove another plugin.
+  TX_PLUGIN_NOT_WRITTEN,  // It could not be saved. Try again.
+  TX_CAN_MESSAGES_SEND,  // Send messages
+  TX_CAN_MESSAGES_RECEIVE,  // Receive messages
+  TX_CAN_NOTICES_SHOW,  // Show notices
+  TX_CAN_MOTION_READ,  // Feel movement
+  TX_CAN_HOME_REPLACE,  // Be the home screen
+  TX_CAN_SETTINGS_ADD,  // Add to Settings
+  TX_CAN_BACKGROUND_RUN,  // Run while closed
+  TX_SETTINGS_MEMORY,  // Memory
+  TX_MEMORY_TITLE,  // MEMORY
+  TX_MEMORY_PLUGINS,  // Plugins
+  TX_MEMORY_BIG,  // Apps' memory
+  TX_MEMORY_INTERNAL,  // System memory
+  TX_MEMORY_FREE,  // Free: {free} of {total}
 #ifdef PK_SIM_TEXTS  // only the simulator says these
   TX_SIM_WIFI_OFF,  // The simulator's Wi-Fi is off on the page. Turn it on to connect.
   TX_SIM_NO_AP,  // No network of its own here
@@ -342,4 +365,6 @@ enum {
   TX_POMODORO_FOCUS_N = 1,  // round
   TX_TALK_LEFT_N = 1,  // seconds
   TX_TALK_ERROR_N = 1,  // code
+  TX_PLUGIN_NO_ROOM_N = 1,  // kb
+  TX_MEMORY_FREE_N = 2,  // free, total
 };

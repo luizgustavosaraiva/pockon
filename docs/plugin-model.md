@@ -48,21 +48,12 @@ Declared in the manifest, shown before installing ("wants to use the motion sens
 listed later in Settings › Plugins. A plugin without one does not receive that function from the core, nor that data
 from the service. A new version that asks for more asks the person again.
 
-First list, to be settled while building:
-
-| Permission | Lets it |
-|---|---|
-| `messages` | exchange messages with its platform, through the service |
-| `voice` | receive what the person said, and speak |
-| `notices` | show notices and questions while it is closed |
-| `home` | be used as the Home screen |
-| `assistant` | answer when the person holds to talk |
-| `motion` | read the accelerometer and the gyroscope |
-| `background` | run while it is closed |
+Each permission is an area and an action, as `motion:read` or `home:replace`. The ones that work today and the planned
+ones are in [Plugin package](plugin-package.md#permissions).
 
 **The limit of this:** a plugin is native code, and the chip has no wall between it and the firmware as a phone has. The
-permissions hold honest plugins and mistakes; a malicious one could go around them. That is why packages will be signed
-and reviewed, and one's own run in a developer mode.
+permissions hold honest plugins and mistakes; a malicious one could go around them. That is why packages are signed
+after a review, and one without a signature runs only after the person accepts a warning.
 
 ## Messages: who translates
 
@@ -101,8 +92,9 @@ storage, and how much each plugin takes. One that does not fit is refused, with 
 | External RAM (PSRAM, 8 MB) | the plugins that are running |
 | Flash, 6.9 MB for plugins | the installed ones |
 
-So that many can be installed, a plugin's code should enter the memory when it opens and leave when it closes; only one
-with `background` stays. The sample loads in under 5 ms.
+So that many can be installed, a plugin's code enters the memory when it opens and leaves when it closes; only one with
+`background:run`, or chosen as Home, stays. There is no fixed number of plugins: the limit is the free memory, checked when
+installing. The sample loads in under 5 ms.
 
 ## agentes.chat, the first one
 

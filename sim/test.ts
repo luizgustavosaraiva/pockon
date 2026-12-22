@@ -36,6 +36,9 @@ const SPOT = {
   secondRow: spot([120, 137], [233, 210]),
   firstEnglish: spot([120, 202], [233, 288]),
   portuguese: spot([120, 86], [233, 163]),
+  failedSwitch: spot([120, 200], [233, 295]),  // on a plugin's page: under what went wrong
+  underSwitch: spot([120, 201], [233, 321]),
+  lastRow: spot([120, 193], [233, 336]),       // of a list at its end
 };
 const out = resolve(arg("out", join(here, "out", board)));
 rmSync(out, { recursive: true, force: true });  // only this run's screenshots
@@ -160,6 +163,7 @@ for (const folder of ["plugins/dice", "gadget/tests/trouble"]) {
   tool("build", resolve(here, "..", folder), "--chip", "host", "-o", file);
   tool("install", "-s", stateDir, file);
   rmSync(file);
+  if (folder.endsWith("trouble")) tool("install", "-s", stateDir, resolve(here, "../gadget/tests/signed.pockon"));
 }
 // The gadget starts once the service answers: a gadget that finds no service waits a minute before trying again.
 const simPort = freePort();
@@ -179,11 +183,32 @@ await step("fora da caixa, o gadget pergunta o idioma antes de tudo, e muda na h
   await sim("/api/swipe", { x0: SPOT.middle.x, y0: SPOT.middle.y * 1.95, x1: SPOT.middle.x, y1: SPOT.middle.y });
   expect((await state()).cloud.view === "language", "saiu da pergunta sem escolher");
   await sim("/api/tap", SPOT.firstEnglish);
-  const s = await until("a tela inicial", state, (s) => s.cloud.view === "home");
+  const s = await until("o fim da pergunta", state, (s) => s.cloud.view !== "language");
   expect(s.cloud.language === "en", `idioma ${s.cloud.language}`);
+  await sim("/api/wifi", { on: true });  // a network, from the page
+});
+
+await step("cada plugin novo pede licença antes de rodar: o assinado diz por quem, e recusado vai embora", async () => {
+  const asks = async (id: string) => {
+    await until(`a pergunta do ${id}`, state, (s) => s.cloud.view === "plugin-ask", 5000);
+    await Bun.sleep(100);
+    await shot(`plugin-ask-${id}`);
+  };
+  for (const id of ["dice", "trouble"]) {
+    await asks(id);
+    await sim("/api/tap", SPOT.right);
+    await Bun.sleep(100);
+  }
+  await asks("signed");
+  const kept = await Array.fromAsync(new Bun.Glob("g*.s").scan(join(stateDir, "kv")));
+  expect(kept.length === 1, `assinaturas aceitas: ${kept}`);  // the real check, with the project's public key
+  await sim("/api/tap", SPOT.left);
+  await Bun.sleep(200);
+  const list = Bun.spawnSync(["python3", resolve(here, "../tools/plugin.py"), "list", "-s", stateDir]).stdout.toString();
+  expect(!list.includes("signed") && list.includes("dice"), `ficou ${list}`);
+  await sim("/api/open", { screen: "home" });
   await Bun.sleep(100);
   await shot("home-en");
-  await sim("/api/wifi", { on: true });  // a network, from the page
 });
 
 await step("o gadget liga e se registra sozinho", async () => {
@@ -641,7 +666,7 @@ for (const [name, spot] of [["trava", SPOT.left], ["quebra", SPOT.right]] as con
     await sim("/api/tap", SPOT.secondRow);
     await until("a tela dele", view, (v) => v === "plugin", 3000);
     await Bun.sleep(400);
-    await sim("/api/tap", SPOT.right);
+    await sim("/api/tap", SPOT.failedSwitch);
     await Bun.sleep(100);
     await sim("/api/open", { screen: "trouble" });
   });
@@ -651,7 +676,15 @@ await step("remover pede a confirmação e leva o plugin embora", async () => {
   await Bun.sleep(400);
   await sim("/api/tap", SPOT.secondRow);
   await Bun.sleep(400);
-  await sim("/api/tap", SPOT.left);
+  await sim("/api/tap", SPOT.underSwitch);  // Permissions, then Remove
+  await until("as permissões", view, (v) => v === "plugin-permissions", 3000);
+  await sim("/api/open", { screen: "plugins" });
+  await Bun.sleep(400);
+  await sim("/api/tap", SPOT.secondRow);
+  await Bun.sleep(400);
+  for (let i = 0; i < 3; i++) await sim("/api/swipe", { x0: SPOT.middle.x, y0: SPOT.middle.y * 1.4, x1: SPOT.middle.x, y1: SPOT.middle.y * 0.6 });
+  await Bun.sleep(400);
+  await sim("/api/tap", SPOT.lastRow);
   await until("a pergunta", view, (v) => v === "plugin-remove", 3000);
   await Bun.sleep(400);
   await shot("plugin-remove");

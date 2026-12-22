@@ -7,6 +7,8 @@
 #include "pockon/ask.h"
 #include "pockon/package.h"
 #include "pockon/port.h"
+#include "pockon/sha256.h"
+#include "pockon/signing_key.h"
 
 #define LIMIT_MS 3000  // an event that takes longer hangs the gadget: it restarts without the plugin
 #define DRAW_US 33000
@@ -17,6 +19,15 @@
 #define KEEP_MAX 512   // what a plugin remembers, whole
 #define KEEP_AFTER_MS 1000  // saved this long after a change, all the changes together
 #define ART 16
+#define SECTOR 4096
+#define HOME_KEY "plugin_home"  // the setting with the id of the one in the place of Home
+_Static_assert(PK_CANS <= 32, "a bit each");
+
+const pk_can_info_t pk_can_info[PK_CANS] = {
+#define PK_PERMISSION(id, name, icon, words) {name, icon, words},
+#include "pockon/permissions.h"
+#undef PK_PERMISSION
+};
 
 typedef struct block {
   struct block *next;
@@ -34,6 +45,11 @@ typedef struct {
   pk_art_t icon;
   char icon_rows[ART][ART + 1];
   const char *icon_row[ART];
+  uint32_t can;              // what it wants to use
+  bool newer;                // it wants something this core does not know
+  bool sign;                 // the project's signature, checked
+  bool told;                 // the person was asked about it since the start
+  bool whole;                // its parts were checked since the start
   // while it is on
   void *code;
   const pk_plugin_t *plugin;
@@ -50,13 +66,16 @@ typedef struct {
 } slot_t;
 
 static struct {
-  slot_t *slot[PK_PLUGINS_MAX];
-  int count;
+  slot_t **slot;
+  int count, room;
   const uint8_t *area;
   size_t area_size;
   uint32_t rev;              // changes with every redraw asked for
   bool waiting;              // not loaded yet: a new firmware is on trial (see pk_plugins_start)
   int broke;                 // one to show the person, or -1
+  volatile size_t arrived;   // a new package is whole at arrived - 1; 0 for none
+  char home[24];             // the one in the place of Home
+  char evict[24];            // one to take out of the flash for its next version, under the link's lock
   bool dead;                 // one hung: nothing runs until the restart
   struct { char name[32]; uint16_t version; const void *functions; slot_t *by; } offer[OFFERS];
 } all;
@@ -86,7 +105,9 @@ static const pk_package_t *head_at(size_t at) {
   pk_package_t copy = *h;
   copy.crc = 0;
   if (crc32(crc32(0, &copy, sizeof copy), h + 1, table) != h->crc) return NULL;
-  if (!h->id[0] || h->id[sizeof h->id - 1] || h->version[sizeof h->version - 1] || h->name[sizeof h->name - 1]) return NULL;
+  if (!h->id[0] || h->id[sizeof h->id - 1] || h->version[sizeof h->version - 1] || h->name[sizeof h->name - 1] ||
+      h->author[sizeof h->author - 1] || h->size & 15 || (h->tail && h->tail != sizeof(pk_signature_t)) || h->tail > left - h->size)
+    return NULL;
   const pk_part_t *p = (const pk_part_t *)(h + 1);
   for (int i = 0; i < h->entries; i++)
     if (p[i].name[sizeof p->name - 1] || p[i].offset > h->size || p[i].size > h->size - p[i].offset || p[i].offset & 15)
@@ -131,20 +152,109 @@ static void take_icon(slot_t *s) {
   s->icon = (pk_art_t){"", ART, ART, s->icon_row};
 }
 
+static size_t taken(const pk_package_t *h) {  // in the area, whole steps
+  return (h->size + h->tail + PK_PACKAGE_STEP - 1) / PK_PACKAGE_STEP * PK_PACKAGE_STEP;
+}
+
+// The first free place for `size` bytes, as if `without` were not there; -1 when none. Also what is free, and the most
+// in one piece.
+static long place(size_t size, const char *without, size_t *free, size_t *largest) {
+  long at = -1;
+  size_t start = 0, sum = 0, most = 0;
+  for (size_t p = 0;;) {
+    const pk_package_t *h = p + sizeof(pk_package_t) <= all.area_size ? head_at(p) : NULL;
+    bool end = p + sizeof(pk_package_t) > all.area_size;
+    if (!h && !end) {
+      p += PK_PACKAGE_STEP;
+      continue;
+    }
+    if (h && without && !strcmp(h->id, without)) {
+      p += taken(h);
+      continue;
+    }
+    size_t gap = (end ? all.area_size : p) - start;
+    sum += gap, most = gap > most ? gap : most;
+    if (at < 0 && gap >= size) at = (long)start;
+    if (end) break;
+    start = p += taken(h);
+  }
+  if (free) *free = sum;
+  if (largest) *largest = most;
+  return at;
+}
+
+static void state_key(const slot_t *s, char what, char out[16]) { snprintf(out, 16, "%s.%c", s->key, what); }
+
+// The signature is checked once for each package and the answer kept with its checksum: all of a big one takes a while.
+static bool check_sign(const slot_t *s) {
+  const pk_package_t *h = s->head;
+  if (h->tail != sizeof(pk_signature_t)) return false;
+  char key[16], was[12], now[12];
+  state_key(s, 's', key), snprintf(now, sizeof now, "%08lx", (unsigned long)h->crc);
+  if (pk_port_kv_get(key, was, sizeof was) && !strcmp(was, now)) return true;
+  pk_signature_t sign;
+  memcpy(&sign, (const uint8_t *)h + h->size, sizeof sign);
+  if (sign.magic != PK_SIGNATURE_MAGIC || memcmp(sign.key, PK_SIGNING_KEY, sizeof sign.key)) return false;
+  pk_sha256_t sha;
+  uint8_t hash[32];
+  pk_sha256_init(&sha), pk_sha256_update(&sha, h, h->size), pk_sha256_raw(&sha, hash);
+  if (!pk_port_verify(hash, sign.rs, PK_SIGNING_KEY)) return false;
+  // Every part is what the head says, so the head's checksum is enough from now on.
+  for (int i = 0; i < h->entries; i++)
+    if (crc32(0, body(s, &s->parts[i]), s->parts[i].size) != s->parts[i].crc) return false;
+  pk_port_kv_set(key, now);
+  return true;
+}
+
+// What the person allowed: the permissions, in hex, and whether it was signed ("s") when they did.
+static bool allowed_before(const slot_t *s) {
+  char key[16], v[16];
+  unsigned long can;
+  char sign;
+  state_key(s, 'a', key);
+  if (!pk_port_kv_get(key, v, sizeof v) || sscanf(v, "%lx%c", &can, &sign) != 2) return false;
+  return !(s->can & ~(uint32_t)can) && (sign != 's' || s->sign);
+}
+
+static slot_t *slot_make(size_t at, const pk_package_t *h) {
+  slot_t *s = pk_port_big(sizeof *s);
+  if (!s) return NULL;
+  s->head = h, s->parts = (const pk_part_t *)(h + 1), s->at = at;
+  snprintf(s->key, sizeof s->key, "g%08lx", (unsigned long)crc32(0, h->id, strlen(h->id)));
+  take_icon(s);
+  for (int i = 0; i < h->entries; i++) {
+    if (s->parts[i].kind != PK_PART_PERMISSION) continue;
+    int c = 0;
+    while (c < PK_CANS && strcmp(pk_can_info[c].name, s->parts[i].name)) c++;
+    if (c < PK_CANS) s->can |= 1u << c;
+    else s->newer = true;
+  }
+  s->sign = check_sign(s);
+  return s;
+}
+
+static bool slot_add(slot_t *s) {
+  if (!s || all.count == PK_PLUGINS_MAX) return false;
+  if (all.count == all.room) {
+    int room = all.room ? all.room * 2 : 8;
+    slot_t **more = pk_port_big((size_t)room * sizeof *more);
+    if (!more) return false;
+    if (all.slot) memcpy(more, all.slot, (size_t)all.count * sizeof *more), pk_port_big_free(all.slot);
+    all.slot = more, all.room = room;
+  }
+  all.slot[all.count++] = s;
+  return true;
+}
+
 static void find(void) {
-  for (size_t at = 0; at + sizeof(pk_package_t) <= all.area_size && all.count < PK_PLUGINS_MAX;) {
+  for (size_t at = 0; at + sizeof(pk_package_t) <= all.area_size;) {
     const pk_package_t *h = head_at(at);
     if (!h) {
       at += PK_PACKAGE_STEP;
       continue;
     }
-    slot_t *s = pk_port_big(sizeof *s);
-    if (!s) return;
-    all.slot[all.count++] = s;
-    s->head = h, s->parts = (const pk_part_t *)(h + 1), s->at = at;
-    snprintf(s->key, sizeof s->key, "g%08lx", (unsigned long)crc32(0, h->id, strlen(h->id)));
-    take_icon(s);
-    at += (h->size + PK_PACKAGE_STEP - 1) / PK_PACKAGE_STEP * PK_PACKAGE_STEP;
+    if (!slot_add(slot_make(at, h))) return;
+    at += taken(h);
   }
 }
 
@@ -230,29 +340,59 @@ static void save(slot_t *s) {
   s->keep_at = 0;
 }
 
-static void load(slot_t *s) {
+// Every part is as it was made.
+static bool intact(slot_t *s) {
+  for (int i = 0; !s->whole && i < s->head->entries; i++)
+    if (crc32(0, body(s, &s->parts[i]), s->parts[i].size) != s->parts[i].crc) return false;
+  return s->whole = true;
+}
+
+// Whether it can run here at all.
+static bool fits(slot_t *s) {
   const pk_package_t *h = s->head;
-  s->why = TX_NONE, s->state = PK_PLUGIN_FAILED;
+  s->why = TX_NONE;
   if (h->chip != pk_port_plugin_chip()) s->why = TX_PLUGIN_CHIP;
   else if ((int)h->api_major - PK_API_MAJOR < 0) s->why = TX_PLUGIN_OLD;
-  else if (h->api_major > PK_API_MAJOR || h->api_minor > PK_API_MINOR) s->why = TX_PLUGIN_NEW;
-  for (int i = 0; !s->why && i < h->entries; i++)
-    if (crc32(0, body(s, &s->parts[i]), s->parts[i].size) != s->parts[i].crc) s->why = TX_PLUGIN_DAMAGED;
+  else if (h->api_major > PK_API_MAJOR || h->api_minor > PK_API_MINOR || s->newer) s->why = TX_PLUGIN_NEW;
+  if (s->why) s->state = PK_PLUGIN_FAILED;
+  return !s->why;
+}
+
+// Into the memory, and started. On when it worked; else failed, and why.
+static void load(slot_t *s) {
+  if (s->plugin || !fits(s)) return;
+  s->state = PK_PLUGIN_FAILED;
+  if (!intact(s)) s->why = TX_PLUGIN_DAMAGED;
   if (s->why) return;
   char key[16];
   keep_key(s, key);
   s->keep_len = pk_port_blob_get(key, s->keep, sizeof s->keep), s->keep_at = 0;
   if (!guarded(s, run_load, s)) return;
-  if (s->plugin) s->state = PK_PLUGIN_ON;
-  else unload(s);
+  if (!s->plugin) return unload(s);
+  s->state = PK_PLUGIN_ON;
+  give(s, (pk_event_t){.kind = PK_EV_START});
 }
 
-static void stop(slot_t *s) {
-  if (s->state != PK_PLUGIN_ON) return;
+static bool can(const slot_t *s, pk_can_t what) { return s && s->can >> what & 1; }
+
+// On: with the apps. The code comes when it is opened, or now if it may run closed.
+static void turn_on(slot_t *s) {
+  if (!fits(s)) return;
+  s->state = PK_PLUGIN_ON;
+  if (can(s, PK_CAN_BACKGROUND_RUN)) load(s);
+}
+
+// Out of the memory; it stays on.
+static void rest(slot_t *s) {
+  if (!s->plugin) return;
   give(s, (pk_event_t){.kind = PK_EV_STOP});
   save(s);
   unload(s);
-  if (!all.dead) s->state = PK_PLUGIN_OFF;
+}
+
+static void stop(slot_t *s) {
+  rest(s);
+  if (!all.dead && s->state == PK_PLUGIN_ON) s->state = PK_PLUGIN_OFF;
 }
 
 // ---------------------------------------------------------------- the API's half that is not the screen
@@ -352,7 +492,36 @@ static const void *a_asset(const char *name, size_t *size) {
   return p ? body(cur, p) : NULL;
 }
 
-static bool a_ask(const void *data, size_t len) { return cur && pk_ask_start(cur->head->id, data, len); }
+// Without the permission nothing happens, and the console says which one is missing.
+static bool may(pk_can_t what) {
+  if (can(cur, what)) return true;
+  printf("PLUGIN %s: it did not ask for %s\n", cur ? cur->head->id : "?", pk_can_info[what].name);
+  return false;
+}
+
+static bool a_ask(const void *data, size_t len) {
+  return may(PK_CAN_MESSAGES_SEND) && pk_ask_start(cur->head->id, data, len);
+}
+
+static bool a_allowed(const char *name) {
+  for (int i = 0; name && i < PK_CANS; i++)
+    if (!strcmp(pk_can_info[i].name, name)) return can(cur, i);
+  return false;
+}
+
+static bool a_motion(pk_motion_t *out) {
+  int16_t v[3];
+  if (!out || !may(PK_CAN_MOTION_READ) || !pk_port_motion(v)) return false;
+  *out = (pk_motion_t){v[0], v[1], v[2]};
+  return true;
+}
+
+static bool (*show_notice)(const char *from, const char *title, const char *text);  // the screen's half (ui.c)
+static bool a_notice(const char *title, const char *text) {
+  if (!title || !title[0] || !may(PK_CAN_NOTICES_SHOW) || !show_notice) return false;
+  const char *name = say(cur, "name");
+  return show_notice(name ? name : cur->head->name, title, text ? text : "");
+}
 
 static void a_redraw(void) { all.rev++; }
 static void a_push(uint16_t screen) {
@@ -384,34 +553,42 @@ static const void *a_capability(const char *name, uint16_t version) {
 
 // ---------------------------------------------------------------- pockon/plugins.h
 
-static void load_all(void) {
+// What a plugin found in the flash does now: asks, stays off, says why it failed, or is on.
+static void settle(int i) {
+  slot_t *s = all.slot[i];
   char state[8];
-  for (int i = 0; i < all.count; i++) {
-    slot_t *s = all.slot[i];
-    if (!pk_port_kv_get(s->key, state, sizeof state) || !state[0]) {
-      load(s);
-    } else if (!strcmp(state, "off")) {
-      s->state = PK_PLUGIN_OFF;
-    } else {
-      s->state = PK_PLUGIN_FAILED, s->why = state[0] == 'h' ? TX_PLUGIN_HUNG : TX_PLUGIN_BROKE;
-      // "!": the person has not seen it yet; it is shown once.
-      if (state[strlen(state) - 1] == '!') all.broke = i, remember(s, state[0] == 'h' ? "hung" : "broke");
-    }
-    printf("PLUGIN %s %s: %s\n", s->head->id, s->head->version, s->state == PK_PLUGIN_ON ? "on"
-           : s->state == PK_PLUGIN_OFF ? "off" : pk_texts[PK_LANG_EN][s->why]);
+  bool has = pk_port_kv_get(s->key, state, sizeof state) && state[0];
+  if (!allowed_before(s)) {
+    if (fits(s)) s->state = PK_PLUGIN_ASKS;
+  } else if (!has) {
+    turn_on(s);
+  } else if (!strcmp(state, "off")) {
+    s->state = PK_PLUGIN_OFF;
+  } else {
+    s->state = PK_PLUGIN_FAILED, s->why = state[0] == 'h' ? TX_PLUGIN_HUNG : TX_PLUGIN_BROKE;
+    // "!": the person has not seen it yet; it is shown once.
+    if (state[strlen(state) - 1] == '!') all.broke = i, remember(s, state[0] == 'h' ? "hung" : "broke");
   }
-  for (int i = 0; i < all.count; i++)  // all are there: they may look for each other
-    if (all.slot[i]->state == PK_PLUGIN_ON) give(all.slot[i], (pk_event_t){.kind = PK_EV_START});
+  printf("PLUGIN %s %s: %s, %s\n", s->head->id, s->head->version, s->sign ? "signed" : "not signed",
+         s->state == PK_PLUGIN_ON ? "on" : s->state == PK_PLUGIN_OFF ? "off" : s->state == PK_PLUGIN_ASKS ? "asks"
+         : pk_texts[PK_LANG_EN][s->why]);
 }
 
-void pk_plugins_start(const pk_api_t *screen) {
+static void load_all(void) {
+  for (int i = 0; i < all.count; i++) settle(i);
+}
+
+void pk_plugins_start(const pk_api_t *screen, bool (*notice)(const char *from, const char *title, const char *text)) {
   memset(&all, 0, sizeof all), cur = NULL;
+  show_notice = notice;
+  if (!pk_port_kv_get(HOME_KEY, all.home, sizeof all.home)) all.home[0] = 0;
   api = *screen;
   api.major = PK_API_MAJOR, api.minor = PK_API_MINOR;
   api.log = a_log, api.now_ms = now_ms, api.random = pk_port_random, api.alloc = a_alloc, api.free = a_free;
   api.get = a_get, api.set = a_set, api.timer = a_timer, api.timer_stop = a_timer_stop, api.t = a_t;
   api.language = a_language, api.asset = a_asset, api.redraw = a_redraw, api.push = a_push, api.pop = a_pop;
   api.provide = a_provide, api.capability = a_capability, api.ask = a_ask;
+  api.allowed = a_allowed, api.motion = a_motion, api.notice = a_notice;
   all.area = pk_port_plugin_area(&all.area_size);
   all.broke = -1;
   if (!all.area) return;
@@ -447,7 +624,11 @@ bool pk_plugins_get(int i, pk_plugin_info_t *out) {
   const slot_t *s = all.slot[i];
   const char *name = say(s, "name");
   *out = (pk_plugin_info_t){.id = s->head->id, .version = s->head->version, .name = name ? name : s->head->name,
-                            .size = s->head->size, .state = s->state, .why = s->why, .slow = s->slow, .icon = &s->icon};
+                            .size = s->head->size, .state = s->state, .why = s->why, .slow = s->slow, .icon = &s->icon,
+                            .author = s->head->author, .is_signed = s->sign, .can = s->can, .loaded = s->plugin != NULL};
+  out->size += s->head->tail;
+  const pk_part_t *code = s->plugin ? part(s, PK_PART_CODE, NULL) : NULL;
+  if (code) out->memory = code->size + (uint32_t)s->used;
   return true;
 }
 
@@ -456,14 +637,16 @@ void pk_plugins_turn(int i, bool on) {
   slot_t *s = all.slot[i];
   if (on == (s->state == PK_PLUGIN_ON)) return;
   if (on) {
+    if (!allowed_before(s)) return;
     remember(s, "");
-    load(s);
-    give(s, (pk_event_t){.kind = PK_EV_START});
+    turn_on(s);
   } else {
     stop(s);
     if (!all.dead) remember(s, "off");
   }
 }
+
+static void erase(slot_t *s) { pk_port_plugin_erase(s->at, SECTOR); }  // the head: the rest is free from here on
 
 void pk_plugins_remove(int i) {
   if (i < 0 || i >= all.count) return;
@@ -471,13 +654,169 @@ void pk_plugins_remove(int i) {
   stop(s);
   if (all.dead) return;
   char key[16];
-  keep_key(s, key);
-  pk_port_blob_set(key, NULL, 0);
+  keep_key(s, key), pk_port_blob_set(key, NULL, 0);
+  state_key(s, 'a', key), pk_port_kv_set(key, "");
+  state_key(s, 's', key), pk_port_kv_set(key, "");
   remember(s, "");
-  pk_port_plugin_erase(s->at, 4096);  // the head: the rest is free from here on
+  erase(s);
   pk_port_big_free(s);
   all.count--;
   for (int k = i; k < all.count; k++) all.slot[k] = all.slot[k + 1];
+}
+
+void pk_plugins_answer(int i, bool allow) {
+  if (i < 0 || i >= all.count || all.slot[i]->state != PK_PLUGIN_ASKS) return;
+  slot_t *s = all.slot[i];
+  if (!allow) return pk_plugins_remove(i);
+  char key[16], v[16];
+  state_key(s, 'a', key), snprintf(v, sizeof v, "%lx%c", (unsigned long)s->can, s->sign ? 's' : 'n');
+  pk_port_kv_set(key, v);
+  settle(i);
+  if (s->state == PK_PLUGIN_ON && !intact(s)) s->state = PK_PLUGIN_FAILED, s->why = TX_PLUGIN_DAMAGED;  // told now, not later
+}
+
+int pk_plugins_asks(void) {
+  for (int i = 0; i < all.count; i++)
+    if (all.slot[i]->state == PK_PLUGIN_ASKS && !all.slot[i]->told) return all.slot[i]->told = true, i;
+  return -1;
+}
+
+int pk_plugins_find(const char *id) {
+  for (int i = 0; i < all.count; i++)
+    if (!strcmp(all.slot[i]->head->id, id)) return i;
+  return -1;
+}
+
+int pk_plugins_home(void) {
+  int i = all.home[0] ? pk_plugins_find(all.home) : -1;
+  return i >= 0 && all.slot[i]->state == PK_PLUGIN_ON && can(all.slot[i], PK_CAN_HOME_REPLACE) ? i : -1;
+}
+void pk_plugins_home_set(int i) {
+  snprintf(all.home, sizeof all.home, "%s", i >= 0 && i < all.count ? all.slot[i]->head->id : "");
+  pk_port_kv_set(HOME_KEY, all.home);
+}
+
+bool pk_plugins_can(int i, pk_can_t what) { return i >= 0 && i < all.count && can(all.slot[i], what); }
+
+bool pk_plugins_open(int i) {
+  if (i < 0 || i >= all.count || all.dead || all.slot[i]->state != PK_PLUGIN_ON) return false;
+  load(all.slot[i]);
+  return all.slot[i]->plugin != NULL;
+}
+
+void pk_plugins_close(int i) {
+  if (i >= 0 && i < all.count && !all.dead && !can(all.slot[i], PK_CAN_BACKGROUND_RUN)) rest(all.slot[i]);
+}
+
+bool pk_plugins_message(int i, const char *data, size_t len) {
+  if (!pk_plugins_can(i, PK_CAN_MESSAGES_RECEIVE)) return false;
+  bool was = all.slot[i]->plugin != NULL;
+  if (!pk_plugins_open(i)) return false;
+  give(all.slot[i], (pk_event_t){.kind = PK_EV_MESSAGE, .data = data, .len = len});
+  if (!was) pk_plugins_close(i);
+  return !all.dead;
+}
+
+void pk_plugins_room(size_t *free, size_t *largest, size_t *total) {
+  *total = all.area_size, *free = *largest = 0;
+  if (all.area) place(1, NULL, free, largest);
+}
+
+// ---------------------------------------------------------------- a package that comes from the internet
+
+static struct { size_t at, size, got; char id[24]; uint8_t *first; } put;  // `first`: the head's sector, written last
+
+bool pk_plugins_put_begin(const char *id, size_t size, pk_note_t *why) {
+  size_t most = 0, free;
+  pk_port_big_free(put.first), memset(&put, 0, sizeof put);
+  snprintf(put.id, sizeof put.id, "%s", id), put.size = size;
+  long at = all.area ? place(size, NULL, NULL, NULL) : -1;
+  if (at < 0 && all.area && (at = place(size, id, &free, &most)) >= 0) {
+    // Only without the version before: the screen's task stops it and takes it out.
+    pk_port_cloud_lock(), snprintf(all.evict, sizeof all.evict, "%s", id), pk_port_cloud_unlock();
+    for (int i = 0; i < 100 && all.evict[0]; i++) pk_port_sleep_ms(50);
+    if (all.evict[0]) at = -1;
+  }
+  if (at < 0) {
+    pk_note(why, TX_PLUGIN_NO_ROOM, PK_NUM((int)((size - most + 1023) / 1024)));
+    return false;
+  }
+  put.at = (size_t)at, put.first = pk_port_big(SECTOR);
+  if (!put.first) pk_note_plain(why, TX_PLUGIN_NO_MEMORY);
+  return put.first != NULL;
+}
+
+bool pk_plugins_put(const uint8_t *data, size_t len, pk_note_t *why) {
+  if (!put.first || len > put.size - put.got) return pk_note_plain(why, TX_PLUGIN_DAMAGED), false;
+  while (len) {
+    size_t in = put.got % SECTOR, n = SECTOR - in < len ? SECTOR - in : len;
+    if (put.got < SECTOR) {
+      memcpy(put.first + in, data, n);
+    } else {
+      if ((!in && !pk_port_plugin_erase(put.at + put.got, SECTOR)) || !pk_port_plugin_write(put.at + put.got, data, n))
+        return pk_note_plain(why, TX_PLUGIN_NOT_WRITTEN), false;
+    }
+    put.got += n, data += n, len -= n;
+  }
+  return true;
+}
+
+bool pk_plugins_put_end(pk_note_t *why) {
+  const pk_package_t *h = (const pk_package_t *)put.first;
+  size_t head = put.size < SECTOR ? put.size : SECTOR;
+  bool ok = h && put.got == put.size && pk_port_plugin_erase(put.at, SECTOR), wrote = ok;
+  ok = ok && h->magic == PK_PACKAGE_MAGIC && h->size <= put.size && h->tail <= put.size - h->size &&
+       h->size + h->tail == put.size && !strncmp(h->id, put.id, sizeof h->id);
+  for (size_t p = SECTOR; ok && p < put.size; p += SECTOR) ok = *(const uint32_t *)(all.area + put.at + p) != PK_PACKAGE_MAGIC;
+  if (ok) wrote = pk_port_plugin_write(put.at, h, head);
+  const pk_package_t *there = ok && wrote ? head_at(put.at) : NULL;
+  for (int i = 0; there && i < there->entries; i++) {
+    const pk_part_t *p = (const pk_part_t *)(there + 1) + i;
+    if (crc32(0, (const uint8_t *)there + p->offset, p->size) != p->crc) there = NULL;
+  }
+  pk_port_big_free(put.first), put.first = NULL;
+  if (!there) {
+    if (wrote) pk_port_plugin_erase(put.at, SECTOR);
+    pk_note_plain(why, wrote ? TX_PLUGIN_DAMAGED : TX_PLUGIN_NOT_WRITTEN);
+    return false;
+  }
+  all.arrived = put.at + 1;
+  return true;
+}
+
+// In the screen's task: the new one takes its place in the list, that of the version before when there was one.
+static void take_arrived(void) {
+  size_t at = all.arrived - 1;
+  all.arrived = 0;
+  slot_t *s = slot_make(at, (const pk_package_t *)(all.area + at));
+  if (!s) return;
+  int i = pk_plugins_find(s->head->id);
+  char state[8];
+  // The version before froze or broke: this one has its own chance.
+  if (pk_port_kv_get(s->key, state, sizeof state) && strcmp(state, "off")) remember(s, "");
+  if (i >= 0) {
+    rest(all.slot[i]);
+    if (all.dead) return;
+    erase(all.slot[i]), pk_port_big_free(all.slot[i]);
+    all.slot[i] = s;
+  } else {
+    if (!slot_add(s)) return pk_port_big_free(s);
+    i = all.count - 1;
+  }
+  settle(i), all.rev++;
+}
+
+static void evict(void) {
+  int i = pk_plugins_find(all.evict);
+  if (i >= 0) {
+    rest(all.slot[i]);
+    if (all.dead) return;
+    erase(all.slot[i]), pk_port_big_free(all.slot[i]);
+    all.count--;
+    for (int k = i; k < all.count; k++) all.slot[k] = all.slot[k + 1];
+  }
+  all.rev++;
+  pk_port_cloud_lock(), all.evict[0] = 0, pk_port_cloud_unlock();
 }
 
 bool pk_plugins_send(int i, pk_event_t ev) {
@@ -500,6 +839,8 @@ uint32_t pk_plugins_tick(void) {
     asked = now;
     if (!pk_port_ota_pending()) all.waiting = false, all.rev++, load_all();
   }
+  if (all.arrived && !all.waiting && !all.dead) take_arrived();
+  if (all.evict[0] && !all.dead) evict();
   pk_answer_t a;
   if (!all.dead && pk_ask_answer(&a)) {
     for (int i = 0; i < all.count; i++)

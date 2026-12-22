@@ -232,7 +232,7 @@
               "pattern": "^0x[0-9A-Fa-f]{2}$"
             },
             "axes": {
-              "description": "Screen axes from the chip axes: 1 x, 2 y, 3 z; negative flips.",
+              "description": "Screen axes (x to the right, y up, z out of the glass) from the chip axes: 1 x, 2 y, 3 z; negative flips.",
               "type": "array",
               "items": {
                 "type": "integer",
