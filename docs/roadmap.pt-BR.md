@@ -49,11 +49,15 @@ gadget pela API do core. Qual fonte cada ferramenta oferece fica para estudar qu
 Um plugin fica numa área própria da flash. Quando o gadget liga, o core o carrega e ele estende o firmware.
 Feito, com instalação por USB: veja [Plugins](plugins.pt-BR.md). Depois: por Wi-Fi pelo painel, e assinado.
 
-## 8. O plugin do agentes.chat
+## 8. Plugins como diz o modelo
 
-Feito: um agente da pessoa responde quando ela segura para falar, e as aprovações dele são decididas no gadget. Entra
-pelo servidor MCP que o agentes.chat já tem, então nada muda no projeto oficial. Veja
-[agentes.chat](agentes-chat.pt-BR.md).
+Permissões, um canal de mensagens, Início e Assistente, instalar pelo painel e Ajustes › Memória, tudo geral. É o próximo:
+os passos estão em [Onde estamos](status.pt-BR.md), e as regras em [O modelo de plugins](plugin-model.pt-BR.md).
+
+## 9. O plugin do agentes.chat
+
+A interface inteira do Charm num pacote, e um pull request pequeno do lado deles que manda os eventos. O que existe hoje é
+uma primeira ligação, ainda dentro do serviço: veja [agentes.chat](agentes-chat.pt-BR.md).
 
 ## Mais adiante: pessoas e workspaces (ideia, não começada)
 

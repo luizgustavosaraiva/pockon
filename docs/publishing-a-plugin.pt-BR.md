@@ -2,6 +2,8 @@
 
 [English](publishing-a-plugin.md) · **Português**
 
+> As regras estão em [O modelo de plugins](plugin-model.pt-BR.md). Onde esta página for diferente, vale aquela.
+
 Quando o seu plugin funcionar (veja [Criar um plugin](creating-a-plugin.pt-BR.md)), existem dois jeitos de levá-lo às
 pessoas. Os dois seguem as mesmas regras, então o gadget trata os dois do mesmo jeito.
 

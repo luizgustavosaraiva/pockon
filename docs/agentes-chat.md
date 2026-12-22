@@ -2,6 +2,9 @@
 
 **English** · [Português](agentes-chat.pt-BR.md)
 
+> **Provisional.** This first connection lives inside the service, which the [plugin model](plugin-model.md) does not allow.
+> It gives way to the agentes.chat plugin: see [Where we are](status.md).
+
 Hold the gadget's screen, talk, and an agent of yours in [agentes.chat](https://agentes.chat) answers, in writing and
 spoken. If it needs your approval for something, the question comes to the gadget.
 

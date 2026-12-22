@@ -83,6 +83,8 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 
 | Documento | O que explica |
 |---|---|
+| [Onde estamos](docs/status.pt-BR.md) | O que está feito, o que vem a seguir e o que espera uma decisão. Leia primeiro |
+| [O modelo de plugins](docs/plugin-model.pt-BR.md) | Para que serve um plugin, as permissões, quem traduz as mensagens e o que nunca entra no core |
 | [Conceitos](docs/concepts.pt-BR.md) | Cada peça em detalhe, como se encaixam e a vida de um plugin, da instalação à atualização |
 | [Plugins](docs/plugins.pt-BR.md) | O que é um plugin no gadget hoje, como instalar, como é carregado e o que acontece quando quebra |
 | [Pacote do plugin](docs/plugin-package.pt-BR.md) | O arquivo do pacote, o manifest, capabilities, traduções e como o core instala |

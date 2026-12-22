@@ -2,6 +2,9 @@
 
 [English](agentes-chat.md) · **Português**
 
+> **Provisório.** Esta primeira ligação fica dentro do serviço, o que o [modelo de plugins](plugin-model.pt-BR.md) não
+> permite. Ela dá lugar ao plugin do agentes.chat: veja [Onde estamos](status.pt-BR.md).
+
 Segure a tela do gadget, fale, e um agente seu no [agentes.chat](https://agentes.chat) responde, por escrito e falando.
 Se ele precisar da sua aprovação para alguma coisa, a pergunta chega ao gadget.
 
