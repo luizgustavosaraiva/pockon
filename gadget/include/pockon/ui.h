@@ -99,6 +99,10 @@ typedef struct {
   pk_note_t wifi_why;  // why the last try failed
   int saved;                   // networks saved, up to PK_WIFI_MAX
   char saved_ssid[5][33];
+  // The saved network the person chose to connect to (wifi_connect), while it is tried and why it did not work.
+  char picked[33];
+  bool picking;
+  pk_note_t pick_why;
   pk_setup_t setup;
   pk_cloud_t cloud;
   const char *version, *board;
@@ -148,6 +152,7 @@ typedef struct {
   void (*wifi_power)(bool on);              // the radio on (it is at start) or off; the core remembers the choice
   void (*wifi_setup)(bool on);              // opens or closes the gadget's own network for adding one
   void (*wifi_forget)(const char *ssid);
+  void (*wifi_connect)(const char *ssid);   // to this saved network now, and first from now on
   void (*cloud_pairing)(bool on);           // the Painel screen is open: ask the service for a code, and often
   void (*cloud_found)(const char *find_id, const char *how);  // someone stopped "find the gadget" here
   void (*update_start)(void);               // the person asked to install the update now
@@ -170,7 +175,7 @@ bool pk_ui_tick(uint32_t now_ms);  // true when what the screen shows changed (n
 void pk_ui_wake(uint32_t now_ms);
 void pk_ui_draw(pk_fb_t *fb, uint32_t now_ms);
 
-// For tests and previews: open a screen by name ("home", "apps1", "settings", "stopwatch"...).
+// For tests and previews: open a screen by name ("home", "apps", "settings", "stopwatch"...).
 bool pk_ui_open(const char *name, uint32_t now_ms);
 // The screen shown now, by the same names ("settings", "find", "wifi-network"...), and whether it is lit.
 const char *pk_ui_screen_name(void);

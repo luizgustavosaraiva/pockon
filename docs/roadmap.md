@@ -6,7 +6,7 @@ What comes next, in order. Each item becomes issues when it starts.
 
 ## 1. Core firmware with the design system
 
-The screens of the [design system](design-system.md) running on the gadget: Home and the app pages, Settings with
+The screens of the [design system](design-system.md) running on the gadget: Home and the apps, Settings with
 scrolling, Brightness and Volume that really change, Stopwatch, Timer and Pomodoro, power off. First on the Waveshare
 bench board.
 

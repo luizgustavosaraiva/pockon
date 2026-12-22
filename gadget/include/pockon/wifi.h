@@ -10,6 +10,8 @@ typedef struct { char ssid[33]; char pass[65]; } pk_network_t;  // as saved in t
 // The newest first; the same name replaces the old entry; past PK_WIFI_MAX the oldest goes. Returns how many there are.
 int pk_wifi_remember(pk_network_t *list, int n, const pk_network_t *add);
 int pk_wifi_forget(pk_network_t *list, int n, const char *ssid);
+// The saved network the person chose goes to the top, where the search starts. False when it is not in the list.
+bool pk_wifi_prefer(pk_network_t *list, int n, const char *ssid);
 // Whether a Wi-Fi may have this password: none, or 8 to 64 characters.
 bool pk_wifi_password_ok(const char *pass);
 

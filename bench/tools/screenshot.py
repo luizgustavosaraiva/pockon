@@ -73,7 +73,7 @@ def main():
     ap.add_argument("out", type=pathlib.Path)
     ap.add_argument("--port", default="/dev/ttyACM0")
     ap.add_argument("--scale", type=int, default=1)
-    ap.add_argument("--open", help="open this screen first (home, apps1, settings, wifi, ...)")
+    ap.add_argument("--open", help="open this screen first (home, apps, settings, wifi, ...)")
     a = ap.parse_args()
     raw, (w, h) = read_shot(a.port, a.open)
     print(write_image(rgb565_to_ppm(raw, w, h), a.out, a.scale))

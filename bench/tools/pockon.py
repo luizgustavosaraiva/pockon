@@ -5,7 +5,7 @@ Each argument is one command, or several split by ";", run in order; each waits 
 after the frame it caused is on the panel.
 
   shot out.png [scale]        a screenshot (PNG with ImageMagick, else PPM); scale 2 doubles the pixels, unsmoothed
-  open <screen>               home, apps1, apps2, settings, wifi, brightness, screen-time, ...
+  open <screen>               home, apps, app-style, settings, wifi, brightness, screen-time, ...
   tap <x> <y>                 a short touch, in the panel's pixels (state says its size)
   drag <x1> <y1> <x2> <y2> [ms]   a finger moved (scrolls a list, swipes the Home pages)
   scroll up|down              a drag up or down the middle of the screen

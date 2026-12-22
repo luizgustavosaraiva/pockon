@@ -15,7 +15,7 @@ O Pockon nasce do logo: um P de pixels que liga. A interface segue o mesmo desen
   pontos de 3 px. Nada é suavizado: cada ponto é um bloco inteiro de pixels.
 - **Escuro, com uma cor só para olhar.** O fundo é preto puro, que na AMOLED é pixel apagado. Amarelo é a única ação principal da tela; laranja e
   vermelho aparecem pequenos, para destaque e estado.
-- **Grande para o dedo.** Nenhum toque menor que 7 mm (61 px). Por isso a grade de apps tem 4 por página, e as listas,
+- **Grande para o dedo.** Nenhum toque menor que 7 mm (61 px). Por isso a grade de apps mostra 4 por vez, e as listas,
   3 linhas por tela, com barra de rolagem.
 - **Pouco texto.** Um título, uma frase, os botões. Texto corrido em Inter, que lê bem pequeno; o resto, na fonte pixel.
 
@@ -63,7 +63,7 @@ Cada conexão tem três estados, sempre no mesmo desenho:
 | ligado, sem conexão | ondas apagadas e o ponto laranja (procurando) | runa em papel |
 | desligado | ondas apagadas e um risco | runa apagada e um risco |
 
-![Ícones](/_blob/f0bf7ce71ae89c2be33af9c7606615e1)
+![Ícones](/_blob/776eb34fd392b9ed525f079986a07501)
 
 Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora do desenho.
 
@@ -80,7 +80,7 @@ Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora d
 | Interruptor | 44 × 24 dentro da linha | ligado: trilho amarelo, botão chumbo à direita |
 | Barra em segmentos | 12 px | nível (brilho, volume) em amarelo, progresso (pomodoro) em laranja |
 | Barra de rolagem | 3 px na margem direita | aparece sempre que a lista tem mais que cabe; o polegar mostra o trecho na tela |
-| Bloco de app | 108 × 92 | ícone 48 px e nome; selo laranja de contagem |
+| Bloco de app | 108 × 92 | ícone 48 px e nome |
 | Barra de status | 24 px, só na tela inicial | hora em pixel, depois bateria, Wi-Fi e Bluetooth |
 | Título | 40 px | voltar à esquerda, título pixel no meio, uma ação à direita |
 | Pontos de página | 6 × 6 | página atual em papel |
@@ -91,10 +91,10 @@ Cantos: em vez de arredondados, em degrau de pixel de 3 px (selo, interruptor, t
 
 ## Telas
 
-Início (relógio), duas páginas de apps, Ajustes (com rolagem), Wi-Fi, Conectar Wi-Fi por QR, Brilho, Volume,
+Início (relógio), os apps nos três estilos e a tela que escolhe um, uma rede salva, Ajustes (com rolagem), Wi-Fi, Conectar Wi-Fi por QR, Brilho, Volume,
 Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Versão nova, Atualizando, Limites da IA, Tela apaga e Desligamento.
 
-- **Navegação:** deslizar para os lados passa entre o Início e as páginas de apps; tocar abre; `<` ou deslizar para a
+- **Navegação:** deslizar para os lados passa entre o Início e os apps; tocar abre; `<` ou deslizar para a
   direita volta. No máximo uma ação amarela por tela. Os gestos das bordas, em todas as telas e placas:
 
   | Arrastar | O que faz |
@@ -107,11 +107,11 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
   antes. O Início e o acesso rápido não têm lista: neles esses arrastos começam em qualquer lugar.
 - **As telas andam com o dedo, em profundidade.** A tela que sai vai para o fundo: diminui e escurece até sumir, e a
   outra vem por cima. O acesso rápido desce, os apps sobem, voltar puxa a tela para a direita enquanto a anterior volta
-  para a frente, e as páginas de apps passam lado a lado. Não há linha entre duas telas: a borda é suave. Ao soltar, o
+  para a frente, e o Início e os apps passam lado a lado. Não há linha entre duas telas: a borda é suave. Ao soltar, o
   movimento termina sozinho em até 0,2 s; voltar o dedo antes de soltar desiste. A tela só muda ao soltar. Um toque
   ainda abre na hora, sem animação.
 - **O tracinho embaixo** (36 × 3, cinza) diz "me arraste para cima". Fica em toda tela em que isso funciona, e não
-  aparece no Início, nos apps da quadrada, numa aprovação nem num timer tocando. Uma lista some aos poucos logo acima dele, nunca
+  aparece no Início, numa aprovação nem num timer tocando. Uma lista some aos poucos logo acima dele, nunca
   por baixo.
 - **O toque vai além do desenho.** Um dedo ao lado ou abaixo de um botão, até 24 px fora (2,8 mm), aperta o botão: no
   canto do vidro é ali que ele cai. Acima de um botão o alcance é de 6 px, pois ali está o texto dele. O dedo pode rolar
@@ -120,15 +120,25 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
 - **O bloqueio** aparece sempre que a tela acende de novo: a hora, a data e o que está rodando. Um toque ali não faz
   nada; arrastar para cima (ou BOOT ou PLUS numa placa que tem os dois) volta para onde a pessoa estava. Um aviso ou uma
   aprovação abre por cima. O PWR apaga a tela de novo.
-- **Os apps da tela redonda não têm fim.** São uma colmeia que se arrasta para qualquer lado, e os 8 voltam a aparecer.
-  O do meio é o maior e tem o nome; perto da borda eles diminuem e escurecem. Ao soltar, continuam um pouco e sempre
-  param com um no meio. A borda de baixo sobe para o Início, a da esquerda volta para ele.
+- **A pessoa escolhe como os apps aparecem**, em Ajustes › Apps. Muda na hora e fica guardado. Nenhum estilo tem páginas
+  para contar, então cabe qualquer quantidade de apps; um plugin é um app só, e o que ele traz fica dentro.
+
+  | Estilo | Como funciona | Padrão em |
+  |---|---|---|
+  | Infinito | uma colmeia que se arrasta para qualquer lado, e os apps voltam a aparecer. O do meio é o maior e tem o nome; perto da borda eles diminuem e escurecem. Ao soltar, continuam um pouco e sempre param com um no meio | telas redondas |
+  | Grade | duas colunas que rolam para baixo. Na tela redonda, uma linha diminui e escurece perto do topo e do pé | telas quadradas |
+  | Lista | uma linha por app, com o ícone e o nome | |
+
+  Em todos, a borda de baixo sobe para o Início e a da esquerda volta para ele.
+- **Uma rede salva** tem dois botões: Conectar (amarelo) vai para ela agora e a deixa como a primeira dali em diante;
+  Esquecer (vermelho). Enquanto conecta, o botão fica desligado; quando não dá certo, o motivo ocupa o lugar do nome. A
+  rede em uso só tem Esquecer.
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
 
   | Botão | Apertar | Segurar (0,6 s) | Numa tela com − e + |
   |---|---|---|---|
-  | PLUS | próximo item, depois a próxima página | Ajustes | mais; segurando, mais rápido |
+  | PLUS | próximo item (nos apps sem fim, o próximo vem para o meio), depois o Início ou os apps | Ajustes | mais; segurando, mais rápido |
   | BOOT | abre o item | Assistente | menos; segurando, mais rápido |
   | PWR | volta | desliga o gadget (2,5 s) | salva e volta |
 
@@ -143,7 +153,7 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
 
 ![Os gestos das bordas e o acesso rápido](/_blob/7a3da16227c77a2edba32841c0534b0b)
 
-![Bloqueio, apps sem fim, só botões e segurar para falar](/_blob/a4480903736269d21fd6890c5420bbd0)
+![Bloqueio, apps sem fim, só botões e segurar para falar](/_blob/c87da5b6e3d84a0a202daf84b0ea623b)
 
 - **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Lembretes, Ajustes, Lanterna, Relógio.
 - **Conectar Wi-Fi:** o gadget abre uma rede própria; o QR leva o celular até ela, e o celular abre a página para
@@ -170,7 +180,7 @@ O que muda no círculo:
 - **Voltar** fica no alto, no meio, com o título embaixo.
 - **Níveis e progresso** viram um anel de blocos na borda, aberto embaixo. **Menos e mais** ficam ao lado do valor.
 - **As listas** acompanham a curva, e a barra de rolagem é um arco curto à direita.
-- **Os apps** são uma página sem fim, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
+- **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
 ![Telas redondas](/_blob/3c875f8006f688bd12e3a6bfd3643d8d)

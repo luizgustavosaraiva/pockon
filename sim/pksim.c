@@ -387,9 +387,11 @@ static void ui_wifi_forget(const char *ssid) {
   if (!strcmp(ssid, SIM_SSID)) wifi_saved = false;
 }
 
+static void ui_wifi_connect(const char *ssid) { (void)ssid; }  // its one network is the computer's: always joined
+
 static const pk_ui_host_t HOST = {
     .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound,
-    .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_power = ui_wifi_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget,
+    .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_power = ui_wifi_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget, .wifi_connect = ui_wifi_connect,
     .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
     .message = pk_cloud_message, .message_done = pk_cloud_message_done,
     .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive};

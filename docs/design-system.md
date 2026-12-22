@@ -105,10 +105,10 @@ The script refuses an icon that is not square.
 | Toggle | 44 × 24 inside the row | on: yellow track, Lead knob on the right |
 | Segment bar | 9 to 12 px tall | a level (brightness, volume) in yellow, progress (pomodoro) in orange, a usage level colored by how full it is |
 | Scrollbar | 3 px in the right margin | shown whenever a list holds more than fits; the thumb is the part on screen |
-| App tile | 108 × 92 | a 48 px icon and the name; an orange count badge |
+| App tile | 108 × 92 | a 48 px icon and the name |
 | Status bar | 24 px, home only | time in pixel type, then battery, Wi-Fi and Bluetooth |
 | Title bar | 40 px | back on the left, the pixel title in the middle, one action on the right |
-| Page dots | 6 × 6 | the current page in paper |
+| Page dots | 6 × 6 | Home only, two of them: Home and the apps |
 | Toast | 216 × 52 in raised | a yellow icon and one sentence; leaves by itself |
 | QR code | 4 px modules on paper | a quiet zone of 2 modules |
 
@@ -116,14 +116,15 @@ Corners are stepped like pixels instead of rounded: 3 px (badge, toggle, toast) 
 
 ## Screens
 
-Home (clock), two app pages, Settings (two scroll positions), Wi-Fi, Connect by QR, Brightness, Volume, Stopwatch,
+Home (clock), the apps in their three styles and the screen that picks one, Settings (two scroll positions), Wi-Fi,
+Connect by QR, a saved network, Brightness, Volume, Stopwatch,
 Timer, Pomodoro, Notice, Approval, Listening, Power off, Toast, New version, Updating, AI limits, Screen time and
 Turning off by itself.
 
 - **Picking a time** (Screen time, Turning off by itself): the Brightness layout, the time in pixel type, one
   segment per choice, minus and plus. See [Saving power](power.md).
 
-- **Navigation:** swipe sideways between Home and the app pages; tap opens; `<` or a swipe to the right goes back. At
+- **Navigation:** swipe sideways between Home and the apps; tap opens; `<` or a swipe to the right goes back. At
   most one yellow action per screen. The edge gestures, on every screen and board:
 
   | Drag | What it does |
@@ -136,11 +137,11 @@ Turning off by itself.
   Home and the quick access have no list to scroll: there these drags start anywhere.
 - **Screens move with the finger, in depth.** The screen left goes to the back: it gets smaller and darker until it is
   gone, and the other comes over it. The quick access comes down, the apps come up, back pulls the screen away to the
-  right while the one before it returns to the front, and the pages of apps pass side by side. No line between two
+  right while the one before it returns to the front, and Home and the apps pass side by side. No line between two
   screens: the edge is soft. On letting go the move finishes by itself in up to 0.2 s; going back before letting go
   gives up. The screen changes only on letting go. A tap still opens at once, with no animation.
 - **The mark at the bottom** (36 × 3, gray) says "drag me up". It is on every screen where that works, and not on
-  Home, the square apps, an approval or a ringing timer. A list fades out just above it, never under it.
+  Home, an approval or a ringing timer. A list fades out just above it, never under it.
 - **A tap reaches past the drawing.** A finger beside or under a button, up to 24 px off (2.8 mm), presses it: at the
   corner of the glass that is where it lands. Above a button the reach is 6 px, for that is its text. A finger may roll
   12 px on a list, 18 on a button and 28 on − and +, and still tap.
@@ -148,15 +149,25 @@ Turning off by itself.
 - **The lock** shows whenever the screen lights again: the time, the date and what is running. A tap there does nothing;
   dragging up (or BOOT or PLUS on a board that has both) returns to where the person was. A notice or an approval opens
   over it. PWR turns the screen off again.
-- **The apps of a round screen have no end.** They are a honeycomb dragged in any direction, and the 8 come back around.
-  The one in the middle is the largest and has its name; toward the edge they shrink and darken. Letting go carries on a
-  little and always stops with one in the middle. The bottom edge goes up to Home, the left edge back to it.
+- **The person picks how the apps are shown**, in Settings › Apps. It changes at once and is kept. No style has pages to
+  count, so any number of apps fits; a plugin is one app, and what it brings is inside it.
+
+  | Style | How it works | Default on |
+  |---|---|---|
+  | Endless | a honeycomb dragged in any direction, and the apps come back around. The one in the middle is the largest and has its name; toward the edge they shrink and darken. Letting go carries on a little and always stops with one in the middle | round screens |
+  | Grid | two columns that scroll down. On a round screen a row shrinks and darkens toward the top and the bottom | square screens |
+  | List | one row an app, with its icon and name | |
+
+  In every style the bottom edge goes up to Home and the left edge back to it.
+- **A saved network** has two buttons: Connect (yellow) goes to it now and makes it the first one from then on; Forget
+  (red). While it connects the button is off; when it does not work the reason takes the place of the name. The network
+  in use has only Forget.
 - **Everything works without touching the glass** on a board with PLUS, BOOT and PWR. The item the buttons are on has a
   yellow border (white around a yellow or red button); touching the screen hides it.
 
   | Button | Press | Hold (0.6 s) | On a screen with − and + |
   |---|---|---|---|
-  | PLUS | next item, then the next page | Ajustes | more; held, faster |
+  | PLUS | next item (in the endless apps the next one comes to the middle), then Home or the apps | Ajustes | more; held, faster |
   | BOOT | opens it | Assistente | less; held, faster |
   | PWR | back | turns the gadget off (2.5 s) | saves and goes back |
 
@@ -199,7 +210,7 @@ What a round screen changes:
   blocks stay upright, on whole pixels.
 - **Minus and plus** stand beside the value, where the circle is widest.
 - **List rows** are as wide as the circle allows at their height, and the scrollbar is a short arc on the right.
-- **The apps are one page without an end**, a honeycomb with the Assistant in the middle: icons straight on black, no
+- **The apps start in the Endless style**, a honeycomb with the Assistant in the middle: icons straight on black, no
   tiles.
 - **AI limits stay as bars**, all of one width so they compare at a glance: rings side by side were hard to read.
 

@@ -6,7 +6,7 @@ O que vem a seguir, em ordem. Cada item vira issues quando começar.
 
 ## 1. Firmware core com o design system
 
-As telas do [design system](design-system.pt-BR.md) rodando no gadget: Início e páginas de apps, Ajustes com
+As telas do [design system](design-system.pt-BR.md) rodando no gadget: Início e apps, Ajustes com
 rolagem, Brilho e Volume que mudam de verdade, Cronômetro, Timer e Pomodoro, desligar. Primeiro na placa de bancada
 Waveshare.
 

@@ -478,7 +478,7 @@ if (board === "waveshare-154")
     const on = async (name: string) => { const s = await state(); expect(s.cloud.view === name, `tela ${s.cloud.view}, não ${name}`); };
     await sim("/api/open", { screen: "home" });
     await sim("/api/button", { name: "BOOT" });
-    await on("apps1");
+    await on("apps");
     await sim("/api/button", { name: "PLUS" });
     await sim("/api/button", { name: "BOOT" });
     await on("notices");

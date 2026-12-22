@@ -108,10 +108,10 @@ espessura. O script recusa ícone que não seja quadrado.
 | Interruptor | 44 × 24 dentro da linha | ligado: trilho amarelo, botão Chumbo à direita |
 | Barra em segmentos | 9 a 12 px | nível (brilho, volume) em amarelo, progresso (pomodoro) em laranja, uso colorido pelo quanto está cheio |
 | Barra de rolagem | 3 px na margem direita | aparece sempre que a lista tem mais do que cabe; o polegar é o trecho na tela |
-| Bloco de app | 108 × 92 | ícone de 48 px e o nome; selo laranja de contagem |
+| Bloco de app | 108 × 92 | ícone de 48 px e o nome |
 | Barra de status | 24 px, só no Início | hora em pixel, depois bateria, Wi-Fi e Bluetooth |
 | Barra de título | 40 px | voltar à esquerda, título pixel no meio, uma ação à direita |
-| Pontos de página | 6 × 6 | a página atual em papel |
+| Pontos de página | 6 × 6 | só no Início, e são dois: Início e apps |
 | Toast | 216 × 52 em raised | ícone amarelo e uma frase; some sozinho |
 | QR Code | módulos de 4 px sobre papel | zona livre de 2 módulos |
 
@@ -119,14 +119,15 @@ Os cantos são em degrau de pixel, não arredondados: 3 px (selo, interruptor, t
 
 ## Telas
 
-Início (relógio), duas páginas de apps, Ajustes (duas posições de rolagem), Wi-Fi, Conectar por QR, Brilho, Volume,
+Início (relógio), os apps nos três estilos e a tela que escolhe um, Ajustes (duas posições de rolagem), Wi-Fi,
+Conectar por QR, uma rede salva, Brilho, Volume,
 Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Versão nova, Atualizando, Limites da IA,
 Tela apaga e Desligamento.
 
 - **Escolher um tempo** (Tela apaga, Desligamento): o layout do Brilho, o tempo em fonte de pixel, um segmento por
   opção, menos e mais. Veja [Economia de energia](power.pt-BR.md).
 
-- **Navegação:** deslizar para os lados passa entre o Início e as páginas de apps; tocar abre; `<` ou deslizar para a
+- **Navegação:** deslizar para os lados passa entre o Início e os apps; tocar abre; `<` ou deslizar para a
   direita volta. No máximo uma ação amarela por tela. Os gestos das bordas, em todas as telas e placas:
 
   | Arrastar | O que faz |
@@ -139,11 +140,11 @@ Tela apaga e Desligamento.
   antes. O Início e o acesso rápido não têm lista: neles esses arrastos começam em qualquer lugar.
 - **As telas andam com o dedo, em profundidade.** A tela que sai vai para o fundo: diminui e escurece até sumir, e a
   outra vem por cima. O acesso rápido desce, os apps sobem, voltar puxa a tela para a direita enquanto a anterior volta
-  para a frente, e as páginas de apps passam lado a lado. Não há linha entre duas telas: a borda é suave. Ao soltar, o
+  para a frente, e o Início e os apps passam lado a lado. Não há linha entre duas telas: a borda é suave. Ao soltar, o
   movimento termina sozinho em até 0,2 s; voltar o dedo antes de soltar desiste. A tela só muda ao soltar. Um toque
   ainda abre na hora, sem animação.
 - **O tracinho embaixo** (36 × 3, cinza) diz "me arraste para cima". Fica em toda tela em que isso funciona, e não
-  aparece no Início, nos apps da quadrada, numa aprovação nem num timer tocando. Uma lista some aos poucos logo acima dele, nunca
+  aparece no Início, numa aprovação nem num timer tocando. Uma lista some aos poucos logo acima dele, nunca
   por baixo.
 - **O toque vai além do desenho.** Um dedo ao lado ou abaixo de um botão, até 24 px fora (2,8 mm), aperta o botão: no
   canto do vidro é ali que ele cai. Acima de um botão o alcance é de 6 px, pois ali está o texto dele. O dedo pode rolar
@@ -152,15 +153,25 @@ Tela apaga e Desligamento.
 - **O bloqueio** aparece sempre que a tela acende de novo: a hora, a data e o que está rodando. Um toque ali não faz
   nada; arrastar para cima (ou BOOT ou PLUS numa placa que tem os dois) volta para onde a pessoa estava. Um aviso ou uma
   aprovação abre por cima. O PWR apaga a tela de novo.
-- **Os apps da tela redonda não têm fim.** São uma colmeia que se arrasta para qualquer lado, e os 8 voltam a aparecer.
-  O do meio é o maior e tem o nome; perto da borda eles diminuem e escurecem. Ao soltar, continuam um pouco e sempre
-  param com um no meio. A borda de baixo sobe para o Início, a da esquerda volta para ele.
+- **A pessoa escolhe como os apps aparecem**, em Ajustes › Apps. Muda na hora e fica guardado. Nenhum estilo tem páginas
+  para contar, então cabe qualquer quantidade de apps; um plugin é um app só, e o que ele traz fica dentro.
+
+  | Estilo | Como funciona | Padrão em |
+  |---|---|---|
+  | Infinito | uma colmeia que se arrasta para qualquer lado, e os apps voltam a aparecer. O do meio é o maior e tem o nome; perto da borda eles diminuem e escurecem. Ao soltar, continuam um pouco e sempre param com um no meio | telas redondas |
+  | Grade | duas colunas que rolam para baixo. Na tela redonda, uma linha diminui e escurece perto do topo e do pé | telas quadradas |
+  | Lista | uma linha por app, com o ícone e o nome | |
+
+  Em todos, a borda de baixo sobe para o Início e a da esquerda volta para ele.
+- **Uma rede salva** tem dois botões: Conectar (amarelo) vai para ela agora e a deixa como a primeira dali em diante;
+  Esquecer (vermelho). Enquanto conecta, o botão fica desligado; quando não dá certo, o motivo ocupa o lugar do nome. A
+  rede em uso só tem Esquecer.
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
 
   | Botão | Apertar | Segurar (0,6 s) | Numa tela com − e + |
   |---|---|---|---|
-  | PLUS | próximo item, depois a próxima página | Ajustes | mais; segurando, mais rápido |
+  | PLUS | próximo item (nos apps sem fim, o próximo vem para o meio), depois o Início ou os apps | Ajustes | mais; segurando, mais rápido |
   | BOOT | abre o item | Assistente | menos; segurando, mais rápido |
   | PWR | volta | desliga o gadget (2,5 s) | salva e volta |
 
@@ -204,7 +215,7 @@ O que muda na tela redonda:
 - **Menos e mais** ficam ao lado do valor, onde o círculo é mais largo.
 - **As linhas de lista** têm a largura que o círculo permite na altura delas, e a barra de rolagem é um arco curto à
   direita.
-- **Os apps são uma página sem fim**, uma colmeia com o Assistente no meio: ícones direto no preto, sem blocos.
+- **Os apps começam no estilo Infinito**, uma colmeia com o Assistente no meio: ícones direto no preto, sem blocos.
 - **Os limites de IA continuam em barras**, todas da mesma largura para comparar de relance: anéis lado a lado eram
   difíceis de ler.
 

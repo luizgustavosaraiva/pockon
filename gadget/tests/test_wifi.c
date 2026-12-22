@@ -33,6 +33,12 @@ static void the_list(void) {
   CHECK(have == PK_WIFI_MAX && !strcmp(list[0].ssid, "new") && !strcmp(list[1].ssid, "n0"));
   for (int i = 0; i < have; i++) CHECK(strcmp(list[i].ssid, "n1"));
   CHECK(!list[PK_WIFI_MAX].ssid[0]);
+  // The one the person chose goes first with its password; the others keep their order, and none is lost.
+  char second[33], last[33];
+  snprintf(second, sizeof second, "%s", list[0].ssid), snprintf(last, sizeof last, "%s", list[have - 1].ssid);
+  CHECK(pk_wifi_prefer(list, have, "n0") && !strcmp(list[0].ssid, "n0") && !strcmp(list[0].pass, "another-one"));
+  CHECK(!strcmp(list[1].ssid, second) && !strcmp(list[have - 1].ssid, last));
+  CHECK(!pk_wifi_prefer(list, have, "nobody") && !strcmp(list[0].ssid, "n0"));
   // Forgetting leaves no password behind, and an unknown name changes nothing.
   CHECK(pk_wifi_forget(list, have, "nobody") == have);
   have = pk_wifi_forget(list, have, "n0");

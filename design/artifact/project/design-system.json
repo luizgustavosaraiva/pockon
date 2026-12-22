@@ -44,12 +44,15 @@
    "tile": "m",
    "order": [
     "01-face.png",
-    "02-apps-1.png",
-    "03-apps-2.png",
+    "02-apps-grid.png",
+    "02b-apps-list.png",
+    "02c-apps-endless.png",
+    "02d-app-style.png",
     "04-settings.png",
     "04b-settings-2.png",
     "05-wifi.png",
     "05b-wifi-setup.png",
+    "05c-network.png",
     "06-brightness.png",
     "06b-volume.png",
     "07-stopwatch.png",
@@ -72,20 +75,32 @@
    "files": {
     "01-face.png": {
      "name": "01-face.png",
-     "blob": "ffb1a4387196fb8f569afb7d6a3c9dd5",
-     "size": 7770,
+     "blob": "b8578ce91273fda58bf9e5a92994146e",
+     "size": 7771,
      "type": "image/png"
     },
-    "02-apps-1.png": {
-     "name": "02-apps-1.png",
-     "blob": "fa3727987f598886e3858459db0d52f7",
-     "size": 10143,
+    "02-apps-grid.png": {
+     "name": "02-apps-grid.png",
+     "blob": "94d8727ed49966d42490b3f63e35e251",
+     "size": 10179,
      "type": "image/png"
     },
-    "03-apps-2.png": {
-     "name": "03-apps-2.png",
-     "blob": "79e0b68dfa12e9722a464e4516e66b5c",
-     "size": 5876,
+    "02b-apps-list.png": {
+     "name": "02b-apps-list.png",
+     "blob": "71bc5aa7f7e7f0098dd7431e94a361d9",
+     "size": 6000,
+     "type": "image/png"
+    },
+    "02c-apps-endless.png": {
+     "name": "02c-apps-endless.png",
+     "blob": "975224f4f59568cca57b0a28a10eee3f",
+     "size": 3824,
+     "type": "image/png"
+    },
+    "02d-app-style.png": {
+     "name": "02d-app-style.png",
+     "blob": "d0f5c991fa24d9af88485d6de0f7c905",
+     "size": 4364,
      "type": "image/png"
     },
     "04-settings.png": {
@@ -96,8 +111,8 @@
     },
     "04b-settings-2.png": {
      "name": "04b-settings-2.png",
-     "blob": "61d55882729d8b3395f2fd570e111de9",
-     "size": 11024,
+     "blob": "c89d03e293176c00f7d875709bb5259b",
+     "size": 11017,
      "type": "image/png"
     },
     "05-wifi.png": {
@@ -110,6 +125,12 @@
      "name": "05b-wifi-setup.png",
      "blob": "ee52250f6f882f0e81260bb9d18fce0b",
      "size": 10114,
+     "type": "image/png"
+    },
+    "05c-network.png": {
+     "name": "05c-network.png",
+     "blob": "aa6ae1f83395d3f55209560e6a7e222c",
+     "size": 9838,
      "type": "image/png"
     },
     "06-brightness.png": {
@@ -240,32 +261,44 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "832e68a38ed8cbc2e72eb77eb582be28",
-     "size": 215418,
+     "blob": "553bc91cddbf832a49930f4fa9200b95",
+     "size": 237644,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "86fb4ea14c33d9257531c8fa97b67670",
-     "size": 472339,
+     "blob": "24f39792e67c09aa2849d047fab076d6",
+     "size": 567912,
+     "type": "image/png"
+    },
+    "gestures.png": {
+     "name": "gestures.png",
+     "blob": "7a3da16227c77a2edba32841c0534b0b",
+     "size": 227127,
+     "type": "image/png"
+    },
+    "navigation.png": {
+     "name": "navigation.png",
+     "blob": "c87da5b6e3d84a0a202daf84b0ea623b",
+     "size": 195610,
      "type": "image/png"
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "b86f74df6822a2c74ff5a1a4d7c414c6",
-     "size": 170587,
+     "blob": "b6e67001dfc6809bbff20605f9cc913f",
+     "size": 383466,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "4992899e8a5a57e4b20ad9c2baba0e95",
-     "size": 1467278,
+     "blob": "b40e6881599a2f8c49636958488dee3b",
+     "size": 1708342,
      "type": "image/png"
     },
     "icons.png": {
      "name": "icons.png",
-     "blob": "f0bf7ce71ae89c2be33af9c7606615e1",
-     "size": 39459,
+     "blob": "776eb34fd392b9ed525f079986a07501",
+     "size": 40375,
      "type": "image/png"
     },
     "components.png": {
@@ -284,18 +317,6 @@
      "name": "colors.png",
      "blob": "323424dfc621f8d76545103792cb23f2",
      "size": 14086,
-     "type": "image/png"
-    },
-    "navigation.png": {
-     "name": "navigation.png",
-     "blob": "a4480903736269d21fd6890c5420bbd0",
-     "size": 195595,
-     "type": "image/png"
-    },
-    "gestures.png": {
-     "name": "gestures.png",
-     "blob": "7a3da16227c77a2edba32841c0534b0b",
-     "size": 227127,
      "type": "image/png"
     }
    }
@@ -321,9 +342,13 @@
    "order": [
     "01-face.png",
     "02-apps.png",
+    "02b-apps-grid.png",
+    "02c-apps-list.png",
+    "02d-app-style.png",
     "04-settings.png",
     "05-wifi.png",
     "05b-wifi-setup.png",
+    "05c-network.png",
     "06-brightness.png",
     "06b-volume.png",
     "07-stopwatch.png",
@@ -352,8 +377,26 @@
     },
     "02-apps.png": {
      "name": "02-apps.png",
-     "blob": "64bce8195e09adf6aec31ea9d5d85125",
-     "size": 12431,
+     "blob": "b76bcccdff942e7146a3d710eaa84097",
+     "size": 12486,
+     "type": "image/png"
+    },
+    "02b-apps-grid.png": {
+     "name": "02b-apps-grid.png",
+     "blob": "ebfb176cc05a42efa2056db91a2009cd",
+     "size": 19777,
+     "type": "image/png"
+    },
+    "02c-apps-list.png": {
+     "name": "02c-apps-list.png",
+     "blob": "a130891d00535545e6625dcfeb42ce24",
+     "size": 18846,
+     "type": "image/png"
+    },
+    "02d-app-style.png": {
+     "name": "02d-app-style.png",
+     "blob": "5ab44b2ef1d29b437e13d559ab7e669d",
+     "size": 13651,
      "type": "image/png"
     },
     "04-settings.png": {
@@ -372,6 +415,12 @@
      "name": "05b-wifi-setup.png",
      "blob": "76a7763cd60b8950a2c357ff595a1bf1",
      "size": 18048,
+     "type": "image/png"
+    },
+    "05c-network.png": {
+     "name": "05c-network.png",
+     "blob": "0301802f99f58d840c4720e764615269",
+     "size": 18003,
      "type": "image/png"
     },
     "06-brightness.png": {
@@ -492,8 +541,8 @@
  },
  "lastChange": {
   "by": "Luiz Gustavo Saraiva",
-  "at": "2026-12-22T01:09:14Z",
+  "at": "2026-12-22T01:41:52Z",
   "via": "Claude Code",
-  "note": "Telas de idioma nos dois formatos e telas do firmware refeitas."
+  "note": "Três estilos de apps, tela que escolhe o estilo e Conectar na rede salva, nos dois formatos."
  }
 }

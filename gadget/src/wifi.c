@@ -22,6 +22,17 @@ int pk_wifi_forget(pk_network_t *list, int n, const char *ssid) {
   return n;
 }
 
+bool pk_wifi_prefer(pk_network_t *list, int n, const char *ssid) {
+  for (int i = 0; i < n; i++)
+    if (!strcmp(list[i].ssid, ssid)) {
+      pk_network_t one = list[i];
+      pk_wifi_remember(list, n, &one);
+      memset(&one, 0, sizeof one);
+      return true;
+    }
+  return false;
+}
+
 bool pk_wifi_password_ok(const char *pass) {
   size_t n = pass ? strlen(pass) : 0;
   return !n || (n >= 8 && n <= 64);

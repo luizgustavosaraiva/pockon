@@ -8,6 +8,7 @@
 #include <time.h>
 
 #include "cJSON.h"
+#include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
@@ -43,6 +44,10 @@ static EventGroupHandle_t ev;
 #define DOWN BIT1
 #define KICK BIT2   // the saved list changed: start over
 #define TRY BIT3    // a network from the phone waits to be tried
+
+// The saved network the person chose on the gadget. It is tried first and twice: a phone's hotspot may take a moment to
+// answer. When it does not work the others follow, so the gadget is not left without a network.
+static EXT_RAM_BSS_ATTR struct { char ssid[33]; bool trying; pk_note_t why; } pick;
 
 static volatile bool radio_off;  // asked by net_power; station_task turns the radio off and on
 
@@ -101,6 +106,18 @@ void net_forget(const char *ssid) {
   store();
   xSemaphoreGive(lock);
   xEventGroupSetBits(ev, KICK | DOWN);
+}
+
+void net_connect(const char *ssid) {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  bool known = pk_wifi_prefer(saved, saved_n, ssid);
+  if (known) {
+    store();
+    snprintf(pick.ssid, sizeof pick.ssid, "%s", ssid);
+    pick.trying = true, pick.why = (pk_note_t){0};
+  }
+  xSemaphoreGive(lock);
+  if (known) xEventGroupSetBits(ev, KICK | DOWN);
 }
 
 void net_power(bool on) {
@@ -221,7 +238,7 @@ static void station_task(void *arg) {
       i = 0;  // the list starts with the newest
       continue;
     }
-    xEventGroupClearBits(ev, KICK);
+    if (xEventGroupClearBits(ev, KICK) & KICK) i = 0;  // the list changed: from its top
     if (radio_off) {
       wifi_ps_type_t ps;
       esp_wifi_get_ps(&ps);
@@ -247,7 +264,18 @@ static void station_task(void *arg) {
     }
     set_state(PK_WIFI_CONNECTING, one.ssid, NULL);
     pk_join_t how = join(&one);
+    xSemaphoreTake(lock, portMAX_DELAY);
+    bool chosen = pick.trying && !strcmp(one.ssid, pick.ssid);
+    xSemaphoreGive(lock);
+    if (chosen && how == PK_JOIN_ABSENT && !(xEventGroupGetBits(ev) & (KICK | TRY))) how = join(&one);
     memset(one.pass, 0, sizeof one.pass);
+    if (chosen && !(xEventGroupGetBits(ev) & KICK)) {  // KICK: chosen again meanwhile, and tried again
+      xSemaphoreTake(lock, portMAX_DELAY);
+      pick.trying = false;
+      pk_join_why(&pick.why, how, one.ssid, net.reason);
+      xSemaphoreGive(lock);
+      printf("UI wifi: %s, chosen on the gadget: %s\n", one.ssid, how == PK_JOIN_OK ? "joined" : "not joined");
+    }
     if (how == PK_JOIN_OK) {
       set_state(PK_WIFI_CONNECTED, one.ssid, NULL);
       printf("UI wifi: joined %s, free internal RAM %u bytes\n", one.ssid,
@@ -552,6 +580,8 @@ void net_status(pk_ui_status_t *st) {
   st->saved = saved_n;
   for (int i = 0; i < saved_n; i++) memcpy(st->saved_ssid[i], saved[i].ssid, sizeof st->saved_ssid[i]);
   st->setup = net.setup;
+  memcpy(st->picked, pick.ssid, sizeof st->picked);
+  st->picking = pick.trying, st->pick_why = pick.why;
   xSemaphoreGive(lock);
 }
 

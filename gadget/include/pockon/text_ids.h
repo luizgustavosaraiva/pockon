@@ -57,6 +57,11 @@ typedef enum {
   TX_APP_ALARM,  // Alarm
   TX_APP_REMINDERS,  // Reminders
   TX_APP_SETTINGS,  // Settings
+  TX_APPS_TITLE,  // APPS
+  TX_APPS_STYLE,  // APP STYLE
+  TX_APPS_ENDLESS,  // Endless
+  TX_APPS_GRID,  // Grid
+  TX_APPS_LIST,  // List
   TX_CARD_FOCUS,  // Focus
   TX_CARD_BREAK,  // Break
   TX_QUICK_SOUND,  // Sound
@@ -64,6 +69,7 @@ typedef enum {
   TX_SETTINGS_TITLE,  // SETTINGS
   TX_SETTINGS_WIFI,  // Wi-Fi
   TX_SETTINGS_LANGUAGE,  // Language
+  TX_SETTINGS_APPS,  // Apps
   TX_SETTINGS_BRIGHTNESS,  // Brightness
   TX_SETTINGS_VOLUME,  // Volume
   TX_SETTINGS_CLICKS,  // Clicks
@@ -107,6 +113,8 @@ typedef enum {
   TX_NETWORK_IN_USE,  // In use · {ip}
   TX_NETWORK_SAVED,  // Saved
   TX_NETWORK_FORGET,  // Forget network
+  TX_NETWORK_FORGET_SHORT,  // Forget
+  TX_NETWORK_CONNECT,  // Connect
   TX_ADD_TITLE,  // ADD
   TX_ADD_OPENING,  // Opening Pockon's network…
   TX_ADD_SCAN,  // Point the phone's camera

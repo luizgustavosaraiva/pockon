@@ -73,6 +73,13 @@ digitada (`"typed": true` em `wifi`) que não está ao alcance é salva mesmo as
 procura por ela, junto com as outras salvas, sempre que estiver sem rede. Ele não larga uma rede que funciona para entrar
 nessa. Uma senha errada continua sendo recusada quando a rede responde.
 
+## Ir para uma rede salva
+
+**Ajustes › Wi-Fi**, uma rede salva, **Conectar**: o gadget sai da rede em que está, vai para essa e passa a tentá-la
+primeiro. Com o Wi-Fi desligado, ele liga. Uma rede que não responde é tentada duas vezes, pois o hotspot de um celular
+pode demorar um pouco. Se não der certo, a tela diz o motivo e o gadget segue para as outras salvas: para nunca usar uma
+delas, esqueça-a.
+
 ## O endereço do painel
 
 A página tem uma seção própria, "Painel", com o endereço do [serviço](service.pt-BR.md) com que o gadget fala

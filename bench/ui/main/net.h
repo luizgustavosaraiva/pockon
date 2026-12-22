@@ -10,4 +10,5 @@ void net_status(pk_ui_status_t *st);                    // fills the Wi-Fi and s
 void net_power(bool on);                                // the radio on or off (on at start)
 void net_setup(bool on);                                // opens or closes the gadget's own network
 void net_forget(const char *ssid);
+void net_connect(const char *ssid);  // to a saved network now, and first from now on
 bool net_online(void);  // joined a network and has an address

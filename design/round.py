@@ -3,12 +3,13 @@
 
 What changes on a round screen (docs/design-system.md, Responsive): back in the middle at the top with the title under
 it; text centered; a level or a progress is a ring on the edge; - and + stand beside the value, where the screen is
-widest; rows are as wide as the circle allows at their height; every app fits on one page.
+widest; rows are as wide as the circle allows at their height; the apps start as the endless honeycomb.
 Run: python3 design/round.py. Output in design/out/round/, design/export/round/ and design/preview/."""
 import math, pathlib, shutil, subprocess
 
 import icons, pixfont
-from build import (C, EXPORT, OUT, PREVIEW, back_mark, big_time, button, card, language_row, page_dots, qr, qr_modules,
+from build import (APPS, APP_STYLES, C, EXPORT, OUT, PREVIEW, app_art, app_tile, back_mark, big_time, button, card,
+                   honeycomb, language_row, page_dots, qr, qr_modules,
                    ring, row, scrollbar, segments, title_bar, toast)
 from draw import Svg
 from layout import board
@@ -91,29 +92,64 @@ def scr_face():
 
 
 def scr_apps(dx=0, dy=0):
-    """The apps on a honeycomb that goes on in every direction: they come back around. The one in the middle is the
-    largest and the only one with its name; toward the edge they shrink and darken, as in the transitions."""
+    """The apps on a honeycomb that goes on in every direction (build.py, honeycomb)."""
     s = screen()
-    apps = ["assistant", "notices", "pomodoro", "stopwatch", "timer", "alarm", "reminders", "settings"]
-    step = 138
-    for r in range(-2, 3):
-        for q in range(-3, 4):
-            x = L.cx + dx + q * step + (r % 2) * step / 2
-            y = L.cy - 14 + dy + r * step * .95
-            far = math.hypot(x - L.cx, y - (L.cy - 14))
-            if far > 262:
-                continue
-            i = (q - (r - r % 2) // 2 + 3 * r) % 8  # an app never has itself beside it, and all 8 are near
-            dot = 6 if far < 60 else 5 if far < 150 else 3
-            fade = 1 if far < 150 else .55
-            art = icons.LOGO if apps[i] == "assistant" else icons.APPS[apps[i]]
-            if apps[i] == "assistant":
-                dot += 1
-            s.parts.append(f'<g opacity="{fade}">')
-            s.pixels(art, round(x - len(art[0]) * dot / 2), round(y - len(art) * dot / 2), dot)
-            s.parts.append("</g>")
+    honeycomb(s, L.cx, L.cy - 14, 138, 262, 150, (6, 5, 3), dx, dy)
     if not dx and not dy:  # still: the name of the one in the middle; while it moves, none
         mid(s, "Assistente", L.cy + 50, 15, C["paper"], 650)
+    s.grip = True
+    return s
+
+
+def scr_apps_grid():
+    """Two columns that scroll down; toward the top and the bottom a row shrinks and darkens, where the circle is narrow."""
+    s = screen()
+    title_bar(s, "APPS")
+    for i, (name, label) in enumerate(APPS[:6]):
+        cy = p(74) + p(46) + i // 2 * p(98)
+        k = 1 - max(0, abs(cy - L.cy) - p(63)) * .4 / p(70)
+        tw, th, gap = p(136), p(92), p(6)
+        s.parts.append(f'<g opacity="{k:.2f}" transform="translate({L.cx} {cy}) scale({k:.3f}) translate({-L.cx} {-cy})">')
+        app_tile(s, L.cx + (gap // 2 if i % 2 else -gap // 2 - tw), cy - th // 2, tw, th, name, label)
+        s.parts.append("</g>")
+    scrollbar(s, 0, 0, 0, 2, 4)
+    return s
+
+
+def scr_apps_list():
+    s = screen()
+    title_bar(s, "APPS")
+    for i, (name, label) in enumerate(APPS[:4]):
+        y, h, art = p(74) + i * p(68), p(62), app_art(name)
+        dot = D(3) if name == "assistant" else D(2)
+        x, w = L.span(y, y + h, p(8))
+        s.notched(x, y, w, h, C["graphite"], 6)
+        s.pixels(art, x + p(30) - len(art[0]) * dot // 2, y + (h - len(art) * dot) // 2, dot)
+        s.text(label, x + p(58), y + h // 2 + p(6), F(15), C["paper"], 600)
+    scrollbar(s, 0, 0, 0, 4, 8)
+    return s
+
+
+def scr_app_style():
+    s = screen()
+    title_bar(s, "ESTILO DOS APPS")
+    for i, label in enumerate(APP_STYLES):
+        y = p(90) + i * p(68)
+        x, w = L.span(y, y + p(62), p(12))
+        row(s, y, label, "check" if not i else None, chevron=False, x=x, w=w)
+    return s
+
+
+def scr_network():
+    s = screen()
+    title_bar(s, "REDE")
+    art(s, "wifi", p(88), D(6), C["dim"])
+    mid(s, "Hotspot", p(172), 22, C["paper"], 650)
+    mid(s, "Salva", p(198), 16, C["silver"])
+    x, w = L.span(p(256), p(256) + L.touch, p(4))
+    bw = (w - L.gap) // 2
+    button(s, x, p(256), bw, "Esquecer", "danger")
+    button(s, x + w - bw, p(256), bw, "Conectar")
     return s
 
 
@@ -345,8 +381,9 @@ def scr_toast():
     return s
 
 
-SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("04-settings", scr_settings), ("05-wifi", scr_wifi),
-           ("05b-wifi-setup", scr_wifi_setup), ("06-brightness", scr_brightness), ("06b-volume", scr_volume),
+SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("02b-apps-grid", scr_apps_grid),
+           ("02c-apps-list", scr_apps_list), ("02d-app-style", scr_app_style), ("04-settings", scr_settings), ("05-wifi", scr_wifi),
+           ("05b-wifi-setup", scr_wifi_setup), ("05c-network", scr_network), ("06-brightness", scr_brightness), ("06b-volume", scr_volume),
            ("07-stopwatch", scr_stopwatch), ("08-timer", scr_timer), ("09-pomodoro", scr_pomodoro),
            ("10-notice", scr_notice), ("11-approval", scr_approval), ("12-listening", scr_listening),
            ("13-power", scr_power), ("14-toast", scr_toast), ("15-update-found", scr_update_found),

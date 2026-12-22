@@ -216,23 +216,84 @@ def scr_face():
     s.text("Foco", MARGIN + 70, 176, 15, C["silver"], 500)
     s.ptext("18:20", MARGIN + 70, 186, 2, C["orange"])
     s.pixels(icons.SYSTEM["pause"], W - MARGIN - 39, 167, 3)
-    page_dots(s, 3, 0)
+    page_dots(s, 2, 0)
     return s
 
 
-def scr_apps(page):
+APPS = [("assistant", "Assistente"), ("notices", "Avisos"), ("pomodoro", "Pomodoro"), ("stopwatch", "Cronômetro"),
+        ("timer", "Timer"), ("alarm", "Alarme"), ("reminders", "Lembretes"), ("settings", "Ajustes")]
+APP_STYLES = ("Infinito", "Grade", "Lista")
+
+
+def app_art(name):
+    return icons.LOGO if name == "assistant" else icons.APPS[name]
+
+
+def scr_apps_grid():
+    """Two columns that scroll down, as long as there are apps: no pages to count."""
     s = Svg(W, W)
-    status_bar(s)
-    tiles = [[("assistant", "Assistente", None), ("notices", "Avisos", "3"), ("pomodoro", "Pomodoro", None),
-              ("stopwatch", "Cronômetro", None)],
-             [("timer", "Timer", None), ("alarm", "Alarme", None), ("reminders", "Lembretes", None),
-              ("settings", "Ajustes", None)]][page]
+    title_bar(s, "APPS")
     tw, th = (W - 2 * MARGIN - GAP) // 2, 92
-    for i, (name, label, badge) in enumerate(tiles):
-        x = MARGIN + (i % 2) * (tw + GAP)
-        y = 30 + (i // 2) * (th + 6)
-        app_tile(s, x, y, tw, th, name, label, badge)
-    page_dots(s, 3, page + 1)
+    for i, (name, label) in enumerate(APPS[:4]):
+        app_tile(s, MARGIN + i % 2 * (tw + GAP), 40 + i // 2 * (th + 6), tw, th, name, label)
+    scrollbar(s, 40, 194, 0, 2, 4)
+    return s
+
+
+def scr_apps_list():
+    s = Svg(W, W)
+    title_bar(s, "APPS")
+    for i, (name, label) in enumerate(APPS[:3]):
+        y, art, dot = 40 + i * 66, app_art(name), 4 if name == "assistant" else 3
+        s.notched(MARGIN, y, W - 2 * MARGIN, 62, C["graphite"], 6)
+        s.pixels(art, MARGIN + 34 - len(art[0]) * dot // 2, y + (62 - len(art) * dot) // 2, dot)
+        s.text(label, MARGIN + 68, y + 37, 17, C["paper"], 600)
+    scrollbar(s, 40, 194, 0, 3, 8)
+    return s
+
+
+def honeycomb(s, cx, cy, step, reach, near, dots, dx=0, dy=0):
+    """The apps go on in every direction and come back around, the one in the middle the largest. `dots`: the size of a
+    pixel in the middle, beside it and toward the edge."""
+    for r in range(-3, 4):
+        for q in range(-3, 4):
+            x, y = cx + dx + q * step + (r % 2) * step / 2, cy + dy + r * step * .95
+            far = math.hypot(x - cx, y - cy)
+            if far > reach:
+                continue
+            name = APPS[(q - (r - r % 2) // 2 + 3 * r) % 8][0]  # an app never has itself beside it, and all 8 are near
+            dot, art = dots[0] if far < step * .45 else dots[1] if far < near else dots[2], app_art(name)
+            if name == "assistant":
+                dot += 1
+            s.parts.append(f'<g opacity="{1 if far < near else .55}">')
+            s.pixels(art, round(x - len(art[0]) * dot / 2), round(y - len(art) * dot / 2), dot)
+            s.parts.append("</g>")
+
+
+def scr_apps_endless():
+    s = Svg(W, W)
+    honeycomb(s, W / 2, W / 2 - 8, 80, 170, 100, (3, 3, 2))
+    s.text("Assistente", W // 2, 159, 14, C["paper"], 650, "middle")
+    s.grip = True
+    return s
+
+
+def scr_app_style():
+    s = Svg(W, W)
+    title_bar(s, "ESTILO DOS APPS")
+    for i, label in enumerate(APP_STYLES):
+        row(s, 40 + i * 66, label, "check" if i == 1 else None, chevron=False)
+    return s
+
+
+def scr_network():
+    """A saved network: the person may connect to it now, or forget it. In use, only forgetting is left."""
+    s = Svg(W, W)
+    title_bar(s, "REDE")
+    s.text("Hotspot", MARGIN, 72, 19, C["paper"], 650)
+    s.text("Salva", MARGIN, 100, 15, C["silver"], 500)
+    button(s, MARGIN, 171, 102, "Esquecer", "danger")
+    button(s, W - MARGIN - 102, 171, 102, "Conectar", "primary")
     return s
 
 
@@ -251,7 +312,7 @@ def scr_settings_2():
     title_bar(s, "AJUSTES")
     row(s, 40, "Volume", "speaker", "60%")
     row(s, 106, "Idioma", "language", "PT-BR")
-    row(s, 172, "Atualizar", "update", "1.0.0")
+    row(s, 172, "Apps", "apps", "Grade")
     scrollbar(s, 40, 194, 3, 3, 7)
     return s
 
@@ -485,10 +546,12 @@ def scr_toast():
 
 
 SCREENS = [
-    ("01-face", "Início", scr_face), ("02-apps-1", "Apps 1", lambda: scr_apps(0)),
-    ("03-apps-2", "Apps 2", lambda: scr_apps(1)), ("04-settings", "Ajustes", scr_settings),
+    ("01-face", "Início", scr_face), ("02-apps-grid", "Apps em grade", scr_apps_grid),
+    ("02b-apps-list", "Apps em lista", scr_apps_list), ("02c-apps-endless", "Apps sem fim", scr_apps_endless),
+    ("02d-app-style", "Estilo dos apps", scr_app_style), ("04-settings", "Ajustes", scr_settings),
     ("04b-settings-2", "Ajustes, rolado", scr_settings_2), ("05-wifi", "Wi-Fi", scr_wifi), ("06-brightness", "Brilho", scr_brightness),
     ("06b-volume", "Volume", scr_volume), ("05b-wifi-setup", "Conectar Wi-Fi", scr_wifi_setup),
+    ("05c-network", "Rede salva", scr_network),
     ("07-stopwatch", "Cronômetro", scr_stopwatch), ("08-timer", "Timer", scr_timer),
     ("09-pomodoro", "Pomodoro", scr_pomodoro), ("10-notice", "Aviso", scr_notice),
     ("11-approval", "Aprovação", scr_approval), ("12-listening", "Ouvindo", scr_listening),

@@ -12,7 +12,11 @@ static pk_setup_phase_t phase = PK_SETUP_WAITING;
 static bool usb;  // on a cable: no dozing, no turning off by itself
 static pk_join_t joined = PK_JOIN_OK;  // how the network from the phone went
 static bool typed;
-static int nets = 3, saved_lang;
+static char picked[33];
+static bool picking;
+static pk_note_t pick_why;
+static void wifi_connect(const char *ssid) { snprintf(picked, sizeof picked, "%s", ssid), picking = true; }
+static int nets = 3, saved_lang, saved_apps = -1;
 static pk_wifi_state_t wifi = PK_WIFI_CONNECTED;
 static pk_note_t wifi_why;
 static bool time_ok = true;
@@ -27,6 +31,7 @@ static void status(pk_ui_status_t *st) {
                          .setup = {.phase = phase, .ap_ssid = "Pockon-AFC4", .ap_pass = "k7m2p9qx",
                                    .ssid = "Casa_Visitas"}};
   st->cloud = cloud;
+  memcpy(st->picked, picked, sizeof picked), st->picking = picking, st->pick_why = pick_why;
   st->usb = usb;
   if (phase == PK_SETUP_DONE) pk_setup_result(&st->setup, joined, 8, typed);
 }
@@ -91,11 +96,12 @@ static int saves, saved_bright;
 static void save_setting(const char *key, int v) {
   if (!strcmp(key, "bright")) saves++, saved_bright = v;
   if (!strcmp(key, "lang")) saved_lang = v;
+  if (!strcmp(key, "apps")) saved_apps = v;
 }
 static int load_setting(const char *key, int fallback) {
   return strcmp(key, "lang") || saved_lang < 0 ? fallback : saved_lang;
 }
-static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
+static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .wifi_connect = wifi_connect, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
                                   .message_done = message_done};
 
@@ -170,6 +176,7 @@ static void tap(spot_t s, uint32_t t) {
   pk_ui_touch(true, panel->round ? SPOT[s].rx : SPOT[s].x, panel->round ? SPOT[s].ry : SPOT[s].y, t);
   pk_ui_touch(false, 0, 0, t + 50);
 }
+static void touch_at(int x, int y, uint32_t t) { pk_ui_touch(true, x, y, t), pk_ui_touch(false, 0, 0, t + 50); }
 // A drag straight up or down, in small moves as a finger makes; `x` and the heights in parts of 240.
 static void drag(int x, int y0, int y1, uint32_t t) {
   for (int k = 0; k <= 10; k++)
@@ -201,7 +208,7 @@ int main(int argc, char **argv) {
       if (!strcmp(argv[3], pk_language_codes[i])) saved_lang = i;
   pk_ui_init(&HOST, panel, 70, 60, true);
   EXPECT((int)pk_language() == saved_lang, "the saved language is not in use");
-  const char *names[] = {"home", "apps1", "apps2", "settings", "wifi", "brightness", "volume", "about", "power",
+  const char *names[] = {"home", "apps", "app-style", "settings", "wifi", "brightness", "volume", "about", "power",
                          "stopwatch", "timer", "pomodoro", "notices", "assistant", "language"};
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
     pk_ui_open(names[i], 0);
@@ -225,6 +232,19 @@ int main(int argc, char **argv) {
   joined = PK_JOIN_OK, typed = false;
   pk_ui_open("wifi", 0), draw(&fb, 0), tap(FIRST_NET, 0), draw(&fb, 0);
   save(&fb, dir, "wifi-net");
+  // A saved one that is not in use: Conectar asks for it, says how it goes, and why when it does not work.
+  wifi = PK_WIFI_FAILED;
+  pk_ui_open("wifi", 0), draw(&fb, 0), tap(FIRST_NET, 0), draw(&fb, 0), save(&fb, dir, "wifi-net-saved");
+  tap(RIGHT_BTN, 1000), draw(&fb, 1100), save(&fb, dir, "wifi-net-connecting");
+  EXPECT(!strcmp(picked, "Rede_da_Sala_5G"), "asked to connect to \"%s\"", picked);
+  picked[0] = 0, picking = true, tap(RIGHT_BTN, 1200);
+  EXPECT(!picked[0], "asked twice while it connects");
+  snprintf(picked, sizeof picked, "Rede_da_Sala_5G"), picking = false;
+  pk_ui_tick(1300), pk_join_why(&pick_why, PK_JOIN_ABSENT, picked, 0);
+  EXPECT(pk_ui_tick(1400), "the reason is not drawn");
+  draw(&fb, 1400), save(&fb, dir, "wifi-net-failed");
+  pk_join_why(&pick_why, PK_JOIN_PASSWORD, picked, 0), draw(&fb, 1500), save(&fb, dir, "wifi-net-password");
+  picked[0] = 0, pick_why = (pk_note_t){0}, wifi = PK_WIFI_CONNECTED;
   // Without a network: each reason on the Wi-Fi screen, and Home without the time.
   static const struct { const char *name; pk_wifi_state_t wifi; int nets; pk_join_t how; } REASONS[] = {
       {"wifi-none", PK_WIFI_NONE, 0, PK_JOIN_OK},          {"wifi-connecting", PK_WIFI_CONNECTING, 1, PK_JOIN_OK},
@@ -290,8 +310,7 @@ int main(int argc, char **argv) {
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
   {
     pk_ui_open(names[i], 0);
-    bool one_page = panel->round && !strcmp(names[i], "apps2");  // every app is on the first there
-    EXPECT(!strcmp(pk_ui_screen_name(), one_page ? "apps1" : names[i]), "screen name %s", names[i]);
+    EXPECT(!strcmp(pk_ui_screen_name(), names[i]), "screen name %s", names[i]);
   }
   EXPECT(!pk_ui_open("find", 0) && !pk_ui_open("nada", 0), "only screens a person can open");
 
@@ -300,14 +319,14 @@ int main(int argc, char **argv) {
   {
     cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz"};
     uint32_t m = 50000;
-    pk_ui_open("apps1", m);
+    pk_ui_open("apps", m);
     push_message((pk_msg_t){.id = "n1", .from = "Claude Code", .title = "Testes terminaram",
                             .text = "142 passaram, nenhum falhou, em 2 min 10 s."});
     pk_ui_tick(m);
     EXPECT(!strcmp(pk_ui_screen_name(), "message") && notice_sounds == 1, "a notice opens with its sound");
     draw(&fb, m), save(&fb, dir, "notice");
     tap(OK_BTN, m + 100);
-    EXPECT(!strcmp(done_id, "n1") && done_choice == -1 && !strcmp(pk_ui_screen_name(), "apps1"), "OK marks it seen");
+    EXPECT(!strcmp(done_id, "n1") && done_choice == -1 && !strcmp(pk_ui_screen_name(), "apps"), "OK marks it seen");
     push_message((pk_msg_t){.id = "a1", .ask = true, .from = "Claude Code", .title = "Rodar npm publish?",
                             .text = "Publica a versão 1.4.0 do pacote no registro.", .options = {"Negar", "Aprovar"},
                             .noptions = 2});
@@ -392,7 +411,7 @@ int main(int argc, char **argv) {
     drag(120, 236, 150, g += 1000);
     ON("home");  // closed, back to where it was opened
     drag(120, 236, 150, g += 1000);
-    ON("apps1");
+    ON("apps");
     pk_ui_open("settings", g += 1000), draw(&fb, g), drag(120, 200, 90, g), draw(&fb, g);
     pk_ui_tick(g + 400), draw(&fb, g + 400);
     static uint16_t kept[466 * 466];
@@ -406,7 +425,7 @@ int main(int argc, char **argv) {
     pk_ui_button(PK_BTN_BACK, g += 1000);
     ON("settings");
     drag(120, 236, 150, g += 1000);
-    ON("apps1");
+    ON("apps");
     pk_ui_open("timer", g += 1000), draw(&fb, g), drag(120, 70, 160, g);
     ON("timer");  // down, but not from the edge
     drag(120, 4, 23, g += 1000);
@@ -447,7 +466,7 @@ int main(int argc, char **argv) {
       ON("timer");
     }
     // PWR: back, up to Home, and there it turns the screen off; again (or a touch) lights it, on Home.
-    pk_ui_open("apps1", g += 4000), pk_ui_tick(g), pk_ui_button(PK_BTN_BACK, g += 100);
+    pk_ui_open("apps", g += 4000), pk_ui_tick(g), pk_ui_button(PK_BTN_BACK, g += 100);
     ON("home");
     pk_ui_tick(g);
     EXPECT(pk_ui_screen_state() == PK_SCREEN_ON, "PWR turned the screen off away from Home");
@@ -481,15 +500,48 @@ int main(int argc, char **argv) {
     ON("message");
     draw(&fb, g), pk_ui_button(PK_BTN_BACK, g += 500), pk_ui_tick(g += 100);
     ON("lock");
-    // The apps of a round screen go on in every direction and always stop with one in the middle.
-    if (panel->round) {
+    // The three ways to show the apps, picked on their screen and saved.
+    const int k = panel->w;
+    #define PICK(i) (pk_ui_open("app-style", g += 1000), pk_ui_tick(g), draw(&fb, g), \
+                     touch_at(120 * k / 240, (panel->round ? 78 + (i) * 45 : 71 + (i) * 66) * k / 240, g += 100), pk_ui_tick(g += 100), draw(&fb, g))
+    for (int style = 1; style <= 2; style++) {
+      PICK(style);
+      ON("app-style");
+      EXPECT(saved_apps == style, "style %d saved as %d", style, saved_apps);
+      save(&fb, dir, style == 1 ? "app-style-grid" : "app-style-list");
+      pk_ui_open("apps", g += 1000), pk_ui_tick(g), draw(&fb, g), save(&fb, dir, style == 1 ? "apps-grid" : "apps-list");
+      static uint16_t top[466 * 466];
+      size_t bytes = sizeof *top * (size_t)fb.w * fb.h;
+      memcpy(top, fb.px, bytes);
+      drag(120, 180, 60, g += 100), pk_ui_tick(g += 400), draw(&fb, g), save(&fb, dir, style == 1 ? "apps-grid-mid" : "apps-list-mid");
+      ON("apps");  // it scrolls, and is not the way Home
+      EXPECT(memcmp(top, fb.px, bytes), "the apps did not scroll");
+      for (int n = 0; n < 6; n++) drag(120, 180, 50, g += 600), pk_ui_tick(g += 400), draw(&fb, g);
+      save(&fb, dir, style == 1 ? "apps-grid-end" : "apps-list-end");
+      drag(120, 236, 130, g += 600), pk_ui_tick(g += 900);
+      ON("home");  // from the mark it is
+      // By the buttons, one by one to the last, which opens; back is where it was. Past the last, Home.
+      press(PK_KEY_BOOT, 60, g += 1000), draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g);
+      for (int n = 0; n < 7; n++) press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g);
+      save(&fb, dir, style == 1 ? "apps-grid-keys" : "apps-list-keys");
+      press(PK_KEY_BOOT, 60, g += 200), draw(&fb, g += 100);
+      ON("settings");
+      pk_ui_button(PK_BTN_BACK, g += 200), pk_ui_tick(g), draw(&fb, g);
+      ON("apps");
+      press(PK_KEY_PLUS, 60, g += 200), pk_ui_tick(g += 100), draw(&fb, g);
+      ON("home");
+    }
+    // Endless: they go on in every direction and always stop with one in the middle.
+    PICK(0);
+    EXPECT(saved_apps == 0, "endless saved as %d", saved_apps);
+    {
       static uint16_t first[466 * 466];
       size_t size = sizeof *first * (size_t)fb.w * fb.h;
-      pk_ui_open("apps1", g += 1000), pk_ui_tick(g), draw(&fb, g), save(&fb, dir, "apps-endless");
+      pk_ui_open("apps", g += 1000), pk_ui_tick(g), draw(&fb, g), save(&fb, dir, "apps-endless");
       memcpy(first, fb.px, size);
       for (int n = 0; n < 12; n++) {  // far to one side: never an end
         for (int j = 0; j <= 10; j++) {
-          pk_ui_touch(true, 380 - j * 28, 250 - j * 9, g + j * 20), pk_ui_tick(g + j * 20);
+          pk_ui_touch(true, (380 - j * 28) * k / 466, (250 - j * 9) * k / 466, g + j * 20), pk_ui_tick(g + j * 20);
           if (n == 1 && j == 6) draw(&fb, g + j * 20), save(&fb, dir, "apps-moving");
         }
         pk_ui_touch(false, 0, 0, g += 210);
@@ -498,27 +550,42 @@ int main(int argc, char **argv) {
         static uint16_t rest[466 * 466];
         memcpy(rest, fb.px, size), pk_ui_tick(g += 200), draw(&fb, g);
         EXPECT(!memcmp(rest, fb.px, size), "the apps do not rest");
-        ON("apps1");
+        ON("apps");
         EXPECT(n || memcmp(first, fb.px, size), "the apps did not move");
       }
       save(&fb, dir, "apps-far");
-      pk_ui_touch(true, 233, 221, g += 100), pk_ui_touch(false, 0, 0, g += 60), pk_ui_tick(g);
-      EXPECT(strcmp(pk_ui_screen_name(), "apps1"), "the app in the middle did not open");
-      pk_ui_open("apps1", g += 1000), pk_ui_tick(g), draw(&fb, g), drag(120, 236, 130, g), pk_ui_tick(g += 900);
+      pk_ui_touch(true, k / 2, k * 221 / 466, g += 100), pk_ui_touch(false, 0, 0, g += 60), pk_ui_tick(g);
+      EXPECT(strcmp(pk_ui_screen_name(), "apps"), "the app in the middle did not open");
+      pk_ui_open("apps", g += 1000), pk_ui_tick(g), draw(&fb, g), drag(120, 236, 130, g), pk_ui_tick(g += 900);
       ON("home");  // up from the mark
+      // By the buttons each app comes to the middle, all of them in turn.
+      const char *order[] = {"assistant", "notices", "pomodoro", "stopwatch", "timer", "alarm", "reminders", "settings"};
+      // From wherever the finger left them to the last, and out: the next time they start again from the first.
+      press(PK_KEY_BOOT, 60, g += 1000), draw(&fb, g += 100), pk_ui_tick(g += 20);
+      for (int n = 0; n < 9 && !strcmp(pk_ui_screen_name(), "apps"); n++) press(PK_KEY_PLUS, 60, g += 200), pk_ui_tick(g += 400), draw(&fb, g);
+      ON("home");
+      pk_ui_open("apps", g += 200), pk_ui_tick(g), draw(&fb, g), press(PK_KEY_PLUS, 60, g += 100), pk_ui_tick(g += 100), draw(&fb, g);
+      for (int i = 0; i < 8; i++) {
+        if (i == 3) save(&fb, dir, "apps-endless-keys");
+        press(PK_KEY_BOOT, 60, g += 200), pk_ui_tick(g += 20), draw(&fb, g);
+        ON(order[i]);
+        pk_ui_button(PK_BTN_BACK, g += 200), pk_ui_tick(g), draw(&fb, g);
+        ON("apps");
+        press(PK_KEY_PLUS, 60, g += 200), pk_ui_tick(g += 400), draw(&fb, g);
+      }
+      ON("home");
     }
+    PICK(panel->round ? 0 : 1);  // back to the board's own
     // Everything by the buttons, without the glass.
     pk_ui_open("home", g += 1000), pk_ui_tick(g), draw(&fb, g);
     press(PK_KEY_BOOT, 60, g += 1000);
-    ON("apps1");
+    ON("apps");
     draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g), save(&fb, dir, "keys-apps");
     if (!panel->round) {
       press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100), press(PK_KEY_BOOT, 60, g += 200);
       ON("notices");  // the second one
       pk_ui_button(PK_BTN_BACK, g += 200), pk_ui_tick(g), draw(&fb, g);
-      ON("apps1");
-      for (int n = 0; n < 6; n++) press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g);
-      ON("apps2");  // past the last one, the next page
+      ON("apps");
       press(PK_KEY_PLUS, 700, g += 200);
       ON("settings");
       draw(&fb, g += 800), pk_ui_tick(g += 20), draw(&fb, g), save(&fb, dir, "keys-settings");
@@ -570,8 +637,8 @@ int main(int argc, char **argv) {
     // Halfway, both screens are on the glass; the finger going back gives up; the end is the screen itself.
     static const struct { const char *name, *from, *to; int x0, y0, x1, y1; } SLIDES[] = {
         {"slide-quick", "home", "quick", 120, 100, 120, 220}, {"slide-close", "quick", "home", 120, 220, 120, 110},
-        {"slide-apps", "home", "apps1", 120, 200, 120, 80},   {"slide-next", "home", "apps1", 200, 120, 90, 120},
-        {"slide-prev", "apps1", "home", 4, 120, 150, 120},   {"slide-back", "settings", "home", 60, 120, 170, 120},
+        {"slide-apps", "home", "apps", 120, 200, 120, 80},   {"slide-next", "home", "apps", 200, 120, 90, 120},
+        {"slide-prev", "apps", "home", 4, 120, 150, 120},   {"slide-back", "settings", "home", 60, 120, 170, 120},
         {"slide-over", "settings", "quick", 120, 5, 120, 130}};
     static uint16_t want[466 * 466];
     size_t bytes = (size_t)fb.w * fb.h * sizeof *want;

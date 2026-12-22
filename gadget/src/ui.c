@@ -24,7 +24,7 @@ static pk_panel_t L;  // the board's screen
 #define TOUCH_SLOP P(12)  // px a finger may move and still tap
 #define SWIPE_MIN P(40)
 #define TOUCH P(61)  // the smallest target, 7 mm
-#define PAGES ALT(3, 2)   // Home and the app pages: a round screen shows every app on one
+#define PAGES 2           // Home and the apps
 
 #define C(name) pk_palette[PK_##name]
 #define T(id) pk_t(TX_##id)  // a text in the gadget's language (pockon/text.h)
@@ -34,10 +34,10 @@ static pk_panel_t L;  // the board's screen
 typedef enum {
   S_PAGER, S_SETTINGS, S_WIFI, S_BRIGHT, S_VOLUME, S_ABOUT, S_POWER, S_STOPWATCH, S_TIMER, S_POMODORO, S_NOTICES,
   S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF, S_MESSAGE,
-  S_QUICK, S_LOCK, S_LANGUAGE,
+  S_QUICK, S_LOCK, S_LANGUAGE, S_APP_STYLE,
 } screen_t;
 
-typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE } action_t;
+typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -65,9 +65,16 @@ typedef struct { bool on; action_t act; int arg; } item_t;
 static struct { bool keys, first, drawn; item_t at; } focus;
 static item_t stack_item[8];  // where the buttons were on each screen under this one
 static struct { bool down[2], done; uint32_t t0; int by; } key;  // `by`: the step of a level's button while held
-static int depth, page;  // pager page: 0 Home, then the apps
+static int depth, page;  // pager page: 0 Home, 1 the apps
+// How the apps are shown (docs/design-system.md): the honeycomb without an end, two columns that scroll, or a list.
+// Saved by these numbers.
+typedef enum { APPS_ENDLESS, APPS_GRID, APPS_LIST, APP_STYLES } app_style_t;
+static app_style_t app_style;
+static bool endless_page(void) { return screen == S_PAGER && page && app_style == APPS_ENDLESS; }
+static bool list_page(void) { return screen == S_PAGER && page && app_style != APPS_ENDLESS; }
 static info_t info;
 static char net_pick[33];  // the saved network a Wi-Fi row opened
+static bool net_asked;     // the person tapped Conectar there: how that goes shows on its screen
 static int brightness = 70, volume = 60;
 static bool sounds_on = true;  // a click on every tap
 static bool quiet;             // Som off in the quick access (see play)
@@ -102,7 +109,7 @@ typedef enum {
   SL_QUICK,  // the quick access comes down over the screen
   SL_CLOSE,  // the quick access goes up, off the screen it was opened on
   SL_APPS,   // the apps come up over the screen
-  SL_NEXT, SL_PREV,  // Home and the app pages, side by side
+  SL_NEXT, SL_PREV,  // Home and the apps, side by side
   SL_BACK,   // the screen goes right, off the one before it
 } slide_kind_t;
 static struct {
@@ -192,18 +199,19 @@ static void back(void) {
   hold_save();
   pressed = -1, slide.on = false;
   if (message_holds()) return;
+  focus.first = false;
   if (depth) leaving(screen), screen = stack[--depth], scroll = stack_scroll[depth], focus.at = stack_item[depth];
   else if (screen != S_PAGER) leaving(screen), screen = S_PAGER;
-  else if (page) page = 0;
+  else if (page) page = 0, scroll = 0;
 }
 
-// To Home (page 0) or an app page, closing every screen on the way.
+// To Home (page 0) or the apps (1), closing every screen on the way.
 static void to_page(int p) {
   hold_save();
   slide.on = false;
   if (message_holds()) return;
   for (leaving(screen); depth; depth--) leaving(stack[depth - 1]);
-  screen = S_PAGER, page = p, pressed = -1;
+  screen = S_PAGER, page = p, scroll = 0, pressed = -1;
   focus.at.on = false, focus.first = false;
 }
 
@@ -679,19 +687,26 @@ static void scr_lock(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   pk_text(fb, T(LOCK_UNLOCK), W / 2, ALT(P(228), P(318)), FONT(14_500), C(DIM), PK_CENTER);
 }
 
-typedef struct { const char *art; pk_tx_t label; screen_t opens; info_t info; } tile_t;
-static const tile_t TILES[2][4] = {
-    {{"assistant", TX_APP_ASSISTANT, S_INFO, INFO_ASSISTANT}, {"notices", TX_APP_NOTICES, S_NOTICES, 0},
-     {"pomodoro", TX_APP_POMODORO, S_POMODORO, 0}, {"stopwatch", TX_APP_STOPWATCH, S_STOPWATCH, 0}},
-    {{"timer", TX_APP_TIMER, S_TIMER, 0}, {"alarm", TX_APP_ALARM, S_INFO, INFO_ALARM},
-     {"reminders", TX_APP_REMINDERS, S_INFO, INFO_REMINDERS}, {"settings", TX_APP_SETTINGS, S_SETTINGS, 0}}};
+// The list of a scrolling screen: everything below the title moves with `scroll`. On a round screen the last row can
+// come up to where the circle is wide.
+#define LIST_END ALT(P(16), P(70))
+#define LIST_SINK P(18)                          // the rows below fade out over this
+#define LIST_FOOT (H - ALT(P(9), P(24)))  // and are gone here: the mark that says "drag me up" is alone under it
 
-// Every app on one round page: the Assistant in the middle and the others in a circle around it, straight on black.
-// A finger on one shows a plate under it.
-// The apps of a round screen: a honeycomb that goes on in every direction, dragged with the finger. The 8 come back
-// around. The one in the middle is the largest and has its name; toward the edge they shrink and darken.
-#define APP_STEP P(114)  // between neighbors in a row
-#define APP_ROW P(106)   // between rows
+typedef struct { const char *art; pk_tx_t label; screen_t opens; info_t info; } tile_t;
+static const tile_t TILES[] = {
+    {"assistant", TX_APP_ASSISTANT, S_INFO, INFO_ASSISTANT}, {"notices", TX_APP_NOTICES, S_NOTICES, 0},
+    {"pomodoro", TX_APP_POMODORO, S_POMODORO, 0},            {"stopwatch", TX_APP_STOPWATCH, S_STOPWATCH, 0},
+    {"timer", TX_APP_TIMER, S_TIMER, 0},                     {"alarm", TX_APP_ALARM, S_INFO, INFO_ALARM},
+    {"reminders", TX_APP_REMINDERS, S_INFO, INFO_REMINDERS}, {"settings", TX_APP_SETTINGS, S_SETTINGS, 0}};
+#define NAPPS (int)(sizeof TILES / sizeof TILES[0])
+#define OPENS(t) ((int)(t)->opens | (int)(t)->info << 8)
+static const pk_art_t *tile_art(const tile_t *t) { return t == TILES ? &pk_logo : pk_app(t->art); }
+
+// Endless: a honeycomb that goes on in every direction, dragged with the finger. The apps come back around. The one in
+// the middle is the largest and has its name; toward the edge they shrink and darken.
+#define APP_STEP ALT(P(80), P(114))  // between neighbors in a row
+#define APP_ROW ALT(P(76), P(106))   // between rows
 static struct {
   int x, y;                // what is in the middle, px from the first app
   bool dragging, settling;
@@ -705,6 +720,14 @@ static struct {
 
 static int floor_div(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
+// The place in the honeycomb nearest to a point, and the app there: none beside itself, and all of them near.
+#define ODD(row) (((row) & 1) * APP_STEP / 2)
+static void apps_cell(int x, int y, int *row, int *col) {
+  *row = floor_div(y + APP_ROW / 2, APP_ROW);
+  *col = floor_div(x - ODD(*row) + APP_STEP / 2, APP_STEP);
+}
+static int app_there(int row, int col) { return ((col - (row - (row & 1)) / 2 + 3 * row) % NAPPS + NAPPS) % NAPPS; }
+
 static void apps_at(uint32_t now, int *x, int *y) {
   *x = apps.x, *y = apps.y;
   if (!apps.settling) return;
@@ -717,10 +740,10 @@ static void apps_at(uint32_t now, int *x, int *y) {
 // Lets go: on in the finger's direction and speed, and stops with an app in the middle.
 static void apps_settle(uint32_t now, int vx, int vy) {
   apps_at(now, &apps.x, &apps.y);
-  int x = apps.x - vx * 18 / 100, y = apps.y - vy * 18 / 100;
-  int row = floor_div(y + APP_ROW / 2, APP_ROW), odd = (row & 1) * APP_STEP / 2;
+  int row, col;
+  apps_cell(apps.x - vx * 18 / 100, apps.y - vy * 18 / 100, &row, &col);
   apps.x0 = apps.x, apps.y0 = apps.y;
-  apps.tx = floor_div(x - odd + APP_STEP / 2, APP_STEP) * APP_STEP + odd, apps.ty = row * APP_ROW;
+  apps.tx = col * APP_STEP + ODD(row), apps.ty = row * APP_ROW;
   apps.dragging = false, apps.settling = true, apps.t0 = now;
 }
 
@@ -740,48 +763,114 @@ static void apps_drag(int x, int y, uint32_t now) {
   }
 }
 
-static void scr_apps_round(pk_fb_t *fb, uint32_t now) {
-  int ax, ay, mid_y = H / 2 - P(12), edge = P(222);
+// The buttons go from app to app: the next one comes to the middle. False past the last.
+static bool apps_next(uint32_t now) {
+  int row, col;
+  apps_at(now, &apps.x, &apps.y);
+  apps_cell(apps.settling ? apps.tx : apps.x, apps.settling ? apps.ty : apps.y, &row, &col);
+  if (app_there(row, col) == NAPPS - 1) {  // the next time they start again from the first
+    apps.x = apps.y = 0, apps.settling = false;
+    return false;
+  }
+  apps.x0 = apps.x, apps.y0 = apps.y, apps.tx = (col + 1) * APP_STEP + ODD(row), apps.ty = row * APP_ROW;
+  apps.dragging = false, apps.settling = true, apps.t0 = now;
+  return true;
+}
+
+// The app in the middle, or on its way there.
+static const tile_t *apps_middle(void) {
+  int row, col;
+  apps_cell(apps.settling ? apps.tx : apps.x, apps.settling ? apps.ty : apps.y, &row, &col);
+  return &TILES[app_there(row, col)];
+}
+
+static void scr_apps_endless(pk_fb_t *fb, uint32_t now) {
+  int ax, ay, row0, col0, mid_y = H / 2 - ALT(P(8), P(12)), edge = ALT(P(170), P(222)), near = ALT(P(88), P(124));
   apps_at(now, &ax, &ay);
   const tile_t *middle = NULL;
-  pk_clip(fb, 0, 0, W, H - P(28));  // none under the mark: they fade out above it
-  int row0 = floor_div(ay + APP_ROW / 2, APP_ROW);
+  pk_clip(fb, 0, 0, W, H - ALT(P(12), P(28)));  // none under the mark: they fade out above it
+  apps_cell(ax, ay, &row0, &col0);
   for (int row = row0 - 2; row <= row0 + 2; row++) {
-    int odd = (row & 1) * APP_STEP / 2, col0 = floor_div(ax - odd + APP_STEP / 2, APP_STEP);
-    for (int col = col0 - 2; col <= col0 + 2; col++) {
-      int x = W / 2 - ax + col * APP_STEP + odd, y = mid_y - ay + row * APP_ROW, dx = x - W / 2, dy = y - mid_y;
+    int first = floor_div(ax - ODD(row) + APP_STEP / 2, APP_STEP);
+    for (int col = first - 2; col <= first + 2; col++) {
+      int x = W / 2 - ax + col * APP_STEP + ODD(row), y = mid_y - ay + row * APP_ROW, dx = x - W / 2, dy = y - mid_y;
       int far = (int)sqrtf((float)(dx * dx + dy * dy));
       if (far > edge) continue;
-      const int i = ((col - (row - (row & 1)) / 2 + 3 * row) % 8 + 8) % 8;  // no app beside itself, and all 8 near
-      const tile_t *t = &TILES[i / 4][i % 4];
-      const pk_art_t *art = i ? pk_app(t->art) : &pk_logo;
-      int dot = i ? P(5) : P(6), half = P(38), scale = 256 - far * 130 / edge;
-      int fade = far < P(124) ? 256 : 256 - (far - P(124)) * 170 / (edge - P(124));
+      const tile_t *t = &TILES[app_there(row, col)];
+      const pk_art_t *art = tile_art(t);
+      int dot = t == TILES ? ALT(D(4), P(6)) : ALT(D(3), P(5)), half = ALT(P(31), P(38)), scale = 256 - far * 130 / edge;
+      int fade = far < near ? 256 : 256 - (far - near) * 170 / (edge - near);
       if (is_pressed(x - half, y - half)) fade = fade * 5 / 8;
       pk_fb_t one = *fb;
       pk_lens(&one, x, y, scale, fade);
       pk_art(&one, art, W / 2 - art->w * dot / 2, H / 2 - art->h * dot / 2, dot, C(PAPER));
-      target(x - half, y - half, 2 * half, 2 * half, A_OPEN, (int)t->opens | (int)t->info << 8);
+      target(x - half, y - half, 2 * half, 2 * half, A_OPEN, OPENS(t));
       if (far < P(5)) middle = t;
     }
   }
-  pk_sink(fb, H - P(62), P(34));
+  pk_sink(fb, H - ALT(P(30), P(62)), ALT(P(18), P(34)));
   pk_unclip(fb);
-  if (middle && !apps.dragging) pk_text(fb, pk_t(middle->label), W / 2, mid_y + P(57), FONT(15_600), C(PAPER), PK_CENTER);
+  if (middle && !apps.dragging)
+    pk_text(fb, pk_t(middle->label), W / 2, mid_y + ALT(P(47), P(57)), ALT(FONT(14_600), FONT(15_600)), C(PAPER), PK_CENTER);
 }
 
-static void scr_apps(pk_fb_t *fb, const pk_ui_status_t *st, int p) {
-  status_bar(fb, st);
-  int tw = (W - 2 * MARGIN - GAP) / 2, th = P(92);
-  for (int i = 0; i < 4; i++) {
-    const tile_t *t = &TILES[p][i];
-    int x = MARGIN + (i % 2) * (tw + GAP), y = P(30) + (i / 2) * (th + P(6));
-    pk_notched(fb, x, y, tw, th, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
-    if (!strcmp(t->art, "assistant")) pk_art(fb, &pk_logo, x + (tw - pk_logo.w * D(4)) / 2, y + P(8), D(4), C(PAPER));
-    else pk_art(fb, pk_app(t->art), x + (tw - 16 * D(3)) / 2, y + P(10), D(3), C(PAPER));
-    pk_text(fb, pk_t(t->label), x + tw / 2, y + th - P(10), FONT(14_600), C(PAPER), PK_CENTER);
-    target(x, y, tw, th, A_OPEN, (int)t->opens | (int)t->info << 8);
+static void list_begin(pk_fb_t *fb, int content);
+static void list_end(pk_fb_t *fb, int content, const char *title);
+
+// A grid of two columns that scrolls down, as long as there are apps. On a round screen a row shrinks and darkens
+// toward the top and the bottom, where the circle is narrow.
+#define TILE_H P(92)
+#define TILE_STEP P(98)
+static void scr_apps_grid(pk_fb_t *fb) {
+  int rows = (NAPPS + 1) / 2, content = rows * TILE_STEP - (TILE_STEP - TILE_H) + LIST_END;
+  list_begin(fb, content);
+  int gap = ALT(GAP, P(6)), tw = ALT((W - 2 * MARGIN - GAP) / 2, P(136));
+  for (int i = 0; i < NAPPS; i++) {
+    const tile_t *t = &TILES[i];
+    const pk_art_t *art = tile_art(t);
+    int y = LIST_Y + i / 2 * TILE_STEP - scroll, x = W / 2 + (i % 2 ? gap / 2 : -gap / 2 - tw), scale = 256;
+    if (y > H || y + TILE_H < LIST_Y) continue;
+    pk_fb_t one = *fb;
+    int tx = x, ty = y, w = tw, h = TILE_H, cy = y + TILE_H / 2;
+    if (L.round) {
+      int off = (cy < H / 2 ? H / 2 - cy : cy - H / 2) - P(63);
+      if (off > P(77)) continue;
+      if (off > 0) scale = 256 - off * 102 / P(70);
+      w = tw * scale / 256, h = TILE_H * scale / 256;
+      tx = W / 2 + (i % 2 ? gap / 2 * scale / 256 : -gap / 2 * scale / 256 - w), ty = cy - h / 2;
+      if (scale < 256) pk_lens(&one, W / 2, cy, scale, scale), y = (H - TILE_H) / 2;  // drawn in the middle, seen there
+    }
+    pk_notched(&one, x, y, tw, TILE_H, is_pressed(tx, ty) ? C(RAISED) : C(GRAPHITE), 6);
+    int dot = t == TILES ? D(4) : D(3);
+    pk_art(&one, art, x + (tw - art->w * dot) / 2, y + (t == TILES ? P(8) : P(10)), dot, C(PAPER));
+    pk_text(&one, pk_t(t->label), x + tw / 2, y + TILE_H - P(10), FONT(14_600), C(PAPER), PK_CENTER);
+    target(tx, ty, w, h, A_OPEN, OPENS(t));
   }
+  list_end(fb, content, T(APPS_TITLE));
+}
+
+static void scr_apps_list(pk_fb_t *fb) {
+  int content = NAPPS * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
+  list_begin(fb, content);
+  for (int i = 0; i < NAPPS; i++) {
+    const tile_t *t = &TILES[i];
+    const pk_art_t *art = tile_art(t);
+    int x, w, y = LIST_Y + i * ROW_STEP - scroll, dot = t == TILES ? ALT(D(4), D(3)) : ALT(D(3), D(2));
+    if (y > H || y + ROW_H < LIST_Y) continue;
+    pk_span(&L, y, y + ROW_H, ALT(0, P(8)), &x, &w);
+    if (w < P(120)) continue;  // the circle is too narrow there for a name
+    pk_notched(fb, x, y, w, ROW_H, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
+    pk_art(fb, art, x + ALT(P(34), P(30)) - art->w * dot / 2, y + (ROW_H - art->h * dot) / 2, dot, C(PAPER));
+    pk_text(fb, pk_t(t->label), x + ALT(P(68), P(58)), y + ROW_H / 2 + P(6), ALT(FONT(17_600), FONT(15_600)), C(PAPER), PK_LEFT);
+    target(x, y, w, ROW_H, A_OPEN, OPENS(t));
+  }
+  list_end(fb, content, T(APPS_TITLE));
+}
+
+static void scr_apps(pk_fb_t *fb, uint32_t now) {
+  if (app_style == APPS_ENDLESS) scr_apps_endless(fb, now);
+  else if (app_style == APPS_GRID) scr_apps_grid(fb);
+  else scr_apps_list(fb);
 }
 
 // The quick access: a drag down from the top edge, over any screen; the grip at the bottom drags it away. A switch is
@@ -836,6 +925,7 @@ static void scr_quick(pk_fb_t *fb, const pk_ui_status_t *st) {
 typedef struct { pk_tx_t label; const char *icon; screen_t opens; action_t toggle; } srow_t;
 static const srow_t SETTINGS[] = {{TX_SETTINGS_WIFI, "wifi", S_WIFI, A_NONE},
                                   {TX_SETTINGS_LANGUAGE, "language", S_LANGUAGE, A_NONE},
+                                  {TX_SETTINGS_APPS, "apps", S_APP_STYLE, A_NONE},
                                   {TX_SETTINGS_BRIGHTNESS, "brightness", S_BRIGHT, A_NONE},
                                   {TX_SETTINGS_VOLUME, "speaker", S_VOLUME, A_NONE},
                                   {TX_SETTINGS_CLICKS, "bell", S_SETTINGS, A_SOUNDS},
@@ -848,11 +938,6 @@ static const srow_t SETTINGS[] = {{TX_SETTINGS_WIFI, "wifi", S_WIFI, A_NONE},
                                   {TX_SETTINGS_POWER_OFF, "power", S_POWER, A_NONE}};
 #define NSETTINGS (int)(sizeof SETTINGS / sizeof SETTINGS[0])
 
-// The list of a scrolling screen: everything below the title moves with `scroll`. On a round screen the last row can
-// come up to where the circle is wide.
-#define LIST_END ALT(P(16), P(70))
-#define LIST_SINK P(18)                          // the rows below fade out over this
-#define LIST_FOOT (H - ALT(P(9), P(24)))  // and are gone here: the mark that says "drag me up" is alone under it
 static void list_begin(pk_fb_t *fb, int content) {
   int view = H - LIST_Y;  // what scrolls; the last of it, under LIST_FOOT, is for the mark
   scroll_max = content > view ? content - view : 0;
@@ -881,6 +966,7 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
       value = st->wifi == PK_WIFI_CONNECTED ? st->ssid : st->wifi == PK_WIFI_CONNECTING ? T(VALUE_CONNECTING)
               : st->wifi == PK_WIFI_OFF ? T(VALUE_WIFI_OFF) : T(VALUE_NO_NETWORK);
     else if (SETTINGS[i].opens == S_LANGUAGE) value = T(LANGUAGE_SHORT);
+    else if (SETTINGS[i].opens == S_APP_STYLE) value = pk_t(TX_APPS_ENDLESS + app_style);
     else if (SETTINGS[i].opens == S_BRIGHT) snprintf(v, sizeof v, "%d%%", brightness), value = v;
     else if (SETTINGS[i].opens == S_VOLUME) snprintf(v, sizeof v, "%d%%", volume), value = v;
     else if (SETTINGS[i].opens == S_ABOUT) value = st->version;
@@ -928,6 +1014,18 @@ static void scr_language(pk_fb_t *fb) {
   if (!first_start) title_bar(fb, T(LANGUAGE_TITLE), true, NULL);
 }
 
+// How the apps are shown: a row for each style and a check on the one in use.
+_Static_assert(TX_APPS_LIST == TX_APPS_ENDLESS + APPS_LIST, "in order in the translations");
+static void scr_app_style(pk_fb_t *fb) {
+  int y = ALT(P(40), P(90)), x, w;
+  for (int i = 0; i < APP_STYLES; i++, y += ALT(P(66), P(68))) {
+    pk_span(&L, y, y + ROW_H, ALT(0, P(12)), &x, &w);
+    row_at(fb, x, y, w, pk_t(TX_APPS_ENDLESS + i), C(PAPER), i == (int)app_style ? "check" : NULL, C(PAPER), NULL, 0, false,
+           A_APP_STYLE, i);
+  }
+  title_bar(fb, T(APPS_STYLE), true, NULL);
+}
+
 static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
   const char *state = T(WIFI_DISCONNECTED), *icon = "wifi-off";
   uint16_t sc = C(PAPER);
@@ -973,11 +1071,17 @@ static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
 static void scr_wifi_net(pk_fb_t *fb, const pk_ui_status_t *st) {
   title_bar(fb, T(NETWORK_TITLE), true, NULL);
   bool on = st->wifi == PK_WIFI_CONNECTED && !strcmp(net_pick, st->ssid);
-  char buf[48];
+  bool asked = net_asked && !on && !strcmp(net_pick, st->picked), failed = asked && !st->picking && st->pick_why.id;
+  char buf[128];
   if (on) pk_say(buf, sizeof buf, TX_NETWORK_IN_USE, st->ip);
+  else if (failed) pk_note_words(&st->pick_why, buf, sizeof buf);
+  else if (asked && st->picking) snprintf(buf, sizeof buf, "%s", T(WIFI_CONNECTING));
   else snprintf(buf, sizeof buf, "%s", T(NETWORK_SAVED));
   uint16_t color = on ? C(YELLOW) : C(SILVER);
-  if (L.round) {
+  if (failed) {  // the reason names the network, and has the room
+    art_mid(fb, pk_icon("wifi-off"), ALT(P(50), P(84)), ALT(D(4), D(6)), C(DIM));
+    wrapped_mid(fb, buf, ALT(P(106), P(164)), 3, FONT(15_500), C(PAPER), P(20));
+  } else if (L.round) {
     art_mid(fb, pk_icon("wifi"), P(88), D(6), on ? C(YELLOW) : C(DIM));
     int lines = wrapped_mid(fb, net_pick, P(172), 2, FONT(22_650), C(PAPER), P(26));
     pk_text(fb, buf, W / 2, P(172) + lines * P(26), FONT(16_500), color, PK_CENTER);
@@ -985,7 +1089,9 @@ static void scr_wifi_net(pk_fb_t *fb, const pk_ui_status_t *st) {
     int lines = wrapped(fb, net_pick, MARGIN, P(72), W - 2 * MARGIN, FONT(19_650), C(PAPER), P(24), PK_LEFT);
     pk_text(fb, buf, MARGIN, P(72) + lines * P(24) + P(4), FONT(15_500), color, PK_LEFT);
   }
-  one(fb, T(NETWORK_FORGET), B_DANGER, A_FORGET, 0);
+  if (on) one(fb, T(NETWORK_FORGET), B_DANGER, A_FORGET, 0);
+  else pair(fb, (btn_t){T(NETWORK_FORGET_SHORT), B_DANGER, A_FORGET, 0},
+            (btn_t){T(NETWORK_CONNECT), asked && st->picking ? B_DISABLED : B_PRIMARY, asked && st->picking ? A_NONE : A_CONNECT, 0});
 }
 
 static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot, const char *head,
@@ -1664,15 +1770,24 @@ static void act(const target_t *t, uint32_t now) {
       if (host && host->save) host->save("lang", t->arg);
       if (first_start) first_start = false, home();
       break;
+    case A_APP_STYLE:
+      app_style = t->arg;
+      if (host && host->save) host->save("apps", t->arg);
+      break;
     case A_NET: {
       const pk_ui_status_t *st = status_now();
       if (t->arg >= st->saved) break;
-      snprintf(net_pick, sizeof net_pick, "%s", st->saved_ssid[t->arg]);
+      snprintf(net_pick, sizeof net_pick, "%s", st->saved_ssid[t->arg]), net_asked = false;
       go(S_WIFI_NET);
       break;
     }
     case A_UPDATE:
       if (host && host->update_start) host->update_start();
+      break;
+    case A_CONNECT:
+      if (!wifi_on) set_wifi(true);
+      net_asked = true;
+      if (host && host->wifi_connect) host->wifi_connect(net_pick);
       break;
     case A_FORGET:
       if (host && host->wifi_forget) host->wifi_forget(net_pick);
@@ -1747,7 +1862,7 @@ static int slide_along(int dx, int dy) {
 // timer for its button.
 static bool slide_start(int dx, int dy) {
   if (touch.held || first_start || (screen == S_MESSAGE && shown.ask) || (screen == S_TIMER && tm_.st == T_DONE)) return false;
-  bool anywhere = screen == S_PAGER || screen == S_QUICK || screen == S_LOCK;
+  bool anywhere = (screen == S_PAGER && !list_page()) || screen == S_QUICK || screen == S_LOCK;
   view_t here = {screen, page, scroll};
   view_t before = depth ? (view_t){stack[depth - 1], page, stack_scroll[depth - 1]} : (view_t){S_PAGER, page, 0};
   slide.still = here;
@@ -1779,8 +1894,8 @@ static void slide_end(uint32_t now) {
   if (done) switch (slide.kind) {
       case SL_QUICK: go(S_QUICK); break;
       case SL_APPS: to_page(slide.moving.page); break;
-      case SL_NEXT: page++; break;
-      case SL_PREV: page--; break;
+      case SL_NEXT: page++, scroll = 0; break;
+      case SL_PREV: page--, scroll = 0; break;
       case SL_CLOSE:
       case SL_BACK: back(); break;
     }
@@ -1826,6 +1941,8 @@ static int slop(void) {
   }
 }
 
+static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || list_page(); }
+
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   // Any touch stops the ringing, and that touch does nothing else, up to the finger leaving the screen.
   static bool swallow;
@@ -1851,9 +1968,9 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     int dx = x - touch.x0, dy = y - touch.y0;
     if (!touch.moved && (dx * dx + dy * dy > slop() * slop())) {
       touch.moved = true, pressed = -1;
-      if (L.round && screen == S_PAGER && page && !touch.edge) apps_drag(touch.x0, touch.y0, now);
+      if (endless_page() && !touch.edge) apps_drag(touch.x0, touch.y0, now);
       else if (!slide_start(dx, dy))
-        touch.scrolling = (screen == S_SETTINGS || screen == S_WIFI || screen == S_MESSAGE) &&
+        touch.scrolling = (in_list() || screen == S_MESSAGE) &&
                           (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
     }
     if (touch.scrolling) scroll = touch.scroll0 - dy;
@@ -1908,12 +2025,19 @@ void pk_ui_button(pk_button_t b, uint32_t now) {
 
 // ---------------------------------------------------------------- the buttons that move through the screens
 
-static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI; }
 static bool a_level(void) {
   return screen == S_BRIGHT || screen == S_VOLUME || screen == S_SCREEN_TIME || screen == S_AUTO_OFF;
 }
 static bool an_item(const target_t *t) { return t->act != A_NONE && t->act != A_BACK; }
 static int focused(void) {
+  if (focus.at.on && endless_page()) {  // the same app may be there twice: the one nearest to the middle
+    int best = -1, best_d = 0;
+    for (int i = 0; i < ntargets; i++) {
+      int dx = targets[i].x + targets[i].w / 2 - W / 2, dy = targets[i].y + targets[i].h / 2 - H / 2, d = dx * dx + dy * dy;
+      if (targets[i].arg == focus.at.arg && (best < 0 || d < best_d)) best = i, best_d = d;
+    }
+    return best;
+  }
   for (int i = 0; focus.at.on && i < ntargets; i++)
     if (an_item(&targets[i]) && targets[i].act == focus.at.act && targets[i].arg == focus.at.arg) return i;
   return -1;
@@ -1921,26 +2045,32 @@ static int focused(void) {
 
 // On item i, or the first after it that is one; a list moves so that it is whole on the screen.
 static bool focus_from(int i) {
+  if (endless_page()) {
+    focus.at = (item_t){true, A_OPEN, OPENS(apps_middle())}, focus.first = false;
+    return true;
+  }
   while (i < ntargets && !an_item(&targets[i])) i++;
   if (i >= ntargets) return false;
   const target_t *t = &targets[i];
   focus.at = (item_t){true, t->act, t->arg}, focus.first = false;
-  int over = t->y + t->h - (LIST_FOOT - LIST_SINK);
+  // Whole on the screen; on a round one far enough up for the next one to be there too, where the circle is wide.
+  int bottom = list_page() && app_style == APPS_GRID ? t->y + (t->h + TILE_H) / 2 : t->y + t->h;
+  int over = bottom - ALT(LIST_FOOT - LIST_SINK, H - P(110));
   if (in_list() && over > 0) scroll = scroll + over > scroll_max ? scroll_max : scroll + over;
   return true;
 }
 
 static void focus_first(void) { focus.at.on = false, focus.first = true, focus.drawn = false, scroll = 0; }
 
-static void focus_next(void) {
+static void focus_next(uint32_t now) {
   if (screen == S_MESSAGE && scroll < scroll_max) {  // a long text is read before its buttons
     scroll = scroll + P(60) > scroll_max ? scroll_max : scroll + P(60);
     return;
   }
-  if (focus_from(focused() + 1)) return;
-  if (screen != S_PAGER) focus_first();
-  else if (L.round) to_page(!page);
-  else to_page((page + 1) % PAGES), focus_first();
+  if (endless_page() ? !focus.at.on || apps_next(now) : true)
+    if (focus_from(focused() + 1)) return;
+  if (screen == S_PAGER) to_page(!page);  // past the last app Home, and past Home the apps
+  focus_first();
 }
 
 static void focus_act(uint32_t now) {
@@ -1967,7 +2097,7 @@ void pk_ui_key(pk_key_t k, bool down, uint32_t now) {
     if (key.done) return;
     key.done = true;
     if (screen == S_LOCK) back();
-    else if (k == PK_KEY_PLUS) focus_next();
+    else if (k == PK_KEY_PLUS) focus_next(now);
     else focus_act(now);
     return;
   }
@@ -2022,6 +2152,7 @@ static void draw_focus(pk_fb_t *fb) {
 
 void pk_ui_init(const pk_ui_host_t *h, const pk_panel_t *panel, int bright, int vol, bool sounds) {
   L = *panel;
+  app_style = L.round ? APPS_ENDLESS : APPS_GRID;
   host = h, brightness = bright, volume = vol, sounds_on = sounds;
   if (host && host->load) {
     int sc = host->load("screen_s", screen_s), off = host->load("off_s", off_s);
@@ -2029,6 +2160,8 @@ void pk_ui_init(const pk_ui_host_t *h, const pk_panel_t *panel, int bright, int 
     if (opt_index(OFF_OPTS, NOPTS(OFF_OPTS), off) >= 0) off_s = off;
     saver = host->load("saver", saver);
     quiet = host->load("quiet", quiet);
+    int style = host->load("apps", app_style);
+    if (style >= 0 && style < APP_STYLES) app_style = style;  // else not a choice: the default
     wifi_on = host->load("wifi_on", wifi_on);
     if (!wifi_on && host->wifi_power) host->wifi_power(false);
     int lang = host->load("lang", -1);
@@ -2081,6 +2214,7 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (uint32_t)(st->time_ok ? st->hour * 60 + st->min : -1));
   k = hash(k, (uint32_t)st->battery), k = hash(k, st->charging), k = hash(k, st->wifi);
   for (const char *p = st->ssid; *p; p++) k = hash(k, (uint8_t)*p);
+  k = hash(k, net_asked), k = hash(k, st->picking), k = hash_note(k, &st->pick_why);
   k = hash_note(k, &st->wifi_why), k = hash(k, pk_language()), k = hash(k, first_start);
   for (int i = 0; i < st->saved; i++)
     for (const char *p = st->saved_ssid[i]; *p; p++) k = hash(k, (uint8_t)*p);
@@ -2090,7 +2224,7 @@ bool pk_ui_tick(uint32_t now) {
   for (const char *p = st->cloud.owner; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash_note(k, &st->cloud.why);
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
-  k = hash(k, wifi_on), k = hash(k, quiet);
+  k = hash(k, wifi_on), k = hash(k, quiet), k = hash(k, app_style);
   k = hash(k, focus.at.on), k = hash(k, focus.at.act), k = hash(k, (uint32_t)focus.at.arg), k = hash(k, focus.first);
   int ax, ay;
   apps_at(now, &ax, &ay);
@@ -2115,9 +2249,9 @@ bool pk_ui_tick(uint32_t now) {
 }
 
 // The mark at the bottom that says "drag me up": to the apps, from them to Home, or the quick access away. Everywhere
-// the drag works but on Home and the square apps, which have their page dots there. A list ends above it (LIST_FOOT).
+// the drag works but on Home, which has its page dots there. A list ends above it (LIST_FOOT).
 static void grip(pk_fb_t *fb) {
-  if (first_start || (screen == S_PAGER && !(L.round && page)) || screen == S_FIND || (screen == S_MESSAGE && shown.ask) ||
+  if (first_start || (screen == S_PAGER && !page) || screen == S_FIND || (screen == S_MESSAGE && shown.ask) ||
       (screen == S_TIMER && tm_.st == T_DONE))
     return;
   int w = P(36), h = P(3), y = H - ALT(P(5), P(16));
@@ -2129,13 +2263,13 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   switch (screen) {
     case S_PAGER:
       if (page == 0) scr_home(fb, st, now);
-      else if (L.round) scr_apps_round(fb, now);
-      else scr_apps(fb, st, page - 1);
-      if (!L.round || page == 0) page_dots(fb, PAGES, page, ALT(P(228), P(312)));
+      else scr_apps(fb, now);
+      if (page == 0) page_dots(fb, PAGES, page, ALT(P(228), P(312)));
       break;
     case S_QUICK: scr_quick(fb, st); break;
     case S_LOCK: scr_lock(fb, st, now); break;
     case S_LANGUAGE: scr_language(fb); break;
+    case S_APP_STYLE: scr_app_style(fb); break;
     case S_SETTINGS: scr_settings(fb, st); break;
     case S_WIFI: scr_wifi(fb, st); break;
     case S_WIFI_NET: scr_wifi_net(fb, st); break;
@@ -2233,7 +2367,7 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
 // Every screen by name: for pk_ui_open (tests, previews, the debug console) and pk_ui_screen_name. `opens`: false for
 // the screens that only something else opens (the found network, ringing).
 static const struct { const char *name; screen_t s; int page; bool opens; } SCREENS[] = {
-    {"home", S_PAGER, 0, true},          {"apps1", S_PAGER, 1, true},          {"apps2", S_PAGER, 2, true},
+    {"home", S_PAGER, 0, true},          {"apps", S_PAGER, 1, true},           {"app-style", S_APP_STYLE, 0, true},
     {"settings", S_SETTINGS, 0, true},   {"wifi", S_WIFI, 0, true},            {"brightness", S_BRIGHT, 0, true},
     {"volume", S_VOLUME, 0, true},       {"about", S_ABOUT, 0, true},          {"power", S_POWER, 0, true},
     {"stopwatch", S_STOPWATCH, 0, true}, {"timer", S_TIMER, 0, true},          {"pomodoro", S_POMODORO, 0, true},
@@ -2250,7 +2384,7 @@ bool pk_ui_open(const char *name, uint32_t now) {
       first_start = false;
       leaving(screen);
       slide.on = false;
-      depth = 0, screen = SCREENS[i].s, page = SCREENS[i].page < PAGES ? SCREENS[i].page : PAGES - 1, scroll = 0, info = INFO_ASSISTANT;
+      depth = 0, screen = SCREENS[i].s, page = SCREENS[i].page, scroll = 0, info = INFO_ASSISTANT;
       focus.at.on = focus.first = false;
       entering(screen);
       return true;

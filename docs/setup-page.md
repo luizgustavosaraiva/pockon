@@ -72,6 +72,13 @@ So a typed network (`"typed": true` in `wifi`) that is not there now is saved an
 gadget looks for it, with the other saved ones, every time it is without a network. It does not leave a network that
 works to join this one. A wrong password is still refused when the network answers.
 
+## Going to a saved network
+
+**Settings › Wi-Fi**, a saved network, **Connect**: the gadget leaves the network it is on, goes to that one, and tries
+it first from then on. With the Wi-Fi off it turns it on. A network that does not answer is tried twice, for a phone's
+hotspot may take a moment. If it does not work the screen says why, and the gadget goes on to the other saved ones: to
+never use one of them, forget it.
+
 ## The dashboard's address
 
 The page has one section of its own, "Dashboard", with the address of the [service](service.md) the gadget talks to
