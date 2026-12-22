@@ -34,8 +34,8 @@ quando pedirem.
 
 | Chamada | Corpo | Resposta |
 |---|---|---|
-| `POST /api/device/register` | `{"board", "version"}` | `201 {"id", "token", "statusEvery"}` |
-| `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "statusEvery"}` |
+| `POST /api/device/register` | `{"board", "version", "model"?, "language"?}` | `201 {"id", "token", "statusEvery"}` |
+| `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "statusEvery"}` |
 
 `wait` (até 25 segundos) segura a resposta até haver novidade. `ringing` é o pedido de encontrar pelo qual o gadget
 está tocando, para um pedido em espera só responder quando isso mudar. `found: {"id", "how"}` avisa que alguém parou

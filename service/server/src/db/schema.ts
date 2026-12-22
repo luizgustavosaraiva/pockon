@@ -67,6 +67,8 @@ export const device = pgTable("device", {
   name: text("name"),
   board: text("board").notNull(),
   version: text("version").notNull(),
+  // What the person picked on the gadget (docs/languages.md). Firmware up to 0.3.1 does not say: it is Portuguese.
+  language: text("language").notNull().default("pt-BR"),
   // The pairing code on the gadget's screen, while it has no owner. Only its hash; it stops working at expiry.
   pairCodeHash: text("pair_code_hash").unique(),
   pairCodeExpiresAt: timestamp("pair_code_expires_at", { withTimezone: true }),

@@ -84,9 +84,17 @@ const words = (message: string, code?: string) => ({ error: message, ...(code ? 
 // ---------------------------------------------------------------- the gadget's API
 
 const Model = z.string().regex(/^[a-z0-9-]{1,48}$/);
-const Register = z.object({ board: z.string().min(1).max(80), version: z.string().min(1).max(40), model: Model.optional() });
+// One this service does not know yet is left out, not refused: a newer gadget still works.
+const Language = z.enum(["en", "pt-BR"]).optional().catch(undefined);
+const Register = z.object({
+  board: z.string().min(1).max(80),
+  version: z.string().min(1).max(40),
+  model: Model.optional(),
+  language: Language,
+});
 const Status = z.object({
   version: z.string().min(1).max(40),
+  language: Language,
   battery: z.number().int().min(0).max(100).nullish(),
   charging: z.boolean().nullish(),
   ssid: z.string().max(32).nullish(),
@@ -138,6 +146,7 @@ gadgetApi.post("/status", async (c) => {
     ip: s.ip ?? null,
     lastSeenAt: now,
     ...(s.model ? { model: s.model } : {}),
+    ...(s.language ? { language: s.language } : {}),
   };
   // Updates: started here or from the dashboard, done when the gadget comes back with the new version.
   if (s.updating) Object.assign(update, { updateTo: s.updating, updateState: "downloading", updateWhy: null, updateAt: now });

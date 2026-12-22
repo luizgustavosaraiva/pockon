@@ -29,6 +29,22 @@ describe("a gadget on its own", () => {
     expect(row!.tokenHash).not.toBe(g.token);
   });
 
+  test("tells its language; one that does not is Portuguese, and an unknown one is left out", async () => {
+    const languageOf = async (id: string) => (await db.select().from(device).where(eq(device.id, id)))[0]!.language;
+    const old = await register();
+    expect(await languageOf(old.id)).toBe("pt-BR");
+    await status(old.token);
+    expect(await languageOf(old.id)).toBe("pt-BR");
+    const res = await call("/api/device/register", { body: { board: "b", version: "0.4.0", language: "en" } });
+    const g = (await res.json()) as { id: string; token: string };
+    expect(await languageOf(g.id)).toBe("en");
+    expect((await status(g.token, { language: "pt-BR" })).status).toBe(200);
+    expect(await languageOf(g.id)).toBe("pt-BR");
+    await status(g.token, { language: "en" });
+    expect((await status(g.token, { language: "tlh" })).status).toBe(200);
+    expect(await languageOf(g.id)).toBe("en");
+  });
+
   test("a bad registration is refused", async () => {
     expect((await call("/api/device/register", { body: { board: "" } })).status).toBe(400);
   });

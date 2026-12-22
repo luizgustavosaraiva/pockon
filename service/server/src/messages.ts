@@ -222,7 +222,7 @@ export async function gadgetsOf(userId: string) {
     id: d.id,
     name: d.name ?? `Pockon ${d.id.slice(0, 4).toUpperCase()}`,
     online: !!d.lastSeenAt && Date.now() - d.lastSeenAt.getTime() < ONLINE_FOR_MS,
-    language: "pt-BR" as const,
+    language: d.language,
   }));
 }
 

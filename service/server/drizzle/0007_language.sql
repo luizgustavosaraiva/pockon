@@ -1,0 +1,1 @@
+ALTER TABLE "device" ADD COLUMN "language" text DEFAULT 'pt-BR' NOT NULL;
