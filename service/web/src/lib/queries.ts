@@ -2,10 +2,10 @@
 // asked for again behind it. One place for every address the dashboard reads; a screen only says which it uses.
 import { infiniteQueryOptions, QueryCache, QueryClient, queryOptions } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { State as Ai } from "@/components/ai";
 import type { Gadget } from "@/components/gadget-picker";
 import type { Key } from "@/components/keys";
 import type { State as Plugins } from "@/components/plugins";
-import type { State as Voice } from "@/components/voice";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import type { Connection } from "@/pages/agents";
@@ -60,17 +60,20 @@ export const keys = queryOptions({
   queryFn: async () => (await api<{ keys: Key[] }>("/api/keys")).keys,
 });
 
-export const voice = queryOptions({ queryKey: ["voice"], queryFn: () => api<Voice>("/api/voice") });
+export const ai = queryOptions({ queryKey: ["ai"], queryFn: () => api<Ai>("/api/ai") });
 
-export const voices = (provider: string) =>
+// What an account has to pick from, asked of the provider through the service.
+const list = (what: "models" | "voices", provider: string) =>
   queryOptions({
-    queryKey: ["voices", provider],
-    queryFn: async () => (await api<{ voices: { id: string; name: string }[] }>(`/api/voice/voices/${provider}`)).voices,
+    queryKey: ["ai-list", what, provider],
+    queryFn: async () => (await api<Record<typeof what, { id: string; name: string }[]>>(`/api/ai/${what}/${provider}`))[what],
     staleTime: Infinity,
     retry: false,
     throwOnError: false, // the name can be typed instead
     meta: { quiet: true },
   });
+export const models = (provider: string) => list("models", provider);
+export const voices = (provider: string) => list("voices", provider);
 
 const filter = (s: Shown) => (s === "all" ? "" : s === "failed" ? "failed=1" : `via=${s}`);
 export const calls = (shown: Shown) =>

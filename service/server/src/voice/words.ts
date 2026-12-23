@@ -1,6 +1,8 @@
 // Why a talk did not work, for people: what happened and how to fix it, in the gadget's language. Written to fit the
 // gadget's screen: two short sentences.
-import { NAMES, type Part, type Reason, VoiceError } from "./providers";
+import { type Part, type Reason, VoiceError } from "./ask";
+import { MODELS } from "./models";
+import { NAMES } from "./providers";
 
 type Language = "pt-BR" | "en";
 
@@ -11,27 +13,29 @@ const DOES: Record<Language, Record<Part, string>> = {
 
 const WHY: Record<Language, Record<Reason, (who: string, does: string) => string>> = {
   "pt-BR": {
-    key: (w) => `${w} recusou a chave. Troque em Voz, no painel.`,
-    permission: (w, d) => `A chave de ${w} não tem permissão para ${d}. Troque em Voz, no painel.`,
+    key: (w) => `${w} recusou a chave. Troque em IA, no painel.`,
+    permission: (w, d) => `A chave de ${w} não tem permissão para ${d}. Troque em IA, no painel.`,
     credit: (w) => `Acabou o crédito de ${w}. Confira a conta lá.`,
     voice: (w) => `${w} não tem a voz escolhida. Escolha outra no painel.`,
     paidVoice: (w) => `Essa voz de ${w} pede um plano pago. Escolha outra no painel.`,
-    model: (w, d) => `${w} não tem o modelo escolhido para ${d}. Troque em Voz, no painel.`,
+    model: (w, d) => `${w} não tem o modelo escolhido para ${d}. Troque em IA, no painel.`,
     busy: (w) => `${w} está ocupado agora. Tente de novo em um minuto.`,
     blocked: (w) => `${w} bloqueou a conta gratuita. Confira a conta lá.`,
     silent: (w) => `${w} não respondeu. Tente de novo.`,
+    refused: (w) => `${w} preferiu não responder a isso. Pergunte de outro jeito.`,
     odd: (w, d) => `${w} não conseguiu ${d}. Tente de novo.`,
   },
   en: {
-    key: (w) => `${w} refused the key. Change it in Voz, on the dashboard.`,
-    permission: (w, d) => `The ${w} key may not ${d}. Change it in Voz, on the dashboard.`,
+    key: (w) => `${w} refused the key. Change it in IA, on the dashboard.`,
+    permission: (w, d) => `The ${w} key may not ${d}. Change it in IA, on the dashboard.`,
     credit: (w) => `${w} is out of credit. Check your account there.`,
     voice: (w) => `${w} does not have the chosen voice. Pick another on the dashboard.`,
     paidVoice: (w) => `That ${w} voice needs a paid plan. Pick another on the dashboard.`,
-    model: (w, d) => `${w} does not have the model chosen to ${d}. Change it in Voz, on the dashboard.`,
+    model: (w, d) => `${w} does not have the model chosen to ${d}. Change it in IA, on the dashboard.`,
     busy: (w) => `${w} is busy now. Try again in a minute.`,
     blocked: (w) => `${w} blocked the free account. Check your account there.`,
     silent: (w) => `${w} did not answer. Try again.`,
+    refused: (w) => `${w} chose not to answer that. Ask another way.`,
     odd: (w, d) => `${w} could not ${d}. Try again.`,
   },
 };
@@ -39,7 +43,7 @@ const WHY: Record<Language, Record<Reason, (who: string, does: string) => string
 const OTHER = {
   "pt-BR": {
     unpaired: "Este gadget não está ligado a uma conta. Abra Painel, em Ajustes.",
-    missing: "Falta escolher quem ouve e responde. Abra Voz, no painel.",
+    missing: "Falta escolher quem ouve e responde. Abra IA, no painel.",
     nothing: "Não ouvi nada. Segure, fale perto do gadget e solte.",
     empty: "A resposta veio vazia. Tente de novo.",
     broken: "O serviço falhou nesta conversa. Tente de novo.",
@@ -47,7 +51,7 @@ const OTHER = {
   },
   en: {
     unpaired: "This gadget is not linked to an account. Open Dashboard, in Settings.",
-    missing: "Nobody was chosen to hear and answer. Open Voz, on the dashboard.",
+    missing: "Nobody was chosen to hear and answer. Open IA, on the dashboard.",
     nothing: "I heard nothing. Hold, speak close to the gadget and let go.",
     empty: "The answer came empty. Try again.",
     broken: "The service failed in this conversation. Try again.",
@@ -55,12 +59,15 @@ const OTHER = {
   },
 } as const;
 
+// The same provider has the same name in both kinds of account.
+const called = (id: string) => ({ ...Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, m.name])), ...NAMES })[id] ?? id;
+
 const language = (l: string): Language => (l === "en" ? "en" : "pt-BR");
 export const say = (l: string, id: keyof (typeof OTHER)["en"]) => OTHER[language(l)][id];
 
 export function whyWords(l: string, e: unknown): string {
   if (!(e instanceof VoiceError)) return say(l, "broken");
   const lang = language(l), own = e.provider === "custom";
-  const who = own ? (lang === "en" ? "Your server" : "Seu servidor") : NAMES[e.provider];
+  const who = own ? (lang === "en" ? "Your server" : "Seu servidor") : called(e.provider);
   return WHY[lang][e.reason](who, DOES[lang][e.part]);
 }

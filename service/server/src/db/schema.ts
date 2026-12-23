@@ -173,21 +173,24 @@ export const message = pgTable("message", {
   createdAt: created(),
 });
 
-// Talking to the gadget (docs/voice.md): the owner's own key for each speech or model provider. The key is encrypted
+// The owner's AI accounts (docs/voice.md): their own key for each provider, apart for each kind. A model account thinks
+// the answer, a voice account hears and speaks; the same provider may be both, with one key for each. The key is encrypted
 // (voice/settings.ts) and never leaves the service; `hint` is its last four characters, so the dashboard can tell it.
+export type AccountKind = "model" | "voice";
 export const voiceKey = pgTable(
   "voice_key",
   {
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    provider: text("provider").notNull(), // gemini, openai, elevenlabs, custom
+    kind: text("kind").$type<AccountKind>().notNull(),
+    provider: text("provider").notNull(), // voice/models.ts and voice/providers.ts have the names
     keyEncrypted: text("key_encrypted"), // null: a server of one's own that asks for none
     hint: text("hint"),
     baseUrl: text("base_url"), // custom only: its address
     updatedAt: updated(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.provider] })],
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.provider] })],
 );
 
 // Who hears, who answers and who speaks. A null part was not chosen yet.

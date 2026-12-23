@@ -526,7 +526,7 @@ def scr_talk_failed():
     title_bar(s, "ASSISTENTE")
     s.pixels(icons.SYSTEM["warning"], W // 2 - 18, 48, 4)
     s.text("Não deu certo", W // 2, 116, 19, C["paper"], 650, "middle")
-    for i, line in enumerate(["Gemini recusou a chave.", "Troque em Voz, no painel."]):
+    for i, line in enumerate(["Gemini recusou a chave.", "Troque em IA, no painel."]):
         s.text(line, W // 2, 144 + i * 20, 15, C["silver"], 500, "middle")
     s.text("Segure para tentar de novo", W // 2, 216, 14, C["dim"], 500, "middle")
     return s
@@ -536,8 +536,8 @@ def scr_talk_setup():
     s = Svg(W, W)
     title_bar(s, "ASSISTENTE")
     s.pixels(icons.SYSTEM["mic-off"], W // 2 - 27, 48, 6, C["silver"])
-    s.text("Falta ligar a voz", W // 2, 136, 19, C["paper"], 650, "middle")
-    for i, line in enumerate(["No painel, abra Voz e coloque", "a chave do Gemini, da OpenAI", "ou da ElevenLabs."]):
+    s.text("Falta ligar a IA", W // 2, 136, 19, C["paper"], 650, "middle")
+    for i, line in enumerate(["No painel, abra IA e coloque", "uma conta de modelo", "e uma de voz."]):
         s.text(line, W // 2, 164 + i * 20, 15, C["silver"], 500, "middle")
     return s
 
@@ -840,7 +840,7 @@ SCREENS = [
     ("11-approval", "Aprovação", scr_approval), ("12-listening", "Ouvindo", scr_listening),
     ("12a-talk", "Segurar para falar", scr_talk), ("12b-talk-cancel", "Soltar para cancelar", scr_talk_cancel),
     ("12c-thinking", "Pensando", scr_thinking), ("12d-reply", "Resposta", scr_reply),
-    ("12e-talk-failed", "Não deu certo", scr_talk_failed), ("12f-talk-setup", "Falta ligar a voz", scr_talk_setup),
+    ("12e-talk-failed", "Não deu certo", scr_talk_failed), ("12f-talk-setup", "Falta ligar a IA", scr_talk_setup),
     ("21-plugins", "Plugins", scr_plugins), ("21a-plugins-none", "Nenhum plugin", scr_plugins_none),
     ("21b-plugin", "Plugin", scr_plugin), ("21c-plugin-failed", "Plugin que falhou", scr_plugin_failed),
     ("21d-plugin-remove", "Remover plugin", scr_plugin_remove), ("21e-plugin-app", "Tela de um plugin", scr_plugin_app),

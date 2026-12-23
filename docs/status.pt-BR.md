@@ -12,6 +12,10 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   com menu (#5) e a loja com plugins por link (#6). O #3 foi fechado: punha o agentes.chat dentro do serviço.
 - **A loja está no ar:** o GitHub compilou, assinou e publicou o Dado e o Nível no primeiro merge, e a produção lê os dois.
 - **Trabalho atual:** o que o dono encontrar na 0.3.3, depois as mensagens entre uma plataforma e o plugin dela.
+- **O cérebro do Assistente é escolha do dono:** o **IA** do painel guarda contas de modelo (13 provedores) separadas das
+  contas de voz, cada uma com a sua chave ([Voz](voice.pt-BR.md#ligar), decisão 79). Testado com substitutos e num
+  navegador real; nenhuma chave de verdade de nenhum provedor foi usada. Os textos do gadget que dizem **IA** vão no próximo
+  firmware: a 0.3.3 ainda diz Voz.
 - **O painel troca de tela na hora:** cada tela começava vazia e buscava tudo de novo a cada visita. Agora os dados ficam
   acima das telas (decisão 78). Conferido num navegador real: dez cliques, um quadro em cada, nenhuma busca nova.
 - **Corrigido (#7, no ar):** o painel ficava todo cinza ao clicar no menu. Agora um teste passa pelo menu inteiro, uma
@@ -55,6 +59,7 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 - As telas de plugins (21 a 21i), a Memória (23) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
+- Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade.
 - Atualizar os dois gadgets para a 0.3.3, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado

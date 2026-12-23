@@ -815,7 +815,7 @@ int main(int argc, char **argv) {
     pk_ui_key(PK_KEY_PLUS, true, g += 50), pk_ui_key(PK_KEY_PLUS, false, g += 50), pk_ui_touch(false, 0, 0, g += 50);
     EXPECT(!strcmp(talked, "bc"), "PLUS did not cancel: %s", talked);
     said = (pk_talk_t){.state = PK_TALK_FAILED, .rev = said.rev + 1};
-    snprintf(said.why, sizeof said.why, "%s", "A chave de ElevenLabs não tem permissão para ouvir. Troque em Voz, no painel.");
+    snprintf(said.why, sizeof said.why, "%s", "A chave de ElevenLabs não tem permissão para ouvir. Troque em IA, no painel.");
     SHOW("talk-failed");
     // BOOT, from anywhere: held it listens, let go it sends; leaving stops.
     memset(talked, 0, sizeof talked);

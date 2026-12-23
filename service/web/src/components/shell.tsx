@@ -40,7 +40,7 @@ const GROUPS: { name: string; items: Item[] }[] = [
       { path: "/", name: "Dispositivos", icon: "gadget" },
       { path: "/plugins", name: "Plugins", icon: "plugin" },
       { path: "/agentes", name: "Agentes", icon: "bot" },
-      { path: "/voz", name: "Voz", icon: "mic" },
+      { path: "/ia", name: "IA", icon: "ai" },
     ],
   },
   {

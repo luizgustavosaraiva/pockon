@@ -3,25 +3,30 @@
 **English** · [Português](voice.pt-BR.md)
 
 Hold the screen, ask, let go: the answer comes back written and spoken. The gadget sends the voice to **your Pockon
-service**, which hears, answers and speaks with **your own key** from the provider you picked.
+service**, which hears, answers and speaks with **your own keys**, from the providers you picked.
 
 ## Turning it on
 
-In the dashboard, under **Voz** (Voice): pick a provider, paste its key, and press **Testar** (Test).
+In the dashboard, under **IA** (AI), add two accounts and press **Testar** (Test). Each account has its own key, even
+when both are from the same provider:
 
-| Provider | Hears | Answers | Speaks |
-|---|---|---|---|
-| Gemini | yes | yes | yes |
-| OpenAI | yes | yes | yes |
-| ElevenLabs | yes | no | yes |
-| A server of yours | yes | yes | yes |
+| Account | What it does | Providers |
+|---|---|---|
+| **Modelo** (Model) | thinks the answer | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, a server of yours |
+| **Voz** (Voice) | hears you and speaks the answer | Gemini, OpenAI, ElevenLabs, a server of yours |
 
-One key can do everything, or each part can use another provider: Gemini to hear and answer, ElevenLabs to speak. "A
-server of yours" is any with OpenAI's API (`/audio/transcriptions`, `/chat/completions`, `/audio/speech` with
-`response_format: "pcm"`). You can also pick the model and the voice of each part.
+You can keep several accounts and pick which one answers, hears and speaks. The models come from the provider's own
+list, which can be searched; a name that is not there can be typed. Groq, Mistral, xAI, Kimi, Z.ai and a server of
+yours have no usual model: pick one after adding the key. Anthropic starts with Claude Haiku 5.5, for a quick answer.
+
+- **OpenCode** uses the balance of the OpenCode Console. Its free models answer only inside OpenCode, and its Go plan is
+  made for coding agents, so neither is offered.
+- **Command Code** needs a plan with access by API: its Go plan has none.
+- **A server of yours** is any with OpenAI's API: `/chat/completions` for the model, `/audio/transcriptions` and
+  `/audio/speech` with `response_format: "pcm"` for the voice.
 
 A key goes in and never comes out: the dashboard shows only its last four characters. The database keeps it encrypted
-with a key made from `BETTER_AUTH_SECRET`. **If that secret changes, the voice keys have to be typed again.**
+with a key made from `BETTER_AUTH_SECRET`. **If that secret changes, the keys have to be typed again.**
 
 ## On the gadget
 
@@ -104,8 +109,7 @@ Waveshare 1.54" and AMOLED 1.75C, 2026-12-21:
 Both boards played a sentence and heard themselves through the air: the text recognized was the same, word for word,
 and the voice above 7 kHz was there, 23 dB or more over the noise.
 
-Gemini, OpenAI and ElevenLabs were tested against stand-ins that check each request and answer in their formats, not
-with real keys. The real speech recognition and voice in the tests ran on a server of one's own.
+Every provider was tested against stand-ins that check each request and answer in its format, not with real keys. The real speech recognition and voice in the tests ran on a server of one's own.
 
 ## Trying it without a gadget
 

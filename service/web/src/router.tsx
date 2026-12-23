@@ -3,11 +3,11 @@
 import { noop, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { createBrowserRouter, Navigate, Outlet, type RouteObject, ScrollRestoration, useLoaderData } from "react-router";
+import { AiPage } from "@/components/ai";
 import { ScreenFailed, ServerSilent } from "@/components/failed";
 import { Logo } from "@/components/pixel";
 import { PluginsPage } from "@/components/plugins";
 import { Shell } from "@/components/shell";
-import { VoicePage } from "@/components/voice";
 import * as q from "@/lib/queries";
 import { useSessionChanged, useUser } from "@/lib/session";
 import { AccountPage } from "@/pages/account";
@@ -36,7 +36,7 @@ export function makeRouter(client: QueryClient) {
   const plugins = () => client.query(q.plugins);
   const connections = () => client.query(q.connections);
   const keys = () => client.query(q.keys);
-  const voice = () => client.query(q.voice);
+  const ai = () => client.query(q.ai);
   const calls = () => client.infiniteQuery(q.calls("all"));
 
   return createBrowserRouter([
@@ -52,14 +52,15 @@ export function makeRouter(client: QueryClient) {
           Component: Inside,
           loader: async () => {
             const { kind } = await client.query(q.session);
-            if (kind === "in") for (const ask of [devices, plugins, connections, keys, voice, calls]) void ask().catch(noop);
+            if (kind === "in") for (const ask of [devices, plugins, connections, keys, ai, calls]) void ask().catch(noop);
             return null;
           },
           children: [
             screen("", DevicesPage, () => [devices()]),
             screen("plugins", PluginsPage, () => [plugins(), devices()]),
             screen("agentes", AgentsPage, () => [connections()]),
-            screen("voz", VoicePage, () => [voice()]),
+            screen("ia", AiPage, () => [ai()]),
+            { path: "voz", element: <Navigate to="/ia" replace /> }, // its name before 2026-12-23
             screen("desenvolvedor/mcp", McpPage),
             screen("desenvolvedor/api", ApiPage, () => [keys(), connections()]),
             screen("desenvolvedor/registros", CallsPage, () => [calls()]),
