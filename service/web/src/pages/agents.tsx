@@ -1,8 +1,10 @@
 // Agentes: the ones let in through the browser (docs/mcp.md), what each may do and which gadgets it reaches.
 import { Bot, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import type { Choice, Gadget } from "@/components/gadget-picker";
+import type { Choice } from "@/components/gadget-picker";
 import { Empty, Page } from "@/components/page";
 import { PickDialog, type Picking, Reaches, when } from "@/components/reach";
 import {
@@ -17,32 +19,18 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { go } from "@/lib/route";
+import * as q from "@/lib/queries";
 
-type Connection = { id: string; name: string; scopes: string[]; gadgets: Choice; createdAt: string; lastUsedAt: string | null };
+export type Connection = { id: string; name: string; scopes: string[]; gadgets: Choice; createdAt: string; lastUsedAt: string | null };
 
 export function AgentsPage() {
-  const [agents, setAgents] = useState<Connection[] | null>(null);
-  const [gadgets, setGadgets] = useState<Gadget[]>([]);
+  const { connections: agents, gadgets = [] } = useQuery(q.connections).data ?? {};
+  const client = useQueryClient();
+  const navigate = useNavigate();
   const [picking, setPicking] = useState<Picking | null>(null);
   const [cutting, setCutting] = useState<Connection | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const a = await api<{ connections: Connection[]; gadgets: Gadget[] }>("/api/connections");
-      setAgents(a.connections);
-      setGadgets(a.gadgets);
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  }, []);
-
-  // The agent connects in another tab or in the terminal: the list is up to date when the person comes back.
-  useEffect(() => {
-    load();
-    window.addEventListener("focus", load);
-    return () => window.removeEventListener("focus", load);
-  }, [load]);
+  const load = () => void client.invalidateQueries({ queryKey: q.connections.queryKey });
 
   const cut = async (a: Connection) => {
     try {
@@ -55,7 +43,7 @@ export function AgentsPage() {
   };
 
   const connect = (
-    <Button onClick={() => go("/desenvolvedor/mcp")}>
+    <Button onClick={() => navigate("/desenvolvedor/mcp")}>
       <Plus /> Conectar um agente
     </Button>
   );

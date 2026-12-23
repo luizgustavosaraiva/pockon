@@ -1,21 +1,10 @@
 // Every item of the menu opens its screen, from any other one, and nothing empties the page.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { App } from "../src/app";
-import { server } from "./setup";
+import { App, makeDashboard } from "../src/app";
+import { ANSWERS, server } from "./setup";
 
-const user = { id: "u1", name: "Dona", email: "dona@example.com", emailVerified: true, createdAt: "2026-12-21T10:00:00Z", updatedAt: "2026-12-21T10:00:00Z" };
-const ANSWERS: Record<string, unknown> = {
-  "/api/auth/get-session": { user, session: { id: "s1", userId: "u1", token: "t", expiresAt: "2030-01-01T00:00:00Z", createdAt: "2026-12-21T10:00:00Z", updatedAt: "2026-12-21T10:00:00Z" } },
-  "/api/state": { hasOwner: true, needsSetupCode: false },
-  "/api/devices": { devices: [] },
-  "/api/plugins": { packages: [], gadgets: [] },
-  "/api/connections": { connections: [], gadgets: [] },
-  "/api/voice": { providers: [], ready: false, hear: null, think: null, speak: null },
-  "/api/keys": { keys: [] },
-  "/api/calls": { calls: [], more: false, today: { calls: 0, failed: 0 } },
-};
-let broken: string | null = null;
+let broken: { path: string; answer: () => unknown } | null = null;
 const errors: string[] = [];
 const said = console.error;
 
@@ -25,7 +14,7 @@ beforeEach(() => {
   console.error = (...a: unknown[]) => void errors.push(a.map(String).join(" "));
   server.answer = (path) => {
     if (!(path in ANSWERS)) throw new Error(`the test has no answer for ${path}`);
-    return path === broken ? { packages: 7, devices: 7, calls: 7, keys: 7, connections: 7 } : ANSWERS[path];
+    return path === broken?.path ? broken.answer() : ANSWERS[path];
   };
   window.history.replaceState(null, "", "/");
 });
@@ -43,7 +32,7 @@ const open = async (name: string) => {
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 20))));
 
 test("every item opens its screen, from every other one", async () => {
-  render(<App />);
+  render(<App {...makeDashboard()} />);
   await screen.findByRole("heading", { level: 1 });
   const names = Object.keys(MENU);
   for (const from of names)
@@ -58,7 +47,7 @@ test("every item opens its screen, from every other one", async () => {
 });
 
 test("back and forward in the browser change the screen too", async () => {
-  render(<App />);
+  render(<App {...makeDashboard()} />);
   await screen.findByRole("heading", { level: 1 });
   await open("Voz");
   await act(async () => {
@@ -70,18 +59,25 @@ test("back and forward in the browser change the screen too", async () => {
   expect(document.querySelector("h1")).not.toBeNull();
 });
 
-test("a screen that fails says so, and the menu still opens the others", async () => {
-  render(<App />);
-  await screen.findByRole("heading", { level: 1 });
-  broken = "/api/calls";
-  await open("Registros");
-  await screen.findByText("Esta tela falhou");
-  await open("Voz");
-  await settle();
-  expect(document.title).toBe("Voz · Pockon");
-  expect(screen.queryByText("Esta tela falhou")).toBeNull();
-  broken = null;
-  await open("Registros");
-  await settle();
-  expect(screen.queryByText("Esta tela falhou")).toBeNull();
-});
+// Two ways to fail: the service refuses, and an answer that breaks the screen itself.
+for (const [name, path, answer] of [
+  ["Registros", "/api/calls", () => Response.json({ error: "Deu ruim." }, { status: 500 })],
+  ["Plugins", "/api/plugins", () => ({ packages: 7, gadgets: [] })],
+] as const)
+  test(`${name} fails: it says so in its place, the menu still works, and it comes back`, async () => {
+    broken = { path, answer };
+    render(<App {...makeDashboard()} />);
+    await screen.findByRole("heading", { level: 1 });
+    await open(name);
+    await screen.findByText("Esta tela falhou", {}, { timeout: 3000 });
+    await open("Voz");
+    await settle();
+    expect(document.title).toBe("Voz · Pockon");
+    expect(screen.queryByText("Esta tela falhou")).toBeNull();
+    await open(name);
+    const again = await screen.findByText("Tentar de novo", {}, { timeout: 3000 });
+    broken = null;
+    await act(async () => void fireEvent.click(again));
+    await waitFor(() => expect(screen.queryByText("Esta tela falhou")).toBeNull());
+    expect(document.querySelector("h1")).not.toBeNull();
+  });

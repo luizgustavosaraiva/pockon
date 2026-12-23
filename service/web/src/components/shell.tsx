@@ -1,7 +1,7 @@
 // The dashboard's frame: the menu at the side, which folds to its icons (Ctrl+B) and on a phone opens over the page.
 import { ChevronsUpDown, CircleUser, LogOut } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
-import { Guard } from "@/components/guard";
+import { Link, useLocation, useNavigate, useNavigation } from "react-router";
 import { Logo, PixelIcon, PixelText } from "@/components/pixel";
 import {
   DropdownMenu,
@@ -29,9 +29,8 @@ import {
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { authClient } from "@/lib/auth";
-import { go, usePath } from "@/lib/route";
-
-export type User = { name: string; email: string };
+import type { User } from "@/lib/queries";
+import { useSessionChanged } from "@/lib/session";
 
 type Item = { path: string; name: string; icon: string }; // the design system's (design/icons.py)
 const GROUPS: { name: string; items: Item[] }[] = [
@@ -57,8 +56,8 @@ const ALL = [...GROUPS.flatMap((g) => g.items), { path: "/conta", name: "Minha c
 
 const wasOpen = () => !document.cookie.includes("sidebar_state=false");
 
-export function Shell({ user, onSignOut, children }: { user: User; onSignOut: () => void; children: ReactNode }) {
-  const path = usePath();
+export function Shell({ user, children }: { user: User; children: ReactNode }) {
+  const path = useLocation().pathname;
   const here = ALL.find((i) => i.path === path)?.name;
   useEffect(() => {
     document.title = here ? `${here} · Pockon` : "Pockon";
@@ -66,27 +65,26 @@ export function Shell({ user, onSignOut, children }: { user: User; onSignOut: ()
   return (
     <TooltipProvider>
       <SidebarProvider defaultOpen={wasOpen()}>
-        <Menu user={user} onSignOut={onSignOut} />
+        <Menu user={user} />
         <SidebarInset>
           <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-graphite bg-background px-3 md:hidden">
             <SidebarTrigger aria-label="Abrir o menu" className="size-10" />
             <Logo dot={2} />
             <span className="font-semibold">{here}</span>
           </header>
-          <Guard key={path}>{children}</Guard>
+          {children}
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>
   );
 }
 
-function Menu({ user, onSignOut }: { user: User; onSignOut: () => void }) {
-  const path = usePath();
+function Menu({ user }: { user: User }) {
+  const here = useLocation().pathname;
+  const path = useNavigation().location?.pathname ?? here; // the item answers the click at once, even on a slow network
+  const navigate = useNavigate();
+  const changed = useSessionChanged();
   const { setOpenMobile, isMobile, state } = useSidebar();
-  const open = (to: string) => {
-    go(to);
-    setOpenMobile(false);
-  };
   const folded = state === "collapsed" && !isMobile;
   return (
     <Sidebar collapsible="icon">
@@ -110,18 +108,10 @@ function Menu({ user, onSignOut }: { user: User; onSignOut: () => void }) {
                 {g.items.map((i) => (
                   <SidebarMenuItem key={i.path}>
                     <SidebarMenuButton asChild isActive={path === i.path} tooltip={i.name} className="h-10 data-[active=true]:text-yellow">
-                      <a
-                        href={i.path}
-                        aria-current={path === i.path ? "page" : undefined}
-                        onClick={(e) => {
-                          if (e.metaKey || e.ctrlKey || e.shiftKey) return; // another tab, as any link
-                          e.preventDefault();
-                          open(i.path);
-                        }}
-                      >
+                      <Link to={i.path} aria-current={path === i.path ? "page" : undefined} onClick={() => setOpenMobile(false)}>
                         <PixelIcon name={i.icon} dot={2} className="size-[18px]!" />
                         <span>{i.name}</span>
-                      </a>
+                      </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
@@ -152,13 +142,18 @@ function Menu({ user, onSignOut }: { user: User; onSignOut: () => void }) {
                   <div className="text-xs text-silver">{user.email}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => open("/conta")}>
+                <DropdownMenuItem 
+                  onSelect={() => {
+                    setOpenMobile(false);
+                    void navigate("/conta");
+                  }}
+                >
                   <CircleUser /> Minha conta
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={async () => {
                     await authClient.signOut();
-                    onSignOut();
+                    await changed();
                   }}
                 >
                   <LogOut /> Sair

@@ -1,0 +1,110 @@
+// What the screens show, kept above them (TanStack Query): a screen opens with what is already here, and what is old is
+// asked for again behind it. One place for every address the dashboard reads; a screen only says which it uses.
+import { infiniteQueryOptions, QueryCache, QueryClient, queryOptions } from "@tanstack/react-query";
+import { toast } from "sonner";
+import type { Gadget } from "@/components/gadget-picker";
+import type { Key } from "@/components/keys";
+import type { State as Plugins } from "@/components/plugins";
+import type { State as Voice } from "@/components/voice";
+import { api } from "@/lib/api";
+import { authClient } from "@/lib/auth";
+import type { Connection } from "@/pages/agents";
+import type { Answer, Shown } from "@/pages/calls";
+import type { Device } from "@/pages/devices";
+
+export type User = { name: string; email: string };
+export type Session = { kind: "login"; firstRun: boolean; needsCode: boolean } | { kind: "in"; user: User };
+
+// An agent sent the person here (docs/mcp.md): to log in first, whoever is already in.
+export const agentAsks = () => window.location.pathname === "/entrar" && new URLSearchParams(window.location.search).has("sig");
+
+export const session = queryOptions({
+  queryKey: ["session"],
+  queryFn: async (): Promise<Session> => {
+    const { data } = await authClient.getSession();
+    if (data?.user && !agentAsks()) return { kind: "in", user: { name: data.user.name, email: data.user.email } };
+    const s = await api<{ hasOwner: boolean; needsSetupCode: boolean }>("/api/state");
+    return { kind: "login", firstRun: !s.hasOwner, needsCode: s.needsSetupCode };
+  },
+  staleTime: Infinity, // it changes when the person logs in or out here, and then the router asks again
+});
+
+// The gadgets send their status every minute: the list follows, every 2 seconds while one rings or updates.
+const moving = (list?: Device[]) =>
+  list?.some((d) => d.find?.ringing || d.updating?.state === "requested" || d.updating?.state === "downloading");
+export const devices = queryOptions({
+  queryKey: ["devices"],
+  queryFn: async () => (await api<{ devices: Device[] }>("/api/devices")).devices,
+  refetchInterval: (q) => (moving(q.state.data) ? 2_000 : 20_000),
+  throwOnError: false, // the screen says it in its own words, and keeps trying
+  meta: { quiet: true },
+});
+
+// While something is on its way to a gadget, its answer shows as it comes.
+export const plugins = queryOptions({
+  queryKey: ["plugins"],
+  queryFn: () => api<Plugins>("/api/plugins"),
+  refetchInterval: (q) => (q.state.data?.gadgets.some((g) => g.jobs.some((j) => j.state === "asked")) ? 2_000 : 20_000),
+  meta: { quiet: true },
+});
+
+// The agent connects in another tab or in the terminal: the list is up to date when the person comes back.
+export const connections = queryOptions({
+  queryKey: ["connections"],
+  queryFn: () => api<{ connections: Connection[]; gadgets: Gadget[] }>("/api/connections"),
+  refetchOnWindowFocus: "always",
+});
+
+export const keys = queryOptions({
+  queryKey: ["keys"],
+  queryFn: async () => (await api<{ keys: Key[] }>("/api/keys")).keys,
+});
+
+export const voice = queryOptions({ queryKey: ["voice"], queryFn: () => api<Voice>("/api/voice") });
+
+export const voices = (provider: string) =>
+  queryOptions({
+    queryKey: ["voices", provider],
+    queryFn: async () => (await api<{ voices: { id: string; name: string }[] }>(`/api/voice/voices/${provider}`)).voices,
+    staleTime: Infinity,
+    retry: false,
+    throwOnError: false, // the name can be typed instead
+    meta: { quiet: true },
+  });
+
+const filter = (s: Shown) => (s === "all" ? "" : s === "failed" ? "failed=1" : `via=${s}`);
+export const calls = (shown: Shown) =>
+  infiniteQueryOptions({
+    queryKey: ["calls", shown],
+    queryFn: ({ pageParam }) => api<Answer>(`/api/calls?${filter(shown)}${pageParam ? `&before=${pageParam}` : ""}`),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.more ? last.calls.at(-1)?.id : undefined),
+  });
+
+export const sessions = queryOptions({
+  queryKey: ["sessions"],
+  queryFn: async () => {
+    const [all, now] = await Promise.all([authClient.listSessions(), authClient.getSession()]);
+    const here = now.data?.session.id;
+    // Only what the screen shows: the list also carries each session's token.
+    return (all.data ?? []).map((s) => ({ id: s.id, userAgent: s.userAgent ?? null, updatedAt: String(s.updatedAt), here: s.id === here }));
+  },
+});
+
+export const makeClient = () =>
+  new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 5_000,
+        gcTime: Infinity, // small lists: they stay while the page is open, and go when the person logs out
+        retry: 1,
+        networkMode: "always", // a Pockon at home answers without the internet
+        throwOnError: (_, q) => q.state.data === undefined, // nothing to show: the screen says that it failed
+      },
+      mutations: { networkMode: "always" },
+    },
+    // Asked again behind a screen that already shows something: one line, not a new one each time.
+    queryCache: new QueryCache({
+      onError: (e, q) => void (q.state.data !== undefined && !q.meta?.quiet && toast.error(e.message, { id: "refresh" })),
+    }),
+  });

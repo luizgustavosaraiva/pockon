@@ -1,7 +1,8 @@
 // The API's keys (docs/api.md): for scripts, ERPs and what has no browser. A key is shown whole only once, when made; the
 // list shows its start and when it was last used.
 import { Check, Copy, KeyRound, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { type Choice, type Gadget, GadgetPicker } from "@/components/gadget-picker";
 import { Empty } from "@/components/page";
@@ -22,29 +23,20 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import * as q from "@/lib/queries";
 
-type Key = { id: string; name: string; prefix: string; scopes: string[]; gadgets: Choice; createdAt: string; lastUsedAt: string | null };
+export type Key = { id: string; name: string; prefix: string; scopes: string[]; gadgets: Choice; createdAt: string; lastUsedAt: string | null };
 
 export function Keys() {
-  const [keys, setKeys] = useState<Key[] | null>(null);
-  const [gadgets, setGadgets] = useState<Gadget[]>([]);
+  const keys = useQuery(q.keys).data;
+  const gadgets = useQuery(q.connections).data?.gadgets ?? [];
+  const client = useQueryClient();
   const [picking, setPicking] = useState<Picking | null>(null);
   const [making, setMaking] = useState(false);
   const [made, setMade] = useState<{ key: string; name: string } | null>(null);
   const [removing, setRemoving] = useState<Key | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [k, a] = await Promise.all([api<{ keys: Key[] }>("/api/keys"), api<{ gadgets: Gadget[] }>("/api/connections")]);
-      setKeys(k.keys);
-      setGadgets(a.gadgets);
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
+  const load = () => void client.invalidateQueries({ queryKey: q.keys.queryKey });
 
   const remove = async (k: Key) => {
     try {

@@ -114,7 +114,7 @@ The packages come from two places, and each plugin shows once, in its newest ver
 | Part | What | Where |
 |---|---|---|
 | `service/server` | [Hono](https://hono.dev) on [Bun](https://bun.sh): the API, the login ([better-auth](https://better-auth.com)) and the database ([Drizzle ORM](https://orm.drizzle.team) on Postgres, through Bun's own Postgres driver) | one process |
-| `service/web` | The dashboard: React, [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) | built to files the server hands out |
+| `service/web` | The dashboard: React, [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com), [shadcn/ui](https://ui.shadcn.com), [React Router](https://reactrouter.com) (`src/router.tsx`) and [TanStack Query](https://tanstack.com/query) (`src/lib/queries.ts`) | built to files the server hands out |
 | `site/` (later) | The landing page, static, for pockon.io | its own deploy |
 
 The dashboard and the landing page are kept apart: the landing page needs no login or database and can change or go
