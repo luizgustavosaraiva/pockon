@@ -99,6 +99,7 @@ typedef struct {
   int hour, min, sec, wday, mday, mon;  // wday 0 = Sunday, mon 0 = January
   int battery;   // 0..100, -1 when unknown
   bool charging;
+  uint32_t slept_ms;  // how long the chip has slept since it started (pockon/drain.h); 0 where the board cannot tell
   bool usb;      // on external power (a cable), charging or full: the gadget never dozes or turns itself off then
   pk_wifi_state_t wifi;
   char ssid[33];

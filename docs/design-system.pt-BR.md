@@ -221,7 +221,8 @@ O que muda na tela redonda:
 
 - **Voltar** fica no meio, no alto, com o título embaixo: o círculo não tem canto para ele. O texto é centralizado.
 - **Um nível ou progresso é um anel** de blocos quadrados na borda, aberto embaixo; numa escolha, cada opção é um
-  arco. Os blocos ficam sempre retos, em pixels inteiros.
+  arco. Os blocos ficam sempre retos, em pixels inteiros. O texto fica dentro do anel (`pk_span_in`), e a barra de
+  rolagem espera ele sair.
 - **Menos e mais** ficam ao lado do valor, onde o círculo é mais largo.
 - **As linhas de lista** têm a largura que o círculo permite na altura delas, e a barra de rolagem é um arco curto à
   direita.

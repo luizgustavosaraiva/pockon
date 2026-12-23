@@ -11,8 +11,11 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   com menu (#5) e a loja com plugins por link (#6). O #3 foi fechado: punha o agentes.chat dentro do serviço.
 - **A loja está no ar:** o GitHub compilou, assinou e publicou o Dado e o Nível no primeiro merge, e a produção lê os dois.
 - **Trabalho atual:** o firmware 0.3.3, o primeiro publicado com voz e plugins.
-- **Corrigido:** o painel ficava todo cinza ao clicar no menu. Agora um teste passa pelo menu inteiro, e uma tela que
-  falha avisa no lugar dela.
+- **Corrigido (#7, no ar):** o painel ficava todo cinza ao clicar no menu. Agora um teste passa pelo menu inteiro, uma
+  tela que falha avisa no lugar dela, e as regras do próprio React rodam nos checks.
+- **Também na 0.3.3:** na redonda a pergunta passava por cima do anel da voz, e qualquer contato segurava a tela acesa. O
+  gadget redondo do dono foi de 55% a 5% em duas horas no bolso: o contato é a causa provável, não provada. Agora o gadget
+  anota [para onde vai a bateria](power.pt-BR.md#para-onde-vai-a-bateria), então a próxima vez responde.
 
 ## A base de plugins
 

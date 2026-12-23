@@ -11,8 +11,11 @@ Read this first when coming back to the project, and update it in the same commi
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
 - **Current work:** firmware 0.3.3, the first release with voice and plugins.
-- **Fixed:** the dashboard went all grey on a click in the menu. A test now goes through the whole menu, and a screen that
-  fails says so in its own place.
+- **Fixed (#7, live):** the dashboard went all grey on a click in the menu. A test now goes through the whole menu, a
+  screen that fails says so in its own place, and React's own rules run in the checks.
+- **In 0.3.3 too:** on the round board the question ran over the voice's ring, and any contact kept the screen lit. The
+  owner's round gadget went from 55% to 5% in two hours in a pocket: the contact is the likely cause, not a proven one. The
+  gadget now logs [where the battery goes](power.md#where-the-battery-goes), so the next time tells.
 
 ## The plugin base
 

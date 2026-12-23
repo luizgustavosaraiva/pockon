@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "plugin_port.h"
+#include "pockon/drain.h"
 #include "pockon/ui.h"
 #include "pockon/wifi.h"
 
@@ -37,6 +38,8 @@ PK_PLUGIN(other_init, other_event)
 static const t_code_t PLUGINS[] = {{"dice", pockon_plugin}, {"other", other_main}, {0}};
 
 static pk_setup_phase_t phase = PK_SETUP_WAITING;
+static int battery = 80;
+static uint32_t slept_ms;
 static bool usb;  // on a cable: no dozing, no turning off by itself
 static pk_join_t joined = PK_JOIN_OK;  // how the network from the phone went
 static bool typed;
@@ -52,7 +55,7 @@ static pk_cloud_t cloud = {.state = PK_CLOUD_UNPAIRED, .code = "820629", .code_l
                           .host = "pockon.cubo.company"};
 
 static void status(pk_ui_status_t *st) {
-  *st = (pk_ui_status_t){.time_ok = time_ok, .hour = 9, .min = 41, .wday = 6, .mday = 20, .mon = 11, .battery = 80,
+  *st = (pk_ui_status_t){.time_ok = time_ok, .hour = 9, .min = 41, .wday = 6, .mday = 20, .mon = 11, .battery = battery, .slept_ms = slept_ms,
                          .wifi = wifi, .wifi_why = wifi_why, .ssid = "Rede_da_Sala_5G", .ip = "192.168.0.42", .version = "0.1.0",
                          .board = "Waveshare ESP32-S3-Touch-LCD-1.54", .saved = nets,
                          .saved_ssid = {"Rede_da_Sala_5G", "Casa_Visitas", "Escritório"},
@@ -776,6 +779,25 @@ int main(int argc, char **argv) {
     ON("assistant");
     for (int i = 0; i < 60; i++) pk_ui_tick(g += 16), draw(&fb, g);
     SHOW("talk-reply");
+    if (panel->round) {  // a long question and full lines stay clear of the ring that shows how far the voice is
+      const pk_talk_t kept = said;
+      static uint16_t bare[466 * 466];
+      memset(said.heard, 0, sizeof said.heard), memset(said.reply, ' ', 1), said.reply[1] = 0, said.at = 0, said.rev++;
+      pk_ui_tick(g += 16), draw(&fb, g), memcpy(bare, fb.px, sizeof bare);
+      for (size_t i = 0; i < 90; i++) said.heard[i] = 'l', said.reply[i] = i % 3 == 2 ? ' ' : 'm';
+      for (size_t i = 90; i < 300; i++) said.reply[i] = i % 3 == 2 ? ' ' : 'm';
+      said.heard[90] = said.reply[300] = 0, said.rev++;
+      pk_ui_tick(g += 16), draw(&fb, g), save(&fb, dir, "talk-reply-long");
+      int in = panel->w / 2 - pk_px(panel, 6) - 3 * pk_dot(panel, 3);  // the ring's inner edge
+      for (int y = 0; y < panel->h; y++)
+        for (int x = 0; x < panel->w; x++) {
+          int dx = x - panel->w / 2, dy = y - panel->h / 2;
+          EXPECT(fb.px[y * panel->w + x] == bare[y * panel->w + x] || dx * dx + dy * dy < in * in, "the answer's words touch the ring at %d,%d", x, y);
+        }
+      uint32_t rev = said.rev + 1;
+      said = kept, said.rev = rev;
+      pk_ui_tick(g += 16), draw(&fb, g);
+    }
     said.voice = false, said.at = 0, said.rev++;
     snprintf(said.why, sizeof said.why, "Acabou o crédito de ElevenLabs. Confira a conta lá.");
     for (int i = 0; i < 60; i++) pk_ui_tick(g += 16), draw(&fb, g);
@@ -841,6 +863,55 @@ int main(int argc, char **argv) {
   tap(MIDDLE, t + 64000), pk_ui_tick(t + 64100), draw(&fb, t + 64100);
   EXPECT(power.screen == PK_SCREEN_ON, "a touch lights it");
   save(&fb, dir, "power-lit-by-touch");  // the lock: the touch that lit it did nothing else
+  // In a pocket: what rests on the dark screen, or slides over it, lights nothing; nor does a button's light last
+  // longer because of it. A finger at rest on a lit screen does not keep it lit either.
+  {
+    uint32_t k = t + 64100;
+    pk_ui_tick(k += 31000);
+    EXPECT(power.screen == PK_SCREEN_OFF, "off before the pocket");
+    for (int i = 0; i < 1200; i++) pk_ui_touch(true, (panel->w / 2), (panel->w / 2), k += 50), pk_ui_tick(k);
+    EXPECT(power.screen == PK_SCREEN_OFF && power.doze, "a contact at rest lit the screen");
+    pk_ui_touch(false, 0, 0, k += 50), pk_ui_tick(k);
+    EXPECT(power.screen == PK_SCREEN_OFF, "a contact at rest lit the screen as it left");
+    for (int i = 0; i < 6; i++) pk_ui_touch(true, (panel->w / 2) + i * panel->w / 16, (panel->w / 2), k += 50), pk_ui_tick(k);
+    pk_ui_touch(false, 0, 0, k += 50), pk_ui_tick(k);
+    EXPECT(power.screen == PK_SCREEN_OFF, "a slide lit the screen");
+    pk_ui_touch(true, (panel->w / 2), (panel->w / 2), k += 50), pk_ui_button(PK_BTN_HOME, k), pk_ui_tick(k);
+    EXPECT(power.screen == PK_SCREEN_ON, "a button did not light it");
+    for (int i = 0; i < 620; i++) pk_ui_touch(true, (panel->w / 2), (panel->w / 2), k += 50), pk_ui_tick(k);
+    EXPECT(power.screen == PK_SCREEN_OFF, "the contact kept a button's light on");
+    pk_ui_touch(false, 0, 0, k += 50), pk_ui_tick(k += 50);
+    pk_ui_open("home", k += 100), pk_ui_tick(k);
+    for (int i = 0; i < 700; i++) pk_ui_touch(true, (panel->w / 2), panel->h / 2, k += 50), pk_ui_tick(k);
+    EXPECT(power.screen != PK_SCREEN_OFF, "off too early under a finger");
+    for (int i = 0; i < 150; i++) pk_ui_touch(true, (panel->w / 2), panel->h / 2, k += 50), pk_ui_tick(k);
+    EXPECT(power.screen == PK_SCREEN_OFF, "a finger at rest kept the screen lit");
+    pk_ui_touch(false, 0, 0, k += 50), pk_ui_tick(k);
+    EXPECT(power.screen == PK_SCREEN_OFF, "lit as it left");
+    t = k;
+  }
+  // Where the battery went: from the cable's leaving, one row for each 5%.
+  {
+    pk_drain_row_t r;
+    usb = true, pk_ui_tick(t += 1000), usb = false, pk_ui_tick(t += 1000), pk_ui_tick(t += 31000);
+    slept_ms = 0, pk_ui_tick(t += 1);
+    EXPECT(pk_drain_get(0, &r) == 1 && r.from == 80 && !r.dark_s, "the log did not start again with the cable off");
+    for (int i = 0; i < 100; i++) slept_ms += 900, pk_ui_tick(t += 1000);
+    tap(MIDDLE, t), pk_ui_tick(t += 100);
+    for (int i = 0; i < 10; i++) pk_ui_tick(t += 1000);
+    battery = 76, pk_ui_tick(t += 1000);
+    EXPECT(pk_drain_get(0, &r) == 1, "a row for less than 5%%");
+    battery = 75, pk_ui_tick(t += 1000);
+    EXPECT(pk_drain_get(0, &r) == 2 && r.from == 80 && r.to == 75, "%d%% to %d%%", r.from, r.to);
+    EXPECT(r.dark_s == 100 && r.doze_s == 100 && r.slept_s == 90 && r.lit_s == 12, "dark %u doze %u slept %u lit %u",
+           (unsigned)r.dark_s, (unsigned)r.doze_s, (unsigned)r.slept_s, (unsigned)r.lit_s);
+    EXPECT(r.lit[PK_LIT_BY_TOUCH] == 1 && !r.lit[PK_LIT_BY_BUTTON] && !r.lit[PK_LIT_BY_NEWS] && !r.ignored, "lit by the wrong thing");
+    usb = true, pk_ui_tick(t += 1000), pk_drain_print(), usb = false;
+    pk_ui_tick(t += 1000), usb = true, pk_ui_tick(t += 40000);  // a cable that seems gone for a moment
+    EXPECT(pk_drain_get(0, &r) == 2 && r.from == 80, "the cable took the log away");
+    usb = false;
+    battery = 80;
+  }
   // News while off: "find the gadget" lights it at once, and the radio stays awake while it rings.
   pk_ui_tick(t + 100000);
   EXPECT(power.screen == PK_SCREEN_OFF, "off before the news");

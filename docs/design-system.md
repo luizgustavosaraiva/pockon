@@ -218,7 +218,7 @@ What a round screen changes:
 
 - **Back** sits in the middle at the top with the title under it: a circle has no corner for it. Text is centered.
 - **A level or a progress is a ring** of square blocks on the edge, open at the bottom; a choice is one arc each. The
-  blocks stay upright, on whole pixels.
+  blocks stay upright, on whole pixels. Text keeps inside the ring (`pk_span_in`), and the scrollbar waits until it is gone.
 - **Minus and plus** stand beside the value, where the circle is widest.
 - **List rows** are as wide as the circle allows at their height, and the scrollbar is a short arc on the right.
 - **The apps start in the Endless style**, a honeycomb with the Assistant in the middle: icons straight on black, no

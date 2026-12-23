@@ -23,7 +23,11 @@ nunca desliga com o cronômetro, o temporizador ou o pomodoro rodando, tocando p
   Qualquer toque ou botão traz de volta.
 - Depois ela **apaga**: sem luz, o painel dorme (guarda a imagem) e nada é desenhado nem enviado a ele.
 - Com a tela apagada, o **primeiro** toque ou botão **só acende**. Mais nada acontece, então um gadget no bolso não
-  aperta nada sozinho. Na Waveshare, que não tem interrupção do toque, quem acende são os botões.
+  aperta nada sozinho. Na Waveshare quadrada, que não tem interrupção do toque, quem acende são os botões.
+- Numa placa que lê o toque no escuro (a redonda), só um **toque curto** acende: encostar e soltar em até 0,6 s, sem
+  deslizar. O que fica no vidro ou desliza nele é um bolso ou uma mão, e não acende nada.
+- Com a tela acesa, um dedo parado no lugar conta como uso por 10 segundos; depois o tempo da tela corre. Antes da
+  0.3.3 qualquer contato segurava a tela acesa enquanto durasse, então um bolso podia mantê-la ligada.
 - **Fica acesa** enquanto toca para ser encontrado, enquanto baixa uma atualização, enquanto o temporizador toca e
   enquanto o código de pareamento ou o QR do Wi-Fi está na tela, durante uma [conversa](voice.pt-BR.md).
 
@@ -41,6 +45,20 @@ encontrar acende a tela e toca em menos de 2 segundos.
 | Tela apagada, no cabo | não cochila | `PK_RADIO_SAVE` |
 | Tocando, baixando ou conversando | não cochila | sem economia (`PK_RADIO_AWAKE`) |
 | Economia desligada | nunca cochila | sem economia |
+
+## Para onde vai a bateria
+
+O gadget anota o que fez enquanto a bateria caía ([`drain.c`](../gadget/src/drain.c)): a cada 5%, quanto tempo a tela
+ficou acesa e apagada, quanto tempo o chip pôde cochilar e quanto dormiu de verdade, o que acendeu a tela (toque, botão ou
+novidade) e quantos contatos ele ignorou. O registro começa quando o cabo está fora há 30 segundos, sobrevive a um
+reinício e fica até o cabo sair de novo. Ele aparece no log ao ligar, e com `battery` no [console de debug](debug.pt-BR.md):
+
+```
+UI battery 55% to 50%: lit 412 s, dark 380 s, dozing 380 s, asleep 341 s; lit by touch 9, button 1, news 0; 23 contacts ignored; 0 restarts
+```
+
+(Os números são um exemplo.) Muito tempo acesa aponta para a tela; cochilando bem mais do que dormindo, para algo que
+fica acordando o chip. O gadget não tem sensor de corrente, então não sabe dizer miliamperes.
 
 ## Na Waveshare
 
@@ -62,7 +80,7 @@ encontrar acende a tela e toca em menos de 2 segundos.
 
 - `gadget/tests/render_ui.c`: escurece aos 22 s e apaga aos 30 s, o primeiro aperto só acende, encontrar acende a tela
   com o rádio acordado, no cabo não cochila nem desliga sozinho, desliga depois de 5 min na bateria e nunca com um
-  relógio rodando.
+  relógio rodando; um contato parado ou deslizando na tela apagada não acende nada, e o registro da bateria soma certo.
 - `bun sim/test.ts`: o mesmo pelo core de verdade no simulador, com o serviço: apagado e cochilando, o pedido de
   encontrar do painel acende a tela em menos de 2 segundos.
 - Na placa: o log mostra cada mudança (`UI power: screen off, dozing, radio deep`). Os números de bateria vão para os

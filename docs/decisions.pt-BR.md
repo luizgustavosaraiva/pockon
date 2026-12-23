@@ -83,6 +83,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 74 | A loja vem do GitHub | Um plugin que entra em `plugins/` é compilado, assinado e publicado pelo GitHub, e todo painel o encontra em até 10 minutos, com atualizações. Quem cria um plugin não assina nada. | 22/12/2026 |
 | 75 | Um plugin que ninguém revisou | Aparece com quem fez e "Não revisado pelo Pockon", sem vermelho. As permissões sempre aparecem, e o gadget continua perguntando. Sem lista de chaves de autores confiáveis. Muda o visual da #68. | 22/12/2026 |
 | 76 | Instalar por um link | Basta o endereço de um repositório do GitHub cuja release tem um `.pockon`; as versões novas aparecem como atualização, nunca se instalam sozinhas. | 22/12/2026 |
+| 77 | Bolso não é dedo | Com a tela apagada só um toque curto acende, quando o dedo sai; o que encosta ou desliza não faz nada. Um dedo parado deixa de contar como uso depois de 10 s. O gadget guarda o que fez em cada 5% da bateria. Veja [Economia de energia](power.pt-BR.md#para-onde-vai-a-bateria). | 22/12/2026 |
 
 ## Para depois
 

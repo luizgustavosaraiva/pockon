@@ -23,7 +23,11 @@ arrive. It never turns off while the stopwatch, the timer or the pomodoro runs, 
   Any touch or button brings it back.
 - Then it **turns off**: no light, the panel sleeps (it keeps its picture), and nothing is drawn or sent to it.
 - With the screen off, the **first** touch or button **only lights it**. Nothing else happens, so a gadget in a
-  pocket does not press buttons. On the Waveshare, which has no touch interrupt, the buttons light it.
+  pocket does not press buttons. On the square Waveshare, which has no touch interrupt, the buttons light it.
+- On a board that reads touch in the dark (the round one), only a **tap** lights it: down and up within 0.6 s, without
+  sliding. What stays on the glass or slides over it is a pocket or a hand, and lights nothing.
+- On a lit screen, a finger that rests where it is counts as use for 10 seconds; then the screen time runs. Before
+  0.3.3 any contact kept the screen lit for as long as it lasted, so a pocket could hold it on.
 - **It stays lit** while it rings to be found, while an update downloads, while the timer rings, while the pairing
   code or the Wi-Fi QR code is on screen, during a [talk](voice.md).
 
@@ -41,6 +45,20 @@ the gadget lights the screen and rings in under 2 seconds.
 | Screen off, on a cable | does not doze | `PK_RADIO_SAVE` |
 | Ringing, downloading or talking | does not doze | no saving (`PK_RADIO_AWAKE`) |
 | Economia off | never dozes | no saving |
+
+## Where the battery goes
+
+The gadget writes down what it did while the battery fell ([`drain.c`](../gadget/src/drain.c)): for each 5%, how long the
+screen was lit and dark, how long the chip was allowed to doze and really slept, what lit the screen (touch, button or news)
+and how many contacts it ignored. The log begins when the cable has been off for 30 seconds, lasts through a restart, and
+stays until the cable comes off again. It is printed at the start, and by `battery` in the [debug console](debug.md):
+
+```
+UI battery 55% to 50%: lit 412 s, dark 380 s, dozing 380 s, asleep 341 s; lit by touch 9, button 1, news 0; 23 contacts ignored; 0 restarts
+```
+
+(The numbers are an example.) A long time lit points at the screen; dozing much longer than asleep, at something that
+keeps waking the chip. The gadget has no sensor for the current, so it cannot say milliamperes.
 
 ## On the Waveshare
 
@@ -62,7 +80,7 @@ the gadget lights the screen and rings in under 2 seconds.
 
 - `gadget/tests/render_ui.c`: dims at 22 s and turns off at 30 s, the first press only lights, find lights the screen
   with the radio awake, no dozing or turning off on a cable, turning off after 5 min on the battery and never with a
-  clock running.
+  clock running; a contact that rests or slides on the dark screen lights nothing, and the battery log adds up.
 - `bun sim/test.ts`: the same through the real core in the simulator, with the service: dark and dozing, the
   dashboard's request to find the gadget lights the screen in under 2 seconds.
 - On the board: the log prints each change (`UI power: screen off, dozing, radio deep`). The battery numbers go to
