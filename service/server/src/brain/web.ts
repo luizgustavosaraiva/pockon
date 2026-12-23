@@ -106,10 +106,10 @@ export async function wordsOf(html: string): Promise<{ title: string; text: stri
   let title = "", text = "", skipping = 0;
   await new HTMLRewriter()
     .on(SKIP, { element: (e) => void (skipping++, e.onEndTag(() => void skipping--)) })
-    .on("title", { text: (t) => void (title += t.text) })
+    .on("title", { element: (e) => void (skipping++, e.onEndTag(() => void skipping--)), text: (t) => void (title += t.text) })
     .on(BLOCK, { element: () => void (text += "\n") })
     .on("td,th", { element: () => void (text += " | ") })
-    .on("body", { text: (t) => void (skipping || (text += t.text)) })
+    .onDocument({ text: (t) => void (skipping || (text += t.text)) })
     .transform(new Response(html))
     .text();
   const clean = (s: string) =>

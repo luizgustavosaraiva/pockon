@@ -1,11 +1,13 @@
 // What the brain remembers (docs/brain.md, "How the memory works"): keeping, finding, correcting and forgetting. Nothing
 // is written over: a newer one takes the place of the old, which stays as its history until the person erases it.
-import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, getTableColumns, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import { brain, brainTurn, memory, type MemoryKind, memoryUse } from "../db/schema";
 import { type Judges, judge, type Questions } from "./decide";
 
-export type Memory = typeof memory.$inferSelect;
+export type Memory = Omit<typeof memory.$inferSelect, "index">;
+const { index: _index, ...columns } = getTableColumns(memory); // only the search reads it
+export { columns };
 
 /** Plain letters, no accents: how memories are compared and found. */
 export const plain = (s: string) =>
@@ -28,7 +30,7 @@ export function alike(a: string, b: string): number {
 
 /** A password, a key or a card's number: never kept, whoever asks. */
 export function secret(s: string): boolean {
-  if (/\b(senha|password|passcode|token|api[ _-]?key|chave (da|de) api|secret|cvv|pin)\b[^.\n]{0,20}(:|=|\bé\b|\beh\b|\bis\b)\s*\S+/iu.test(s)) return true;
+  if (/\b(senha|password|passcode|token|api[ _-]?key|chave (da|de) api|secret|cvv|pin)\b[^.\n]{0,20}(:|=|\s(é|eh|is))\s*\S+/iu.test(s)) return true;
   if (/\b(sk|pk|ghp|gho|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{12,}/.test(s)) return true;
   if (/\b(?:\d[ -]?){13,19}\b/.test(s)) return true;
   return s.split(/\s+/).some((w) => w.length >= 24 && !/^https?:/.test(w) && /\d/.test(w) && /[a-z]/.test(w) && /[A-Z]/.test(w));
@@ -43,7 +45,7 @@ const CORE = 40;
 
 /** What enters every answer: the person's rules and preferences, and what they pinned. */
 export const core = (userId: string) =>
-  db.select().from(memory)
+  db.select(columns).from(memory)
     .where(and(active(userId), eq(memory.trusted, true), or(inArray(memory.kind, ["rule", "preference"]), eq(memory.pinned, true))))
     .orderBy(desc(memory.pinned), desc(memory.relevance), asc(memory.id)).limit(CORE);
 
@@ -52,8 +54,8 @@ export async function find(userId: string, text: string, limit = 8, also: "activ
   const list = wordsIn(text).slice(0, 24);
   if (!list.length) return [];
   const query = list.map((w) => `${w.length > 5 ? w.slice(0, Math.max(4, w.length - 2)) : w}:*`).join(" | ");
-  const vector = sql`to_tsvector('simple', ${memory.words})`, asked = sql`to_tsquery('simple', ${query})`;
-  return db.select().from(memory)
+  const vector = memory.index, asked = sql`to_tsquery('simple', ${query})`;
+  return db.select(columns).from(memory)
     .where(and(also === "active" ? active(userId) : and(eq(memory.userId, userId), sql`${memory.state} <> 'forgotten'`), sql`${vector} @@ ${asked}`))
     .orderBy(desc(sql`ts_rank(${vector}, ${asked}) * (0.5 + ${memory.relevance})`), desc(memory.id))
     .limit(limit);
@@ -110,7 +112,7 @@ const RELATION = {
 const theirs = (m: Memory) => m.by === "person" || m.confirmed || m.pinned;
 
 /** What the new one is to those already there: judged by a decision model, or by a fixed rule without one. */
-async function relation(m: New, near: Memory[], judges: Judges, signal: AbortSignal): Promise<{ how: "same" | "updates" | "contradicts"; old: Memory } | null> {
+export async function relation(m: Pick<New, "kind" | "subject" | "text">, near: Memory[], judges: Judges, signal: AbortSignal): Promise<{ how: "same" | "updates" | "contradicts"; old: Memory } | null> {
   if (!near.length) return null;
   const twin = near.find((o) => o.kind === m.kind && plain(o.text) === plain(m.text));
   if (twin) return { how: "same", old: twin };
@@ -142,10 +144,10 @@ export async function keep(userId: string, m: New, judges: Judges, signal: Abort
   const subject = m.subject.trim().slice(0, 60), text = m.text.trim().slice(0, 600);
   const words = plain(`${subject} ${text} ${m.also ?? ""}`).slice(0, 2000);
   let found: Awaited<ReturnType<typeof relation>> = null;
-  const [named] = m.replaces ? await db.select().from(memory).where(and(active(userId), eq(memory.id, m.replaces))) : [];
+  const [named] = m.replaces ? await db.select(columns).from(memory).where(and(active(userId), eq(memory.id, m.replaces))) : [];
   if (named) found = { how: plain(named.text) === plain(text) ? "same" : "updates", old: named };
   else {
-    const bySubject = (await db.select().from(memory).where(active(userId)).orderBy(desc(memory.id)).limit(500)).filter((o) => plain(o.subject) === plain(subject));
+    const bySubject = (await db.select(columns).from(memory).where(active(userId)).orderBy(desc(memory.id)).limit(500)).filter((o) => plain(o.subject) === plain(subject));
     const near = [...bySubject, ...(await find(userId, `${subject} ${text}`))].filter((o, i, all) => all.findIndex((x) => x.id === o.id) === i).slice(0, 8);
     found = await relation({ ...m, subject, text }, near, judges, signal);
   }
@@ -187,9 +189,9 @@ async function sameTalk(a: number, b: number) {
 
 /** One memory and those it took the place of. */
 async function chain(userId: string, id: number): Promise<Memory[]> {
-  const out = await db.select().from(memory).where(and(eq(memory.userId, userId), eq(memory.id, id)));
+  const out = await db.select(columns).from(memory).where(and(eq(memory.userId, userId), eq(memory.id, id)));
   for (let ids = out.map((m) => m.id); ids.length; ) {
-    const older = await db.select().from(memory).where(and(eq(memory.userId, userId), inArray(memory.replacedBy, ids)));
+    const older = await db.select(columns).from(memory).where(and(eq(memory.userId, userId), inArray(memory.replacedBy, ids)));
     out.push(...older), (ids = older.map((m) => m.id));
   }
   return out;
@@ -246,7 +248,7 @@ export async function write(userId: string, m: { kind: MemoryKind; subject: stri
 
 /** Two that go against each other: the owner says which one holds, and the other goes to its history. */
 export async function settle(userId: string, id: number, holds: "this" | "other" | "both"): Promise<boolean> {
-  const [m] = await db.select().from(memory).where(and(eq(memory.userId, userId), eq(memory.id, id), isNull(memory.replacedBy)));
+  const [m] = await db.select(columns).from(memory).where(and(eq(memory.userId, userId), eq(memory.id, id), isNull(memory.replacedBy)));
   if (!m?.disputes) return false;
   if (holds === "this") await db.update(memory).set({ replacedBy: m.id }).where(and(eq(memory.userId, userId), eq(memory.id, m.disputes), isNull(memory.replacedBy)));
   if (holds === "other") await db.update(memory).set({ replacedBy: m.disputes, disputes: null }).where(eq(memory.id, m.id));

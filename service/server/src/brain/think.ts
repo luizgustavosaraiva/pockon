@@ -33,9 +33,11 @@ const COMMON = [
   "Use what you remember naturally, without listing it. If it does not fit what the person says now, what they say now wins: correct the memory.",
 ];
 
-export async function instructions(b: Brain, v: Voice, o: { language: string; mode: "talk" | "work"; memories: Memory[]; found: Memory[]; recent?: string; now?: Date }) {
+type Known = { language: string; mode: "talk" | "work"; memories: Memory[]; found: Memory[]; recent?: string; now?: Date };
+export const instructions = async (b: Brain, v: Voice, o: Known) => prompt(b, v, o, await going(b));
+
+export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills }: Awaited<ReturnType<typeof going>>) {
   const en = o.language === "en", now = o.now ?? new Date();
-  const { reminders, works, skills } = await going(b);
   const at = (d: Date | null) => (d ? plainTime(d, b.timeZone) : "");
   const block = (title: string, text: string) => text && `\n## ${title}\n${text}`;
   return [
@@ -94,7 +96,7 @@ async function prepare(b: Brain, v: Voice, text: string, before: string, found: 
 
 // Said in the first person as done: worth checking when no tool did anything. Only this, so that an answer that did
 // not need checking never waits.
-const CLAIMS = /\b(anotei|anotado|guardei|salvei|registrei|gravei|lembrei|lembrarei|vou (te )?(lembrar|avisar)|te (aviso|lembro)|avisarei|agendei|marquei|programei|criei|cancelei|apaguei|esqueci|enviei|mandei|atualizei|corrigi|pesquisei|procurei|estou (pesquisando|procurando)|(i('ve| have)?|i) (saved|noted|kept|set|scheduled|cancell?ed|deleted|sent|updated|searched|looked)|i'll (remind|let you know|remember)|reminder (is )?set|noted)\b/iu;
+export const CLAIMS = /(?<!n[ãa]o |not |never )\b(anotei|anotado|guardei|salvei|registrei|gravei|lembrei|lembrarei|vou (te )?(lembrar|avisar)|te (aviso|lembro)|avisarei|agendei|marquei|programei|criei|cancelei|apaguei|esqueci|enviei|mandei|atualizei|corrigi|pesquisei|procurei|estou (pesquisando|procurando)|(i('ve| have)?|i) (saved|noted|kept|set|scheduled|cancell?ed|deleted|sent|updated|searched|looked)|i'll (remind|let you know|remember)|reminder (is )?set|noted)\b/iu;
 const VERDICT = {
   done: "It answered, or did what was asked.",
   continue: "It stopped in the middle: it says that it will still do something, and did not do it.",

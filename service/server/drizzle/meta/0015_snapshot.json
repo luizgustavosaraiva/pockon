@@ -1,5 +1,5 @@
 {
-  "id": "26c9a1ee-59fd-4b00-b646-d8cea0220d3c",
+  "id": "ed7feda3-7933-4fdb-9f4d-1d250a435288",
   "prevId": "2def2c62-73d7-47a4-8165-2a9bd8b2f612",
   "version": "7",
   "dialect": "postgresql",
@@ -978,6 +978,16 @@
           "primaryKey": false,
           "notNull": true
         },
+        "index": {
+          "name": "index",
+          "type": "tsvector",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "to_tsvector('simple', \"memory\".\"words\")",
+            "type": "stored"
+          }
+        },
         "quote": {
           "name": "quote",
           "type": "text",
@@ -1105,13 +1115,13 @@
           "method": "btree",
           "with": {}
         },
-        "memory_words": {
-          "name": "memory_words",
+        "memory_index": {
+          "name": "memory_index",
           "columns": [
             {
-              "expression": "to_tsvector('simple', \"words\")",
+              "expression": "index",
+              "isExpression": false,
               "asc": true,
-              "isExpression": true,
               "nulls": "last"
             }
           ],

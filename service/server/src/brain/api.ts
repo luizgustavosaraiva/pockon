@@ -10,7 +10,7 @@ import { voiceOf } from "../voice/settings";
 import { say, whyWords } from "../voice/words";
 import { atLocal, HERE, plainTime, zoneOk } from "./clock";
 import { offers } from "./learn";
-import { erase, eraseTurns, history, settle, weigh, write } from "./memory";
+import { columns, erase, eraseTurns, history, type Memory, settle, weigh, write } from "./memory";
 import { cancelWork } from "./run";
 import { brainOf } from "./state";
 import { converse, turnsOf } from "./think";
@@ -67,15 +67,15 @@ brainApi.patch("/", async (c) => {
 
 // ---------------------------------------------------------------- memories
 
-type Row = typeof memory.$inferSelect;
+type Row = Memory;
 const seen = (m: Row) => ({
   id: m.id, kind: m.kind, subject: m.subject, text: m.text, quote: m.quote, by: m.by, trusted: m.trusted, confirmed: m.confirmed, pinned: m.pinned, state: m.state,
   disputes: m.disputes, offer: m.offer, times: m.times, uses: m.uses, usedAt: m.usedAt, createdAt: m.createdAt, updatedAt: m.updatedAt,
 });
-const one = async (userId: string, id: number) => (await db.select().from(memory).where(and(eq(memory.userId, userId), eq(memory.id, id), isNull(memory.replacedBy))))[0];
+const one = async (userId: string, id: number) => (await db.select(columns).from(memory).where(and(eq(memory.userId, userId), eq(memory.id, id), isNull(memory.replacedBy))))[0];
 
 brainApi.get("/memories", async (c) => {
-  const rows = await db.select({ m: memory, older: sql<number>`(select count(*)::int from memory o where o.replaced_by = ${memory.id})` }).from(memory)
+  const rows = await db.select({ m: columns, older: sql<number>`(select count(*)::int from memory o where o.replaced_by = "memory"."id")` }).from(memory)
     .where(and(eq(memory.userId, c.get("user")!.id), isNull(memory.replacedBy))).orderBy(desc(memory.id)).limit(2000);
   return c.json({ memories: rows.map((r) => ({ ...seen(r.m), older: r.older })) });
 });

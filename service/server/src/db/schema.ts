@@ -1,5 +1,5 @@
 // The database. The first four tables are the login's (better-auth's layout); Pockon's own tables follow.
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { Package } from "../plugins/package";
 
@@ -266,6 +266,8 @@ export const brainTurn = pgTable(
   (t) => [index("brain_turn_user").on(t.userId, t.id)],
 );
 
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
 export const MEMORY_KINDS = ["rule", "preference", "fact", "decision", "lesson", "how_to"] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
 
@@ -282,6 +284,7 @@ export const memory = pgTable(
     subject: text("subject").notNull(), // what it is about, in plain letters: the same thing has the same subject
     text: text("text").notNull(),
     words: text("words").notNull(), // the text, the subject and other words for it, in plain letters: what search reads
+    index: tsvector("index").generatedAlwaysAs((): SQL => sql`to_tsvector('simple', ${memory.words})`),
     quote: text("quote"), // the person's own words it came from
     by: text("by").$type<"person" | "agent">().notNull(), // who said it
     trusted: boolean("trusted").notNull(), // false: it came from outside, a page
@@ -300,7 +303,7 @@ export const memory = pgTable(
     createdAt: created(),
     updatedAt: updated(),
   },
-  (t) => [index("memory_user").on(t.userId, t.state), index("memory_words").using("gin", sql`to_tsvector('simple', ${t.words})`)],
+  (t) => [index("memory_user").on(t.userId, t.state), index("memory_index").using("gin", t.index)],
 );
 
 // Which memories went into each answer because they matched it.

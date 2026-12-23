@@ -53,6 +53,7 @@ CREATE TABLE "memory" (
 	"subject" text NOT NULL,
 	"text" text NOT NULL,
 	"words" text NOT NULL,
+	"index" "tsvector" GENERATED ALWAYS AS (to_tsvector('simple', "memory"."words")) STORED,
 	"quote" text,
 	"by" text NOT NULL,
 	"trusted" boolean NOT NULL,
@@ -144,7 +145,7 @@ ALTER TABLE "work" ADD CONSTRAINT "work_user_id_user_id_fk" FOREIGN KEY ("user_i
 ALTER TABLE "work" ADD CONSTRAINT "work_device_id_device_id_fk" FOREIGN KEY ("device_id") REFERENCES "public"."device"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "brain_turn_user" ON "brain_turn" USING btree ("user_id","id");--> statement-breakpoint
 CREATE INDEX "memory_user" ON "memory" USING btree ("user_id","state");--> statement-breakpoint
-CREATE INDEX "memory_words" ON "memory" USING gin (to_tsvector('simple', "words"));--> statement-breakpoint
+CREATE INDEX "memory_index" ON "memory" USING gin ("index");--> statement-breakpoint
 CREATE INDEX "memory_use_turn" ON "memory_use" USING btree ("turn_id");--> statement-breakpoint
 CREATE INDEX "reminder_next" ON "reminder" USING btree ("next_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "skill_one" ON "skill" USING btree ("user_id","name");--> statement-breakpoint

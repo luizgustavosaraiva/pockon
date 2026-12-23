@@ -54,7 +54,7 @@ const TOOLS: Record<string, Def> = {
       "Never keep passwords, keys or documents' numbers, nor guesses about their health, beliefs or character.",
     input: z.object({
       kind: z.enum(MEMORY_KINDS),
-      subject: z.string().min(2).max(60).describe("What it is about, in two to four words. The same thing always has the same subject: 'cidade onde mora'."),
+      subject: z.string().min(2).max(60).describe("What it is about, in two to five words, with whose it is: 'cidade onde mora', 'alergia da filha'. The same thing always has the same subject, and another person or thing another one."),
       text: z.string().min(3).max(600).describe("One whole sentence that makes sense alone, in the person's language, with dates written out."),
       other_words: z.string().max(200).optional().describe("Other words someone would use to look for it, in Portuguese and in English."),
       quote: z.string().max(400).optional().describe("The person's exact words it came from. Needed for a rule or a preference."),
@@ -68,7 +68,7 @@ const TOOLS: Record<string, Def> = {
       if ((i.kind === "rule" || i.kind === "preference") && !theirs) return no("Not kept: a rule or a preference needs the person's exact words in `quote`, said in this conversation.");
       const k = await keep(r.brain.userId, { kind: i.kind, subject: i.subject, text: i.text, also: i.other_words, quote: theirs ? i.quote : null, by: theirs ? "person" : "agent", trusted: theirs || !r.outside, turnId: r.turnId, replaces: i.replaces }, r.voice, r.signal);
       if (k.how === "disputed") return `Kept as #${k.id}, but it goes against #${k.old!.id}: "${k.old!.text}". Both stay. Ask the person which one holds.`;
-      return { new: `Kept as #${k.id}.`, same: `Already known as #${k.id}.`, replaced: `Kept as #${k.id}, in place of: "${k.old?.text}".` }[k.how];
+      return { new: `Kept as #${k.id}.`, same: `Already known as #${k.id}.`, replaced: `Kept as #${k.id}, in place of: "${k.old?.text}". If that one still holds too, keep it again now with a more exact subject.` }[k.how];
     },
   }),
   forget: tool({
