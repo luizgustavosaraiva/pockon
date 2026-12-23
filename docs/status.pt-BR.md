@@ -6,21 +6,21 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.3, para a placa quadrada e a redonda: o primeiro com voz e plugins. Cada gadget só
+- **Publicado:** firmware 0.3.4, para a placa quadrada e a redonda, com voz, plugins e o que uma plataforma manda a eles. Cada gadget só
   atualiza quando o dono manda.
 - **No `main` desde 22/12/2026:** a voz e os plugins carregados pelo firmware (#1, com o #2), a base de plugins (#4), o painel
   com menu (#5) e a loja com plugins por link (#6). O #3 foi fechado: punha o agentes.chat dentro do serviço.
 - **A loja está no ar:** o GitHub compilou, assinou e publicou o Dado e o Nível no primeiro merge, e a produção lê os dois.
-- **Trabalho atual:** o firmware 0.3.4 com o que segue, depois o módulo de eventos do lado do agentes.chat.
+- **Trabalho atual:** o módulo de eventos do lado do agentes.chat.
 - **Uma plataforma e o plugin dela conversam nos dois sentidos** ([Conectar uma plataforma](connecting-a-platform.pt-BR.md),
   decisão 80): a pessoa conecta no painel, o plugin pede, e a plataforma manda eventos que acordam o plugin. Na placa quadrada
   de verdade, com um serviço em casa e um substituto da plataforma, um evento chegou ao plugin e voltou em 106 a 183 ms, e o
   maior chegou inteiro. Em repouso o gadget guarda 78,9 KB livres, como na 0.3.3. Não testado: uma plataforma de verdade, a
   placa redonda (só no simulador), e por https da produção.
-- **O cérebro do Assistente é escolha do dono:** o **IA** do painel guarda contas de modelo (13 provedores) separadas das
+- **O cérebro do Assistente é escolha do dono:** o **IA** do painel guarda contas de modelo (14 provedores, com o OpenCode Go) separadas das
   contas de voz, cada uma com a sua chave ([Voz](voice.pt-BR.md#ligar), decisão 79). Testado com substitutos e num
-  navegador real; nenhuma chave de verdade de nenhum provedor foi usada. Os textos do gadget que dizem **IA** vão no próximo
-  firmware: a 0.3.3 ainda diz Voz.
+  navegador real; nenhuma chave de verdade de nenhum provedor foi usada. Os textos do gadget dizem **IA**
+  desde a 0.3.4.
 - **O painel troca de tela na hora:** cada tela começava vazia e buscava tudo de novo a cada visita. Agora os dados ficam
   acima das telas (decisão 78). Conferido num navegador real: dez cliques, um quadro em cada, nenhuma busca nova.
 - **Corrigido (#7, no ar):** o painel ficava todo cinza ao clicar no menu. Agora um teste passa pelo menu inteiro, uma
@@ -52,11 +52,10 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 ## Próximos passos, em ordem
 
-1. **O firmware 0.3.4**, com as mensagens e os textos que dizem **IA**.
-2. **O módulo de eventos do lado do agentes.chat**, testado primeiro no servidor de testes do dono.
-3. **O plugin do agentes.chat:** a interface do Charm, até fazer o que o Charm faz.
-4. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
-5. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
+1. **O módulo de eventos do lado do agentes.chat**, testado primeiro no servidor de testes do dono.
+2. **O plugin do agentes.chat:** a interface do Charm, até fazer o que o Charm faz.
+3. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
+4. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
 
 Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Bluetooth, Alarme, avisos com voz.
 
@@ -65,7 +64,7 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 - As telas de plugins (21 a 21i), a Memória (23) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade.
-- Atualizar os dois gadgets para a 0.3.3, e usar o redondo na bateria, para ler o registro dele.
+- Atualizar os dois gadgets para a 0.3.4, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado
 

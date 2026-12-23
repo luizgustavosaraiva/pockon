@@ -70,7 +70,8 @@ const KINDS: { id: Kind; title: string; text: string; add: string; none: string;
 // What a person would not guess from the provider's name.
 const ABOUT: Record<Kind, Record<string, string>> = {
   model: {
-    opencode: "Uma chave para muitos modelos. Usa o saldo do OpenCode Console, não o plano Go. Os gratuitos só respondem dentro do OpenCode.",
+    opencode: "Uma chave para muitos modelos. Usa o saldo do OpenCode Console. Se a sua chave é da assinatura, escolha OpenCode Go.",
+    opencodego: "A assinatura Go do OpenCode, dentro dos limites do plano. Ela é feita para agentes de código, e eles vigiam o uso fora do comum.",
     commandcode: "Uma chave para muitos modelos. O plano Go do Command Code não dá acesso pela API.",
     openrouter: "Uma chave para muitos modelos, de quase todas as empresas.",
     custom: "Um servidor seu, no formato da OpenAI (Ollama, vLLM, LM Studio).",
@@ -457,12 +458,20 @@ function AccountDialog({
               <DialogTitle>{kind.dialog}</DialogTitle>
               <DialogDescription>{kind.text}</DialogDescription>
             </DialogHeader>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Qual provedor">
-              {state.accounts[kind.id].map((a) => (
-                <Button key={a.id} type="button" size="sm" aria-pressed={a.id === account.id} variant={a.id === account.id ? "default" : "secondary"} onClick={() => onPick({ kind: kind.id, id: a.id })}>
-                  {a.name}
-                </Button>
-              ))}
+            <div className="grid gap-1">
+              <Label htmlFor="ai-provider">Provedor</Label>
+              <Select value={account.id} onValueChange={(id) => onPick({ kind: kind.id, id })}>
+                <SelectTrigger id="ai-provider">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-72">
+                  {state.accounts[kind.id].map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             {/* Another provider, another form: a key typed for one never goes to the other. */}
             <KeyForm key={`${kind.id} ${account.id}`} kind={kind.id} account={account} onSaved={onSaved} />

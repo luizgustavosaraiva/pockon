@@ -12,7 +12,7 @@ são do mesmo provedor:
 
 | Conta | O que faz | Provedores |
 |---|---|---|
-| **Modelo** | pensa a resposta | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, um servidor seu |
+| **Modelo** | pensa a resposta | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, OpenCode Go, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, um servidor seu |
 | **Voz** | ouve você e fala a resposta | Gemini, OpenAI, ElevenLabs, um servidor seu |
 
 Dá para guardar várias contas e escolher qual responde, qual ouve e qual fala. Os modelos vêm da lista do próprio
@@ -20,8 +20,10 @@ provedor, com busca; um nome que não está nela pode ser escrito. Groq, Mistral
 um modelo de costume: escolha um depois de colocar a chave. A Anthropic começa com o Claude Haiku 5.5, para responder
 rápido.
 
-- **OpenCode** usa o saldo do OpenCode Console. Os modelos gratuitos só respondem dentro do OpenCode, e o plano Go é feito
-  para agentes de código, então nenhum dos dois é oferecido.
+- **OpenCode** usa o saldo do OpenCode Console. Os modelos gratuitos só respondem dentro do OpenCode.
+- **OpenCode Go** é a assinatura, com endereço e limites próprios: uma chave do Go vai aqui, e não em OpenCode. Ela é
+  [feita para agentes de código](https://opencode.ai/docs/go/), e o OpenCode vigia o uso fora do comum. O Pockon se
+  identifica lá com o próprio nome.
 - **Command Code** precisa de um plano com acesso pela API: o Go dele não tem.
 - **Um servidor seu** é qualquer um com a API da OpenAI: `/chat/completions` para o modelo, `/audio/transcriptions` e
   `/audio/speech` com `response_format: "pcm"` para a voz.
