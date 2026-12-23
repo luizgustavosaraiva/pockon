@@ -87,6 +87,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [Concepts](docs/concepts.md) | Every piece in depth, how they fit, and the lifecycle of a plugin from install to update |
 | [Plugins](docs/plugins.md) | What a plugin is on the gadget today, installing one, how it is loaded and what happens when it breaks |
 | [Plugin package](docs/plugin-package.md) | The package file, the manifest, capabilities, translations and how the core installs it |
+| [Connecting a platform](docs/connecting-a-platform.md) | How a platform and its plugin talk: the login, the requests and the signed events |
 | [Core API](docs/core-api.md) | What the core offers to bridges and extensions, and the rules their code must follow |
 | [Languages](docs/languages.md) | How the core, plugins and clients handle English and Portuguese |
 | [Protocol](docs/protocol.md) | The messages between the gadget and the service |

@@ -40,6 +40,7 @@ dice/
 | `version` | Três números |
 | `author` | Quem fez, até 27 letras. O gadget guarda junto com o pacote |
 | `permissions` | O que ele usa do gadget ([abaixo](#permissões)). Nenhuma quando não está |
+| `connect` | A plataforma com que ele fala, para o serviço ([Conectar uma plataforma](connecting-a-platform.pt-BR.md)). Precisa de `messages:send` ou `messages:receive` |
 | `ram_kb` | O máximo de memória externa que o código pode pedir, até 2048. O core garante. 0 quando não está |
 | `license`, `source` | Para quem lê a pasta; o gadget não recebe |
 

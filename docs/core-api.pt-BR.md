@@ -68,8 +68,8 @@ pronto para mostrar.
 - Usa a conexão e a tarefa da voz, então não gasta RAM interna própria; quem quer falar passa na frente.
 - O plugin nunca vê o token do gadget.
 
-Precisa de `messages:send`. **O serviço ainda não responde:** o canal é o próximo passo
-([Onde estamos](status.pt-BR.md)), e até lá o `ask` termina com uma mensagem que diz isso.
+Precisa de `messages:send`. A outra metade é a plataforma do plugin, que a pessoa conecta no painel, e que também pode
+mandar primeiro: [Conectar uma plataforma](connecting-a-platform.pt-BR.md).
 
 ## Regras do código de plugin
 

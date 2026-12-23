@@ -88,6 +88,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | [Conceitos](docs/concepts.pt-BR.md) | Cada peça em detalhe, como se encaixam e a vida de um plugin, da instalação à atualização |
 | [Plugins](docs/plugins.pt-BR.md) | O que é um plugin no gadget hoje, como instalar, como é carregado e o que acontece quando quebra |
 | [Pacote do plugin](docs/plugin-package.pt-BR.md) | O arquivo do pacote, o manifest, capabilities, traduções e como o core instala |
+| [Conectar uma plataforma](docs/connecting-a-platform.pt-BR.md) | Como uma plataforma e o plugin dela conversam: o login, os pedidos e os eventos assinados |
 | [API do core](docs/core-api.pt-BR.md) | O que o core oferece às bridges e extensions, e as regras que o código delas cumpre |
 | [Idiomas](docs/languages.pt-BR.md) | Como o core, os plugins e os clients lidam com inglês e português |
 | [Protocolo](docs/protocol.pt-BR.md) | As mensagens entre o gadget e o serviço |

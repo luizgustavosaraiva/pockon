@@ -83,6 +83,17 @@ class Build(unittest.TestCase):
         (self.folder / "icon.txt").write_text("....")
         self.refused("icon")
 
+    def test_connect(self):
+        good = {"server": "https://example.com", "path": "/api/pockon", "scopes": ["pockon"], "own_server": True}
+        self.change("manifest.json", permissions=["messages:send"], connect=good)
+        self.assertEqual(plugin.read_manifest(self.folder)["connect"], good)
+        for bad in ({"server": "example.com"}, {"server": "https://example.com/a"}, {"path": "api"}, {"scopes": "pockon"},
+                    {"scopes": ["a b"]}, {"own_server": 1}, {"secret": "x"}):
+            self.change("manifest.json", connect={**good, **bad})
+            self.refused("connect")
+        self.change("manifest.json", permissions=["notices:show"], connect=good)
+        self.refused("messages:send")
+
 
 class Sign(unittest.TestCase):
     def test_the_project_s(self):

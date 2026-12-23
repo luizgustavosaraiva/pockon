@@ -3,6 +3,7 @@
 import { Check, FileUp, Info, Link2, ShieldCheck, Trash2, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
 import { PixelArt, PixelIcon } from "@/components/pixel";
@@ -36,11 +37,13 @@ type Package = {
   size: number;
   signed: boolean;
   permissions: { id: string; words: string }[];
+  connect: { host: string; own: boolean } | null;
 };
+type Connection = { plugin: string; name: string; host: string; lost: boolean; at: string };
 type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number; update: string | null };
 type Job = { plugin: string; name: string; what: "install" | "remove"; state: "asked" | "done" | "failed"; why: string | null };
 type Gadget = { id: string; name: string; version: string; plugins: { free: number; list: Installed[] } | null; jobs: Job[] };
-export type State = { packages: Package[]; gadgets: Gadget[] };
+export type State = { packages: Package[]; gadgets: Gadget[]; connections: Connection[] };
 
 const STATE: Record<Installed["state"], string> = {
   on: "ligado",
@@ -61,7 +64,20 @@ export function PluginsPage() {
   const [removing, setRemoving] = useState<{ gadget: Gadget; plugin: Installed } | null>(null);
   const [sending, setSending] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [connecting, setConnecting] = useState<Package | null>(null);
+  const [disconnecting, setDisconnecting] = useState<Connection | null>(null);
   const file = useRef<HTMLInputElement>(null);
+
+  // Back from the platform: how it went is in the address, said once.
+  const [params, setParams] = useSearchParams();
+  const connected = params.get("conectado"), wrong = params.get("erro");
+  const connectedName = state?.connections.find((c) => c.plugin === connected)?.name;
+  useEffect(() => {
+    if (!(wrong || connectedName)) return;
+    if (wrong) toast.error(wrong, { id: "platform" });
+    else toast.success(`${connectedName} está conectado.`, { id: "platform" });
+    setParams({}, { replace: true });
+  }, [wrong, connectedName, setParams]);
 
   const change = async (path: string, init: RequestInit) => {
     try {
@@ -86,6 +102,12 @@ export function PluginsPage() {
   // The gadget says a name in its own language; the package, when known here, has it in the dashboard's.
   const pack = (plugin: string) => state.packages.find((p) => p.plugin === plugin);
   const named = (p: Installed) => pack(p.id)?.name ?? p.name;
+  // The ones with a platform that a gadget has, and any that is still connected.
+  const linked = (plugin: string) => state.connections.find((c) => c.plugin === plugin);
+  const platforms = state.packages.filter(
+    (p) => p.connect && (linked(p.plugin) || state.gadgets.some((g) => g.plugins?.list.some((x) => x.id === p.plugin))),
+  );
+  const orphans = state.connections.filter((c) => !platforms.some((p) => p.plugin === c.plugin));
   return (
     <Page
       title="PLUGINS"
@@ -140,6 +162,29 @@ export function PluginsPage() {
           </li>
         ))}
       </ul>
+
+      {platforms.length + orphans.length > 0 && (
+        <section aria-label="Contas" className="mt-6">
+          <h2 className="font-semibold">Contas</h2>
+          <ul className="mt-2 grid gap-2">
+            {platforms.map((p) => {
+              const c = linked(p.plugin);
+              return (
+                <AccountRow key={p.plugin} icon={p.icon} name={p.name} host={c?.host ?? p.connect!.host} connection={c} onDisconnect={setDisconnecting}>
+                  {(!c || c.lost) && (
+                    <Button size="sm" onClick={() => setConnecting(p)}>
+                      Conectar
+                    </Button>
+                  )}
+                </AccountRow>
+              );
+            })}
+            {orphans.map((c) => (
+              <AccountRow key={c.plugin} name={c.name} host={c.host} connection={c} onDisconnect={setDisconnecting} />
+            ))}
+          </ul>
+        </section>
+      )}
 
       {state.gadgets.map((g) => (
         <div key={g.id} className="mt-6">
@@ -210,6 +255,28 @@ export function PluginsPage() {
         }}
       />
 
+      <ConnectDialog pkg={connecting} host={connecting && linked(connecting.plugin)?.host} onClose={() => setConnecting(null)} />
+
+      <AlertDialog open={!!disconnecting} onOpenChange={(o) => !o && setDisconnecting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Desconectar {disconnecting?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Ele deixa de falar com {disconnecting?.host}, em todos os gadgets. Você pode conectar de novo quando quiser.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-paper hover:bg-destructive/90"
+              onClick={() => disconnecting && change(`/api/plugins/connections/${disconnecting.plugin}`, { method: "DELETE" })}
+            >
+              Desconectar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <InstallDialog
         pkg={picked}
         gadgets={state.gadgets}
@@ -244,6 +311,110 @@ export function PluginsPage() {
         </AlertDialogContent>
       </AlertDialog>
     </Page>
+  );
+}
+
+function AccountRow({
+  icon,
+  name,
+  host,
+  connection,
+  onDisconnect,
+  children,
+}: {
+  icon?: string;
+  name: string;
+  host: string;
+  connection?: Connection;
+  onDisconnect: (c: Connection) => void;
+  children?: React.ReactNode;
+}) {
+  const text = !connection
+    ? `Conecte a sua conta em ${host} para ele funcionar.`
+    : connection.lost
+      ? `A conexão com ${host} terminou. Conecte de novo.`
+      : `Conectado a ${host}`;
+  return (
+    <li className="notch-sm flex flex-wrap items-center gap-3 bg-card px-4 py-2.5">
+      {icon ? <PixelArt art={icon} className="shrink-0" /> : <PixelIcon name="plugin" dot={2} className="shrink-0 text-yellow" />}
+      <div className="min-w-40 flex-1">
+        <span className="font-semibold">{name}</span>
+        <div className={`text-xs break-words ${connection?.lost ? "text-orange" : "text-silver"}`}>{text}</div>
+      </div>
+      {children}
+      {connection && (
+        <Button size="sm" variant="secondary" onClick={() => onDisconnect(connection)}>
+          Desconectar
+        </Button>
+      )}
+    </li>
+  );
+}
+
+// The person signs in and permits on the platform's own page, and comes back here.
+function ConnectDialog({ pkg, host, onClose }: { pkg: Package | null; host?: string | null; onClose: () => void }) {
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const own = !!pkg?.connect?.own;
+  useEffect(() => {
+    if (pkg) setAddress(host ?? pkg.connect!.host), setError(""), setBusy(false);
+  }, [pkg, host]);
+  return (
+    <Dialog open={!!pkg} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form
+          className="grid gap-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true), setError("");
+            try {
+              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg!.id)}/connect`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(own ? { server: address } : {}),
+              });
+              window.location.assign(url);
+            } catch (x) {
+              setError((x as Error).message), setBusy(false);
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Conectar {pkg?.name}</DialogTitle>
+            <DialogDescription>
+              {own ? "A página desse endereço se abre" : `${pkg?.connect?.host} se abre`} para você entrar e permitir. Depois você volta para cá.
+            </DialogDescription>
+          </DialogHeader>
+          {own && (
+            <div className="grid gap-2">
+              <Label htmlFor="platform-address">Endereço</Label>
+              <Input
+                id="platform-address"
+                value={address}
+                maxLength={200}
+                placeholder={pkg?.connect?.host}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={!!error}
+                aria-describedby="platform-error"
+                onChange={(e) => setAddress(e.target.value)}
+              />
+            </div>
+          )}
+          <p id="platform-error" role="alert" className="text-sm text-red empty:hidden">
+            {error}
+          </p>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button disabled={busy || (own && !address.trim())}>{busy ? "Abrindo…" : "Continuar"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

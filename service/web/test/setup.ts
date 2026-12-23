@@ -21,7 +21,7 @@ export const ANSWERS: Record<string, unknown> = {
   "/api/auth/list-sessions": [],
   "/api/state": { hasOwner: true, needsSetupCode: false },
   "/api/devices": { devices: [] },
-  "/api/plugins": { packages: [], gadgets: [] },
+  "/api/plugins": { packages: [], gadgets: [], connections: [] },
   "/api/connections": { connections: [], gadgets: [] },
   "/api/ai": { accounts: { model: [], voice: [] }, ready: false, hear: null, think: null, speak: null },
   "/api/keys": { keys: [] },

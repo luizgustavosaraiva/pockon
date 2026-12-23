@@ -204,6 +204,10 @@ def show(data):
     words = lambda b: b.split(b"\0")[0].decode(errors="replace")
     print(f"{words(head[9])} {words(head[10])}, by {words(head[12])}, {len(data)} bytes, " + ("signed" if signed(data) else "not signed by the project"))
     print("asks for: " + (", ".join(words(p[1]) for p in parts if p[0] == PERMISSION) or "nothing"))
+    for p in parts:
+        if p[0] == CONNECT:
+            c = json.loads(data[p[2]:p[2] + p[3]])
+            print(f"connects to: {c['server']}{c['path']}" + (", or a server of one's own" if c.get("own_server") else ""))
 
 
 def build(folder, chip, out=None, key=None):
