@@ -1,66 +1,49 @@
 // Registros: what came in by the API, the MCP server and Claude Code's permissions, and how each call went.
 import { ScrollText } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Empty, Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/lib/api";
+import * as q from "@/lib/queries";
 
 type Call = { id: number; via: "api" | "mcp" | "hook"; by: string; what: string; status: number; why: string | null; ms: number; at: string };
-type Answer = { calls: Call[]; more: boolean; today: { calls: number; failed: number } };
+export type Answer = { calls: Call[]; more: boolean; today: { calls: number; failed: number } };
 
 const VIA = { api: "API", mcp: "MCP", hook: "Permissões" };
 const SHOWN = { all: "Todas as chamadas", failed: "Só as que falharam", api: "Só API", mcp: "Só MCP", hook: "Só permissões" };
-type Shown = keyof typeof SHOWN;
-const query = (s: Shown) => (s === "all" ? "" : s === "failed" ? "failed=1" : `via=${s}`);
+export type Shown = keyof typeof SHOWN;
 
 const time = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const took = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
 
 export function CallsPage() {
   const [shown, setShown] = useState<Shown>("all");
-  const [data, setData] = useState<Answer | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setData(await api<Answer>(`/api/calls?${query(shown)}`));
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  }, [shown]);
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const older = async () => {
-    const last = data?.calls.at(-1);
-    if (!data || !last) return;
-    try {
-      const r = await api<Answer>(`/api/calls?${query(shown)}&before=${last.id}`);
-      setData({ ...r, calls: [...data.calls, ...r.calls] });
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  };
+  // Another filter keeps the list in place until its own arrives.
+  const { data, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isPlaceholderData } = useInfiniteQuery({
+    ...q.calls(shown),
+    placeholderData: keepPreviousData,
+  });
+  const today = data?.pages[0]?.today;
+  const calls = data?.pages.flatMap((p) => p.calls) ?? [];
 
   return (
     <Page
       title="REGISTROS"
       text="Cada chamada que chegou com uma chave sua ou de um agente conectado. Guardados por 30 dias, sem o texto das mensagens."
       action={
-        <Button variant="secondary" onClick={load}>
+        <Button variant="secondary" onClick={() => refetch()}>
           Atualizar
         </Button>
       }
     >
-      {data && (
+      {today && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-silver">
-              Últimas 24 horas: <b className="text-paper">{data.today.calls}</b> {data.today.calls === 1 ? "chamada" : "chamadas"},{" "}
-              <b className={data.today.failed ? "text-orange" : "text-paper"}>{data.today.failed}</b> com erro
+              Últimas 24 horas: <b className="text-paper">{today.calls}</b> {today.calls === 1 ? "chamada" : "chamadas"},{" "}
+              <b className={today.failed ? "text-orange" : "text-paper"}>{today.failed}</b> com erro
             </p>
             <Select value={shown} onValueChange={(v) => setShown(v as Shown)}>
               <SelectTrigger className="w-56 bg-card" aria-label="Quais chamadas mostrar">
@@ -75,12 +58,12 @@ export function CallsPage() {
               </SelectContent>
             </Select>
           </div>
-          {!data.calls.length ? (
+          {!calls.length ? (
             <Empty icon={ScrollText} title="Nada por aqui" text="Quando um agente ou um sistema seu falar com o Pockon, a chamada aparece nesta lista." />
           ) : (
             <>
             <ul className="mt-4 grid gap-2 md:hidden">
-              {data.calls.map((c) => (
+              {calls.map((c) => (
                 <li key={c.id} className="notch-sm grid gap-1 bg-card px-4 py-3 text-sm">
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="font-semibold">{c.by}</span>
@@ -105,7 +88,7 @@ export function CallsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.calls.map((c) => (
+                  {calls.map((c) => (
                     <TableRow key={c.id}>
                       <TableCell className="text-silver">{time(c.at)}</TableCell>
                       <TableCell>
@@ -123,8 +106,8 @@ export function CallsPage() {
             </div>
             </>
           )}
-          {data.more && (
-            <Button variant="secondary" className="mt-4" onClick={older}>
+          {hasNextPage && (
+            <Button variant="secondary" className="mt-4" disabled={isFetchingNextPage || isPlaceholderData} onClick={() => fetchNextPage()}>
               Mostrar mais antigas
             </Button>
           )}

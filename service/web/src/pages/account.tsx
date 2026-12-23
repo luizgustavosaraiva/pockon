@@ -1,14 +1,16 @@
 // Minha conta: name, e-mail, password, and where the account is open.
 import { MonitorSmartphone } from "lucide-react";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
-import type { User } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
+import * as q from "@/lib/queries";
+import { useSessionChanged, useUser } from "@/lib/session";
 
 const PASSWORD_MIN = 10;
 const WORDS: Record<string, string> = {
@@ -20,7 +22,9 @@ const check = (r: Result) => {
   if (r.error) throw new Error(WORDS[r.error.code ?? ""] ?? r.error.message ?? "Não deu certo. Tente de novo.");
 };
 
-export function AccountPage({ user, onChange }: { user: User; onChange: () => void }) {
+export function AccountPage() {
+  const user = useUser();
+  const onChange = useSessionChanged();
   return (
     <Page title="MINHA CONTA">
       <div className="grid max-w-2xl gap-4">
@@ -122,8 +126,6 @@ function Field({ id, label, value, hint, ...input }: { id: string; label: string
   );
 }
 
-type Session = { id: string; token: string; userAgent?: string | null; updatedAt: Date | string };
-
 // "Chrome · Linux", from what the browser says of itself.
 function browser(ua?: string | null) {
   const name = /Edg\//.test(ua ?? "") ? "Edge" : /Firefox\//.test(ua ?? "") ? "Firefox" : /Chrome\//.test(ua ?? "") ? "Chrome" : /Safari\//.test(ua ?? "") ? "Safari" : "Outro navegador";
@@ -132,28 +134,19 @@ function browser(ua?: string | null) {
 }
 
 function Sessions() {
-  const [list, setList] = useState<Session[]>([]);
-  const [here, setHere] = useState("");
-  const load = useCallback(async () => {
-    const [all, now] = await Promise.all([authClient.listSessions(), authClient.getSession()]);
-    setList((all.data ?? []) as Session[]);
-    setHere(now.data?.session.id ?? "");
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
-  const others = list.filter((s) => s.id !== here);
+  const { data: list = [], refetch } = useQuery(q.sessions);
+  const others = list.filter((s) => !s.here);
   return (
     <section className="notch grid gap-4 bg-card p-5">
       <h2 className="font-semibold">Onde a conta está aberta</h2>
       <ul className="grid gap-3 text-sm">
-        {[...list.filter((s) => s.id === here), ...others].map((s) => (
+        {[...list.filter((s) => s.here), ...others].map((s) => (
           <li key={s.id} className="flex items-center gap-3">
             <MonitorSmartphone className="size-5 shrink-0 text-dim" aria-hidden />
             <span className="min-w-0 flex-1">
               {browser(s.userAgent)}
-              <span className={`block text-xs ${s.id === here ? "text-yellow" : "text-silver"}`}>
-                {s.id === here ? "Este navegador" : `Usado em ${new Date(s.updatedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`}
+              <span className={`block text-xs ${s.here ? "text-yellow" : "text-silver"}`}>
+                {s.here ? "Este navegador" : `Usado em ${new Date(s.updatedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`}
               </span>
             </span>
           </li>
@@ -167,7 +160,7 @@ function Sessions() {
             const r = await authClient.revokeOtherSessions();
             if (r.error) return void toast.error("Não deu certo. Tente de novo.");
             toast.success("A conta só está aberta aqui.");
-            load();
+            void refetch();
           }}
         >
           Sair dos outros

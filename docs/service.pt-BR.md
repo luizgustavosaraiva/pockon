@@ -114,7 +114,7 @@ Os pacotes vêm de dois lugares, e cada plugin aparece uma vez, na versão mais 
 | Parte | O quê | Onde |
 |---|---|---|
 | `service/server` | [Hono](https://hono.dev) no [Bun](https://bun.sh): a API, o login ([better-auth](https://better-auth.com)) e o banco ([Drizzle ORM](https://orm.drizzle.team) no Postgres, pelo driver de Postgres do próprio Bun) | um processo |
-| `service/web` | O painel: React, [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com) e [shadcn/ui](https://ui.shadcn.com) | vira arquivos que o servidor entrega |
+| `service/web` | O painel: React, [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com), [shadcn/ui](https://ui.shadcn.com), [React Router](https://reactrouter.com) (`src/router.tsx`) e [TanStack Query](https://tanstack.com/query) (`src/lib/queries.ts`) | vira arquivos que o servidor entrega |
 | `site/` (depois) | A landing page, estática, para o pockon.io | deploy próprio |
 
 Painel e landing page ficam separados: a landing não precisa de login nem de banco e pode mudar ou cair sem afetar o

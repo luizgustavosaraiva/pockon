@@ -11,6 +11,8 @@ Read this first when coming back to the project, and update it in the same commi
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
 - **Current work:** firmware 0.3.3, the first release with voice and plugins.
+- **The dashboard changes screens at once:** each screen used to start empty and ask for its data again on every visit. The
+  data now stays above the screens (decision 78). Checked in a real browser: ten clicks, one picture each, no new request.
 - **Fixed (#7, live):** the dashboard went all grey on a click in the menu. A test now goes through the whole menu, a
   screen that fails says so in its own place, and React's own rules run in the checks.
 - **In 0.3.3 too:** on the round board the question ran over the voice's ring, and any contact kept the screen lit. The

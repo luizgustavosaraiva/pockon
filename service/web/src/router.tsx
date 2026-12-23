@@ -1,0 +1,113 @@
+// The dashboard's addresses (React Router). Before a screen opens, its loader waits for what it shows, so it never opens
+// empty; once the person is in, the other screens' data comes behind (lib/queries.ts), and the menu only switches.
+import { noop, type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { createBrowserRouter, Navigate, Outlet, type RouteObject, ScrollRestoration, useLoaderData } from "react-router";
+import { ScreenFailed, ServerSilent } from "@/components/failed";
+import { Logo } from "@/components/pixel";
+import { PluginsPage } from "@/components/plugins";
+import { Shell } from "@/components/shell";
+import { VoicePage } from "@/components/voice";
+import * as q from "@/lib/queries";
+import { useSessionChanged, useUser } from "@/lib/session";
+import { AccountPage } from "@/pages/account";
+import { AgentsPage } from "@/pages/agents";
+import { ApiPage } from "@/pages/api";
+import { CallsPage } from "@/pages/calls";
+import { DevicesPage } from "@/pages/devices";
+import { LoginPage } from "@/pages/login";
+import { McpPage } from "@/pages/mcp";
+import { PermitPage } from "@/pages/permit";
+
+export function makeRouter(client: QueryClient) {
+  // The page shows only once the person is in: before that, nothing of theirs is asked for.
+  const screen = (path: string, Component: React.ComponentType, needs: () => Promise<unknown>[] = () => []): RouteObject => ({
+    ...(path ? { path } : { index: true }),
+    Component,
+    ErrorBoundary: ScreenFailed,
+    loader: async () => {
+      const { kind } = await client.query(q.session);
+      // One that fails is told by the screen itself, which asks once more.
+      if (kind === "in") await Promise.all(needs().map((n) => n.catch(noop)));
+      return null;
+    },
+  });
+  const devices = () => client.query(q.devices);
+  const plugins = () => client.query(q.plugins);
+  const connections = () => client.query(q.connections);
+  const keys = () => client.query(q.keys);
+  const voice = () => client.query(q.voice);
+  const calls = () => client.infiniteQuery(q.calls("all"));
+
+  return createBrowserRouter([
+    {
+      id: "session",
+      loader: () => client.query(q.session),
+      Component: Entrance,
+      ErrorBoundary: ServerSilent,
+      HydrateFallback: Waking,
+      children: [
+        { path: "permitir", Component: PermitPage, ErrorBoundary: ScreenFailed },
+        {
+          Component: Inside,
+          loader: async () => {
+            const { kind } = await client.query(q.session);
+            if (kind === "in") for (const ask of [devices, plugins, connections, keys, voice, calls]) void ask().catch(noop);
+            return null;
+          },
+          children: [
+            screen("", DevicesPage, () => [devices()]),
+            screen("plugins", PluginsPage, () => [plugins(), devices()]),
+            screen("agentes", AgentsPage, () => [connections()]),
+            screen("voz", VoicePage, () => [voice()]),
+            screen("desenvolvedor/mcp", McpPage),
+            screen("desenvolvedor/api", ApiPage, () => [keys(), connections()]),
+            screen("desenvolvedor/registros", CallsPage, () => [calls()]),
+            screen("conta", AccountPage, () => [client.query(q.sessions)]),
+            { path: "*", element: <Navigate to="/" replace /> },
+          ],
+        },
+      ],
+    },
+  ]);
+}
+
+function Waking() {
+  return (
+    <div className="grid min-h-dvh place-items-center">
+      <Logo dot={6} className="animate-pulse" />
+    </div>
+  );
+}
+
+function Entrance() {
+  const s = useLoaderData<q.Session>();
+  const changed = useSessionChanged();
+  const client = useQueryClient();
+  // Read once: the login of an agent's request goes back to the agent by itself.
+  const [forAgent] = useState(q.agentAsks);
+  // Nothing of who left stays behind.
+  useEffect(() => {
+    if (s.kind === "login") client.removeQueries({ predicate: (x) => x.queryKey[0] !== "session" });
+  }, [s.kind, client]);
+  if (s.kind === "in") return <Outlet />;
+  return (
+    <LoginPage
+      firstRun={s.firstRun}
+      needsCode={s.needsCode}
+      onDone={() => {
+        if (forAgent) return;
+        void changed();
+      }}
+    />
+  );
+}
+
+function Inside() {
+  return (
+    <Shell user={useUser()}>
+      <Outlet />
+      <ScrollRestoration />
+    </Shell>
+  );
+}

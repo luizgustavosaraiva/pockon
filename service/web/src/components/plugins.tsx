@@ -1,7 +1,8 @@
 // Plugins (docs/plugins.md): the ones that come with Pockon and the files the person sent, what each asks for before it is
 // installed, and which ones each gadget has. The gadget downloads and checks it by itself; here is what it said.
 import { Check, FileUp, Info, Link2, ShieldCheck, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
 import { PixelArt, PixelIcon } from "@/components/pixel";
@@ -21,7 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
-import { useDevices } from "@/pages/devices";
+import * as q from "@/lib/queries";
 
 type Package = {
   id: string;
@@ -39,7 +40,7 @@ type Package = {
 type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number; update: string | null };
 type Job = { plugin: string; name: string; what: "install" | "remove"; state: "asked" | "done" | "failed"; why: string | null };
 type Gadget = { id: string; name: string; version: string; plugins: { free: number; list: Installed[] } | null; jobs: Job[] };
-type State = { packages: Package[]; gadgets: Gadget[] };
+export type State = { packages: Package[]; gadgets: Gadget[] };
 
 const STATE: Record<Installed["state"], string> = {
   on: "ligado",
@@ -52,32 +53,25 @@ const size = (bytes: number) =>
   bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB` : `${Math.ceil(bytes / 1000)} KB`;
 
 export function PluginsPage() {
-  const devices = useDevices().devices ?? [];
-  const [state, setState] = useState<State | null>(null);
+  const { data: devices = [] } = useQuery(q.devices);
+  const { data: state } = useQuery(q.plugins);
+  const client = useQueryClient();
+  const setState = (s: State) => client.setQueryData(q.plugins.queryKey, s);
   const [picked, setPicked] = useState<Package | null>(null);
   const [removing, setRemoving] = useState<{ gadget: Gadget; plugin: Installed } | null>(null);
   const [sending, setSending] = useState(false);
   const [linking, setLinking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
-  const change = useCallback(async (path: string, init?: RequestInit) => {
+  const change = async (path: string, init: RequestInit) => {
     try {
       const r = await api<State & { added?: string }>(path, init);
       setState(r);
       return r;
     } catch (e) {
-      if (init) toast.error((e as Error).message);
+      toast.error((e as Error).message);
     }
-  }, []);
-
-  // While something is on its way, the gadget's answer shows as it comes.
-  const busy = state?.gadgets.some((g) => g.jobs.some((j) => j.state === "asked")) ?? false;
-  const known = devices.map((d) => d.id).join();
-  useEffect(() => {
-    change("/api/plugins");
-    const t = setInterval(() => change("/api/plugins"), busy ? 2_000 : 20_000);
-    return () => clearInterval(t);
-  }, [change, busy, known]);
+  };
 
   const send = async (f: File | undefined) => {
     if (!f) return;

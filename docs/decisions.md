@@ -84,6 +84,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 75 | A plugin nobody reviewed | Shown with who made it and "Not reviewed by Pockon", with no red. The permissions are always shown, and the gadget still asks. No list of trusted authors' keys. Changes the look of #68. | 2026-12-22 |
 | 76 | Installing by a link | The address of a GitHub repository whose release has a `.pockon` is enough; its newer releases show as updates, never installed alone. | 2026-12-22 |
 | 77 | A pocket is not a finger | On the dark screen only a tap lights it, as the finger leaves; a contact that stays or slides does nothing. A finger at rest stops counting as use after 10 s. The gadget keeps what it did for each 5% of the battery. See [Saving power](power.md#where-the-battery-goes). | 2026-12-22 |
+| 78 | How the dashboard changes screens | [React Router](https://reactrouter.com) for the addresses and [TanStack Query](https://tanstack.com/query) for the data, which stays above the screens: read once when the person comes in, shown at once on every visit, refreshed behind. A screen never opens empty. No home-made router or fetching in effects. | 2026-12-23 |
 
 ## Later
 

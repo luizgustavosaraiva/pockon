@@ -1,7 +1,8 @@
 // Voz: talking to the gadget (docs/voice.md). The person adds their own key for a provider, and picks who hears, who
 // answers and who speaks. A key goes to the service once and never comes back: the page shows only its last characters.
 import { AudioLines, Ear, KeyRound, MessageSquareText, Mic, Pencil, Plus, Trash2, Volume2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Empty, Page } from "@/components/page";
 import {
@@ -20,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
+import * as q from "@/lib/queries";
 
 type Part = "hear" | "think" | "speak";
 type Chosen = { provider: string; model: string; voice?: string };
@@ -32,7 +34,7 @@ type Provider = {
   hint: string | null;
   baseUrl: string | null;
 };
-type State = { providers: Provider[]; ready: boolean } & Record<Part, Chosen | null>;
+export type State = { providers: Provider[]; ready: boolean } & Record<Part, Chosen | null>;
 type Test = { text?: string; audio?: string; heard?: string; failed?: string };
 
 const PARTS: { id: Part; label: string; icon: typeof Ear }[] = [
@@ -54,17 +56,18 @@ const send = (method: string, body?: unknown): RequestInit => ({
 });
 
 export function VoicePage() {
-  const [state, setState] = useState<State | null>(null);
+  const { data: state } = useQuery(q.voice);
+  const client = useQueryClient();
+  const setState = (s: State) => {
+    client.setQueryData(q.voice.queryKey, s);
+    client.removeQueries({ queryKey: ["voices"] }); // another key may have other voices
+  };
   const [adding, setAdding] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<Test | null>(null);
 
-  useEffect(() => {
-    api<State>("/api/voice").then(setState, (e: Error) => toast.error(e.message));
-  }, []);
-
-  const change = useCallback(async (path: string, init: RequestInit, done?: string) => {
+  const change = async (path: string, init: RequestInit, done?: string) => {
     try {
       setState(await api<State>(path, init));
       setTest(null);
@@ -74,7 +77,7 @@ export function VoicePage() {
       toast.error((e as Error).message);
       return false;
     }
-  }, []);
+  };
 
   const run = async () => {
     setTesting(true);
@@ -246,14 +249,9 @@ function Text({ label, value, onDone }: { label: string; value: string; onDone: 
 }
 
 function VoicePicker({ chosen, onDone }: { chosen: Chosen; onDone: (v: string) => void }) {
-  const [list, setList] = useState<{ id: string; name: string }[] | null>(null);
-  useEffect(() => {
-    api<{ voices: { id: string; name: string }[] }>(`/api/voice/voices/${chosen.provider}`).then(
-      (r) => setList(r.voices),
-      () => setList([]),
-    );
-  }, [chosen.provider]);
-  if (!list) return <Input aria-label="Voz" value="Carregando as vozes…" disabled readOnly />;
+  const { data, isPending } = useQuery(q.voices(chosen.provider));
+  const list = data ?? [];
+  if (isPending) return <Input aria-label="Voz" value="Carregando as vozes…" disabled readOnly />;
   if (!list.length) return <Text label="Voz" value={chosen.voice ?? ""} onDone={onDone} />;
   const all = chosen.voice && !list.some((v) => v.id === chosen.voice) ? [{ id: chosen.voice, name: chosen.voice }, ...list] : list;
   return (

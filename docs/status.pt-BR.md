@@ -11,6 +11,8 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   com menu (#5) e a loja com plugins por link (#6). O #3 foi fechado: punha o agentes.chat dentro do serviço.
 - **A loja está no ar:** o GitHub compilou, assinou e publicou o Dado e o Nível no primeiro merge, e a produção lê os dois.
 - **Trabalho atual:** o firmware 0.3.3, o primeiro publicado com voz e plugins.
+- **O painel troca de tela na hora:** cada tela começava vazia e buscava tudo de novo a cada visita. Agora os dados ficam
+  acima das telas (decisão 78). Conferido num navegador real: dez cliques, um quadro em cada, nenhuma busca nova.
 - **Corrigido (#7, no ar):** o painel ficava todo cinza ao clicar no menu. Agora um teste passa pelo menu inteiro, uma
   tela que falha avisa no lugar dela, e as regras do próprio React rodam nos checks.
 - **Também na 0.3.3:** na redonda a pergunta passava por cima do anel da voz, e qualquer contato segurava a tela acesa. O

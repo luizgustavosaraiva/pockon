@@ -1,7 +1,8 @@
 // Dispositivos, the dashboard's start: the person's gadgets, adding one with the code its screen shows, finding one (it rings),
 // renaming and removing.
 import { BellRing, Download, MoreHorizontal, Pencil, Plus, Square, Unlink } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
 import { PixelIcon } from "@/components/pixel";
@@ -33,6 +34,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import * as q from "@/lib/queries";
 
 export type Device = {
   id: string;
@@ -62,36 +64,15 @@ const ENDED: Record<string, string> = {
 };
 const ENDED_SHOWN_MS = 10 * 60 * 1000;
 
-export function useDevices() {
-  const [devices, setDevices] = useState<Device[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const r = await api<{ devices: Device[] }>("/api/devices");
-      setDevices(r.devices);
-      setFailed(null);
-    } catch (e) {
-      setFailed((e as Error).message);
-    }
-  }, []);
-
-  // The gadgets send their status every minute: the list follows, every 2 seconds while one rings.
-  // Every 2 seconds too while a gadget is updating, so its progress shows.
-  const ringing =
-    devices?.some((d) => d.find?.ringing || d.updating?.state === "requested" || d.updating?.state === "downloading") ??
-    false;
-  useEffect(() => {
-    load();
-    const t = setInterval(load, ringing ? 2_000 : 20_000);
-    return () => clearInterval(t);
-  }, [load, ringing]);
-
-  return { devices, setDevices, failed, load };
-}
-
 export function DevicesPage() {
-  const { devices, setDevices, failed, load } = useDevices();
+  const { data: devices, error } = useQuery(q.devices);
+  const failed = error?.message;
+  const client = useQueryClient();
+  const changed = (d: Device) => client.setQueryData(q.devices.queryKey, (list) => list?.map((x) => (x.id === d.id ? d : x)));
+  // A gadget that comes, goes or changes its name does so on every screen that lists them.
+  const load = () => {
+    for (const { queryKey } of [q.devices, q.plugins, q.connections]) void client.invalidateQueries({ queryKey });
+  };
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<Device | null>(null);
   const [removing, setRemoving] = useState<Device | null>(null);
@@ -99,7 +80,7 @@ export function DevicesPage() {
   const install = async (d: Device) => {
     try {
       const r = await api<{ device: Device }>(`/api/devices/${d.id}/update`, { method: "POST" });
-      setDevices((list) => list?.map((x) => (x.id === d.id ? r.device : x)) ?? null);
+      changed(r.device);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -108,7 +89,7 @@ export function DevicesPage() {
   const ring = async (d: Device, on: boolean) => {
     try {
       const r = await api<{ device: Device }>(`/api/devices/${d.id}/find`, { method: on ? "POST" : "DELETE" });
-      setDevices((list) => list?.map((x) => (x.id === d.id ? r.device : x)) ?? null);
+      changed(r.device);
     } catch (e) {
       toast.error((e as Error).message);
     }
