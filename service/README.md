@@ -8,5 +8,5 @@ one container. How it is made, how to run, test and deploy it: [docs/service.md]
 bun install
 bun run dev:server   # http://localhost:3000
 bun run dev:web      # http://localhost:5173
-cd server && bun test
+cd server && bun run test
 ```

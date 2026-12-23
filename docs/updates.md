@@ -47,7 +47,7 @@ The core does the work ([`gadget/src/cloud.c`](../gadget/src/cloud.c)); the boar
 
 ## Testing
 
-- `bun test` in `service/server`: offering, the dashboard's button, progress and failures, against a fake GitHub
+- `bun run test` in `service/server`: offering, the dashboard's button, progress and failures, against a fake GitHub
   ([`test/fake-github.ts`](../service/server/test/fake-github.ts)).
 - `bun sim/test.ts`: the real core in the [simulator](../sim/) updates from that fake GitHub, refuses a file whose hash
   does not match, and goes back by itself from a version that does not start. The simulator stands in for the
