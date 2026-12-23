@@ -99,3 +99,7 @@ Desligar a CPU no light sleep (`CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP`, cerca 
 13,5 KB de RAM interna com a restauração do cache. Tirar o código do Wi-Fi da RAM interna para a flash
 (`CONFIG_ESP_WIFI_IRAM_OPT=n`, como no Charm) devolve mais do que isso. O primeiro quadro depois de ligar é mais lento
 (6 ms em vez de 1,4 ms) enquanto o cache enche; todo quadro depois desenha tão rápido quanto antes.
+
+Na 0.3.3 (23/12/2026), forçada a cochilar com o cabo ligado: a placa quadrada dormiu de verdade 44 de 48 segundos com a tela
+apagada e o Wi-Fi conectado. O sono da redonda não foi medido. Com a ligação com o serviço aberta e a tela apagada sobram
+78.951 bytes de RAM interna na quadrada e 107.543 na redonda.
