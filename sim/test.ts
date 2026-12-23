@@ -356,9 +356,11 @@ await step("sem uma chave de voz o Assistente diz o que falta e não ouve", asyn
 const say = (pcm = tone(1.5, 24000)) => fetch(`${gadget}/api/mic`, { method: "POST", body: pcm });
 
 await step("com a chave, segurar e falar: ele ouve, responde em texto e fala a resposta", async () => {
-  const kept = await api("/api/voice/keys/custom", { method: "PUT", body: { key: voiceKey, baseUrl: `http://127.0.0.1:${voiceServer.port}/openai` } });
-  expect(kept.status === 200, `chave ${JSON.stringify(kept.body)}`);
-  await api("/api/voice", { method: "PATCH", body: { think: { provider: "custom", model: "llama" } } });
+  for (const kind of ["model", "voice"]) {
+    const kept = await api(`/api/ai/accounts/${kind}/custom`, { method: "PUT", body: { key: voiceKey, baseUrl: `http://127.0.0.1:${voiceServer.port}/openai` } });
+    expect(kept.status === 200, `chave ${JSON.stringify(kept.body)}`);
+  }
+  await api("/api/ai", { method: "PATCH", body: { think: { provider: "custom", model: "llama" } } });
   await until("o gadget saber", state, (s) => s.cloud.talks, 5000);
   await say();
   const held = sim("/api/hold", { ...SPOT.middle, ms: 1900 });

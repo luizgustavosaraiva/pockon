@@ -237,8 +237,8 @@ typedef enum {
   TX_TALK_FAILED,  // It did not work
   TX_TALK_RETRY,  // Hold to try again
   TX_TALK_AGAIN,  // Hold to say more
-  TX_TALK_SETUP,  // Voice is not set up
-  TX_TALK_SETUP_HELP,  // In the dashboard, open Voz and add a key from Gemini, OpenAI or ElevenLabs.
+  TX_TALK_SETUP,  // The AI is not set up
+  TX_TALK_SETUP_HELP,  // In the dashboard, open IA and add a model account and a voice account.
   TX_TALK_LINKING,  // Reaching the dashboard…
   TX_TALK_UNLINKED,  // Link an account
   TX_TALK_UNLINKED_HELP,  // Open Dashboard, in Settings, and type the code there.

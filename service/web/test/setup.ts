@@ -23,7 +23,7 @@ export const ANSWERS: Record<string, unknown> = {
   "/api/devices": { devices: [] },
   "/api/plugins": { packages: [], gadgets: [] },
   "/api/connections": { connections: [], gadgets: [] },
-  "/api/voice": { providers: [], ready: false, hear: null, think: null, speak: null },
+  "/api/ai": { accounts: { model: [], voice: [] }, ready: false, hear: null, think: null, speak: null },
   "/api/keys": { keys: [] },
   "/api/calls": { calls: [], more: false, today: { calls: 0, failed: 0 } },
 };

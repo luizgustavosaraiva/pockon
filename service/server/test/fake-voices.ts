@@ -1,4 +1,5 @@
-// Gemini, OpenAI and ElevenLabs as far as the voice uses them (src/voice/providers.ts), in their own formats. They hear
+// The providers as far as the Assistant uses them (src/voice/providers.ts, src/voice/models.ts), in their own formats:
+// Gemini, OpenAI, ElevenLabs, Anthropic, and those that follow OpenAI's (any other first folder). They hear
 // `fake.heard`, answer `fake.answer` and speak a tone; a wrong key is refused the way each one refuses.
 export const KEY = "good-key-1234567890-wxyz";
 export const RATE = 24_000;
@@ -7,7 +8,8 @@ export const fake = {
   heard: "Que horas são?",
   answer: "São nove e meia. Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto?",
   refuse: "" as "" | "credit" | "busy", // what the speaking part answers
-  calls: [] as { path: string; key: string | null; body: any; bytes?: number }[],
+  think: "" as "" | "credit" | "refusal" | "midway", // how the answering part fails
+  calls: [] as { path: string; key: string | null; body: any; bytes?: number; talk?: string | null }[],
 };
 
 // Half a second a sentence, 16-bit mono PCM.
@@ -19,15 +21,42 @@ const sse = (list: unknown[]) =>
 const gem = (parts: unknown[]) => ({ candidates: [{ content: { parts } }] });
 const pieces = (s: string) => s.match(/[\s\S]{1,7}/g) ?? [];
 
+const LIST = [
+  { id: "glm-5.3-flash", name: "GLM 5.3 Flash", type: "chat" },
+  { id: "deepseek-flash" },
+  { id: "jev-1.14", type: "decision" },
+  { id: "text-embedding-3-small" },
+  { id: "painter", architecture: { output_modalities: ["image"] } },
+];
+
+// Anthropic's stream: thinking first, with nothing in it to say.
+function claude(model: string) {
+  const text = fake.think === "refusal" ? "" : fake.answer;
+  const list: any[] = [
+    { type: "message_start", message: { id: "m", type: "message", role: "assistant", model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+    { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "", signature: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: "s" } },
+    { type: "content_block_stop", index: 0 },
+    { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } },
+    ...pieces(text).map((t) => ({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text: t } })),
+    { type: "content_block_stop", index: 1 },
+    { type: "message_delta", delta: { stop_reason: text ? "end_turn" : "refusal", stop_sequence: null }, usage: { output_tokens: 9 } },
+    { type: "message_stop" },
+  ];
+  return new Response(list.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+}
+
 export const server = Bun.serve({
   port: 0,
   async fetch(req) {
     const { pathname: path } = new URL(req.url);
-    const key = req.headers.get("x-goog-api-key") ?? req.headers.get("xi-api-key") ?? req.headers.get("authorization")?.replace("Bearer ", "") ?? null;
+    const key = req.headers.get("x-goog-api-key") ?? req.headers.get("x-api-key") ?? req.headers.get("xi-api-key") ?? req.headers.get("authorization")?.replace("Bearer ", "") ?? null;
     const type = req.headers.get("content-type") ?? "";
     const form = type.startsWith("multipart/") ? await req.formData() : null;
     const body = form ? Object.fromEntries(form) : type.includes("json") ? await req.json() : null;
-    fake.calls.push({ path, key, body, bytes: form ? (form.get("file") as File).size : undefined });
+    fake.calls.push({ path, key, body, bytes: form ? (form.get("file") as File).size : undefined, talk: req.headers.get("commandcode-session-id") });
+    // These show their models to anyone.
+    if (/^\/(opencode|commandcode\/v1|openrouter)\/models$/.test(path)) return Response.json({ data: LIST });
     if (key !== KEY) {
       if (path.startsWith("/eleven")) return Response.json({ detail: { status: "invalid_api_key" } }, { status: 401 });
       if (path.startsWith("/gemini")) return Response.json({ error: { details: [{ reason: "API_KEY_INVALID" }] } }, { status: 400 });
@@ -37,7 +66,20 @@ export const server = Bun.serve({
     const speaks = /tts|text-to-speech|speech$/.test(path);
     if (speaks && fake.refuse === "credit") return Response.json({ detail: { status: "quota_exceeded" } }, { status: 401 });
     if (speaks && fake.refuse === "busy") return Response.json({}, { status: 429 });
-    if (path === "/gemini/models" || path === "/openai/models") return Response.json({ models: [] });
+    if (path === "/gemini/models")
+      return Response.json({ models: [
+        { name: "models/gemini-3.5-flash-lite", displayName: "Gemini 3.5 Flash-Lite", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/gemini-3.8-flash-tts", displayName: "TTS", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/gemini-embedding-2", displayName: "Embedding", supportedGenerationMethods: ["embedContent"] },
+      ] });
+    if (path === "/anthropic/v1/models")
+      return Response.json({ data: [{ type: "model", id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5", created_at: "2026-11-01T00:00:00Z" }], has_more: false, first_id: null, last_id: null });
+    if (path === "/anthropic/v1/messages" || path === "/commandcode/v1/messages") {
+      if (fake.think === "credit") return Response.json({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low" } }, { status: 400 });
+      return claude(body.model);
+    }
+    if (path === "/openrouter/key") return Response.json({ data: { label: "x" } });
+    if (/^\/\w+\/models$/.test(path)) return Response.json({ data: LIST });
     if (path === "/gemini/models/gemini-3.5-flash-lite:generateContent") return Response.json(gem([{ text: fake.heard || "[silence]" }]));
     if (path === "/gemini/models/gemini-3.5-flash-lite:streamGenerateContent") return sse(pieces(fake.answer).map((text) => gem([{ text }])));
     if (path === "/gemini/models/gemini-3.8-flash-lite-tts:streamGenerateContent") {
@@ -45,7 +87,10 @@ export const server = Bun.serve({
       return sse([pcm.slice(0, half), pcm.slice(half)].map((p) => gem([{ inlineData: { mimeType: `audio/L16;codec=pcm;rate=${RATE}`, data: Buffer.from(p).toString("base64") } }])));
     }
     if (path === "/openai/audio/transcriptions" || path === "/eleven/v1/speech-to-text") return Response.json({ text: fake.heard });
-    if (path === "/openai/chat/completions") return sse(pieces(fake.answer).map((content) => ({ choices: [{ delta: { content } }] })));
+    if (path.endsWith("/chat/completions") && !body.model) return Response.json({ error: { message: "`model` must be a non-empty string", code: null } }, { status: 400 });
+    if (path === "/commandcode/v1/chat/completions" && !req.headers.get("commandcode-session-id")) return Response.json({ error: { code: "session_id_required" } }, { status: 400 });
+    if (path.endsWith("/chat/completions") && fake.think === "midway") return sse([{ choices: [{ delta: { content: "Eu acho" } }] }, { error: { code: 429, message: "upstream" } }]);
+    if (path.endsWith("/chat/completions")) return sse(pieces(fake.answer).map((content) => ({ choices: [{ delta: { content } }] })));
     if (path === "/openai/audio/speech" || path === "/eleven/v1/text-to-speech/ana/stream") return new Response(pcm);
     if (path === "/openai/audio/voices") return new Response("no", { status: 404 });
     if (path === "/eleven/v1/voices") return Response.json({ voices: [{ voice_id: "ana", name: "Ana" }] });

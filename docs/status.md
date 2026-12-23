@@ -12,6 +12,10 @@ Read this first when coming back to the project, and update it in the same commi
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
 - **Current work:** what the owner finds in 0.3.3, then messages between a platform and its plugin.
+- **The Assistant's brain is the owner's choice:** the dashboard's **IA** (AI) keeps model accounts (13 providers) apart
+  from voice accounts, each with its own key ([Voice](voice.md#turning-it-on), decision 79). Tested against stand-ins and in
+  a real browser; no real key of any provider was used. The gadget's texts that say **IA** go in the next firmware: 0.3.3
+  still says Voz.
 - **The dashboard changes screens at once:** each screen used to start empty and ask for its data again on every visit. The
   data now stays above the screens (decision 78). Checked in a real browser: ten clicks, one picture each, no new request.
 - **Fixed (#7, live):** the dashboard went all grey on a click in the menu. A test now goes through the whole menu, a
@@ -55,6 +59,7 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 
 - The plugin screens (21 to 21i), Memory (23) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
+- Adding a model account in **IA** and talking to it: the first try with a real key.
 - Updating the two gadgets to 0.3.3, and using the round one on the battery, to read its battery log.
 
 ## Never tested yet

@@ -12,7 +12,7 @@ import { connectionsApi, forgetUnusedClients } from "./oauth";
 import { gadgetPlugins, pluginsApi } from "./plugins";
 import { storeStatus } from "./plugins/store";
 import { releasesStatus } from "./releases";
-import { voiceApi } from "./voice/settings";
+import { aiApi } from "./voice/settings";
 
 type Vars = { Variables: { user: Session["user"] | null; session: Session["session"] | null } };
 
@@ -94,7 +94,7 @@ app.route("/api/devices", dashboardApi);
 app.route("/api/keys", keysApi);
 app.route("/api/connections", connectionsApi);
 app.route("/api/calls", callsApi);
-app.route("/api/voice", voiceApi);
+app.route("/api/ai", aiApi);
 app.route("/api/plugins", pluginsApi);
 
 app.all("/api/*", (c) => c.json({ error: "Esse caminho não existe." }, 404));

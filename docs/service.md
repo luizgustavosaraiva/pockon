@@ -7,7 +7,7 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
 
 ## What it does today
 
-- **A menu at the side**, which folds (Ctrl+B): Devices, Plugins, Agents and Voice; for developers, MCP, API and Records.
+- **A menu at the side**, which folds (Ctrl+B): Devices, Plugins, Agents and AI; for developers, MCP, API and Records.
 - **Records:** every call to the [API](api.md) and the [MCP server](mcp.md), who made it, how it went and how long it took
   (`GET /api/calls?before=&via=&failed=1`). What was written is never in it. Kept for 30 days, at most 5,000 calls.
 - **My account:** name, e-mail and password, and leaving the other browsers. A new e-mail asks for the password.
@@ -19,7 +19,8 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
 - **Find the gadget:** a button in the dashboard makes the gadget ring at full volume until someone finds it
   (see below).
 
-- **Voice:** the provider, the key, the model and the voice the Assistant uses, with a test. See [Voice](voice.md).
+- **AI:** a model account and a voice account, each with its own key, and what the Assistant uses of them, with a test.
+  See [Voice](voice.md).
 - **Updates:** the service reads the project's latest release on GitHub and offers it to each gadget; the dashboard
   shows the new version with an **Update** button. See [Updates over the internet](updates.md).
 
@@ -172,7 +173,7 @@ the new file in `server/drizzle/`. The server applies pending migrations when it
 |---|---|---|
 | `PUBLIC_URL` | in production | Where people open the dashboard, e.g. `https://pockon.cubo.company`. Login cookies are made for it. |
 | `DATABASE_URL` | in production | `postgres://user:password@host:5432/database` |
-| `BETTER_AUTH_SECRET` | in production | Signs sessions and encrypts the [voice](voice.md) keys. Make one with `openssl rand -base64 32`; keep it secret, and the same. |
+| `BETTER_AUTH_SECRET` | in production | Signs sessions and encrypts the [AI](voice.md) keys. Make one with `openssl rand -base64 32`; keep it secret, and the same. |
 | `SETUP_CODE` | in production | Asked for when the owner's account is made. Any text, e.g. `openssl rand -hex 6`. Unused once the owner exists. |
 | `PORT` | no | Default 3000. |
 | `LIBRARY_DIR` | no | The plugins that come with the service. The container sets it. |

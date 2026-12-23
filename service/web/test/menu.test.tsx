@@ -23,7 +23,7 @@ afterEach(() => {
   console.error = said;
 });
 
-const MENU = { Dispositivos: "/", Plugins: "/plugins", Agentes: "/agentes", Voz: "/voz", MCP: "/desenvolvedor/mcp", API: "/desenvolvedor/api", Registros: "/desenvolvedor/registros" };
+const MENU = { Dispositivos: "/", Plugins: "/plugins", Agentes: "/agentes", IA: "/ia", MCP: "/desenvolvedor/mcp", API: "/desenvolvedor/api", Registros: "/desenvolvedor/registros" };
 const link = (name: string) => document.querySelector<HTMLAnchorElement>(`a[href="${MENU[name as keyof typeof MENU]}"]`)!;
 const open = async (name: string) => {
   await act(async () => void fireEvent.click(link(name)));
@@ -49,7 +49,7 @@ test("every item opens its screen, from every other one", async () => {
 test("back and forward in the browser change the screen too", async () => {
   render(<App {...makeDashboard()} />);
   await screen.findByRole("heading", { level: 1 });
-  await open("Voz");
+  await open("IA");
   await act(async () => {
     window.history.replaceState(null, "", "/plugins");
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -70,9 +70,9 @@ for (const [name, path, answer] of [
     await screen.findByRole("heading", { level: 1 });
     await open(name);
     await screen.findByText("Esta tela falhou", {}, { timeout: 3000 });
-    await open("Voz");
+    await open("IA");
     await settle();
-    expect(document.title).toBe("Voz · Pockon");
+    expect(document.title).toBe("IA · Pockon");
     expect(screen.queryByText("Esta tela falhou")).toBeNull();
     await open(name);
     const again = await screen.findByText("Tentar de novo", {}, { timeout: 3000 });

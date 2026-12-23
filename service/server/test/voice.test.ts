@@ -3,6 +3,7 @@ import { createDecoder } from "libopus-wasm";
 import { app } from "../src/app";
 import { client, migrateDb } from "../src/db";
 import { level, opusOut, packetReader } from "../src/voice/audio";
+import { MODELS } from "../src/voice/models";
 import { BASES } from "../src/voice/providers";
 import { sentences } from "../src/voice/talk";
 import { fake, KEY, RATE, server, tone } from "./fake-voices";
@@ -19,11 +20,12 @@ async function makeGadget() {
 async function status(token = gadget.token) {
   return (await call("/api/device/status", { token, body: { version: "0.3.3" } })).json() as any;
 }
-const api = (path: string, method = "GET", body?: unknown) => call(`/api/voice${path}`, { method, body, cookie });
+const api = (path: string, method = "GET", body?: unknown) => call(`/api/ai${path}`, { method, body, cookie });
 
 beforeAll(async () => {
   await migrateDb();
   Object.assign(BASES, { gemini: `${at}/gemini`, openai: `${at}/openai`, elevenlabs: `${at}/eleven` });
+  for (const [id, m] of Object.entries(MODELS)) if (m.base) m.base = id === "commandcode" ? `${at}/commandcode/v1` : `${at}/${id}`;
   cookie = await ownerCookie();
   gadget = await makeGadget();
   const { code } = (await (await call("/api/device/status", { token: gadget.token, body: { version: "0.3.3", wantCode: true } })).json()) as any;
@@ -64,11 +66,11 @@ async function talk(body: BodyInit, token = gadget.token, query = "") {
 
 describe("the keys", () => {
   test("only the account's person sees them, and a wrong one is not kept", async () => {
-    expect((await call("/api/voice")).status).toBe(401);
-    const bad = await api("/keys/gemini", "PUT", { key: "wrong" });
+    expect((await call("/api/ai")).status).toBe(401);
+    const bad = await api("/accounts/voice/gemini", "PUT", { key: "wrong" });
     expect(bad.status).toBe(400);
     expect(((await bad.json()) as any).error).toContain("Gemini recusou a chave");
-    expect(((await (await api("")).json()) as any).providers[0].set).toBe(false);
+    expect(((await (await api("")).json()) as any).accounts.voice[0].set).toBe(false);
   });
 
   test("without one the gadget says what is missing", async () => {
@@ -78,14 +80,17 @@ describe("the keys", () => {
     expect(r.text.f![0]).toContain("Falta escolher");
   });
 
-  test("one key is enough to talk; it is encrypted and never comes back", async () => {
-    const res = await api("/keys/gemini", "PUT", { key: KEY });
+  test("one of each kind is enough to talk; the keys are encrypted and never come back", async () => {
+    const thinks = (await (await api("/accounts/model/gemini", "PUT", { key: KEY })).json()) as any;
+    expect(thinks.ready).toBe(false); // nobody hears yet
+    expect(thinks.accounts.voice[0].set).toBe(false); // the other kind keeps its own
+    const res = await api("/accounts/voice/gemini", "PUT", { key: KEY });
     const text = await res.text();
     expect(res.status).toBe(200);
     expect(text).not.toContain(KEY);
     const v = JSON.parse(text);
     expect(v.ready).toBe(true);
-    expect(v.providers[0]).toMatchObject({ set: true, hint: "wxyz" });
+    expect(v.accounts.voice[0]).toMatchObject({ set: true, hint: "wxyz" });
     expect(v.speak).toEqual({ provider: "gemini", model: "gemini-3.8-flash-lite-tts", voice: "Kore" });
     const rows = await client`select * from voice_key`;
     expect(JSON.stringify(rows)).not.toContain(KEY);
@@ -112,7 +117,7 @@ describe("the keys", () => {
   test("a choice a provider can't do is refused", async () => {
     expect((await api("", "PATCH", { think: { provider: "elevenlabs", model: "x" } })).status).toBe(400);
     expect((await api("", "PATCH", { speak: { provider: "gemini", model: "x" } })).status).toBe(400);
-    expect((await api("/keys/custom", "PUT", { baseUrl: "file:///etc/passwd" })).status).toBe(400);
+    expect((await api("/accounts/voice/custom", "PUT", { baseUrl: "file:///etc/passwd" })).status).toBe(400);
   });
 });
 
@@ -141,8 +146,8 @@ describe("a talk", () => {
   });
 
   test("ElevenLabs hears and speaks, OpenAI answers", async () => {
-    expect((await api("/keys/elevenlabs", "PUT", { key: KEY })).status).toBe(200);
-    expect((await api("/keys/openai", "PUT", { key: KEY })).status).toBe(200);
+    expect((await api("/accounts/voice/elevenlabs", "PUT", { key: KEY })).status).toBe(200);
+    expect((await api("/accounts/model/openai", "PUT", { key: KEY })).status).toBe(200);
     expect(await (await api("/voices/elevenlabs")).json()).toEqual({ voices: [{ id: "ana", name: "Ana" }] });
     await api("", "PATCH", {
       hear: { provider: "elevenlabs", model: "scribe_v3" },
@@ -163,7 +168,8 @@ describe("a talk", () => {
   });
 
   test("a server of one's own, in OpenAI's format", async () => {
-    expect((await api("/keys/custom", "PUT", { key: KEY, baseUrl: `${at}/openai/` })).status).toBe(200);
+    expect((await api("/accounts/voice/custom", "PUT", { key: KEY, baseUrl: `${at}/openai/` })).status).toBe(200);
+    expect((await api("/accounts/model/custom", "PUT", { baseUrl: `${at}/openai/`, key: KEY })).status).toBe(200);
     await api("", "PATCH", {
       hear: { provider: "custom", model: "whisper-1" },
       think: { provider: "custom", model: "llama" },
@@ -191,8 +197,79 @@ describe("a talk", () => {
   });
 
   test("removing a key takes its parts away", async () => {
-    const v = (await (await api("/keys/custom", "DELETE")).json()) as any;
-    expect([v.hear, v.think, v.speak, v.ready]).toEqual([null, null, null, false]);
+    const v = (await (await api("/accounts/voice/custom", "DELETE")).json()) as any;
+    expect([v.hear, v.speak, v.ready]).toEqual([null, null, false]);
+    expect(v.think).toEqual({ provider: "custom", model: "llama" }); // the model account is another
+    const w = (await (await api("/accounts/model/custom", "DELETE")).json()) as any;
+    expect(w.think).toBeNull();
+  });
+});
+
+describe("the model accounts", () => {
+  const asked = (path: string) => fake.calls.filter((c) => c.path === path && c.body?.model);
+  const use = (provider: string, model: string) => api("", "PATCH", { think: { provider, model } });
+
+  test("each has its own key, tried before it is kept, even where the list of models is open to anyone", async () => {
+    await api("/accounts/voice/gemini", "PUT", { key: KEY });
+    for (const id of Object.keys(MODELS).filter((id) => id !== "custom")) {
+      const bad = await api(`/accounts/model/${id}`, "PUT", { key: "wrong" });
+      expect([id, bad.status]).toEqual([id, 400]);
+      expect(((await bad.json()) as any).error).toContain(`${MODELS[id as keyof typeof MODELS].name} recusou a chave`);
+      expect([id, (await api(`/accounts/model/${id}`, "PUT", { key: KEY })).status]).toEqual([id, 200]);
+    }
+    expect((await api("/accounts/model/elevenlabs", "PUT", { key: KEY })).status).toBe(404);
+    expect((await api("/accounts/other/gemini", "PUT", { key: KEY })).status).toBe(404);
+  });
+
+  test("Anthropic answers through its own format", async () => {
+    await use("anthropic", "claude-haiku-5-5");
+    const r = await talk(await spoken());
+    expect(r.text.t).toHaveLength(2);
+    const sent = asked("/anthropic/v1/messages")[0]!;
+    expect(sent.key).toBe(KEY);
+    expect(sent.body).toMatchObject({ stream: true, output_config: { effort: "low" } });
+    expect(sent.body.system).toContain("Pockon");
+    expect(sent.body.messages.at(-1)).toEqual({ role: "user", content: "Que horas são?" });
+  });
+
+  test("what Anthropic refuses is said in words", async () => {
+    fake.think = "refusal";
+    expect((await talk(await spoken())).text.f![0]).toBe("Anthropic preferiu não responder a isso. Pergunte de outro jeito.");
+    fake.think = "credit";
+    expect((await talk(await spoken())).text.f![0]).toBe("Acabou o crédito de Anthropic. Confira a conta lá.");
+  });
+
+  test("DeepSeek is told not to think for long", async () => {
+    await use("deepseek", "deepseek-flash");
+    expect((await talk(await spoken())).text.t).toHaveLength(2);
+    expect(asked("/deepseek/chat/completions")[0]!.body.thinking).toEqual({ type: "disabled" });
+  });
+
+  test("Command Code gets the same name for the whole conversation, and Claude goes by its other door", async () => {
+    await use("commandcode", "deepseek/deepseek-v4.1-flash");
+    await talk(await spoken());
+    await use("commandcode", "claude-haiku-5-5");
+    await talk(await spoken());
+    const [one, two] = [asked("/commandcode/v1/chat/completions")[0]!, asked("/commandcode/v1/messages")[0]!];
+    expect(one.talk).toMatch(/^[0-9a-f-]{36}$/);
+    expect(two.talk).toBe(one.talk!);
+    expect(two.key).toBe(KEY);
+  });
+
+  test("a failure in the middle of the answer is not taken for its end", async () => {
+    await use("openrouter", "x");
+    fake.think = "midway";
+    const r = await talk(await spoken());
+    expect(r.kinds.endsWith("f")).toBe(true);
+    expect(r.text.f![0]).toContain("OpenRouter está ocupado");
+  });
+
+  test("the lists carry only what talks", async () => {
+    const ids = async (id: string) => ((await (await api(`/models/${id}`)).json()) as any).models.map((m: any) => m.id);
+    expect(await ids("opencode")).toEqual(["deepseek-flash", "glm-5.3-flash"]);
+    expect(await ids("gemini")).toEqual(["gemini-3.5-flash-lite"]);
+    expect(await ids("anthropic")).toEqual(["claude-haiku-5-5"]);
+    expect((await api("/models/custom")).status).toBe(404); // no such account
   });
 });
 

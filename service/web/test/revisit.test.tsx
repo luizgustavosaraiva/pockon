@@ -23,7 +23,7 @@ afterEach(() => {
   server.wait = 0;
 });
 
-const SCREENS = ["/", "/plugins", "/agentes", "/voz", "/desenvolvedor/mcp", "/desenvolvedor/api", "/desenvolvedor/registros"];
+const SCREENS = ["/", "/plugins", "/agentes", "/ia", "/desenvolvedor/mcp", "/desenvolvedor/api", "/desenvolvedor/registros"];
 const settle = (ms = 30) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
 const click = (path: string) => act(async () => void fireEvent.click(document.querySelector<HTMLAnchorElement>(`a[href="${path}"]`)!));
 const page = () => document.querySelector("main main")?.textContent ?? "";
@@ -41,7 +41,7 @@ async function seen(what: () => Promise<void>) {
 
 for (const path of SCREENS)
   test(`${path}: whole on the first visit and on every other`, async () => {
-    const from = path === "/agentes" ? "/voz" : "/agentes";
+    const from = path === "/agentes" ? "/ia" : "/agentes";
     window.history.replaceState(null, "", from);
     server.wait = 15;
     render(<App {...makeDashboard()} />);
@@ -72,13 +72,13 @@ test("the other screens' data comes as soon as the person is in, once each", asy
   render(<App {...makeDashboard()} />);
   await screen.findByRole("heading", { level: 1 });
   await settle();
-  for (const path of ["/api/devices", "/api/plugins", "/api/connections", "/api/voice", "/api/keys", "/api/calls"])
+  for (const path of ["/api/devices", "/api/plugins", "/api/connections", "/api/ai", "/api/keys", "/api/calls"])
     expect(asked.filter((a) => a === path)).toEqual([path]);
 });
 
 test("who is not in gets the login, and nothing of the account is asked for", async () => {
   answers["/api/auth/get-session"] = null;
-  window.history.replaceState(null, "", "/voz");
+  window.history.replaceState(null, "", "/ia");
   render(<App {...makeDashboard()} />);
   await screen.findByLabelText("Senha");
   await settle();
@@ -90,7 +90,7 @@ test("who is not in gets the login, and nothing of the account is asked for", as
   fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "uma-senha-longa" } });
   await act(async () => void fireEvent.submit(document.querySelector("form")!));
   await screen.findByRole("heading", { level: 1 });
-  expect(document.title).toBe("Voz · Pockon"); // where they were going
+  expect(document.title).toBe("IA · Pockon"); // where they were going
 });
 
 test("an agent's request asks for the login even when someone is in", async () => {

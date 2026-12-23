@@ -393,7 +393,7 @@ def scr_talk_failed():
     art(s, "warning", p(90), D(4))
     mid(s, "Não deu certo", p(172), 19, C["paper"], 650)
     mid(s, "Gemini recusou a chave.", p(202), 16, C["silver"])
-    mid(s, "Troque em Voz, no painel.", p(224), 16, C["silver"])
+    mid(s, "Troque em IA, no painel.", p(224), 16, C["silver"])
     mid(s, "Segure para tentar de novo", p(282), 14, C["dim"])
     return s
 
@@ -402,8 +402,8 @@ def scr_talk_setup():
     s = screen()
     title_bar(s, "ASSISTENTE")
     art(s, "mic-off", p(90), D(6), C["silver"])
-    mid(s, "Falta ligar a voz", p(184), 19, C["paper"], 650)
-    for i, line in enumerate(["No painel, abra Voz e coloque", "a chave do Gemini, da OpenAI", "ou da ElevenLabs."]):
+    mid(s, "Falta ligar a IA", p(184), 19, C["paper"], 650)
+    for i, line in enumerate(["No painel, abra IA e coloque", "uma conta de modelo", "e uma de voz."]):
         mid(s, line, p(214) + i * p(22), 16, C["silver"])
     return s
 

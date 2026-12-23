@@ -10,7 +10,8 @@ import type { Context } from "hono";
 import { gadgetOf } from "../gadget";
 import { forGadget } from "../messages";
 import { decode, level, opusOut, packetReader, wav, HEARD_RATE } from "./audio";
-import { hear, speak, think, type Turn } from "./providers";
+import { think, type Turn } from "./models";
+import { hear, speak } from "./providers";
 import { voiceOf } from "./settings";
 import { say, whyWords } from "./words";
 
@@ -20,13 +21,13 @@ const ANSWER_MAX = 1200; // characters: about a minute and a half of voice
 // What was said lately on each gadget, so "and tomorrow?" makes sense. Only in this process's memory.
 const REMEMBER_MS = 10 * 60 * 1000;
 const TURNS = 12;
-const lately = new Map<string, { turns: Turn[]; at: number }>();
+const lately = new Map<string, { talk: string; turns: Turn[]; at: number }>();
 // One talk at a time on each gadget: a new one ends the one before.
 const talking = new Map<string, AbortController>();
 
-function before(id: string, now: number): Turn[] {
+function before(id: string, now: number): { talk: string; turns: Turn[] } {
   for (const [k, v] of lately) if (now - v.at > REMEMBER_MS) lately.delete(k);
-  return lately.get(id)?.turns ?? [];
+  return lately.get(id) ?? { talk: crypto.randomUUID(), turns: [] };
 }
 
 function instructions(language: string, now: Date) {
@@ -106,7 +107,8 @@ export async function talk(c: Context): Promise<Response> {
     if (!heard) return failed(say(lang, "nothing"));
     await send("h", forGadget(heard).slice(0, 300));
 
-    const turns: Turn[] = [...before(d!.id, Date.now()), { from: "person", text: heard }];
+    const { talk, turns: earlier } = before(d!.id, Date.now());
+    const turns: Turn[] = [...earlier, { from: "person", text: heard }];
     // The answer is written and spoken side by side: the voice works on the first sentence while the next is written.
     const waiting: string[] = [];
     let said = 0;
@@ -147,7 +149,7 @@ export async function talk(c: Context): Promise<Response> {
       }
     };
     try {
-      for await (const piece of think(v.think.access, v.think.model, instructions(lang, new Date()), turns, stop.signal)) {
+      for await (const piece of think(v.think.access, v.think.model, instructions(lang, new Date()), turns, talk, stop.signal)) {
         await give(cut(piece));
         if (text.length > ANSWER_MAX) break;
       }
@@ -158,7 +160,7 @@ export async function talk(c: Context): Promise<Response> {
     }
     if (!text) return failed(say(lang, "empty"));
     if (voiceWhy) await send("v", forGadget(voiceWhy));
-    lately.set(d!.id, { turns: [...turns, { from: "assistant" as const, text }].slice(-TURNS), at: Date.now() });
+    lately.set(d!.id, { talk, turns: [...turns, { from: "assistant" as const, text }].slice(-TURNS), at: Date.now() });
     await send("e", "");
   }
 

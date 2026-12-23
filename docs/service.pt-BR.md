@@ -7,7 +7,7 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
 
 ## O que já faz
 
-- **Um menu lateral**, que recolhe (Ctrl+B): Dispositivos, Plugins, Agentes e Voz; para desenvolvedores, MCP, API e Registros.
+- **Um menu lateral**, que recolhe (Ctrl+B): Dispositivos, Plugins, Agentes e IA; para desenvolvedores, MCP, API e Registros.
 - **Registros:** cada chamada à [API](api.pt-BR.md) e ao [servidor MCP](mcp.pt-BR.md), quem fez, como foi e quanto demorou
   (`GET /api/calls?before=&via=&failed=1`). O que foi escrito nunca aparece. Guardados por 30 dias, no máximo 5.000 chamadas.
 - **Minha conta:** nome, e-mail e senha, e sair dos outros navegadores. Trocar o e-mail pede a senha.
@@ -18,7 +18,8 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
   remove.
 - **Encontrar o gadget:** um botão no painel faz o gadget tocar no volume máximo até alguém achar (veja abaixo).
 
-- **Voz:** o provedor, a chave, o modelo e a voz que o Assistente usa, com um teste. Veja [Voz](voice.pt-BR.md).
+- **IA:** uma conta de modelo e uma de voz, cada uma com a sua chave, e o que o Assistente usa delas, com um teste. Veja
+  [Voz](voice.pt-BR.md).
 - **Atualizações:** o serviço lê a release mais nova do projeto no GitHub e oferece a cada gadget. O painel mostra a
   versão nova com um botão **Atualizar**. Veja [Atualização pela internet](updates.pt-BR.md).
 
@@ -172,7 +173,7 @@ arquivo novo em `server/drizzle/`. O servidor aplica as migrações pendentes ao
 |---|---|---|
 | `PUBLIC_URL` | em produção | Onde as pessoas abrem o painel, ex.: `https://pockon.cubo.company`. Os cookies do login são feitos para ele. |
 | `DATABASE_URL` | em produção | `postgres://usuario:senha@host:5432/banco` |
-| `BETTER_AUTH_SECRET` | em produção | Assina as sessões e cifra as chaves de [voz](voice.pt-BR.md). Gere com `openssl rand -base64 32`; guarde em segredo, e sempre o mesmo. |
+| `BETTER_AUTH_SECRET` | em produção | Assina as sessões e cifra as chaves de [IA](voice.pt-BR.md). Gere com `openssl rand -base64 32`; guarde em segredo, e sempre o mesmo. |
 | `SETUP_CODE` | em produção | Pedido na criação da conta do dono. Qualquer texto, ex.: `openssl rand -hex 6`. Sem uso depois que o dono existe. |
 | `PORT` | não | Padrão 3000. |
 | `LIBRARY_DIR` | não | Os plugins que vêm com o serviço. O contêiner define. |

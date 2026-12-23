@@ -1,0 +1,526 @@
+// IA: who thinks, hears and speaks in the Assistant (docs/voice.md). Two kinds of account, each with its own key: a model,
+// which thinks the answer, and a voice, which hears and speaks. A key goes to the service once and never comes back: the
+// page shows only its last characters.
+import { AudioLines, Check, ChevronsUpDown, Ear, KeyRound, MessageSquareText, Pencil, Plus, Trash2, Volume2 } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Page } from "@/components/page";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { api } from "@/lib/api";
+import * as q from "@/lib/queries";
+
+type Kind = "model" | "voice";
+type Part = "hear" | "think" | "speak";
+type Chosen = { provider: string; model: string; voice?: string };
+type Account = {
+  id: string;
+  name: string;
+  where?: string; // the page where the person makes the key
+  does: Partial<Record<Part, { model: string; voice?: string }>>;
+  set: boolean;
+  lost: boolean;
+  hint: string | null;
+  baseUrl: string | null;
+};
+export type State = { accounts: Record<Kind, Account[]>; ready: boolean } & Record<Part, Chosen | null>;
+type Test = { text?: string; audio?: string; heard?: string; failed?: string };
+type Which = { kind: Kind; id: string };
+
+const KINDS: { id: Kind; title: string; text: string; add: string; none: string; dialog: string; parts: { id: Part; label: string; icon: typeof Ear }[] }[] = [
+  {
+    id: "model",
+    title: "Modelo",
+    text: "É o cérebro: lê o que você disse e pensa a resposta.",
+    add: "Adicionar conta de modelo",
+    none: "Nenhuma conta de modelo. Use a sua chave da Anthropic, da OpenAI, do Gemini, do DeepSeek, do OpenCode e de outros.",
+    dialog: "Conta de modelo",
+    parts: [{ id: "think", label: "Quem responde", icon: MessageSquareText }],
+  },
+  {
+    id: "voice",
+    title: "Voz",
+    text: "São os ouvidos e a fala: transforma o que você diz em texto, e a resposta em som.",
+    add: "Adicionar conta de voz",
+    none: "Nenhuma conta de voz. Use a sua chave da ElevenLabs, do Gemini, da OpenAI ou de um servidor seu.",
+    dialog: "Conta de voz",
+    parts: [
+      { id: "hear", label: "Quem ouve você", icon: Ear },
+      { id: "speak", label: "Quem fala a resposta", icon: Volume2 },
+    ],
+  },
+];
+
+// What a person would not guess from the provider's name.
+const ABOUT: Record<Kind, Record<string, string>> = {
+  model: {
+    opencode: "Uma chave para muitos modelos. Usa o saldo do OpenCode Console, não o plano Go. Os gratuitos só respondem dentro do OpenCode.",
+    commandcode: "Uma chave para muitos modelos. O plano Go do Command Code não dá acesso pela API.",
+    openrouter: "Uma chave para muitos modelos, de quase todas as empresas.",
+    custom: "Um servidor seu, no formato da OpenAI (Ollama, vLLM, LM Studio).",
+  },
+  voice: {
+    elevenlabs: "Ouve e fala, com as vozes da sua conta.",
+    custom: "Um servidor seu, no formato da OpenAI (Whisper, Kokoro).",
+  },
+};
+
+const send = (method: string, body?: unknown): RequestInit => ({
+  method,
+  ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+});
+
+export function AiPage() {
+  const { data: state } = useQuery(q.ai);
+  const client = useQueryClient();
+  const setState = (s: State) => {
+    client.setQueryData(q.ai.queryKey, s);
+    client.removeQueries({ queryKey: ["ai-list"] }); // another key may have other models and voices
+  };
+  const [adding, setAdding] = useState<Which | null>(null);
+  const [removing, setRemoving] = useState<(Which & { name: string }) | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [test, setTest] = useState<Test | null>(null);
+
+  const change = async (path: string, init: RequestInit, done?: string) => {
+    try {
+      setState(await api<State>(path, init));
+      setTest(null);
+      if (done) toast.success(done);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const run = async () => {
+    setTesting(true);
+    setTest(null);
+    try {
+      setTest(await api<Test>("/api/ai/test", { method: "POST" }));
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  if (!state) return null;
+
+  return (
+    <Page
+      title="IA"
+      text="No gadget, abra o Assistente, segure a tela e fale. O modelo pensa a resposta, a voz ouve e fala: cada um com a sua própria chave, guardada cifrada no seu servidor."
+    >
+      <div className="grid gap-4">
+        {KINDS.map((kind) => {
+          const known = state.accounts[kind.id].filter((a) => a.set || a.lost);
+          return (
+            <section key={kind.id} aria-labelledby={`ai-${kind.id}`} className="notch grid gap-5 bg-card p-5">
+              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+                <div className="min-w-0">
+                  <h2 id={`ai-${kind.id}`} className="text-lg font-semibold">
+                    {kind.title}
+                  </h2>
+                  <p className="mt-1 text-sm text-silver">{kind.text}</p>
+                </div>
+                <Button
+                  variant={known.length ? "secondary" : "default"}
+                  onClick={() => setAdding({ kind: kind.id, id: (state.accounts[kind.id].find((a) => !a.set) ?? state.accounts[kind.id][0]!).id })}
+                >
+                  <Plus /> {kind.add}
+                </Button>
+              </div>
+              {known.length ? (
+                <ul className="grid gap-2">
+                  {known.map((a) => (
+                    <AccountRow
+                      key={a.id}
+                      account={a}
+                      kind={kind.id}
+                      onEdit={() => setAdding({ kind: kind.id, id: a.id })}
+                      onRemove={() => setRemoving({ kind: kind.id, id: a.id, name: a.name })}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-silver">{kind.none}</p>
+              )}
+              {known.length > 0 &&
+                kind.parts.map((part) => (
+                  <PartRow
+                    key={part.id}
+                    part={part}
+                    now={state[part.id]}
+                    can={known.filter((a) => a.set && a.does[part.id])}
+                    onChoose={(c) => void change("/api/ai", send("PATCH", { [part.id]: c }))}
+                  />
+                ))}
+            </section>
+          );
+        })}
+
+        <section className="notch grid gap-4 bg-card p-5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <Button disabled={testing || (!state.think && !state.speak)} onClick={run}>
+              <AudioLines /> {testing ? "Testando…" : "Testar"}
+            </Button>
+            <p className="min-w-0 flex-1 text-sm text-silver">{missing(state)}</p>
+          </div>
+          {test && <Result test={test} />}
+        </section>
+      </div>
+
+      <AccountDialog
+        state={state}
+        which={adding}
+        onPick={setAdding}
+        onClose={() => setAdding(null)}
+        onSaved={(s, a) => {
+          setState(s);
+          setTest(null);
+          setAdding(null);
+          toast.success(`${a.name} está pronto para usar.`);
+        }}
+      />
+      <AlertDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Apagar a conta de {removing?.kind === "model" ? "modelo" : "voz"} de {removing?.name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>O que ela fazia no gadget para na hora, até você escolher outra.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => removing && change(`/api/ai/accounts/${removing.kind}/${removing.id}`, send("DELETE"), "Conta apagada.")}>
+              Apagar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Page>
+  );
+}
+
+function missing(s: State) {
+  if (s.ready) return s.speak ? "Pronto para falar no gadget." : "Pronto. Sem quem fale, a resposta vem só por escrito.";
+  if (!s.think && !s.hear) return "Para falar no gadget, falta uma conta de modelo e uma de voz.";
+  return s.think ? "Para falar no gadget, falta quem ouve você." : "Para falar no gadget, falta quem responde.";
+}
+
+function AccountRow({ account: a, kind, onEdit, onRemove }: { account: Account; kind: Kind; onEdit: () => void; onRemove: () => void }) {
+  const of = `${kind === "model" ? "de modelo" : "de voz"} de ${a.name}`;
+  return (
+    <li className="notch-sm flex min-w-0 items-center gap-3 bg-raised px-4 py-2">
+      <KeyRound className="size-5 shrink-0 text-dim" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">{a.name}</div>
+        <div className="truncate text-xs text-silver">
+          {a.lost ? (
+            <span className="text-red">A chave não abre mais neste servidor. Coloque de novo.</span>
+          ) : (
+            [a.baseUrl, a.hint ? `chave terminada em ${a.hint}` : a.baseUrl ? "" : "chave guardada"].filter(Boolean).join(" · ")
+          )}
+        </div>
+      </div>
+      <Button variant="ghost" size="icon" aria-label={`Trocar a chave ${of}`} onClick={onEdit}>
+        <Pencil />
+      </Button>
+      <Button variant="ghost" size="icon" aria-label={`Apagar a conta ${of}`} onClick={onRemove}>
+        <Trash2 />
+      </Button>
+    </li>
+  );
+}
+
+const NOBODY = "nobody";
+
+function PartRow({
+  part,
+  now,
+  can,
+  onChoose,
+}: {
+  part: { id: Part; label: string; icon: typeof Ear };
+  now: Chosen | null;
+  can: Account[];
+  onChoose: (c: Chosen | null) => void;
+}) {
+  const from = (a: Account): Chosen => {
+    const d = a.does[part.id];
+    return { provider: a.id, model: d?.model ?? "", ...(part.id === "speak" ? { voice: d?.voice ?? "" } : {}) };
+  };
+  // What is being chosen but not whole yet: a provider without a usual model or voice waits for them. The only account
+  // there is comes already picked.
+  const start = () => now ?? (can.length === 1 ? from(can[0]!) : null);
+  const [draft, setDraft] = useState<Chosen | null>(start);
+  const base = `${JSON.stringify(now)} ${can.map((a) => a.id)}`;
+  const [seen, setSeen] = useState(base);
+  if (seen !== base) setSeen(base), setDraft(start()); // the service has something newer
+  const Icon = part.icon;
+
+  const keep = (c: Chosen) => {
+    setDraft(c);
+    const whole = c.model.trim() && (part.id !== "speak" || c.voice?.trim());
+    if (whole && (c.provider !== now?.provider || c.model !== now?.model || c.voice !== now?.voice)) onChoose(c);
+  };
+
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={`ai-${part.id}`} className="flex items-center gap-2">
+        <Icon className="size-4 text-yellow" aria-hidden /> {part.label}
+      </Label>
+      <div className={`grid gap-2 ${part.id === "speak" ? "sm:grid-cols-3" : "sm:grid-cols-[1fr_2fr]"}`}>
+        <Select
+          value={draft?.provider ?? NOBODY}
+          onValueChange={(v) => {
+            const a = can.find((a) => a.id === v);
+            if (a) return keep(from(a));
+            setDraft(null);
+            if (now) onChoose(null);
+          }}
+        >
+          <SelectTrigger id={`ai-${part.id}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem value={NOBODY}>{part.id === "speak" ? "Ninguém: só texto" : "Ninguém"}</SelectItem>
+            {can.map((a) => (
+              <SelectItem key={a.id} value={a.id}>
+                {a.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {draft && part.id === "think" && <ModelPicker key={draft.provider} chosen={draft} onDone={(model) => keep({ ...draft, model })} />}
+        {draft && part.id !== "think" && <Text key={`${draft.provider} ${draft.model}`} label="Modelo" value={draft.model} onDone={(model) => keep({ ...draft, model })} />}
+        {draft && part.id === "speak" && <VoicePicker key={`${draft.provider}-voice`} chosen={draft} onDone={(voice) => keep({ ...draft, voice })} />}
+      </div>
+    </div>
+  );
+}
+
+// Kept when the person leaves the field or presses Enter, not at each letter.
+function Text({ label, value, onDone }: { label: string; value: string; onDone: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  const done = () => text.trim() !== value && onDone(text.trim());
+  return (
+    <Input
+      aria-label={label}
+      placeholder={label}
+      value={text}
+      maxLength={100}
+      spellCheck={false}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={done}
+      onKeyDown={(e) => e.key === "Enter" && done()}
+    />
+  );
+}
+
+// Some accounts have hundreds of models: the list is searched. One that is not in it can be typed.
+function ModelPicker({ chosen, onDone }: { chosen: Chosen; onDone: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const { data: list = [], isPending, error } = useQuery(q.models(chosen.provider));
+  const typed = search.trim();
+  const pick = (id: string) => {
+    setOpen(false);
+    setSearch("");
+    onDone(id);
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen} modal>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="secondary" role="combobox" aria-expanded={open} aria-label="Modelo" className="h-11 w-full min-w-0 justify-between bg-background px-3.5 text-base font-normal">
+          <span className={`truncate ${chosen.model ? "" : "text-silver"}`}>{list.find((m) => m.id === chosen.model)?.name ?? (chosen.model || "Escolha o modelo")}</span>
+          <ChevronsUpDown className="text-silver" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
+        <Command>
+          <CommandInput placeholder="Procurar ou escrever o modelo" value={search} onValueChange={setSearch} maxLength={100} />
+          <CommandList>
+            <CommandEmpty>{isPending ? "Buscando os modelos…" : (error?.message ?? "Escreva o nome do modelo.")}</CommandEmpty>
+            <CommandGroup>
+              {list.map((m) => (
+                <CommandItem key={m.id} value={m.id} keywords={[m.name]} aria-checked={m.id === chosen.model} onSelect={() => pick(m.id)} className="gap-3 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{m.name}</span>
+                    {m.name !== m.id && <span className="block truncate text-xs text-silver">{m.id}</span>}
+                  </span>
+                  {m.id === chosen.model && <Check className="text-yellow" />}
+                </CommandItem>
+              ))}
+              {typed && !list.some((m) => m.id === typed) && (
+                <CommandItem value={typed} onSelect={() => pick(typed)} className="py-2">
+                  Usar “{typed}”
+                </CommandItem>
+              )}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function VoicePicker({ chosen, onDone }: { chosen: Chosen; onDone: (v: string) => void }) {
+  const { data, isPending } = useQuery(q.voices(chosen.provider));
+  const list = data ?? [];
+  if (isPending) return <Input aria-label="Voz" value="Carregando as vozes…" disabled readOnly />;
+  if (!list.length) return <Text key={chosen.voice} label="Voz" value={chosen.voice ?? ""} onDone={onDone} />;
+  const all = chosen.voice && !list.some((v) => v.id === chosen.voice) ? [{ id: chosen.voice, name: chosen.voice }, ...list] : list;
+  return (
+    <Select value={chosen.voice ?? ""} onValueChange={onDone}>
+      <SelectTrigger aria-label="Voz">
+        <SelectValue placeholder="Escolha a voz" />
+      </SelectTrigger>
+      <SelectContent position="popper" className="max-h-72">
+        {all.map((v) => (
+          <SelectItem key={v.id} value={v.id}>
+            {v.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function Result({ test }: { test: Test }) {
+  const sound = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    void sound.current?.play().catch(() => {}); // the browser may want a tap first: the player is right there
+  }, [test]);
+  return (
+    <div className="notch-sm grid gap-2 bg-raised px-4 py-3 text-sm" role="status">
+      {test.text && (
+        <p>
+          <span className="text-silver">Respondeu: </span>
+          {test.text}
+        </p>
+      )}
+      {test.audio && <audio ref={sound} controls src={`data:audio/wav;base64,${test.audio}`} className="h-10 w-full" />}
+      {test.heard !== undefined && (
+        <p>
+          <span className="text-silver">Ouviu a própria voz e entendeu: </span>
+          {test.heard || "nada"}
+        </p>
+      )}
+      {test.failed && (
+        <p>
+          <span className="mr-2 inline-block size-2 bg-red align-middle" aria-hidden />
+          {test.failed}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AccountDialog({
+  state,
+  which,
+  onPick,
+  onClose,
+  onSaved,
+}: {
+  state: State;
+  which: Which | null;
+  onPick: (w: Which) => void;
+  onClose: () => void;
+  onSaved: (s: State, a: Account) => void;
+}) {
+  const account = which && state.accounts[which.kind].find((a) => a.id === which.id);
+  const kind = KINDS.find((k) => k.id === which?.kind);
+  return (
+    <Dialog open={!!account} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-dvh overflow-y-auto sm:max-w-xl">
+        {which && account && kind && (
+          <>
+            <DialogHeader>
+              <DialogTitle>{kind.dialog}</DialogTitle>
+              <DialogDescription>{kind.text}</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Qual provedor">
+              {state.accounts[kind.id].map((a) => (
+                <Button key={a.id} type="button" size="sm" aria-pressed={a.id === account.id} variant={a.id === account.id ? "default" : "secondary"} onClick={() => onPick({ kind: kind.id, id: a.id })}>
+                  {a.name}
+                </Button>
+              ))}
+            </div>
+            {/* Another provider, another form: a key typed for one never goes to the other. */}
+            <KeyForm key={`${kind.id} ${account.id}`} kind={kind.id} account={account} onSaved={onSaved} />
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function KeyForm({ kind, account: a, onSaved }: { kind: Kind; account: Account; onSaved: (s: State, a: Account) => void }) {
+  const [key, setKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState(a.baseUrl ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const own = a.id === "custom";
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await api<State>(`/api/ai/accounts/${kind}/${a.id}`, send("PUT", own ? { key, baseUrl } : { key })), a);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  const about = ABOUT[kind][a.id];
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      {about && <p className="text-sm text-silver">{about}</p>}
+      {own && (
+        <div className="grid gap-1">
+          <Label htmlFor="ai-url">Endereço</Label>
+          <Input id="ai-url" type="url" placeholder="https://ia.exemplo.com/v1" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+        </div>
+      )}
+      <div className="grid gap-1">
+        <Label htmlFor="ai-key">{own ? "Chave (se ele pedir)" : `Chave da API de ${a.name}`}</Label>
+        <Input id="ai-key" type="password" autoComplete="off" value={key} maxLength={400} onChange={(e) => setKey(e.target.value)} />
+        {a.where && (
+          <a href={a.where} target="_blank" rel="noreferrer" className="mt-1 justify-self-start text-sm text-yellow underline-offset-4 hover:underline">
+            Pegar a chave em {a.name}
+          </a>
+        )}
+        {error && (
+          <p role="alert" className="mt-1 text-sm text-red">
+            {error}
+          </p>
+        )}
+      </div>
+      <DialogFooter>
+        <Button type="submit" disabled={busy || (own ? !baseUrl.trim() : !key.trim())}>
+          {busy ? "Conferindo…" : "Salvar"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

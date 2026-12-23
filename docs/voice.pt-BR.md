@@ -3,25 +3,31 @@
 [English](voice.md) · **Português**
 
 Segure a tela, pergunte e solte: a resposta volta escrita e falada. O gadget manda a voz para o **seu serviço
-Pockon**, que ouve, responde e fala com a **sua própria chave** do provedor que você escolheu.
+Pockon**, que ouve, responde e fala com as **suas próprias chaves**, dos provedores que você escolheu.
 
 ## Ligar
 
-No painel, em **Voz**: escolha um provedor, cole a chave e aperte **Testar**.
+No painel, em **IA**, coloque duas contas e aperte **Testar**. Cada conta tem a sua própria chave, mesmo quando as duas
+são do mesmo provedor:
 
-| Provedor | Ouve | Responde | Fala |
-|---|---|---|---|
-| Gemini | sim | sim | sim |
-| OpenAI | sim | sim | sim |
-| ElevenLabs | sim | não | sim |
-| Um servidor seu | sim | sim | sim |
+| Conta | O que faz | Provedores |
+|---|---|---|
+| **Modelo** | pensa a resposta | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, um servidor seu |
+| **Voz** | ouve você e fala a resposta | Gemini, OpenAI, ElevenLabs, um servidor seu |
 
-Uma chave só pode fazer tudo, ou cada parte pode usar um provedor: o Gemini para ouvir e responder, o ElevenLabs para
-falar. "Um servidor seu" é qualquer um com a API da OpenAI (`/audio/transcriptions`, `/chat/completions`,
-`/audio/speech` com `response_format: "pcm"`). Também dá para escolher o modelo e a voz de cada parte.
+Dá para guardar várias contas e escolher qual responde, qual ouve e qual fala. Os modelos vêm da lista do próprio
+provedor, com busca; um nome que não está nela pode ser escrito. Groq, Mistral, xAI, Kimi, Z.ai e um servidor seu não têm
+um modelo de costume: escolha um depois de colocar a chave. A Anthropic começa com o Claude Haiku 5.5, para responder
+rápido.
+
+- **OpenCode** usa o saldo do OpenCode Console. Os modelos gratuitos só respondem dentro do OpenCode, e o plano Go é feito
+  para agentes de código, então nenhum dos dois é oferecido.
+- **Command Code** precisa de um plano com acesso pela API: o Go dele não tem.
+- **Um servidor seu** é qualquer um com a API da OpenAI: `/chat/completions` para o modelo, `/audio/transcriptions` e
+  `/audio/speech` com `response_format: "pcm"` para a voz.
 
 A chave entra e nunca sai: o painel mostra só os quatro últimos caracteres. O banco guarda ela cifrada com uma chave
-feita do `BETTER_AUTH_SECRET`. **Se esse segredo mudar, as chaves de voz precisam ser digitadas de novo.**
+feita do `BETTER_AUTH_SECRET`. **Se esse segredo mudar, as chaves precisam ser digitadas de novo.**
 
 ## No gadget
 
@@ -103,8 +109,8 @@ Waveshare 1.54" e AMOLED 1.75C, em 2026-12-21:
 As duas placas tocaram uma frase e se ouviram pelo ar: o texto reconhecido foi o mesmo, palavra por palavra, e a voz
 acima de 7 kHz estava lá, 23 dB ou mais sobre o ruído.
 
-Gemini, OpenAI e ElevenLabs foram testados com substitutos que conferem cada pedido e respondem no formato deles, não
-com chaves de verdade. O reconhecimento e a voz reais dos testes rodaram num servidor próprio.
+Todos os provedores foram testados com substitutos que conferem cada pedido e respondem no formato de cada um, não com
+chaves de verdade. O reconhecimento e a voz reais dos testes rodaram num servidor próprio.
 
 ## Experimentar sem um gadget
 

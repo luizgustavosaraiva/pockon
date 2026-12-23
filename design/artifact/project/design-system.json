@@ -287,14 +287,14 @@
     },
     "12e-talk-failed.png": {
      "name": "12e-talk-failed.png",
-     "blob": "85137c7e9abe7fe243a08d02acd8624d",
-     "size": 16283,
+     "blob": "43b05e848b1895ebfdfb9104a20b85eb",
+     "size": 15940,
      "type": "image/png"
     },
     "12f-talk-setup.png": {
      "name": "12f-talk-setup.png",
-     "blob": "f140fbcec3d0e332d60bcdbe3fb2cf86",
-     "size": 17012,
+     "blob": "0422a0dae10131f65c86ea12fbdcb43f",
+     "size": 14565,
      "type": "image/png"
     },
     "21-plugins.png": {
@@ -401,14 +401,14 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "144f2357a836f0c7a8a624c125a60481",
-     "size": 509366,
+     "blob": "173a5c9b3101b7908060f29702e79da9",
+     "size": 506356,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "fdd67cf17d705e3a270b4ab082d0fc47",
-     "size": 1136330,
+     "blob": "11d2de20afe96e65a61315d49b35c378",
+     "size": 1130793,
      "type": "image/png"
     },
     "gestures.png": {
@@ -425,14 +425,14 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "752fc3033fcf40238f94411515009d45",
-     "size": 560712,
+     "blob": "1e0d5b8c75681acc9ab8fa7497bc6711",
+     "size": 558822,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "29cfb0d8d11b03686cc814b719fee12e",
-     "size": 2501821,
+     "blob": "f5566d76fc5efbde12213074c7d15e7b",
+     "size": 2505450,
      "type": "image/png"
     },
     "icons.png": {
@@ -717,14 +717,14 @@
     },
     "12e-talk-failed.png": {
      "name": "12e-talk-failed.png",
-     "blob": "d54007476c60462ec4b3fe7de1cd5274",
-     "size": 27201,
+     "blob": "ae77d33d72f8c161db66db311499af47",
+     "size": 26703,
      "type": "image/png"
     },
     "12f-talk-setup.png": {
      "name": "12f-talk-setup.png",
-     "blob": "9bf427bcf62aa804060e4fba6e379a6e",
-     "size": 28279,
+     "blob": "c919d0b8d36fb01c17aa91a9dbfd69d8",
+     "size": 24731,
      "type": "image/png"
     },
     "21-plugins.png": {
