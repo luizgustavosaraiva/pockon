@@ -4,7 +4,7 @@ import { and, desc, eq, gt, lt } from "drizzle-orm";
 import { db } from "../db";
 import { brainTurn } from "../db/schema";
 import { VoiceError } from "../voice/ask";
-import { think, type Turn } from "../voice/models";
+import { HARD, think, type Turn } from "../voice/models";
 import type { Ready, Voice } from "../voice/settings";
 import { plainTime } from "./clock";
 import { judge, type Questions } from "./decide";
@@ -133,7 +133,7 @@ export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system
     // The last step has no tools: whatever it has by then is the answer.
     const last = step >= steps || (r.mode === "talk" && Date.now() - started > 25_000);
     let text = "";
-    const stream = think(who.access, who.model, last && step > 1 ? `${system}\nNo more tools now: answer with what you have.` : system, turns, talk, r.signal, { tools: tools.length ? tools : undefined, effort, seconds: r.mode === "work" ? 180 : 60 });
+    const stream = think(who.access, who.model, last && step > 1 ? `${system}\nNo more tools now: answer with what you have.` : system, turns, talk, r.signal, { tools: tools.length ? tools : undefined, effort: who.effort, usual: effort, seconds: r.mode === "work" || (who.effort && HARD.includes(who.effort)) ? 180 : 60 });
     let wants, again = false;
     for (;;) {
       let next;

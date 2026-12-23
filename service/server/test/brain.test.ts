@@ -177,7 +177,7 @@ describe("the memory", () => {
 });
 
 describe("one answer", () => {
-  test("the three formats use tools, and get their own words back untouched", async () => {
+  test("the four formats use tools, and get their own words back untouched", async () => {
     const input = { text: "Beber água", at: "2099-01-05T09:00" };
     for (const [provider, check] of [
       ["anthropic", (b: any) => {
@@ -190,6 +190,13 @@ describe("one answer", () => {
         expect(b.contents.at(-1).parts[0].functionResponse).toMatchObject({ id: "g0", name: "remind" });
         expect(b.tools[0].functionDeclarations.find((t: any) => t.name === "remind").parametersJsonSchema.required).toEqual(["text", "at"]);
       }],
+      ["openai", (b: any) => {
+        expect(b.store).toBe(false);
+        expect(b.input.slice(-4).map((x: any) => x.type)).toEqual(["reasoning", "message", "function_call", "function_call_output"]);
+        expect(b.input.at(-4).encrypted_content).toBe("sealed");
+        expect(b.input.at(-1)).toMatchObject({ call_id: "call_0" });
+        expect(b.tools.find((t: any) => t.name === "remind").parameters.required).toEqual(["text", "at"]);
+      }],
       ["custom", (b: any) => {
         expect(b.messages.at(-2)).toMatchObject({ role: "assistant", reasoning_content: "hm", tool_calls: [{ id: "call_0", function: { name: "remind" } }] });
         expect(b.messages.at(-1)).toMatchObject({ role: "tool", tool_call_id: "call_0" });
@@ -201,7 +208,7 @@ describe("one answer", () => {
       expect(await said("Me lembra de beber água")).toBe("Já marco. Marquei para as nove.");
       check(brain.asked.at(-1)!.body);
     }
-    expect((await json(api("/reminders"))).reminders.length).toBe(3);
+    expect((await json(api("/reminders"))).reminders.length).toBe(4);
   });
 
   test("an input that is not right is told to the model, which tries again", async () => {

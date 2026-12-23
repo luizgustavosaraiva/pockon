@@ -102,6 +102,8 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 93 | A yes is for one exact request | The card shows what will be sent and only that is sent, once. After a restart in the middle it says that it does not know, instead of trying again. The answer is given on the gadget or in the dashboard, and the first counts. | 2026-12-23 |
 | 94 | An address nobody gave asks first | After something from outside was read, a free action that takes an address the person never mentioned asks. A page or an e-mail cannot make it send data somewhere. | 2026-12-23 |
 | 95 | Finding services by name | The search uses the public MCP registry and shows who published each one. The seal is only for the site that has the name looked for, since anyone can publish with any name. | 2026-12-23 |
+| 96 | Each model's effort | The owner picks how hard each model thinks, among the levels it has. The levels are never written in the code: they come from the provider's list or, when it does not tell, from the open catalogue models.dev. | 2026-12-23 |
+| 97 | OpenAI through its Responses API | OpenAI's newer models use tools and effort together only there. The GPTs of OpenCode and Command Code go the same way. Nothing is kept there. | 2026-12-23 |
 
 ## Later
 

@@ -28,7 +28,12 @@ const until = async <T>(ok: () => Promise<T | undefined | false | null>): Promis
   }
   throw new Error("it did not happen in time");
 };
-const card = () => until(async () => (await db.select().from(message)).find((m) => m.kind === "ask" && m.state === "open"));
+// The card goes out first, and then the work says what it waits for: both, before anyone looks.
+const card = () =>
+  until(async () => {
+    const waits = (await db.select().from(work)).flatMap((w) => (w.ask ? [w.ask.id] : []));
+    return (await db.select().from(message)).find((m) => m.kind === "ask" && m.state === "open" && waits.includes(m.groupId));
+  });
 const tap = (id: string, choice: number) => call("/api/device/status", { token: gadget.token, body: { version: "0.4.0", answers: [{ id, choice }] } });
 const ended = () => until(async () => (await db.select().from(work)).find((w) => !["waiting", "working"].includes(w.state)));
 const add = async (door: string, more: object = {}) => json(api("/services", "POST", { url: `${SERVICE}/${door}/mcp`, ...more }));

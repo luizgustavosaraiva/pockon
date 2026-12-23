@@ -102,6 +102,8 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 93 | Um sim vale para um pedido exato | O cartão mostra o que vai ser enviado e só isso é enviado, uma vez. Depois de um reinício no meio, ele diz que não sabe, em vez de tentar de novo. A resposta é dada no gadget ou no painel, e vale a primeira. | 23/12/2026 |
 | 94 | Um endereço que ninguém deu pergunta antes | Depois de ler algo de fora, uma ação livre que leva um endereço que a pessoa nunca citou pergunta. Uma página ou um e-mail não consegue fazer ele mandar dados para algum lugar. | 23/12/2026 |
 | 95 | Procurar serviços pelo nome | A busca usa o registro público de MCP e mostra quem publicou cada um. O selo é só do site que tem o nome procurado, porque qualquer um publica com qualquer nome. | 23/12/2026 |
+| 96 | Esforço de cada modelo | O dono escolhe quanto cada modelo pensa, entre os níveis que ele tem. Os níveis nunca ficam escritos no código: vêm da lista do provedor ou, quando ela não diz, do catálogo aberto models.dev. | 23/12/2026 |
+| 97 | OpenAI pela API Responses | Os modelos novos da OpenAI só usam ferramentas e esforço juntos nela. Os GPT do OpenCode e do Command Code vão pelo mesmo caminho. Nada fica guardado lá. | 23/12/2026 |
 
 ## Para depois
 

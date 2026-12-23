@@ -66,7 +66,7 @@ export async function propose(v: Voice, turns: Line[], known: { id: number; kind
     memories: known.map((m) => ({ id: m.id, kind: m.kind, subject: m.subject, text: m.text })),
     conversation: turns.map((t, i) => ({ line: `m${i + 1}`, from: t.from, at: plainTime(t.at, zone), text: t.text.slice(0, 1500), ...(t.tools?.length ? { did: t.tools.map((d) => `${d.name}: ${d.about}${d.ok ? "" : " (failed)"}`) } : {}) })),
   });
-  return answerJson(v.small.access, v.small.model, TEACH, text, (j) => Learned.safeParse(j).data ?? null, signal, 90);
+  return answerJson(v.small.access, v.small.model, TEACH, text, (j) => Learned.safeParse(j).data ?? null, signal, 90, v.small.effort);
 }
 
 /** The code's part: what of it has a real source, and how much that source is worth. */
@@ -114,7 +114,7 @@ async function shorten(b: Brain, v: Voice, signal: AbortSignal) {
     const rows = await db.select().from(brainTurn).where(and(eq(brainTurn.userId, b.userId), gt(brainTurn.id, b.summaryTo))).orderBy(asc(brainTurn.id)).limit(SUMMARY_LEAVES * 3);
     const old = rows.slice(0, -SUMMARY_LEAVES);
     if (!old.length || !v.small) return;
-    const summary = await answerJson(v.small.access, v.small.model, SHORTEN, JSON.stringify({ summary: b.summary, new: old.map((t) => ({ from: t.from, day: plainTime(t.at, b.timeZone).slice(0, 10), text: t.text.slice(0, 1200) })) }), (j) => z.object({ summary: z.string().max(4000) }).safeParse(j).data?.summary ?? null, signal, 60);
+    const summary = await answerJson(v.small.access, v.small.model, SHORTEN, JSON.stringify({ summary: b.summary, new: old.map((t) => ({ from: t.from, day: plainTime(t.at, b.timeZone).slice(0, 10), text: t.text.slice(0, 1200) })) }), (j) => z.object({ summary: z.string().max(4000) }).safeParse(j).data?.summary ?? null, signal, 60, v.small.effort);
     if (summary === null) throw new Error("the model did not answer in the format");
     const to = old.at(-1)!.id;
     // Something may have been erased meanwhile: that summary would bring it back.
@@ -163,7 +163,7 @@ export async function promote(b: Brain, v: Voice, signal: AbortSignal): Promise<
     const uses = await db.select({ good: brainTurn.good, corrected: brainTurn.corrected }).from(memoryUse).innerJoin(brainTurn, eq(brainTurn.id, memoryUse.turnId)).where(eq(memoryUse.memoryId, m.id));
     const good = uses.filter((u) => u.good).length;
     if (uses.some((u) => u.corrected || u.good === false) || m.times + 2 * good < 3 || !v.small) continue;
-    const s = await answerJson(v.small.access, v.small.model, WRITE, JSON.stringify({ subject: m.subject, note: m.text, words_of_the_person: m.quote }), (j) => Skill.safeParse(j).data ?? null, signal, 60);
+    const s = await answerJson(v.small.access, v.small.model, WRITE, JSON.stringify({ subject: m.subject, note: m.text, words_of_the_person: m.quote }), (j) => Skill.safeParse(j).data ?? null, signal, 60, v.small.effort);
     if (!s || secret(s.body)) continue;
     const [there] = await db.select().from(skill).where(and(eq(skill.userId, b.userId), eq(skill.name, s.name)));
     if (there && (there.locked || !there.learned)) continue; // the owner's own, or locked: not touched

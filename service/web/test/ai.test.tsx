@@ -36,7 +36,7 @@ beforeEach(() => {
   sent.length = 0;
   server.answer = (path) => {
     if (path === "/api/ai") return state;
-    if (path === "/api/ai/models/groq") return { models: [{ id: "fast-1", name: "Fast 1" }, { id: "big-2", name: "Big 2" }] };
+    if (path === "/api/ai/models/groq") return { models: [{ id: "fast-1", name: "Fast 1", efforts: [] }, { id: "big-2", name: "Big 2", efforts: ["low", "high", "max"] }] };
     if (path === "/api/ai/models/anthropic") return { models: [{ id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }] };
     if (path === "/api/ai/deciders/cloudflare") return { models: [{ id: "clef", name: "Clef" }] };
     if (path.startsWith("/api/ai/voices/")) return { voices: [{ id: "ana", name: "Ana" }] };
@@ -96,6 +96,25 @@ test("a model account goes to its own kind, and the model is picked from its lis
   await click(await screen.findByText("Big 2"));
   expect(sent[1]).toEqual({ path: "/api/ai", method: "PATCH", body: { think: { provider: "groq", model: "big-2" } } });
   await waitFor(() => expect(within(section("Modelo")).getByRole("combobox", { name: "Modelo" }).textContent).toBe("Big 2"));
+});
+
+test("each model offers its own levels, and another model drops one it does not have", async () => {
+  Object.assign(state.accounts.model.find((a) => a.id === "groq")!, { set: true });
+  state.think = { provider: "groq", model: "big-2" };
+  render(<App {...makeDashboard()} />);
+  const effort = await screen.findByRole("combobox", { name: "Esforço: Quem responde" });
+  await waitFor(() => expect((effort as HTMLButtonElement).disabled).toBe(false));
+  expect(effort.textContent).toContain("Automático");
+  await act(async () => void fireEvent.keyDown(effort, { key: "ArrowDown" }));
+  expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Automático", "Baixo", "Alto", "Máximo"]);
+  await act(async () => void fireEvent.keyDown(screen.getByRole("option", { name: "Alto" }), { key: "Enter" }));
+  expect(sent.at(-1)!.body).toEqual({ think: { provider: "groq", model: "big-2", effort: "high" } });
+  await screen.findByText(/demora mais a começar/);
+  await click(screen.getByRole("combobox", { name: "Modelo" }));
+  await click(await screen.findByText("Fast 1"));
+  expect(sent.at(-1)!.body).toEqual({ think: { provider: "groq", model: "fast-1" } });
+  await screen.findByText("Este modelo não tem níveis de esforço para escolher.");
+  expect((screen.getByRole("combobox", { name: "Esforço: Quem responde" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test("a refused key says why, stays in the dialog and never goes to another provider", async () => {

@@ -142,6 +142,7 @@ export async function judge(j: Judges, state: unknown, questions: Questions, sig
       },
       signal,
       Math.max(seconds, 8),
+      j.small.effort,
     );
   } catch (e) {
     if (!signal.aborted) console.warn(`brain: ${(e as Error).message}`);

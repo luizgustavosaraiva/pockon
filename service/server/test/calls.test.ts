@@ -10,8 +10,11 @@ type Row = { id: number; via: string; by: string; what: string; status: number; 
 let cookie: string;
 let key: string;
 
+// Each is written after its answer: a slow machine takes longer.
+const written = async (n: number) => {
+  for (let i = 0; i < 300 && (await db.$count(callLog)) < n; i++) await Bun.sleep(15);
+};
 const calls = async (query = "") => {
-  await Bun.sleep(60); // written after the answer
   const r = await call(`/api/calls${query}`, { cookie });
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return r.json() as Promise<{ calls: Row[]; more: boolean; today: { calls: number; failed: number } }>;
@@ -36,6 +39,7 @@ test("API, MCP and hook calls are recorded, with why they failed and without wha
   await call("/api/v1/ask/nao-existe-9", { token: key });
   await call("/api/v1/hooks/claude-code", { token: key, body: { hook_event_name: "Outro" } });
   await call("/api/v1/gadgets", { token: "pk_errada" }); // whose would it be?
+  await written(4);
   const r = await calls();
   const by = Object.fromEntries(r.calls.map((c) => [c.what, c]));
   expect(by["GET /gadgets"]).toMatchObject({ via: "api", by: "ERP", status: 200, why: null });
@@ -52,6 +56,7 @@ test("filters and pages", async () => {
   expect((await calls("?failed=1")).calls.length).toBe(2);
   expect((await calls("?via=hook")).calls.length).toBe(1);
   for (let i = 0; i < 52; i++) await call("/api/v1/gadgets", { token: key });
+  await written(56);
   const first = await calls();
   expect([first.calls.length, first.more]).toEqual([50, true]);
   const rest = await calls(`?before=${first.calls.at(-1)!.id}`);

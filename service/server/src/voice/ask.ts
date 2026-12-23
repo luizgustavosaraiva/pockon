@@ -1,12 +1,15 @@
 // What every provider shares: one way to ask with the owner's key, and to say why one refused. A refusal becomes a
 // VoiceError with a reason the gadget and the dashboard put in words (words.ts), never the provider's raw answer.
 
+import type { Effort } from "./efforts";
+
 // The last four are the brain's (docs/brain.md): `small` and `work` also think, for what is quick and what takes long.
 export const PARTS = ["hear", "think", "speak", "small", "work", "decide", "search"] as const;
 export type Part = (typeof PARTS)[number];
 
 export type Access = { provider: string; key: string | null; baseUrl: string | null; account?: string | null };
-export type Choice = { id: string; name: string };
+/** `efforts`: how hard it can be asked to think (efforts.ts). Empty: it has no levels. Missing: nobody says. */
+export type Choice = { id: string; name: string; efforts?: Effort[] };
 
 /** An address without the slash at its end. */
 export const trim = (url: string) => url.replace(/\/+$/, "");
@@ -19,6 +22,7 @@ export type Reason =
   | "paidVoice"
   | "model"
   | "busy"
+  | "effort" // the model does not have the chosen level
   | "blocked"
   | "silent" // no answer
   | "refused" // it chose not to answer this
@@ -66,6 +70,7 @@ export function reasonOf(provider: string, status: number, body: string): Reason
   if (status === 402) return "credit";
   if (status === 403) return "permission";
   if (status === 404) return "model";
+  if ((status === 400 || status === 422) && /reasoning.{0,3}effort|thinking.?level|output_config|\beffort\b/i.test(body)) return "effort";
   if (status === 429 || status === 503 || status === 529) return "busy";
   return "odd";
 }

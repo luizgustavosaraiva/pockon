@@ -8,7 +8,7 @@ export const fake = {
   heard: "Que horas são?",
   answer: "São nove e meia. Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto?",
   refuse: "" as "" | "credit" | "busy", // what the speaking part answers
-  think: "" as "" | "credit" | "refusal" | "midway", // how the answering part fails
+  think: "" as "" | "credit" | "refusal" | "midway" | "effort", // how the answering part fails
   calls: [] as { path: string; key: string | null; body: any; bytes?: number; talk?: string | null }[],
 };
 
@@ -21,8 +21,18 @@ const sse = (list: unknown[]) =>
 const gem = (parts: unknown[]) => ({ candidates: [{ content: { parts } }] });
 const pieces = (s: string) => s.match(/[\s\S]{1,7}/g) ?? [];
 
+// models.dev, as far as it is read.
+const effort = (...values: string[]) => ({ reasoning: true, reasoning_options: [{ type: "effort", values }] });
+const CATALOGUE = {
+  google: { models: { "gemini-3.5-flash-lite": effort("minimal", "low", "medium", "high") } },
+  deepseek: { models: { "deepseek-flash": { reasoning: true, reasoning_options: [{ type: "toggle" }, { type: "effort", values: ["low", "high", "max"] }] } } },
+  zai: { models: { "glm-5.3-flash": effort("low", "high", "max") } },
+  openai: { models: { "gpt-4.1": { reasoning: false }, "gpt-6-luna": effort("none", "low", "medium", "high", "xhigh", "max") } },
+  commandcode: { models: { "deepseek-flash": effort("low", "default", "max") } },
+};
+
 const LIST = [
-  { id: "glm-5.3-flash", name: "GLM 5.3 Flash", type: "chat" },
+  { id: "glm-5.3-flash", name: "GLM 5.3 Flash", type: "chat", capabilities: { reasoning: { supported: true, effort: ["low", "high", "max"] } } },
   { id: "deepseek-flash" },
   { id: "jev-1.14", type: "decision" },
   { id: "text-embedding-3-small" },
@@ -54,6 +64,7 @@ export const server = Bun.serve({
     const type = req.headers.get("content-type") ?? "";
     const form = type.startsWith("multipart/") ? await req.formData() : null;
     const body = form ? Object.fromEntries(form) : type.includes("json") ? await req.json() : null;
+    if (path === "/catalogue.json") return Response.json(CATALOGUE);
     fake.calls.push({ path, key, body, bytes: form ? (form.get("file") as File).size : undefined, talk: req.headers.get("commandcode-session-id") ?? req.headers.get("x-opencode-session"), agent: req.headers.get("user-agent") });
     // These show their models to anyone.
     if (/^\/(opencode|opencodego|commandcode\/v1|openrouter)\/models$/.test(path)) return Response.json({ data: LIST });
@@ -75,7 +86,10 @@ export const server = Bun.serve({
         { name: "models/gemini-embedding-2", displayName: "Embedding", supportedGenerationMethods: ["embedContent"] },
       ] });
     if (path === "/anthropic/v1/models")
-      return Response.json({ data: [{ type: "model", id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5", created_at: "2026-11-01T00:00:00Z" }], has_more: false, first_id: null, last_id: null });
+      return Response.json({ data: [{ type: "model", id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5", created_at: "2026-11-01T00:00:00Z", capabilities: {
+        effort: { supported: true, low: { supported: true }, medium: { supported: true }, high: { supported: true }, xhigh: { supported: false }, max: null },
+        thinking: { supported: true, types: { disabled: { supported: true } } },
+      } }], has_more: false, first_id: null, last_id: null });
     if (path === "/anthropic/v1/messages" || path === "/commandcode/v1/messages") {
       if (fake.think === "credit") return Response.json({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low" } }, { status: 400 });
       return claude(body.model);
@@ -91,6 +105,10 @@ export const server = Bun.serve({
     if (path === "/openai/audio/transcriptions" || path === "/eleven/v1/speech-to-text") return Response.json({ text: fake.heard });
     if (path.endsWith("/chat/completions") && !body.model) return Response.json({ error: { message: "`model` must be a non-empty string", code: null } }, { status: 400 });
     if (path === "/commandcode/v1/chat/completions" && !req.headers.get("commandcode-session-id")) return Response.json({ error: { code: "session_id_required" } }, { status: 400 });
+    if (/\/(chat\/completions|responses)$/.test(path) && fake.think === "effort") return Response.json({ error: { message: "Unsupported value: 'reasoning_effort' does not support 'max' with this model.", param: "reasoning_effort" } }, { status: 400 });
+    if (path.endsWith("/responses") && fake.think === "midway") return sse([{ type: "response.output_text.delta", delta: "Eu acho" }, { type: "response.failed", response: { error: { code: "rate_limit_exceeded", message: "slow down" } } }]);
+    if (path.endsWith("/responses") && fake.think === "refusal") return sse([{ type: "response.refusal.delta", delta: "No" }, { type: "response.completed", response: {} }]);
+    if (path.endsWith("/responses")) return sse([...pieces(fake.answer).map((delta) => ({ type: "response.output_text.delta", delta })), { type: "response.completed", response: {} }]);
     if (path.endsWith("/chat/completions") && fake.think === "midway") return sse([{ choices: [{ delta: { content: "Eu acho" } }] }, { error: { code: 429, message: "upstream" } }]);
     if (path.endsWith("/chat/completions")) return sse(pieces(fake.answer).map((content) => ({ choices: [{ delta: { content } }] })));
     if (path === "/openai/audio/speech" || path === "/eleven/v1/text-to-speech/ana/stream") return new Response(pcm);
