@@ -67,7 +67,9 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 ## Próximos passos, em ordem
 
-1. **O módulo de eventos do lado do agentes.chat**: a primeira versão está escrita e os testes dela passam, fora deste repositório.
+1. **O módulo de eventos do lado do agentes.chat**: escrito, com os testes dele passando, fora deste repositório e ainda
+   não enviado: conversa, aprovações, agentes propostos, execuções que param, 👍 e 👎. Equipes, configurações e threads ficam no app, e o
+   gadget avisa. Não testado com uma conta real.
 2. **O plugin do agentes.chat:** a interface do Charm, até fazer o que o Charm faz.
 3. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
 4. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
