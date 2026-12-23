@@ -98,6 +98,10 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 89 | What the brain asks of the gadget | Orders go with the gadget's status, not with the talk, and the gadget tells how it went before the model says that it is done. Each has a number and is done once. A gadget says what it can do; older firmware is not asked. | 2026-12-23 |
 | 90 | Works on the screen | A work shows only on the gadget that asked for it, with a button to stop it. Its result arrives on a card that the gadget can read aloud, whole: the card points to the work, so erasing one erases what the other reads. | 2026-12-23 |
 | 91 | A silent card | It neither sounds nor lights the screen, and waits to be seen. One that asks for a choice always sounds. | 2026-12-23 |
+| 92 | What a service may do alone | What the service itself says only reads is free; everything else asks for a yes on a card, also when it does not say. The person changes the rule of each action, and one that the service changed goes back to asking. | 2026-12-23 |
+| 93 | A yes is for one exact request | The card shows what will be sent and only that is sent, once. After a restart in the middle it says that it does not know, instead of trying again. The answer is given on the gadget or in the dashboard, and the first counts. | 2026-12-23 |
+| 94 | An address nobody gave asks first | After something from outside was read, a free action that takes an address the person never mentioned asks. A page or an e-mail cannot make it send data somewhere. | 2026-12-23 |
+| 95 | Finding services by name | The search uses the public MCP registry and shows who published each one. The seal is only for the site that has the name looked for, since anyone can publish with any name. | 2026-12-23 |
 
 ## Later
 

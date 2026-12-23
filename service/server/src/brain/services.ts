@@ -338,7 +338,7 @@ export const serviceBy = async (userId: string, id: string) => (await db.select(
 
 // The MCP project's own list, where who publishes proves that the name's domain is theirs. Only the tests change it.
 export const registry = { url: "https://registry.modelcontextprotocol.io/v0.1/servers" };
-export type Listed = { title: string; about: string; url: string; site: string; own: boolean; keyed: boolean };
+export type Listed = { title: string; about: string; url: string; site: string; own: boolean; named: boolean; keyed: boolean };
 
 export async function findServices(query: string, signal: AbortSignal): Promise<Listed[]> {
   const r = await fetch(`${registry.url}?${new URLSearchParams({ search: query, limit: "100", version: "latest" })}`, { redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) }).catch(() => null);
@@ -353,8 +353,10 @@ export async function findServices(query: string, signal: AbortSignal): Promise<
     // "com.notion/mcp" was published by who has notion.com. Anyone may write any title.
     const site = String(s.name).split("/")[0]!.split(".").reverse().join("."), host = new URL(url).hostname;
     const own = !site.endsWith("github.io") && (host === site || host.endsWith(`.${site}`));
-    return [{ title: text(s.title ?? s.name, 60), about: text(s.description, 200), url, site, own, keyed: (remote.headers ?? []).some((h: any) => h.isRequired || h.isSecret) }];
+    const last = String(s.name).split("/")[1] ?? "";
+    // `named`: the site itself has the name that was looked for, as notion.com for "notion".
+    return [{ title: text(s.title ?? (/^mcp$|^$/i.test(last) ? site : last), 60), about: text(s.description, 200), url, site, own, named: own && site.split(".").includes(word), keyed: (remote.headers ?? []).some((h: any) => h.isRequired || h.isSecret) }];
   });
-  const rank = (l: Listed) => (l.own && l.site.split(".")[0] === word ? 0 : l.own ? 1 : 2);
+  const rank = (l: Listed) => (l.named ? 0 : l.own ? 1 : 2);
   return list.sort((a, b) => rank(a) - rank(b)).slice(0, 12);
 }

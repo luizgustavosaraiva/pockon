@@ -134,7 +134,7 @@ test("memories: search without accents, filter, pin, correct and erase", async (
 });
 
 test("what only the person can answer comes first: a repeated wish, and two memories that disagree", async () => {
-  answers["/api/brain"] = { ...(ANSWERS["/api/brain"] as object), waiting: { offers: 1, disputed: 1, working: 0 } };
+  answers["/api/brain"] = { ...(ANSWERS["/api/brain"] as object), waiting: { offers: 1, disputed: 1, working: 0, asking: 0, lost: 0 } };
   answers["/api/brain/memories"] = {
     memories: [memory({ id: 1 }), memory({ id: 2, text: "Mora em Natal.", disputes: 1, by: "agent" }), memory({ id: 3, kind: "preference", text: "Quer respostas curtas.", offer: "open" })],
   };
@@ -211,4 +211,72 @@ test("settings: each is kept at once, and no quiet hours is one choice", async (
   await click(screen.getByRole("button", { name: "Salvar" }));
   expect(sent.map((s) => s.body)).toEqual([{ day: true }, { quietFrom: 0, quietTo: 0 }, { soundsPerDay: 0 }, { instructions: "Seja direto." }]);
   expect(new Set(sent.map((s) => `${s.method} ${s.path}`))).toEqual(new Set(["PATCH /api/brain"]));
+});
+
+const tool = (name: string, title: string, more: object = {}) => ({ name, title, about: "", reads: false, erases: false, rule: "ask", chosen: false, changed: false, ...more });
+const tasks = { id: "s1", title: "Tarefas", url: "https://mcp.tarefas.com/mcp", how: "login", on: true, lost: false, checkedAt: at, tools: [tool("list", "Ver as tarefas", { reads: true, rule: "free" }), tool("add", "Criar uma tarefa", { changed: true }), tool("erase", "Apagar tudo", { erases: true })] };
+
+test("a service: what each action may do alone is chosen, and it can be turned off and disconnected", async () => {
+  answers["/api/brain/services"] = { services: [tasks] };
+  await open("/cerebro/servicos?conectado=s1");
+  expect(await screen.findByText(/Tarefas está conectado/)).toBeTruthy(); // back from its page, the actions come open
+  expect(screen.getByText("1 sem pedir, 2 pedem o seu sim")).toBeTruthy();
+  expect(screen.getByText(/voltou a pedir o seu sim/)).toBeTruthy();
+  await pick(screen.getByRole("combobox", { name: "O que fazer com Apagar tudo" }), "Não usa");
+  await click(screen.getByRole("switch", { name: "Usar Tarefas" }));
+  await click(screen.getByRole("button", { name: "Entendi" }));
+  expect(screen.queryByText(/^Tarefas está conectado/)).toBeNull();
+  await click(screen.getByRole("button", { name: "Desconectar Tarefas" }));
+  await click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desconectar" }));
+  expect(sent).toEqual([
+    { path: "/api/brain/services/s1", method: "PATCH", body: { rules: { erase: "off" } } },
+    { path: "/api/brain/services/s1", method: "PATCH", body: { on: false } },
+    { path: "/api/brain/services/s1", method: "DELETE", body: null },
+  ]);
+});
+
+test("connecting a service: found by its name, or by its address, and asking for a key when it needs one", async () => {
+  answers["/api/brain/services/find"] = { found: [
+    { title: "Notion", about: "Notas", url: "https://mcp.notion.com/mcp", site: "notion.com", own: true, named: true, keyed: false },
+    { title: "Notion", about: "", url: "https://outro.dev/mcp", site: "alguem.github.io", own: false, named: false, keyed: false } ] };
+  await open("/cerebro/servicos");
+  await click(await screen.findByRole("button", { name: "Conectar serviço" }));
+  const dialog = await screen.findByRole("dialog"), form = () => act(async () => void fireEvent.submit(dialog.querySelector("form")!));
+  await type(within(dialog).getByLabelText("Nome ou endereço"), "notion");
+  await form();
+  expect(await within(dialog).findByText("Publicado por notion.com")).toBeTruthy();
+  expect(within(dialog).getByText("De outra pessoa: alguem.github.io, em outro.dev")).toBeTruthy();
+  reply = () => Response.json({ error: "mcp.notion.com não deixa o Pockon entrar sozinho.", code: "client" }, { status: 502 });
+  await click(within(dialog).getByRole("button", { name: /Publicado por notion.com/ }));
+  await type(await within(dialog).findByLabelText("Chave"), "abc");
+  expect(within(dialog).getByRole("alert").textContent).toContain("não deixa o Pockon entrar sozinho");
+  answers["/api/brain/services"] = { services: [tasks] };
+  reply = () => Response.json({ service: tasks });
+  await form();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(await screen.findByText(/Tarefas está conectado/)).toBeTruthy();
+  expect(sent.map((s) => s.body)).toEqual([{ url: "https://mcp.notion.com/mcp" }, { url: "https://mcp.notion.com/mcp", key: "abc", header: "", clientId: "", clientSecret: "" }]);
+});
+
+test("a service that lost its login says so, and the menu of tabs counts it", async () => {
+  answers["/api/brain"] = { ...(ANSWERS["/api/brain"] as object), waiting: { offers: 0, disputed: 0, working: 1, asking: 1, lost: 1 } };
+  answers["/api/brain/services"] = { services: [{ ...tasks, how: "key", lost: true }] };
+  await open("/cerebro/servicos");
+  expect(screen.getByRole("tab", { name: "Serviços 1" })).toBeTruthy();
+  await click(await screen.findByRole("button", { name: "Conectar de novo" }));
+  const dialog = await screen.findByRole("dialog");
+  await type(within(dialog).getByLabelText("Chave"), "nova");
+  reply = () => Response.json({ service: tasks });
+  await act(async () => void fireEvent.submit(dialog.querySelector("form")!));
+  expect(sent).toEqual([{ path: "/api/brain/services/s1/connect", method: "POST", body: { key: "nova" } }]);
+});
+
+test("what waits for a yes shows whole in the conversation, and is answered there", async () => {
+  const ask = { title: "Tarefas: Criar uma tarefa", text: "title: Comprar pão", options: ["Negar", "Aprovar"] };
+  answers["/api/brain/works"] = { works: [{ id: 9, title: "Criar uma tarefa", request: "", own: false, state: "working", doing: "Esperando o seu sim", tools: [], ask, result: null, why: null, createdAt: at, endedAt: null, gadget: "Mesa" }] };
+  await open("/cerebro");
+  const card = await screen.findByRole("region", { name: "Tarefas: Criar uma tarefa" });
+  expect(within(card).getByText("title: Comprar pão")).toBeTruthy();
+  await click(within(card).getByRole("button", { name: "Aprovar" }));
+  expect(sent).toEqual([{ path: "/api/brain/works/9/answer", method: "POST", body: { choice: 1 } }]);
 });

@@ -2,8 +2,8 @@
 
 [English](brain.md) · **Português**
 
-O agente do próprio Pockon: quem responde no Assistente. Decisões 81 a 91. **As etapas 1 a 3 estão feitas, no serviço,
-no painel e no gadget**, e testadas com substitutos: nenhuma chave de verdade foi usada ainda. A etapa 4 é a próxima.
+O agente do próprio Pockon: quem responde no Assistente. Decisões 81 a 95. **As quatro etapas estão feitas, no serviço,
+no painel e no gadget**, e testadas com substitutos: nenhuma chave de verdade foi usada ainda.
 
 ## As regras
 
@@ -28,7 +28,7 @@ no painel e no gadget**, e testadas com substitutos: nenhuma chave de verdade fo
 | Trabalhos demorados | Ele avisa na hora e trabalha sem ninguém esperando; o resultado chega num cartão | 2, feita |
 | A internet, para ler | Uma busca, com a conta de busca do dono, e páginas públicas | 2, feita |
 | O gadget | Timer, volume, brilho, abrir um app; o trabalho na tela, com um botão para parar; avisos sem som | 3, feita |
-| Ferramentas de fora | O dono conecta servidores MCP, e tudo o que muda algo fora pede um sim num cartão | 4 |
+| Ferramentas de fora | O dono conecta servidores MCP, e tudo o que muda algo fora pede um sim num cartão | 4, feito |
 
 ## Configurar
 
@@ -113,11 +113,45 @@ O gadget diz o que sabe fazer, então nada é pedido a um firmware antigo que n�
 Só páginas públicas, por http ou https: um endereço de dentro de casa, ou vizinho do servidor, é recusado, também depois de um
 redirecionamento e pelo endereço que o nome realmente tem. O que é lido vai marcado para o modelo como palavras de outra pessoa.
 
+## Serviços
+
+E-mail, agenda, tarefas, notas: qualquer serviço que tenha um servidor MCP na internet. Em **Cérebro › Serviços**, o dono digita um nome
+ou cola um endereço. Se o serviço tem login, a página dele abre e a pessoa permite lá; se não tem, ele pede uma chave.
+
+**Quem recebe as palavras.** O nome é procurado no [registro público de MCP](https://registry.modelcontextprotocol.io), onde qualquer um
+publica com qualquer nome. Por isso a lista mostra quem publicou cada um, e o selo só vai para o site que tem o nome procurado.
+
+**O que ele pode fazer sozinho.** Cada ação tem uma de três regras, que se muda no painel a qualquer hora:
+
+| Regra | O que acontece | Começa aqui |
+|---|---|---|
+| Sem pedir | ele faz direto | o que o próprio serviço diz que só lê |
+| Pede o seu sim | um cartão mostra exatamente o que vai ser enviado, e nada vai sem um sim | todo o resto, também quando o serviço não diz |
+| Não usa | o modelo nem sabe que ela existe | |
+
+- **O sim vale para aquele pedido, como está escrito.** O que foi aprovado é o que vai, e nunca é enviado duas vezes, nem quando o serviço
+  reinicia no meio: aí ele diz que pode ter sido feito ou não. Sem resposta em 4 minutos, é um não.
+- **O gadget fica livre enquanto espera.** O cartão está no gadget e no painel, e vale a primeira resposta. O que não cabe na tela pequena
+  avisa, e está inteiro no painel.
+- **Quando o serviço muda uma ação** que estava livre, ela volta a pedir.
+- **Um endereço que ninguém deu.** Depois de ler algo de fora, uma ação livre que levaria um endereço que a pessoa nunca citou pergunta
+  antes: uma página ou um e-mail pode estar tentando mandar os dados dela para algum lugar.
+- **O que um serviço responde** vai marcado para o modelo como palavras de outra pessoa, igual a uma página.
+- **Muitas ações:** com mais de 20, o modelo procura as que precisa, e a resposta não fica mais lenta.
+- **Chaves e logins** ficam cifrados, e só vão para o serviço a que pertencem. Desconectar apaga.
+
+**Limites.** Até 200 ações por serviço. O transporte antigo do MCP (HTTP+SSE, antes de março de 2025) e servidores que rodam como programa
+num computador não funcionam. Um serviço em casa só funciona se o serviço do Pockon o alcança, no endereço exato digitado. O login
+precisa que o endereço público do painel (`PUBLIC_URL`) seja https, menos em `localhost`.
+
+**Testado de verdade, sem conta:** DeepWiki e Microsoft Learn conectaram e listaram as ações; Notion e Linear levaram à página de login deles.
+O DeepWiki não diz que as ações dele só leem, então elas começam pedindo. **Não testado:** um login até o fim, e uma ação de verdade.
+
 ## Saber se ele aprende
 
 - **O placar:** quantas respostas precisaram de correção, com e sem memórias, semana a semana. Ele lê o que já foi registrado e não pergunta
   a nenhum modelo, então não custa nada. A comparação só aparece com 10 respostas de cada tipo.
-- **Os casos**, para quem muda o cérebro: 66, em português e inglês, contra modelos de verdade com a sua própria chave.
+- **Os casos**, para quem muda o cérebro: 73, em português e inglês, contra modelos de verdade com a sua própria chave.
 
   ```sh
   cd service/server

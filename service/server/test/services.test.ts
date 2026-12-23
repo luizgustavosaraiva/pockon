@@ -130,7 +130,7 @@ describe("connecting", () => {
     const real = registry.url;
     registry.url = `http://127.0.0.1:${list.port}`;
     const { found } = await json(api("/services/find?q=notion"));
-    expect(found.map((f: any) => [f.url, f.site, f.own])).toEqual([["https://mcp.notion.com/mcp", "notion.com", true], ["https://elsewhere.dev/mcp", "someone.github.io", false]]);
+    expect(found.map((f: any) => [f.title, f.url, f.site, f.own, f.named])).toEqual([["notion.com", "https://mcp.notion.com/mcp", "notion.com", true, true], ["Notion", "https://elsewhere.dev/mcp", "someone.github.io", false, false]]);
     await list.stop(true);
     expect((await api("/services/find?q=notion")).status).toBe(502);
     registry.url = real;
@@ -162,12 +162,23 @@ describe("using", () => {
     expect(models().at(-1)!.body.messages.at(-1).content).toContain("Added: Comprar pão");
   });
 
+  test("a request that does not fit on the card says so, and is whole on the dashboard", async () => {
+    await add("open");
+    const title = "palavra ".repeat(80).trim();
+    step({ use: [{ name: "tarefas__add_task", input: { title } }] }, "Aprove na tela.");
+    await said("Cria");
+    const c = await card();
+    expect(c.body.length).toBeLessThanOrEqual(280);
+    expect(c.body).toEndWith("… (inteiro no painel)");
+    expect((await json(api("/works"))).works[0].ask.text).toBe(`title: ${title}`);
+  });
+
   test("a no is a no, silence is a no, and the dashboard may answer too", async () => {
     await add("open");
     const askFor = async () => (step({ use: [{ name: "tarefas__erase_all", input: {} }] }, "Aprove na tela."), await said("Apaga tudo"), card());
     await tap((await askFor()).id, 0);
     expect(await ended()).toMatchObject({ state: "cancelled", why: "Você não aprovou, e não foi feito." });
-    expect((await db.select().from(brainTurn)).at(-1)!.text).toContain("Você não aprovou");
+    await until(async () => (await db.select().from(brainTurn)).some((t) => t.text.startsWith("Você não aprovou"))); // written after the state
     await db.delete(work), await db.delete(message);
 
     await askFor();
@@ -183,6 +194,7 @@ describe("using", () => {
     step("Apaguei tudo.");
     expect(await ended()).toMatchObject({ state: "done" });
     expect(tasks.calls).toEqual(["erase_all"]);
+    await until(async () => (await db.select().from(message)).some((m) => m.kind !== "ask")); // its card comes last: not into the next test
   });
 
   test("stopping the work takes the card off the gadget", async () => {
@@ -192,7 +204,7 @@ describe("using", () => {
     await card();
     const [w] = await db.select().from(work);
     await api(`/works/${w!.id}/cancel`, "POST");
-    await until(async () => (await db.select().from(message)).every((m) => m.state === "closed"));
+    await until(async () => (await db.select().from(message)).filter((m) => m.kind === "ask").every((m) => m.state === "closed"));
     expect(tasks.calls).toEqual([]);
   });
 

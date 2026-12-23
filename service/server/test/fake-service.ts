@@ -61,6 +61,7 @@ export const server = Bun.serve({
         issuer: `${at}/${known[2]}`, authorization_endpoint: `${at}/login/page`, token_endpoint: `${at}/login/token`, revocation_endpoint: `${at}/login/revoke`,
         ...(known[2] === "login" ? { registration_endpoint: `${at}/login/register` } : {}), response_types_supported: ["code"], code_challenge_methods_supported: ["S256"],
       });
+    if (url.pathname === "/login/page") return Response.redirect(new URL(url.searchParams.get("redirect_uri")!).origin + allow(req.url)); // in a browser, the person permits at once
     if (url.pathname === "/login/register") {
       const b = (await req.json()) as any, client_id = randomUUID();
       tasks.clients.set(client_id, b);

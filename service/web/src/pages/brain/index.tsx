@@ -8,6 +8,7 @@ import * as q from "@/lib/queries";
 import { AgendaTab } from "./agenda";
 import { MemoryTab } from "./memory";
 import { ScoreTab } from "./score";
+import { ServicesTab } from "./services";
 import { SettingsTab } from "./settings";
 import { SkillsTab } from "./skills";
 import { TalkTab } from "./talk";
@@ -16,6 +17,7 @@ const TABS = [
   { id: "conversa", name: "Conversa", Tab: TalkTab },
   { id: "memoria", name: "Memória", Tab: MemoryTab },
   { id: "habilidades", name: "Habilidades", Tab: SkillsTab },
+  { id: "servicos", name: "Serviços", Tab: ServicesTab },
   { id: "agenda", name: "Agenda", Tab: AgendaTab },
   { id: "placar", name: "Placar", Tab: ScoreTab },
   { id: "ajustes", name: "Ajustes", Tab: SettingsTab },
@@ -30,7 +32,7 @@ export function BrainPage() {
   // On a phone the tabs are wider than the screen: the open one comes into sight.
   const open = useRef<HTMLButtonElement>(null);
   useEffect(() => open.current?.scrollIntoView({ block: "nearest", inline: "center" }), [now]);
-  const waiting: Record<string, number> = { memoria: (b?.waiting.offers ?? 0) + (b?.waiting.disputed ?? 0), agenda: b?.waiting.working ?? 0 };
+  const waiting: Record<string, number> = { memoria: (b?.waiting.offers ?? 0) + (b?.waiting.disputed ?? 0), agenda: b?.waiting.working ?? 0, conversa: b?.waiting.asking ?? 0, servicos: b?.waiting.lost ?? 0 };
   return (
     <Page title="CÉREBRO" text="Um só Pockon em todos os seus gadgets: a mesma conversa e a mesma memória. Aqui você vê, corrige e apaga tudo o que ele sabe.">
       {ai && !ai.think && (

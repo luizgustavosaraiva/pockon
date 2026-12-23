@@ -58,6 +58,8 @@ export async function card(b: Brain, deviceId: string | null, title: string, tex
 
 /** Asks for the person's yes, or for a choice between two, and waits. Only the option tapped counts. */
 export async function askPerson(b: Brain, deviceId: string | null, title: string, text: string, options: string[], signal: AbortSignal, sent?: (id: string) => Promise<void>): Promise<AskResult> {
+  const whole = (await languageOf(deviceId, b.userId)) === "en" ? " (whole on the dashboard)" : " (inteiro no painel)";
+  if (forGadget(text).trim().length > 280) text = cut(text, 280 - whole.length) + whole;
   const a = await sendAsk(sender(b.userId, await to(b.userId, deviceId)), { title: cut(title, 60), text: cut(text, 280), from: "Pockon", options: options.map((o) => cut(o, 12)), timeoutSec: 240 }, 240, signal, sent);
   if (signal.aborted) await cancelAsk(b.userId, a.id); // the work was stopped: the card leaves the gadget
   return a;

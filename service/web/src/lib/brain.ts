@@ -17,7 +17,7 @@ export type Brain = {
   day: boolean;
   dayHour: number;
   summary: string;
-  waiting: { offers: number; disputed: number; working: number };
+  waiting: { offers: number; disputed: number; working: number; asking: number; lost: number };
 };
 export type Kind = "rule" | "preference" | "fact" | "decision" | "lesson" | "how_to";
 export type Memory = {
@@ -55,7 +55,20 @@ export type Skill = {
 };
 export type Repeat = "never" | "daily" | "weekdays" | "weekly" | "monthly";
 export type Reminder = { id: number; text: string; act: boolean; own: boolean; repeat: Repeat; nextAt: string; gadget: string | null };
-export type ToolUse = { name: string; about: string; ok: boolean };
+export type ToolUse = { name: string; about: string; ok: boolean; waits?: boolean };
+export type Rule = "free" | "ask" | "off";
+export type Service = {
+  id: string;
+  title: string;
+  url: string;
+  how: "open" | "key" | "login";
+  on: boolean;
+  lost: boolean;
+  checkedAt: string;
+  tools: { name: string; title: string; about: string; reads: boolean; erases: boolean; rule: Rule; chosen: boolean; changed: boolean }[];
+};
+/** One of the public list. `own`: published by whoever has the site it is on. `named`: and the site has the name looked for. */
+export type Listed = { title: string; about: string; url: string; site: string; own: boolean; named: boolean; keyed: boolean };
 export type Work = {
   id: number;
   title: string;
@@ -64,6 +77,7 @@ export type Work = {
   state: "waiting" | "working" | "done" | "failed" | "cancelled";
   doing: string;
   tools: ToolUse[];
+  ask: { title: string; text: string; options: string[] } | null; // what it waits for the person to answer
   result: string | null;
   why: string | null;
   createdAt: string;
@@ -101,7 +115,9 @@ export type Score = {
 
 export const KIND: Record<Kind, string> = { rule: "Regra", preference: "Preferência", fact: "Fato", decision: "Decisão", lesson: "Lição", how_to: "Como fazer" };
 export const REPEAT: Record<Repeat, string> = { never: "Uma vez", daily: "Todo dia", weekdays: "De segunda a sexta", weekly: "Toda semana", monthly: "Todo mês" };
+export const RULE: Record<Rule, string> = { free: "Sem pedir", ask: "Pede o seu sim", off: "Não usa" };
 const TOOL: Record<string, string> = {
+  find_tools: "Procurou nos serviços",
   remember: "Guardou",
   forget: "Esqueceu",
   search_memory: "Procurou na memória",
@@ -122,7 +138,8 @@ const ON_GADGET: Record<string, string> = {
   brightness: "brilho", stopwatch: "cronômetro", look: "ver", start: "iniciar", pause: "pausar", resume: "continuar", stop: "parar",
 };
 const aboutOf = (t: ToolUse) => (/^gadget_/.test(t.name) ? t.about.replace(/[a-z]+/g, (w) => ON_GADGET[w] ?? w) : t.about);
-export const toolWords = (t: ToolUse) => `${TOOL[t.name] ?? t.name}: ${aboutOf(t)}`;
+// A service's tool has two underscores in its name, and says by itself whose it is.
+export const toolWords = (t: ToolUse) => `${t.name.includes("__") ? "" : `${TOOL[t.name] ?? t.name}: `}${aboutOf(t)}${t.waits ? " (pediu o seu sim)" : ""}`;
 export const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 export const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

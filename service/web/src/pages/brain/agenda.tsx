@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { type Brain, REPEAT, type Repeat, send, toolWords, useChange, when, type Work } from "@/lib/brain";
 import * as q from "@/lib/queries";
-import { Tag } from "./parts";
+import { Asking, Tag } from "./parts";
 
 export function AgendaTab() {
   const { data: b } = useQuery(q.brain);
@@ -102,7 +102,8 @@ function WorkRow({ w, onStop, onErase }: { w: Work; onStop: () => void; onErase:
           </Button>
         )}
       </div>
-      {on && w.doing && <p className="animate-pulse text-sm break-words text-silver">{w.doing}</p>}
+      {on && <Asking w={w} />}
+      {on && w.doing && !w.ask && <p className="animate-pulse text-sm break-words text-silver">{w.doing}</p>}
       {w.why && <p className="text-sm text-orange">{w.why}</p>}
       {w.result && (
         <details className="text-sm">
