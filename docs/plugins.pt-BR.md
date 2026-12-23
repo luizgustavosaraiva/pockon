@@ -114,6 +114,6 @@ em todas as placas.
 
 ## O que ainda não tem
 
-- O caminho das mensagens de uma plataforma, pelo serviço: o `ask` e o `messages:receive` ainda não têm ninguém do outro
-  lado.
+- Um mapa das mensagens de uma plataforma para as do plugin: hoje a plataforma manda no formato do plugin
+  ([Conectar uma plataforma](connecting-a-platform.pt-BR.md)).
 - Responder no lugar do Assistente, e trocar os sons, o acesso rápido ou a tela de bloqueio.

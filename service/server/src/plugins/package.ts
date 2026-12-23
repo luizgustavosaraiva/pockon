@@ -2,6 +2,16 @@
 // and its icon. Its code never runs here.
 import { createPublicKey, verify } from "node:crypto";
 import { crc32 } from "node:zlib";
+import { z } from "zod";
+
+// Where the plugin's platform is, from the manifest (schemas/manifest.schema.json); tools/plugin.py checks the same.
+const Connect = z.strictObject({
+  server: z.string().regex(/^https?:\/\/[^\s/?#@]+$/).max(200),
+  path: z.string().regex(/^\/[\w\-./]*$/).max(200),
+  scopes: z.array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/).max(64)).max(16).default([]),
+  own_server: z.boolean().default(false),
+});
+export type Connect = z.infer<typeof Connect>;
 
 const HEAD = 128, PART = 44, SIGN = 80, STEP = 4096;
 export const PACKAGE_MAX = 0x6e0000; // the gadget's whole area for plugins
@@ -18,6 +28,7 @@ export type Package = {
   names: Record<string, string>; // by language; "en" is always there
   icon: string; // 16 rows of 16 letters
   permissions: string[];
+  connect?: Connect;
   chip: number;
   api: [number, number];
   size: number;
@@ -53,7 +64,7 @@ export function readPackage(bytes: Uint8Array): Package {
   for (let at = STEP; at < f.length; at += STEP) if (f.toString("latin1", at, at + 4) === "PKON") throw new NotAPackage();
 
   const names: Record<string, string> = {}, permissions: string[] = [];
-  let icon = "";
+  let icon = "", connect: Connect | undefined;
   for (let i = 0; i < entries; i++) {
     const p = f.subarray(HEAD + i * PART, HEAD + (i + 1) * PART);
     const kind = p.readUInt32LE(0), name = text(p.subarray(4, 32)), at = p.readUInt32LE(32), len = p.readUInt32LE(36);
@@ -65,12 +76,20 @@ export function readPackage(bytes: Uint8Array): Package {
       if (k >= 0 && words[k + 1]) names[name] = words[k + 1]!;
     } else if (kind === 3 && len === 256) icon = body.toString("latin1").replace(/[^.#dsyorkg]/g, ".");
     else if (kind === 5) permissions.push(name);
+    else if (kind === 6) {
+      try {
+        connect = Connect.parse(JSON.parse(body.toString("utf8")));
+      } catch {
+        throw new NotAPackage();
+      }
+    }
   }
   const id = text(f.subarray(24, 48)), version = text(f.subarray(48, 64));
   if (!/^[a-z][a-z0-9-]{1,22}$/.test(id) || !/^\d+\.\d+\.\d+$/.test(version)) throw new NotAPackage();
   names.en ??= text(f.subarray(64, 96)) || id;
   return {
     id, version, names, icon, permissions,
+    ...(connect ? { connect } : {}),
     author: text(f.subarray(96, 124)),
     chip: f.readUInt16LE(20),
     api: [f.readUInt16LE(16), f.readUInt16LE(18)],

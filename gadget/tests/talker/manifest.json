@@ -1,0 +1,7 @@
+{
+  "id": "talker",
+  "version": "0.0.1",
+  "author": "Pockon",
+  "permissions": ["messages:send", "messages:receive", "notices:show"],
+  "connect": { "server": "https://platform.example", "path": "/api/pockon", "scopes": ["pockon"], "own_server": true }
+}

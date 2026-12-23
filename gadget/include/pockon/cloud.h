@@ -32,4 +32,11 @@ void pk_cloud_attentive(bool on);
 // Notices and approvals (docs/api.md): the first open one, and what the person did with it (an option's index, or -1
 // for a notice seen). The service is told at once.
 bool pk_cloud_message(pk_msg_t *out);
+
+// What a plugin's platform sent through the service (docs/connecting-a-platform.md). It stays as it is until
+// pk_cloud_event_done(), for the task that draws the screens; then the service sends the next one.
+#define PK_EVENT_MAX 4096
+typedef struct { const char *plugin, *data; size_t len; } pk_platform_event_t;  // `data` ends in a zero that `len` does not count
+bool pk_cloud_event(pk_platform_event_t *out);
+void pk_cloud_event_done(void);
 void pk_cloud_message_done(const char *id, int choice);

@@ -99,6 +99,7 @@ jobs:
           . "$IDF_PATH/export.sh" > /dev/null
           python tools/plugin.py build plugins/dice
           python tools/plugin.py build gadget/tests/trouble
+          python tools/plugin.py build gadget/tests/talker
 
       - name: Pack the client plugin
         run: |
@@ -242,7 +243,13 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
         run: |
           sim/build.sh
-          for board in $(jq -r .id boards/*/*/board.json); do bun sim/test.ts --board "$board"; done
+          for board in $(jq -r .id boards/*/*/board.json); do
+            bun sim/test.ts --board "$board" --part gadget > gadget.log 2>&1 & one=$!
+            bun sim/test.ts --board "$board" --part plugins > plugins.log 2>&1 & two=$!
+            failed=0; wait $one || failed=1; wait $two || failed=1
+            cat gadget.log plugins.log
+            [ $failed = 0 ]
+          done
 
       - name: Build the container
         run: docker build -t pockon-service .

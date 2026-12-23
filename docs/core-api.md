@@ -68,8 +68,8 @@ person's language and ready to show.
 - It uses the voice's connection and task, so it takes no internal RAM of its own; a person who talks goes first.
 - The plugin never sees the gadget's token.
 
-It takes `messages:send`. **The service does not answer it yet:** the channel is the next step
-([Where we are](status.md)), and until then `ask` ends with a message that says so.
+It takes `messages:send`. The other half is the plugin's platform, which the person connects in the dashboard, and which
+may also send first: [Connecting a platform](connecting-a-platform.md).
 
 ## Rules for plugin code
 

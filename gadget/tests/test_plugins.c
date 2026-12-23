@@ -312,6 +312,13 @@ static void closed(void) {
   CHECK(pk_plugins_open(1));
   in_event = heard;
   CHECK(pk_plugins_message(1, "oi", 2) && info(1).loaded);
+  // The same from the service: given once and let go, also when nobody here may have it.
+  t_event = (pk_platform_event_t){"mail", "oi", 2}, in_event = heard;
+  pk_plugins_tick();
+  CHECK(!t_event.plugin && !in_event);
+  memset(got, 0, sizeof got);
+  for (int i = 0; i < 2; i++) t_event = (pk_platform_event_t){i ? "gone" : "back", "oi", 2}, pk_plugins_tick(), CHECK(!t_event.plugin);
+  CHECK(!got[PK_EV_MESSAGE]);
   // In the place of Home: only one that may, and it is remembered.
   pk_plugins_home_set(1);
   CHECK(pk_plugins_home() == -1);

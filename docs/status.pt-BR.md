@@ -11,7 +11,12 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 - **No `main` desde 22/12/2026:** a voz e os plugins carregados pelo firmware (#1, com o #2), a base de plugins (#4), o painel
   com menu (#5) e a loja com plugins por link (#6). O #3 foi fechado: punha o agentes.chat dentro do serviço.
 - **A loja está no ar:** o GitHub compilou, assinou e publicou o Dado e o Nível no primeiro merge, e a produção lê os dois.
-- **Trabalho atual:** o que o dono encontrar na 0.3.3, depois as mensagens entre uma plataforma e o plugin dela.
+- **Trabalho atual:** o firmware 0.3.4 com o que segue, depois o módulo de eventos do lado do agentes.chat.
+- **Uma plataforma e o plugin dela conversam nos dois sentidos** ([Conectar uma plataforma](connecting-a-platform.pt-BR.md),
+  decisão 80): a pessoa conecta no painel, o plugin pede, e a plataforma manda eventos que acordam o plugin. Na placa quadrada
+  de verdade, com um serviço em casa e um substituto da plataforma, um evento chegou ao plugin e voltou em 106 a 183 ms, e o
+  maior chegou inteiro. Em repouso o gadget guarda 78,9 KB livres, como na 0.3.3. Não testado: uma plataforma de verdade, a
+  placa redonda (só no simulador), e por https da produção.
 - **O cérebro do Assistente é escolha do dono:** o **IA** do painel guarda contas de modelo (13 provedores) separadas das
   contas de voz, cada uma com a sua chave ([Voz](voice.pt-BR.md#ligar), decisão 79). Testado com substitutos e num
   navegador real; nenhuma chave de verdade de nenhum provedor foi usada. Os textos do gadget que dizem **IA** vão no próximo
@@ -39,7 +44,7 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 | A loja: compilada e assinada pelo GitHub no merge, lida por todo painel, com **Atualizar** | feito e testado contra um substituto do GitHub; o workflow rodou e publicou os dois primeiros |
 | Um plugin pelo link do GitHub de quem fez, com as atualizações | feito e testado contra um substituto do GitHub |
 | Um plugin que ninguém revisou: um aviso simples, sem vermelho | feito, desenhado no design system; ainda não está nas placas |
-| Mensagens entre uma plataforma e o plugin dela | o evento e as permissões existem; falta a metade do serviço |
+| Mensagens entre uma plataforma e o plugin dela | feito com um substituto da plataforma, na placa quadrada; um mapa para traduzir vem quando uma plataforma precisar |
 | Responder ao segurar para falar; trocar sons, acesso rápido, bloqueio | planejado, quando um plugin precisar |
 
 Memória interna na placa quadrada, com isso: 81,7 KB livres em repouso (o piso é 76,4). Enquanto um plugin de 3 MB baixa, ela
@@ -47,7 +52,7 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 ## Próximos passos, em ordem
 
-1. **O resto da base de plugins** (acima).
+1. **O firmware 0.3.4**, com as mensagens e os textos que dizem **IA**.
 2. **O módulo de eventos do lado do agentes.chat**, testado primeiro no servidor de testes do dono.
 3. **O plugin do agentes.chat:** a interface do Charm, até fazer o que o Charm faz.
 4. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.

@@ -41,12 +41,14 @@ guessed. **Remove from account** frees the gadget: it keeps working and shows a 
 | Call | Body | Answer |
 |---|---|---|
 | `POST /api/device/register` | `{"board", "version", "model"?, "language"?}` | `201 {"id", "token", "statusEvery"}` |
-| `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "statusEvery"}` |
+| `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?, "event"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "event"?, "statusEvery"}` |
+| `POST /api/device/plugin/<id>` with the same token | what the plugin sends, up to 1024 bytes | its platform's answer, or why not in words: see [Connecting a platform](connecting-a-platform.md) |
 | `POST /api/device/talk` with the same token | the person's voice | the answer, written and spoken: see [Voice](voice.md#how-it-works) |
 
 `wait` (up to 25 seconds) holds the answer until there is news. `ringing` is the find request the gadget rings for,
 so a waiting request answers only when that changes. `found: {"id", "how"}` tells that someone stopped it on the
-gadget (`how`: `touch`, `button` or `timeout`). `find: {"id", "by"}` asks it to ring.
+gadget (`how`: `touch`, `button` or `timeout`). `find: {"id", "by"}` asks it to ring. `event` is the last event of a platform
+that a plugin took, or `""`; the answer brings the next one, `{"id", "plugin", "data"}`. A firmware that does not send it gets none.
 
 The gadget sends its status every `statusEvery` seconds (60), every 5 seconds while the Painel screen is open, and
 asks for a code (`wantCode`) only on that screen. A `401` means the service no longer knows it: it registers again.

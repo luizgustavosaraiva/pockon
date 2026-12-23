@@ -11,7 +11,12 @@ Read this first when coming back to the project, and update it in the same commi
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
-- **Current work:** what the owner finds in 0.3.3, then messages between a platform and its plugin.
+- **Current work:** firmware 0.3.4 with what follows, then the event module on agentes.chat's side.
+- **A platform and its plugin talk both ways** ([Connecting a platform](connecting-a-platform.md), decision 80): the person
+  connects it in the dashboard, the plugin asks, and the platform sends events that wake the plugin. On the real square
+  board, with a service at home and a stand-in for the platform, an event reached the plugin and came back in 106 to 183 ms, and
+  the biggest arrived whole. At rest the gadget keeps 78.9 KB free, as in 0.3.3. Not tried: a real platform, the round board
+  (only in the simulator), and https from production.
 - **The Assistant's brain is the owner's choice:** the dashboard's **IA** (AI) keeps model accounts (13 providers) apart
   from voice accounts, each with its own key ([Voice](voice.md#turning-it-on), decision 79). Tested against stand-ins and in
   a real browser; no real key of any provider was used. The gadget's texts that say **IA** go in the next firmware: 0.3.3
@@ -39,7 +44,7 @@ Read this first when coming back to the project, and update it in the same commi
 | The store: built and signed by GitHub on merge, read by every dashboard, with **Update** | built and tested against a stand-in for GitHub; the key is in the repository's secrets; the workflow ran and published the first two |
 | A plugin by its author's GitHub link, with its updates | built and tested against a stand-in for GitHub |
 | A plugin nobody reviewed: a plain notice, no red | built, drawn in the design system; not on the boards yet |
-| Messages between a platform and its plugin | the event and the permissions exist; the service's half is next |
+| Messages between a platform and its plugin | done with a stand-in for the platform, on the square board; a map to translate comes when a platform needs it |
 | Answering when the person holds to talk; replacing sounds, quick access, lock | planned, when a plugin needs them |
 
 Internal memory on the square board, with this: 81.7 KB free at rest (the floor is 76.4). While a 3 MB plugin downloads it goes
@@ -47,7 +52,7 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
-1. **The rest of the plugin base** (above).
+1. **Firmware 0.3.4**, with the messages and the texts that say **IA**.
 2. **The event module on agentes.chat's side**, tried first on the owner's test server.
 3. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
 4. **General functions the Charm had:** reminders, hands-free call, recording with minutes.

@@ -116,5 +116,6 @@ and removes it, on every board.
 
 ## Not there yet
 
-- The way for a platform's messages, through the service: `ask` and `messages:receive` have nobody on the other side yet.
+- A map from a platform's messages to the plugin's own: today the platform sends in the plugin's format
+  ([Connecting a platform](connecting-a-platform.md)).
 - Answering in the place of the Assistant, and changing the sounds, the quick access or the lock screen.

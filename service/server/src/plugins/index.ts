@@ -1,19 +1,20 @@
 // Plugins from the dashboard to the gadgets (docs/plugins.md). The person picks one that comes with the service or sends
 // a file, sees what it asks for, and accepts. The gadget hears of it in its next status answer, downloads the package from
 // here, checks its SHA-256 and says how it went. What a plugin does is never known here: a package is only read.
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { readdirSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import type { Session } from "../auth";
 import { db } from "../db";
-import { device, type GadgetPlugins, pluginJob, pluginPackage } from "../db/schema";
+import { device, type GadgetPlugins, platformEvent, pluginJob, pluginPackage } from "../db/schema";
 import { env } from "../env";
 import { gadgetOf } from "../gadget";
 import { BadLink, fromLink, readLink } from "./link";
 import { NotAPackage, type Package, PACKAGE_MAX, readPackage } from "./package";
 import { permission } from "./permissions";
 import { newer } from "../releases";
+import { connect, connected, connectionsOf, disconnect } from "./platform";
 import { store, storeFile } from "./store";
 
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
@@ -146,9 +147,18 @@ export async function nextJob(d: typeof device.$inferSelect) {
   return { id, do: "install", plugin: pluginId, name, size: about.size, sha256: about.sha256, allowed: about.signed };
 }
 
+// Somebody is answering the gadget's question about a plugin that just came: its waits are short, so the dashboard and the
+// plugin's platform know of the answer in a moment.
+export async function answering(d: typeof device.$inferSelect) {
+  if (!d.plugins?.list.some((p) => p.state === "asks")) return false;
+  const since = new Date(Date.now() - 5 * 60 * 1000);
+  return (await db.$count(pluginJob, and(eq(pluginJob.deviceId, d.id), eq(pluginJob.what, "install"), gt(pluginJob.at, since)))) > 0;
+}
+
 // The gadget left the account: what was asked for it is not its next owner's.
 export async function forgetGadgetInPlugins(id: string) {
   await db.delete(pluginJob).where(eq(pluginJob.deviceId, id));
+  await db.delete(platformEvent).where(eq(platformEvent.deviceId, id));
 }
 
 // ---------------------------------------------------------------- the dashboard's side
@@ -187,7 +197,9 @@ async function state(c: Context<Vars>) {
         size: about.size,
         signed: about.signed,
         permissions: about.permissions.map(permission),
+        connect: about.connect ? { host: new URL(about.connect.server).host, own: about.connect.own_server } : null,
       })),
+    connections: await connectionsOf(me),
     gadgets: gadgets.map((d) => ({
       id: d.id,
       name: d.name ?? `Pockon ${d.id.slice(0, 4).toUpperCase()}`,
@@ -253,6 +265,20 @@ pluginsApi.post("/link", async (c) => {
       return c.json(words("O arquivo dessa release não é um plugin do Pockon, ou veio com defeito.", "NOT_A_PACKAGE"), 400);
     throw e;
   }
+});
+
+// The plugin's platform (platform.ts).
+pluginsApi.get("/connected", connected);
+
+pluginsApi.post("/:id/connect", async (c) => {
+  const p = (await packagesOf(c.get("user")!.id)).find((p) => p.id === c.req.param("id"));
+  if (!p) return c.json(words("Esse plugin não está mais no painel."), 404);
+  return connect(c, p.about);
+});
+
+pluginsApi.delete("/connections/:plugin", async (c) => {
+  await disconnect(c.get("user")!.id, c.req.param("plugin"));
+  return c.json(await state(c));
 });
 
 // Newer versions of the plugins that came by a link. They only show as an update: the person installs it.

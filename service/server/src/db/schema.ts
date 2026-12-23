@@ -1,5 +1,5 @@
 // The database. The first four tables are the login's (better-auth's layout); Pockon's own tables follow.
-import { bigint, boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { Package } from "../plugins/package";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -224,6 +224,47 @@ export const pluginPackage = pgTable(
     createdAt: created(),
   },
   (t) => [uniqueIndex("plugin_package_one").on(t.userId, t.pluginId, t.chip)],
+);
+
+// A plugin joined to its platform by the person (plugins/platform.ts). The id is the address its events come to.
+export const platformLink = pgTable(
+  "platform_link",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    pluginId: text("plugin_id").notNull(),
+    name: text("name").notNull(),
+    server: text("server").notNull(), // the origin, "https://agentes.chat"
+    path: text("path").notNull(), // where it takes the messages, as the package accepted said
+    clientId: text("client_id").notNull(),
+    tokens: text("tokens").notNull(), // encrypted, like the next one (seal.ts)
+    secret: text("secret").notNull(), // what the platform signs its events with
+    lost: boolean("lost").notNull().default(false), // the platform no longer takes the token: the person connects again
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("platform_link_one").on(t.userId, t.pluginId)],
+);
+
+// What a platform sent and the gadget did not take yet.
+export const platformEvent = pgTable(
+  "platform_event",
+  {
+    id: text("id").primaryKey(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    linkId: text("link_id")
+      .notNull()
+      .references(() => platformLink.id, { onDelete: "cascade" }),
+    deviceId: text("device_id")
+      .notNull()
+      .references(() => device.id, { onDelete: "cascade" }),
+    messageId: text("message_id").notNull(), // the platform's, so one sent twice arrives once
+    key: text("key"),
+    data: text("data").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex("platform_event_one").on(t.linkId, t.deviceId, t.messageId), index("platform_event_next").on(t.deviceId, t.seq)],
 );
 
 // Installing or removing a plugin on a gadget: open until the gadget says how it went, then how it went.
