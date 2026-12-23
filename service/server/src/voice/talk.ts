@@ -7,10 +7,10 @@
 //         s its voice starts on sentence n: one byte, from 0
 //         f it failed: why   v the answer has no voice: why   e the end (without it the answer was cut off)
 import type { Context } from "hono";
+import { converse } from "../brain/think";
 import { gadgetOf } from "../gadget";
 import { forGadget } from "../messages";
 import { decode, level, opusOut, packetReader, wav, HEARD_RATE } from "./audio";
-import { think, type Turn } from "./models";
 import { hear, speak } from "./providers";
 import { voiceOf } from "./settings";
 import { say, whyWords } from "./words";
@@ -18,29 +18,8 @@ import { say, whyWords } from "./words";
 const SPEECH_MAX_S = 62; // the gadget stops at 60
 const BYTES_MAX = 400_000;
 const ANSWER_MAX = 1200; // characters: about a minute and a half of voice
-// What was said lately on each gadget, so "and tomorrow?" makes sense. Only in this process's memory.
-const REMEMBER_MS = 10 * 60 * 1000;
-const TURNS = 12;
-const lately = new Map<string, { talk: string; turns: Turn[]; at: number }>();
 // One talk at a time on each gadget: a new one ends the one before.
 const talking = new Map<string, AbortController>();
-
-function before(id: string, now: number): { talk: string; turns: Turn[] } {
-  for (const [k, v] of lately) if (now - v.at > REMEMBER_MS) lately.delete(k);
-  return lately.get(id) ?? { talk: crypto.randomUUID(), turns: [] };
-}
-
-function instructions(language: string, now: Date) {
-  const en = language === "en";
-  const when = now.toLocaleString(en ? "en-US" : "pt-BR", { dateStyle: "full", timeStyle: "short", timeZone: process.env.TZ || "America/Sao_Paulo" });
-  return [
-    "You are the voice assistant of Pockon, a small gadget with a tiny screen and a speaker. The person spoke to you and will hear your answer.",
-    `Answer in ${en ? "English" : "Brazilian Portuguese"}, in one to three short sentences, as people talk. Plain text only: no markdown, lists, emoji or links.`,
-    "The words come from speech recognition and may have small mistakes: go by the meaning.",
-    "You only talk: you cannot open apps, set timers, search the internet or do anything on the gadget. Asked for that, say so in a few words.",
-    `Now it is ${when}.`,
-  ].join("\n");
-}
 
 /** Whole sentences out of an answer still being written: the first as soon as it ends, so the voice starts early. */
 export function sentences() {
@@ -107,8 +86,6 @@ export async function talk(c: Context): Promise<Response> {
     if (!heard) return failed(say(lang, "nothing"));
     await send("h", forGadget(heard).slice(0, 300));
 
-    const { talk, turns: earlier } = before(d!.id, Date.now());
-    const turns: Turn[] = [...earlier, { from: "person", text: heard }];
     // The answer is written and spoken side by side: the voice works on the first sentence while the next is written.
     const waiting: string[] = [];
     let said = 0;
@@ -149,7 +126,7 @@ export async function talk(c: Context): Promise<Response> {
       }
     };
     try {
-      for await (const piece of think(v.think.access, v.think.model, instructions(lang, new Date()), turns, talk, stop.signal)) {
+      for await (const piece of converse({ userId: d!.ownerId, deviceId: d!.id, language: lang, text: heard, via: "talk" }, v, stop.signal)) {
         await give(cut(piece));
         if (text.length > ANSWER_MAX) break;
       }
@@ -160,7 +137,6 @@ export async function talk(c: Context): Promise<Response> {
     }
     if (!text) return failed(say(lang, "empty"));
     if (voiceWhy) await send("v", forGadget(voiceWhy));
-    lately.set(d!.id, { talk, turns: [...turns, { from: "assistant" as const, text }].slice(-TURNS), at: Date.now() });
     await send("e", "");
   }
 

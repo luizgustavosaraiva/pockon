@@ -1,14 +1,16 @@
 // Why a talk did not work, for people: what happened and how to fix it, in the gadget's language. Written to fit the
 // gadget's screen: two short sentences.
 import { type Part, type Reason, VoiceError } from "./ask";
+import { DECIDE } from "../brain/decide";
+import { SEARCH } from "../brain/web";
 import { MODELS } from "./models";
 import { NAMES } from "./providers";
 
 type Language = "pt-BR" | "en";
 
 const DOES: Record<Language, Record<Part, string>> = {
-  "pt-BR": { hear: "ouvir", think: "responder", speak: "falar" },
-  en: { hear: "hear", think: "answer", speak: "speak" },
+  "pt-BR": { hear: "ouvir", think: "responder", speak: "falar", small: "responder", work: "responder", decide: "decidir", search: "buscar" },
+  en: { hear: "hear", think: "answer", speak: "speak", small: "answer", work: "answer", decide: "decide", search: "search" },
 };
 
 const WHY: Record<Language, Record<Reason, (who: string, does: string) => string>> = {
@@ -59,8 +61,9 @@ const OTHER = {
   },
 } as const;
 
-// The same provider has the same name in both kinds of account.
-const called = (id: string) => ({ ...Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, m.name])), ...NAMES })[id] ?? id;
+// The same provider has the same name in every kind of account.
+const CALLED: Record<string, string> = { ...Object.fromEntries([...Object.entries(SEARCH), ...Object.entries(DECIDE), ...Object.entries(MODELS)].map(([id, m]) => [id, m.name])), ...NAMES };
+const called = (id: string) => CALLED[id] ?? id;
 
 const language = (l: string): Language => (l === "en" ? "en" : "pt-BR");
 export const say = (l: string, id: keyof (typeof OTHER)["en"]) => OTHER[language(l)][id];

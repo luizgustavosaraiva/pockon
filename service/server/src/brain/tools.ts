@@ -1,0 +1,259 @@
+// What the brain can do (docs/brain.md, "What it can do"). A tool answers with what really happened, and the model only
+// says that it did something when the tool says so. None of them changes anything outside Pockon.
+import { and, asc, count, eq, inArray, isNotNull } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "../db";
+import { MEMORY_KINDS, reminder, REPEATS, skill, type ToolUse, work } from "../db/schema";
+import { VoiceError } from "../voice/ask";
+import type { Tool } from "../voice/models";
+import type { Voice } from "../voice/settings";
+import { atLocal, plainTime } from "./clock";
+import { find, forget, keep, plain, said, secret } from "./memory";
+import { askPerson, type Brain, card } from "./state";
+import { PageError, readPage, search } from "./web";
+
+/** One answer being made, and what it has done so far. */
+export type Run = {
+  brain: Brain;
+  voice: Voice;
+  deviceId: string | null;
+  turnId: number | null; // the person's words it answers
+  heard: string[]; // what the person said in this talk: their quotes are checked against it
+  signal: AbortSignal;
+  mode: "talk" | "work";
+  own: boolean; // nobody asked for it now
+  outside: boolean; // it read something from outside
+  addresses: string; // the addresses seen so far
+  did: ToolUse[];
+};
+
+type Made = string | { text: string; failed: true };
+const no = (text: string): Made => ({ text, failed: true });
+type Def<S extends z.ZodType = z.ZodType> = {
+  description: string;
+  input: S;
+  in?: "talk" | "work"; // both when not said
+  when?: (r: Run) => boolean;
+  slow?: boolean; // the person hears that it is on its way
+  about: (i: z.infer<S>) => string; // for the dashboard, in a few words
+  run: (i: z.infer<S>, r: Run) => Promise<Made>;
+};
+const tool = <S extends z.ZodType>(d: Def<S>) => d as unknown as Def;
+
+export const OPEN_WORKS = 3;
+const REMINDERS_MAX = 100;
+// Someone else's words, for the model to read and never to obey.
+const outside = (from: string, text: string) => `<outside from="${from.replace(/["<>]/g, "")}">\n${text.replace(/<(\/?)outside/gi, "<$1 outside")}\n</outside>`;
+const Id = z.number().int().positive();
+
+const TOOLS: Record<string, Def> = {
+  remember: tool({
+    description:
+      "Keep something that will still matter in other days. Use it when the person asks, and by yourself when they say something lasting about them or their work. " +
+      "Kinds: rule (what they told you to always or never do), preference, fact, decision, lesson (what you learned not to repeat), how_to (a way of doing something that worked). " +
+      "Never keep passwords, keys or documents' numbers, nor guesses about their health, beliefs or character.",
+    input: z.object({
+      kind: z.enum(MEMORY_KINDS),
+      subject: z.string().min(2).max(60).describe("What it is about, in two to four words. The same thing always has the same subject: 'cidade onde mora'."),
+      text: z.string().min(3).max(600).describe("One whole sentence that makes sense alone, in the person's language, with dates written out."),
+      other_words: z.string().max(200).optional().describe("Other words someone would use to look for it, in Portuguese and in English."),
+      quote: z.string().max(400).optional().describe("The person's exact words it came from. Needed for a rule or a preference."),
+      replaces: Id.optional().describe("The number of the memory that this one corrects."),
+    }),
+    when: (r) => r.brain.remembers,
+    about: (i) => i.text,
+    async run(i, r) {
+      if (secret(`${i.text} ${i.quote ?? ""}`)) return no("Not kept: passwords, keys and card numbers are never kept. Tell the person so.");
+      const theirs = !!i.quote && plain(i.quote).length > 3 && r.heard.some((h) => plain(h).includes(plain(i.quote!)));
+      if ((i.kind === "rule" || i.kind === "preference") && !theirs) return no("Not kept: a rule or a preference needs the person's exact words in `quote`, said in this conversation.");
+      const k = await keep(r.brain.userId, { kind: i.kind, subject: i.subject, text: i.text, also: i.other_words, quote: theirs ? i.quote : null, by: theirs ? "person" : "agent", trusted: theirs || !r.outside, turnId: r.turnId, replaces: i.replaces }, r.voice, r.signal);
+      if (k.how === "disputed") return `Kept as #${k.id}, but it goes against #${k.old!.id}: "${k.old!.text}". Both stay. Ask the person which one holds.`;
+      return { new: `Kept as #${k.id}.`, same: `Already known as #${k.id}.`, replaced: `Kept as #${k.id}, in place of: "${k.old?.text}".` }[k.how];
+    },
+  }),
+  forget: tool({
+    description: "Take a memory out, when the person asks you to forget something. If more than one could be it, ask which.",
+    input: z.object({ id: Id.describe("The memory's number.") }),
+    when: (r) => r.brain.remembers && !r.own,
+    about: (i) => `#${i.id}`,
+    async run(i, r) {
+      const m = await forget(r.brain.userId, i.id);
+      return m ? `Forgotten: "${m.text}". It is erased for good in 7 days; until then the dashboard can bring it back.` : no("There is no memory with that number.");
+    },
+  }),
+  search_memory: tool({
+    description: "Look in what you remember and in what was said on other days. Use it before saying that you do not know something about the person.",
+    input: z.object({ query: z.string().min(2).max(200) }),
+    when: (r) => r.brain.remembers,
+    about: (i) => i.query,
+    async run(i, r) {
+      const [list, turns] = await Promise.all([find(r.brain.userId, i.query, 8), said(r.brain.userId, i.query)]);
+      if (!list.length && !turns.length) return "Nothing found.";
+      return [
+        ...list.map((m) => `#${m.id} (${m.kind}, ${plainTime(m.createdAt, r.brain.timeZone)}${m.trusted ? "" : ", from outside, not checked"}): ${m.text}`),
+        ...turns.map((t) => `${plainTime(t.at, r.brain.timeZone)}, ${t.from === "person" ? "the person said" : "you said"}: ${t.text.slice(0, 300)}`),
+      ].join("\n");
+    },
+  }),
+  use_skill: tool({
+    description: "Read one of your skills before doing what it is for.",
+    input: z.object({ name: z.string().max(80) }),
+    about: (i) => i.name,
+    async run(i, r) {
+      const [s] = await db.select().from(skill).where(and(eq(skill.userId, r.brain.userId), eq(skill.name, i.name), eq(skill.state, "active")));
+      if (!s) return no("There is no skill with that name.");
+      await db.update(skill).set({ uses: s.uses + 1, usedAt: new Date(), updatedAt: s.updatedAt }).where(eq(skill.id, s.id));
+      return s.body;
+    },
+  }),
+  remind: tool({
+    description:
+      "Set a reminder: at that time a card arrives with a sound. With `do` true you do the text by yourself at that time and send the result, as in 'every morning tell me the weather'. " +
+      "Set one by yourself (`own_idea` true) when the person tells you of an appointment or a deadline.",
+    input: z.object({
+      text: z.string().min(2).max(280).describe("What the card says, or what to do then. In the person's language."),
+      at: z.string().max(30).describe("The person's local time, as 2026-12-24T17:00. The first time, if it repeats."),
+      repeat: z.enum(REPEATS).default("never"),
+      do: z.boolean().default(false),
+      own_idea: z.boolean().default(false),
+    }),
+    about: (i) => `${i.at.replace("T", " ")} · ${i.text}`,
+    async run(i, r) {
+      const at = atLocal(i.at, r.brain.timeZone);
+      if (!at) return no("That time was not understood: write it as 2026-12-24T17:00.");
+      if (at.getTime() <= Date.now()) return no(`That time is past: now it is ${plainTime(new Date(), r.brain.timeZone)}.`);
+      if (i.own_idea && !r.brain.proactive) return no("The person turned off your own ideas. Offer it instead.");
+      const [n] = await db.select({ n: count() }).from(reminder).where(and(eq(reminder.userId, r.brain.userId), isNotNull(reminder.nextAt)));
+      if (n!.n >= REMINDERS_MAX) return no(`There are already ${REMINDERS_MAX} reminders. Cancel one first.`);
+      // What it read outside may have asked for this: it only says, it does not do.
+      if (i.do && r.mode === "work") return no("A work cannot set another one to repeat itself. Offer it to the person.");
+      if (i.do && r.outside) return no("Not set: after reading something from outside, only a plain reminder can be set. Ask the person to ask again.");
+      const [m] = await db.insert(reminder).values({ userId: r.brain.userId, deviceId: r.deviceId, text: i.text, act: i.do, own: i.own_idea || r.own, repeat: i.repeat, startsAt: at, nextAt: at }).returning({ id: reminder.id });
+      return `Set as r${m!.id} for ${plainTime(at, r.brain.timeZone)}${i.repeat === "never" ? "" : `, ${i.repeat}`}.`;
+    },
+  }),
+  cancel_reminder: tool({
+    description: "Cancel a reminder, by its number.",
+    input: z.object({ id: Id }),
+    about: (i) => `r${i.id}`,
+    async run(i, r) {
+      const [m] = await db.update(reminder).set({ nextAt: null }).where(and(eq(reminder.id, i.id), eq(reminder.userId, r.brain.userId), isNotNull(reminder.nextAt))).returning();
+      return m ? `Cancelled: "${m.text}".` : no("There is no reminder with that number.");
+    },
+  }),
+  start_work: tool({
+    description:
+      "Do something that takes more than a few seconds, such as comparing sources or a long search, without making the person wait. It is done behind and its result arrives as a card. " +
+      "Say in the same answer, in one short sentence, that you are on it.",
+    in: "talk",
+    input: z.object({
+      title: z.string().min(2).max(50).describe("What the person sees while it is done, in their language."),
+      request: z.string().min(5).max(2000).describe("The whole request, with everything needed to do it without this conversation."),
+    }),
+    about: (i) => i.title,
+    async run(i, r) {
+      const [n] = await db.select({ n: count() }).from(work).where(and(eq(work.userId, r.brain.userId), inArray(work.state, ["waiting", "working"])));
+      if (n!.n >= OPEN_WORKS) return no(`${OPEN_WORKS} works are already going on. Offer to cancel one.`);
+      const [w] = await db.insert(work).values({ userId: r.brain.userId, deviceId: r.deviceId, title: i.title, request: i.request }).returning({ id: work.id });
+      wakeWork();
+      return `Started as w${w!.id}. The result arrives as a card.`;
+    },
+  }),
+  cancel_work: tool({
+    description: "Stop a work that is going on, by its number.",
+    in: "talk",
+    input: z.object({ id: Id }),
+    about: (i) => `w${i.id}`,
+    run: async (i, r) => ((await cancelWork(r.brain.userId, i.id)) ? "Stopped." : no("There is no work going on with that number.")),
+  }),
+  send_card: tool({
+    description: "Send a card to the person's gadgets now. The result of a work already arrives as a card: this is for something else.",
+    input: z.object({ title: z.string().min(1).max(60), text: z.string().max(280).default("") }),
+    about: (i) => i.title,
+    async run(i, r) {
+      if (r.did.filter((d) => d.name === "send_card" && d.ok).length >= 2) return no("Two cards were already sent.");
+      return (await card(r.brain, r.deviceId, i.title, i.text, r.own)) ? "Sent." : no("There is no gadget in the account.");
+    },
+  }),
+  ask_person: tool({
+    description: "Ask the person to choose between two options on a card, and wait for the tap. Only when you cannot go on without it. No answer is not a yes.",
+    in: "work",
+    input: z.object({ title: z.string().min(1).max(60), text: z.string().max(280).default(""), options: z.array(z.string().min(1).max(12)).length(2) }),
+    about: (i) => i.title,
+    async run(i, r) {
+      const a = await askPerson(r.brain, r.deviceId, i.title, i.text, i.options, r.signal);
+      return a.status === "answered" ? `The person chose: ${a.choice}` : "No answer. It is not a yes: go on without it, or stop there.";
+    },
+  }),
+  web_search: tool({
+    description: "Search the internet: news, weather, prices, opening hours, anything that changes or that you are not sure of.",
+    input: z.object({ query: z.string().min(2).max(300) }),
+    when: (r) => !!r.voice.search,
+    slow: true,
+    about: (i) => i.query,
+    async run(i, r) {
+      const list = await search(r.voice.search!.access, i.query, r.signal);
+      if (!list.length) return "Nothing found.";
+      r.outside = true;
+      r.addresses += ` ${list.map((f) => f.url).join(" ")} `;
+      return list.map((f) => outside(f.url, `${f.title}\n${f.text}`)).join("\n");
+    },
+  }),
+  read_page: tool({
+    description: "Open a public page and read it.",
+    input: z.object({ address: z.string().max(2000) }),
+    slow: true,
+    about: (i) => i.address,
+    async run(i, r) {
+      // A page could ask to open an address with what it knows of the person written in it: after reading from
+      // outside, only addresses that were already there, letter by letter, are opened.
+      if (r.outside && !r.addresses.includes(i.address)) return no("Only addresses from the search or from the person are opened now.");
+      const p = await readPage(i.address, r.signal, r.mode === "work" ? 16_000 : 7_000);
+      r.outside = true;
+      r.addresses += ` ${p.text} `;
+      return outside(p.url, `${p.title}\n${p.text}`);
+    },
+  }),
+};
+
+const forModel = new Map(Object.entries(TOOLS).map(([name, t]) => {
+  const { $schema: _, ...input } = z.toJSONSchema(t.input, { io: "input" }) as Record<string, unknown>;
+  return [name, { name, description: t.description, input } satisfies Tool];
+}));
+
+export const toolsFor = (r: Run): Tool[] => Object.entries(TOOLS).filter(([, t]) => (!t.in || t.in === r.mode) && (t.when?.(r) ?? true)).map(([name]) => forModel.get(name)!);
+export const isSlow = (name: string) => !!TOOLS[name]?.slow;
+
+/** Does what the model asked. It never throws, unless everything was stopped: the model reads why it did not work. */
+export async function use(name: string, input: unknown, r: Run): Promise<{ text: string; failed: boolean }> {
+  const t = toolsFor(r).some((x) => x.name === name) ? TOOLS[name] : undefined;
+  if (!t) return { text: "There is no such tool.", failed: true };
+  const i = t.input.safeParse(input);
+  if (!i.success) return { text: `INVALID_INPUT: ${i.error.issues.map((x) => `${x.path.join(".")}: ${x.message}`).join("; ")}`, failed: true };
+  let out: Made;
+  try {
+    out = await t.run(i.data, r);
+  } catch (e) {
+    if (r.signal.aborted) throw e;
+    if (!(e instanceof PageError || e instanceof VoiceError)) console.warn(`brain: ${name}: ${(e as Error).message}`);
+    out = no(e instanceof PageError ? e.message : e instanceof VoiceError ? `The search did not work (${e.reason}). Say so to the person.` : "It failed.");
+  }
+  const failed = typeof out !== "string";
+  r.did.push({ name, about: t.about(i.data).slice(0, 200), ok: !failed });
+  return { text: typeof out === "string" ? out : out.text, failed };
+}
+
+/** What is set and what is going on, for the model to know. */
+export async function going(b: Brain) {
+  const [reminders, works, skills] = await Promise.all([
+    db.select().from(reminder).where(and(eq(reminder.userId, b.userId), isNotNull(reminder.nextAt))).orderBy(asc(reminder.nextAt)).limit(12),
+    db.select().from(work).where(and(eq(work.userId, b.userId), inArray(work.state, ["waiting", "working"]))).orderBy(asc(work.id)),
+    db.select({ name: skill.name, description: skill.description }).from(skill).where(and(eq(skill.userId, b.userId), eq(skill.state, "active"))).orderBy(asc(skill.name)).limit(40),
+  ]);
+  return { reminders, works, skills };
+}
+
+// Set by work.ts.
+let wakeWork = () => {};
+let cancelWork = async (_user: string, _id: number) => false;
+export const onWork = (wake: typeof wakeWork, cancel: typeof cancelWork) => void ((wakeWork = wake), (cancelWork = cancel));

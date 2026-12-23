@@ -41,7 +41,17 @@ export const MODELS = {
 export type ModelProvider = keyof typeof MODELS;
 export const MODEL_PROVIDERS = Object.keys(MODELS) as [ModelProvider, ...ModelProvider[]];
 
-export type Turn = { from: "person" | "assistant"; text: string };
+// A tool the model may use, its input in JSON Schema, and a use of it. An input that is not JSON comes as undefined.
+export type Tool = { name: string; description: string; input: Record<string, unknown> };
+export type Call = { id: string; name: string; input: unknown };
+// `raw` is the model's own turn as its provider sent it: it goes back untouched, with the thinking that belongs to it.
+export type Turn =
+  | { from: "person" | "assistant"; text: string }
+  | { from: "calls"; text: string; calls: Call[]; raw: unknown }
+  | { from: "results"; results: { id: string; name: string; text: string; failed?: boolean }[] };
+/** What the model wants done before it goes on. */
+export type Wants = { calls: Call[]; raw: unknown } | undefined;
+export type Extra = { tools?: Tool[]; effort?: "low" | "medium"; seconds?: number };
 
 const of = (a: Access): Model => MODELS[a.provider as ModelProvider];
 const base = (a: Access) => trim(a.provider === "custom" ? (a.baseUrl ?? "") : of(a).base);
@@ -60,51 +70,89 @@ async function anthropic<T>(a: Access, url: string, headers: Record<string, stri
   }
 }
 
-async function* claude(a: Access, url: string, headers: Record<string, string>, model: string, system: string, turns: Turn[], signal: AbortSignal) {
+const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text || "{}");
+  } catch {
+    return undefined;
+  }
+};
+
+async function* claude(a: Access, url: string, headers: Record<string, string>, model: string, system: string, turns: Turn[], signal: AbortSignal, x: Extra): AsyncGenerator<string, Wants> {
+  const seconds = x.seconds ?? 60;
+  const messages = turns.map((t): Anthropic.MessageParam => {
+    if (t.from === "calls") return { role: "assistant", content: t.raw as Anthropic.ContentBlockParam[] };
+    if (t.from === "results")
+      return { role: "user", content: t.results.map((r) => ({ type: "tool_result" as const, tool_use_id: r.id, content: r.text, ...(r.failed ? { is_error: true } : {}) })) };
+    return { role: t.from === "person" ? "user" : "assistant", content: t.text };
+  });
   // The SDK's calls end before the pieces do, so each step goes through anthropic() for its errors.
-  const stream = await anthropic(a, url, headers, signal, 60, async (c) =>
+  const stream = await anthropic(a, url, headers, signal, seconds, async (c) =>
     c.messages.stream(
       {
         model,
         max_tokens: 8000,
         system,
-        messages: turns.map((t) => ({ role: t.from === "person" ? ("user" as const) : ("assistant" as const), content: t.text })),
+        messages,
+        ...(x.tools?.length ? { tools: x.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input as Anthropic.Tool.InputSchema })) } : {}),
         // Little thinking: the person is waiting. The small 4.5 models have no such choice.
-        ...(/(haiku|sonnet)-4-5/.test(model) ? {} : { output_config: { effort: "low" as const } }),
+        ...(/(haiku|sonnet)-4-5/.test(model) ? {} : { output_config: { effort: x.effort ?? ("low" as const) } }),
       },
       { signal },
     ),
   );
   const pieces = stream[Symbol.asyncIterator]();
+  let ended = false;
+  const typed = new Map<number, string>(); // each tool's input, as it was written
   try {
     for (;;) {
-      const { done, value: e } = await anthropic(a, url, headers, signal, 60, () => pieces.next());
-      if (done) return;
+      const { done, value: e } = await anthropic(a, url, headers, signal, seconds, () => pieces.next());
+      if (done) break;
       if (e.type === "content_block_delta" && e.delta.type === "text_delta") yield e.delta.text;
+      if (e.type === "content_block_delta" && e.delta.type === "input_json_delta") typed.set(e.index, (typed.get(e.index) ?? "") + e.delta.partial_json);
       if (e.type === "message_delta" && e.delta.stop_reason === "refusal") throw new VoiceError("think", a.provider, "refused");
     }
+    ended = true;
+    const whole = await anthropic(a, url, headers, signal, seconds, () => stream.finalMessage());
+    // Cut off in the middle of a call: what it asked for may not be whole.
+    if (whole.stop_reason !== "tool_use") return;
+    const calls = whole.content.flatMap((b, i) => (b.type === "tool_use" ? [{ id: b.id, name: b.name, input: typed.has(i) ? parsed(typed.get(i)!) : b.input }] : []));
+    return calls.length ? { calls, raw: whole.content } : undefined;
   } finally {
-    stream.abort(); // enough was said: nothing more is written, nor paid for
+    if (!ended) stream.abort(); // enough was said: nothing more is written, nor paid for
   }
 }
 
 const withHeaders = (init: RequestInit, more: Record<string, string>): RequestInit => ({ ...init, headers: { ...(init.headers as Record<string, string>), ...more } });
 
-/** The answer, in pieces as it is written. `talk` names the conversation: the same in all its turns. */
-export async function* think(a: Access, model: string, system: string, turns: Turn[], talk: string, signal: AbortSignal): AsyncGenerator<string> {
-  const p = of(a);
+/** The answer, in pieces as it is written, and at its end what the model wants done. `talk` names the conversation: the
+ * same in all its turns. */
+export async function* think(a: Access, model: string, system: string, turns: Turn[], talk: string, signal: AbortSignal, x: Extra = {}): AsyncGenerator<string, Wants> {
+  const p = of(a), seconds = x.seconds ?? 60;
   const headers = p.headers?.(talk) ?? {};
-  if (p.format === "anthropic") return yield* claude(a, base(a), headers, model, system, turns, signal);
+  if (p.format === "anthropic") return yield* claude(a, base(a), headers, model, system, turns, signal, x);
   // Command Code answers for Claude only in Anthropic's format.
-  if (a.provider === "commandcode" && model.startsWith("claude-")) return yield* claude(a, base(a).replace(/\/v1$/, ""), headers, model, system, turns, signal);
+  if (a.provider === "commandcode" && model.startsWith("claude-")) return yield* claude(a, base(a).replace(/\/v1$/, ""), headers, model, system, turns, signal, x);
 
   if (p.format === "gemini") {
     const res = await ask(a, "think", `${base(a)}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, json({
       systemInstruction: { parts: [{ text: system }] },
-      contents: turns.map((t) => ({ role: t.from === "person" ? "user" : "model", parts: [{ text: t.text }] })),
-    }), signal, 60);
-    for await (const e of events(res)) for (const part of geminiParts(e)) if (part.text && !part.thought) yield part.text;
-    return;
+      contents: turns.map((t) => {
+        if (t.from === "calls") return { role: "model", parts: t.raw };
+        if (t.from === "results")
+          return { role: "user", parts: t.results.map((r) => ({ functionResponse: { ...(r.id ? { id: r.id } : {}), name: r.name, response: r.failed ? { error: r.text } : { output: r.text } } })) };
+        return { role: t.from === "person" ? "user" : "model", parts: [{ text: t.text }] };
+      }),
+      ...(x.tools?.length ? { tools: [{ functionDeclarations: x.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input })) }] } : {}),
+    }), signal, seconds);
+    const raw: any[] = []; // every part, with the signatures of its thinking
+    for await (const e of events(res))
+      for (const part of geminiParts(e)) {
+        raw.push(part);
+        if (part.text && !part.thought) yield part.text;
+      }
+    const calls = raw.filter((r) => r.functionCall).map((r) => ({ id: r.functionCall.id ?? "", name: r.functionCall.name, input: r.functionCall.args ?? {} }));
+    return calls.length ? { calls, raw } : undefined;
   }
 
   const res = await ask(a, "think", `${base(a)}/chat/completions`, withHeaders(json({
@@ -112,16 +160,53 @@ export async function* think(a: Access, model: string, system: string, turns: Tu
     stream: true,
     messages: [
       { role: "system", content: system },
-      ...turns.map((t) => ({ role: t.from === "person" ? "user" : "assistant", content: t.text })),
+      ...turns.flatMap((t): unknown[] => {
+        if (t.from === "calls") return [t.raw];
+        if (t.from === "results") return t.results.map((r) => ({ role: "tool", tool_call_id: r.id, content: r.text }));
+        return [{ role: t.from === "person" ? "user" : "assistant", content: t.text }];
+      }),
     ],
+    ...(x.tools?.length ? { tools: x.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input } })) } : {}),
     ...p.body,
-  }), headers), signal, 60);
+  }), headers), signal, seconds);
+  const asked: { id: string; name: string; args: string }[] = [];
+  let text = "", thought = "", why = "";
   for await (const e of events(res)) {
     // One that answers for others may only find out in the middle that the other failed.
     if (e?.error) throw new VoiceError("think", a.provider, reasonOf(a.provider, Number(e.error.code) || 0, JSON.stringify(e.error)), "stream");
-    const piece = e?.choices?.[0]?.delta?.content;
-    if (piece) yield piece;
+    const choice = e?.choices?.[0], d = choice?.delta;
+    why = choice?.finish_reason ?? why;
+    if (d?.reasoning_content) thought += d.reasoning_content; // some want it back with what they asked for
+    for (const c of d?.tool_calls ?? []) {
+      const at = (asked[c.index ?? 0] ??= { id: "", name: "", args: "" });
+      if (c.id) at.id = c.id;
+      if (c.function?.name) at.name = c.function.name;
+      at.args += c.function?.arguments ?? "";
+    }
+    if (d?.content) (text += d.content), yield d.content;
   }
+  const whole = asked.filter((c) => c?.name);
+  if (!whole.length || why === "length") return;
+  for (const c of whole) c.id ||= crypto.randomUUID();
+  return {
+    calls: whole.map((c) => ({ id: c.id, name: c.name, input: parsed(c.args) })),
+    raw: {
+      role: "assistant",
+      content: text || null,
+      ...(thought ? { reasoning_content: thought } : {}),
+      // Written again when it was not JSON: the provider would refuse its own words.
+      tool_calls: whole.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: parsed(c.args) === undefined ? "{}" : c.args || "{}" } })),
+    },
+  };
+}
+
+/** A whole answer at once, in JSON, for what the brain does by itself. Null when it is not what was asked for. */
+export async function answerJson<T>(a: Access, model: string, system: string, text: string, read: (j: unknown) => T | null, signal: AbortSignal, seconds = 30): Promise<T | null> {
+  let out = "";
+  for await (const piece of think(a, model, `${system}\nAnswer with one JSON object and nothing else.`, [{ from: "person", text }], crypto.randomUUID(), signal, { seconds })) out += piece;
+  const from = out.indexOf("{"), to = out.lastIndexOf("}");
+  const j = from >= 0 && to > from ? parsed(out.slice(from, to + 1)) : undefined;
+  return j === undefined ? null : read(j);
 }
 
 /** Refuses a key that does not work, before it is kept. */
