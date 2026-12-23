@@ -6,21 +6,20 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.3, for the square and the round board: the first with voice and plugins. Each gadget updates
+- **Released:** firmware 0.3.4, for the square and the round board, with voice, plugins and what a platform sends to them. Each gadget updates
   only when its owner says so.
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
-- **Current work:** firmware 0.3.4 with what follows, then the event module on agentes.chat's side.
+- **Current work:** the event module on agentes.chat's side.
 - **A platform and its plugin talk both ways** ([Connecting a platform](connecting-a-platform.md), decision 80): the person
   connects it in the dashboard, the plugin asks, and the platform sends events that wake the plugin. On the real square
   board, with a service at home and a stand-in for the platform, an event reached the plugin and came back in 106 to 183 ms, and
   the biggest arrived whole. At rest the gadget keeps 78.9 KB free, as in 0.3.3. Not tried: a real platform, the round board
   (only in the simulator), and https from production.
-- **The Assistant's brain is the owner's choice:** the dashboard's **IA** (AI) keeps model accounts (13 providers) apart
+- **The Assistant's brain is the owner's choice:** the dashboard's **IA** (AI) keeps model accounts (14 providers, OpenCode Go included) apart
   from voice accounts, each with its own key ([Voice](voice.md#turning-it-on), decision 79). Tested against stand-ins and in
-  a real browser; no real key of any provider was used. The gadget's texts that say **IA** go in the next firmware: 0.3.3
-  still says Voz.
+  a real browser; no real key of any provider was used. The gadget's texts say **IA** since 0.3.4.
 - **The dashboard changes screens at once:** each screen used to start empty and ask for its data again on every visit. The
   data now stays above the screens (decision 78). Checked in a real browser: ten clicks, one picture each, no new request.
 - **Fixed (#7, live):** the dashboard went all grey on a click in the menu. A test now goes through the whole menu, a
@@ -52,11 +51,10 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
-1. **Firmware 0.3.4**, with the messages and the texts that say **IA**.
-2. **The event module on agentes.chat's side**, tried first on the owner's test server.
-3. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
-4. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
-5. **The pull request to agentes.chat**, after the owner tries it on the gadget.
+1. **The event module on agentes.chat's side**, tried first on the owner's test server.
+2. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
+3. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
+4. **The pull request to agentes.chat**, after the owner tries it on the gadget.
 
 After that: development channel, signed images, AI limits, Bluetooth, Alarm, notices with a voice.
 
@@ -65,7 +63,7 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 - The plugin screens (21 to 21i), Memory (23) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
 - Adding a model account in **IA** and talking to it: the first try with a real key.
-- Updating the two gadgets to 0.3.3, and using the round one on the battery, to read its battery log.
+- Updating the two gadgets to 0.3.4, and using the round one on the battery, to read its battery log.
 
 ## Never tested yet
 

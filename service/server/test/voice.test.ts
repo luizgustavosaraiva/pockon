@@ -256,6 +256,19 @@ describe("the model accounts", () => {
     expect(two.key).toBe(KEY);
   });
 
+  test("OpenCode Go: its own address, who asks and the conversation's name, also when the key is checked", async () => {
+    await use("opencodego", "glm-5.3-flash");
+    await talk(await spoken());
+    await talk(await spoken());
+    const calls = asked("/opencodego/chat/completions");
+    expect(calls.map((c) => c.body.model)).toEqual(["glm-5.3-flash", "glm-5.3-flash"]);
+    expect(calls.every((c) => c.agent === "pockon/1.0" && /^[0-9a-f-]{36}$/.test(c.talk!))).toBe(true);
+    expect(calls[0]!.talk).toBe(calls[1]!.talk!);
+    const r = await api("/accounts/model/opencodego", "PUT", { key: "no-plan" });
+    expect([r.status, ((await r.json()) as any).error]).toEqual([400, expect.stringContaining("OpenCode Go")]);
+    expect(fake.calls.at(-1)).toMatchObject({ key: "no-plan", body: {}, agent: "pockon/1.0", talk: expect.any(String) }); // the check
+  });
+
   test("a failure in the middle of the answer is not taken for its end", async () => {
     await use("openrouter", "x");
     fake.think = "midway";

@@ -12,15 +12,16 @@ when both are from the same provider:
 
 | Account | What it does | Providers |
 |---|---|---|
-| **Modelo** (Model) | thinks the answer | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, a server of yours |
+| **Modelo** (Model) | thinks the answer | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, OpenCode Go, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, a server of yours |
 | **Voz** (Voice) | hears you and speaks the answer | Gemini, OpenAI, ElevenLabs, a server of yours |
 
 You can keep several accounts and pick which one answers, hears and speaks. The models come from the provider's own
 list, which can be searched; a name that is not there can be typed. Groq, Mistral, xAI, Kimi, Z.ai and a server of
 yours have no usual model: pick one after adding the key. Anthropic starts with Claude Haiku 5.5, for a quick answer.
 
-- **OpenCode** uses the balance of the OpenCode Console. Its free models answer only inside OpenCode, and its Go plan is
-  made for coding agents, so neither is offered.
+- **OpenCode** uses the balance of the OpenCode Console. Its free models answer only inside OpenCode.
+- **OpenCode Go** is the subscription, with an address and limits of its own: a Go key goes here, not in OpenCode. It is
+  [made for coding agents](https://opencode.ai/docs/go/), and OpenCode watches for unusual use. Pockon says its own name there.
 - **Command Code** needs a plan with access by API: its Go plan has none.
 - **A server of yours** is any with OpenAI's API: `/chat/completions` for the model, `/audio/transcriptions` and
   `/audio/speech` with `response_format: "pcm"` for the voice.

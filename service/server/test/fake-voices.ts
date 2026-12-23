@@ -54,9 +54,11 @@ export const server = Bun.serve({
     const type = req.headers.get("content-type") ?? "";
     const form = type.startsWith("multipart/") ? await req.formData() : null;
     const body = form ? Object.fromEntries(form) : type.includes("json") ? await req.json() : null;
-    fake.calls.push({ path, key, body, bytes: form ? (form.get("file") as File).size : undefined, talk: req.headers.get("commandcode-session-id") });
+    fake.calls.push({ path, key, body, bytes: form ? (form.get("file") as File).size : undefined, talk: req.headers.get("commandcode-session-id") ?? req.headers.get("x-opencode-session"), agent: req.headers.get("user-agent") });
     // These show their models to anyone.
-    if (/^\/(opencode|commandcode\/v1|openrouter)\/models$/.test(path)) return Response.json({ data: LIST });
+    if (/^\/(opencode|opencodego|commandcode\/v1|openrouter)\/models$/.test(path)) return Response.json({ data: LIST });
+    if (path === "/opencodego/chat/completions" && !req.headers.get("x-opencode-session")) return Response.json({ type: "error", error: { type: "MissingSessionID" } }, { status: 400 });
+    if (key === "no-plan" && path.startsWith("/opencodego")) return Response.json({ type: "error", error: { type: "EntitlementError", message: "OpenCode Go subscription required." } }, { status: 403 });
     if (key !== KEY) {
       if (path.startsWith("/eleven")) return Response.json({ detail: { status: "invalid_api_key" } }, { status: 401 });
       if (path.startsWith("/gemini")) return Response.json({ error: { details: [{ reason: "API_KEY_INVALID" }] } }, { status: 400 });

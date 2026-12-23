@@ -56,10 +56,14 @@ afterEach(() => {
 
 const click = (e: HTMLElement) => act(async () => void fireEvent.click(e));
 const section = (name: string) => screen.getByRole("region", { name });
+async function pickProvider(dialog: HTMLElement, name: string) {
+  await act(async () => void fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Provedor" }), { key: "ArrowDown" }));
+  await act(async () => void fireEvent.keyDown(await screen.findByRole("option", { name }), { key: "Enter" }));
+}
 async function addKey(button: string, provider: string, key: string) {
   await click(screen.getByRole("button", { name: button }));
   const dialog = await screen.findByRole("dialog");
-  await click(within(dialog).getByRole("button", { name: provider }));
+  await pickProvider(dialog, provider);
   const field = dialog.querySelector<HTMLInputElement>("#ai-key")!;
   await act(async () => void fireEvent.change(field, { target: { value: key } }));
   await act(async () => void fireEvent.submit(field.closest("form")!));
@@ -89,7 +93,7 @@ test("a refused key says why, stays in the dialog and never goes to another prov
   await screen.findByRole("heading", { level: 1, name: "IA" });
   const dialog = await addKey("Adicionar conta de modelo", "Groq", "wrong");
   expect((await within(dialog).findByRole("alert")).textContent).toContain("Groq recusou a chave");
-  await click(within(dialog).getByRole("button", { name: "Anthropic" }));
+  await pickProvider(dialog, "Anthropic");
   expect(dialog.querySelector<HTMLInputElement>("#ai-key")!.value).toBe("");
   expect(within(dialog).queryByRole("alert")).toBeNull();
 });

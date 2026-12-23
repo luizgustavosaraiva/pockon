@@ -10,6 +10,7 @@ type Model = {
   model?: string; // used until the owner picks another: fast and cheap, since the person is waiting to hear it
   format?: "anthropic" | "gemini"; // OpenAI's when not said
   body?: Record<string, unknown>; // sent along in OpenAI's format
+  headers?: (talk: string) => Record<string, string>; // `talk` names the conversation: the same in all its turns
   // Its list of models is open to anyone, so it does not prove the key: this address does.
   proof?: { path: string; init: () => RequestInit };
 };
@@ -24,7 +25,11 @@ export const MODELS = {
   // It thinks before answering unless told not to: too long to wait for in a talk.
   deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", where: "https://platform.deepseek.com/api_keys", model: "deepseek-flash", body: { thinking: { type: "disabled" } } },
   opencode: { name: "OpenCode", base: "https://opencode.ai/inference/openai/v1", where: "https://opencode.ai/console", model: "glm-5.3-flash", proof: empty },
-  commandcode: { name: "Command Code", base: "https://api.commandcode.ai/provider/v1", where: "https://commandcode.ai/studio", model: "deepseek/deepseek-v4.1-flash", proof: empty },
+  // The subscription, at an address of its own. It asks each program for its name and the conversation's, and every text
+  // model answers in OpenAI's format: https://opencode.ai/docs/go
+  opencodego: { name: "OpenCode Go", base: "https://opencode.ai/inference/go/openai/v1", where: "https://opencode.ai/console", model: "glm-5.3-flash", proof: empty, headers: (talk) => ({ "x-opencode-session": talk, "user-agent": "pockon/1.0" }) },
+  // It asks for the conversation's name.
+  commandcode: { name: "Command Code", base: "https://api.commandcode.ai/provider/v1", where: "https://commandcode.ai/studio", model: "deepseek/deepseek-v4.1-flash", proof: empty, headers: (talk) => ({ "CommandCode-Session-Id": talk }) },
   openrouter: { name: "OpenRouter", base: "https://openrouter.ai/api/v1", where: "https://openrouter.ai/settings/keys", model: "deepseek/deepseek-v4.1-flash-1214", proof: { path: "/key", init: () => ({}) } },
   groq: { name: "Groq", base: "https://api.groq.com/openai/v1", where: "https://console.groq.com/keys" },
   mistral: { name: "Mistral", base: "https://api.mistral.ai/v1", where: "https://console.mistral.ai/api-keys" },
@@ -83,12 +88,14 @@ async function* claude(a: Access, url: string, headers: Record<string, string>, 
   }
 }
 
+const withHeaders = (init: RequestInit, more: Record<string, string>): RequestInit => ({ ...init, headers: { ...(init.headers as Record<string, string>), ...more } });
+
 /** The answer, in pieces as it is written. `talk` names the conversation: the same in all its turns. */
 export async function* think(a: Access, model: string, system: string, turns: Turn[], talk: string, signal: AbortSignal): AsyncGenerator<string> {
   const p = of(a);
-  // Command Code asks for the conversation's name, and answers for Claude only in Anthropic's format.
-  const headers: Record<string, string> = a.provider === "commandcode" ? { "CommandCode-Session-Id": talk } : {};
+  const headers = p.headers?.(talk) ?? {};
   if (p.format === "anthropic") return yield* claude(a, base(a), headers, model, system, turns, signal);
+  // Command Code answers for Claude only in Anthropic's format.
   if (a.provider === "commandcode" && model.startsWith("claude-")) return yield* claude(a, base(a).replace(/\/v1$/, ""), headers, model, system, turns, signal);
 
   if (p.format === "gemini") {
@@ -100,7 +107,7 @@ export async function* think(a: Access, model: string, system: string, turns: Tu
     return;
   }
 
-  const init = json({
+  const res = await ask(a, "think", `${base(a)}/chat/completions`, withHeaders(json({
     model,
     stream: true,
     messages: [
@@ -108,8 +115,7 @@ export async function* think(a: Access, model: string, system: string, turns: Tu
       ...turns.map((t) => ({ role: t.from === "person" ? "user" : "assistant", content: t.text })),
     ],
     ...p.body,
-  });
-  const res = await ask(a, "think", `${base(a)}/chat/completions`, { ...init, headers: { ...(init.headers as Record<string, string>), ...headers } }, signal, 60);
+  }), headers), signal, 60);
   for await (const e of events(res)) {
     // One that answers for others may only find out in the middle that the other failed.
     if (e?.error) throw new VoiceError("think", a.provider, reasonOf(a.provider, Number(e.error.code) || 0, JSON.stringify(e.error)), "stream");
@@ -120,10 +126,10 @@ export async function* think(a: Access, model: string, system: string, turns: Tu
 
 /** Refuses a key that does not work, before it is kept. */
 export async function prove(a: Access, signal: AbortSignal) {
-  const { proof } = of(a);
+  const { proof, headers } = of(a);
   if (!proof) return void (await models(a, signal));
   try {
-    await ask(a, "think", `${base(a)}${proof.path}`, proof.init(), signal, 15);
+    await ask(a, "think", `${base(a)}${proof.path}`, withHeaders(proof.init(), headers?.(crypto.randomUUID()) ?? {}), signal, 15);
   } catch (e) {
     // "Which model?" is the answer a good key gets.
     if (e instanceof VoiceError && (e.reason === "odd" || e.reason === "model")) return;
