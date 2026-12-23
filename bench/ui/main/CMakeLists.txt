@@ -10,7 +10,7 @@ endif()
 
 idf_component_register(SRCS "main.c" "board_${board}.c" "net.c" "port.c" "plugin_port.c" "motion.c" "../../../gadget/src/cloud.c" "../../../gadget/src/sound.c" "../../../gadget/src/talk.c" "../../../gadget/src/ask.c" "../../../gadget/src/sha256.c" "../../../gadget/src/boot.c" "../../../gadget/src/gfx.c"
                             "../../../gadget/src/ui.c" "../../../gadget/src/ui_assets.c"
-                            "../../../gadget/src/text.c" "../../../gadget/src/text_table.c" "../../../gadget/src/wifi.c" "../../../gadget/src/plugins.c"
+                            "../../../gadget/src/text.c" "../../../gadget/src/text_table.c" "../../../gadget/src/wifi.c" "../../../gadget/src/drain.c" "../../../gadget/src/plugins.c"
                        INCLUDE_DIRS "../../../gadget/include"
                        PRIV_REQUIRES esp_lcd esp_driver_spi esp_driver_gpio esp_driver_i2s esp_driver_i2c
                                      esp_driver_ledc esp_driver_usb_serial_jtag esp_adc esp_timer esp_hw_support esp_wifi esp_netif esp_event
@@ -18,5 +18,5 @@ idf_component_register(SRCS "main.c" "board_${board}.c" "net.c" "port.c" "plugin
                        EMBED_TXTFILES "../../../gadget/web/setup.html")
 
 # The core's large state that needs no speed goes to PSRAM: internal RAM is for Wi-Fi, TLS and drawing.
-set_source_files_properties("../../../gadget/src/ui.c" "../../../gadget/src/talk.c" "../../../gadget/src/ask.c" PROPERTIES COMPILE_OPTIONS
+set_source_files_properties("../../../gadget/src/ui.c" "../../../gadget/src/talk.c" "../../../gadget/src/ask.c" "../../../gadget/src/drain.c" PROPERTIES COMPILE_OPTIONS
                             "-include;esp_attr.h;-DPK_SLOW_RAM=EXT_RAM_BSS_ATTR")

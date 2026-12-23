@@ -37,6 +37,7 @@
 #include "motion.h"
 #include "net.h"
 #include "pockon/cloud.h"
+#include "pockon/drain.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
 #include "pockon/sound.h"
@@ -352,7 +353,7 @@ static void set_volume(int pct) { volume = pct; }
 // Each answer comes after the frame it caused is on the panel, so a "shot" right after shows it.
 #if POCKON_DEBUG
 typedef struct {
-  char op;  // o open, t tap or drag, p press, k plus or boot, s state, h shot
+  char op;  // o open, t tap or drag, p press, k plus or boot, s state, b battery, h shot
   int x0, y0, x1, y1, ms;
   char name[24];
 } cmd_t;
@@ -431,8 +432,10 @@ static void run_command(char *line) {
     if (c.ms < 30 || c.ms > 5000) c.ms = 60;
   } else if (!strcmp(word, "state")) {
     c.op = 's';
+  } else if (!strcmp(word, "battery")) {
+    c.op = 'b';
   } else {
-    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state\n", line);
+    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state, battery\n", line);
     return;
   }
   if (xQueueSend(cmds, &c, 0) != pdTRUE) printf("ERR busy: wait for the last answer\n");
@@ -515,6 +518,10 @@ static bool debug_step(uint32_t now) {
       printf("UI stack: %u bytes never used\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));  // of the task that draws
       break;
     }
+    case 'b':
+      pk_drain_print();
+      answer = "OK battery";
+      break;
     case 'h':
       dump_screen(now);
       break;
@@ -543,6 +550,15 @@ static esp_pm_lock_handle_t awake_lock, fast_lock;
 static volatile bool screen_dark;  // the panel sleeps: nothing is drawn or sent, touch is not read
 static int light_after_push = -1;  // the backlight to turn on once the first frame after waking is on the panel
 
+static uint32_t slept_ms;  // since the start, for the battery log (pockon/drain.h)
+
+static IRAM_ATTR esp_err_t on_wake(int64_t us, void *arg) {
+  static uint32_t rest;
+  uint32_t all = rest + (uint32_t)us;
+  slept_ms += all / 1000, rest = all % 1000;
+  return ESP_OK;
+}
+
 static void pm_init(void) {
   esp_pm_config_t pm = {.max_freq_mhz = 240, .min_freq_mhz = 80, .light_sleep_enable = true};
   if (esp_pm_configure(&pm) != ESP_OK) {
@@ -553,6 +569,7 @@ static void pm_init(void) {
   esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "fast", &fast_lock);
   esp_pm_lock_acquire(awake_lock);  // released only to doze
   board_sleep_pins();
+  esp_pm_light_sleep_register_cbs(&(esp_pm_sleep_cbs_register_config_t){.exit_cb = on_wake});
   printf("UI power: 80-240 MHz, dozing on the battery with the screen off\n");
 }
 
@@ -600,7 +617,7 @@ static void ui_status(pk_ui_status_t *st) {
   localtime_r(&t, &lt);
   *st = (pk_ui_status_t){.time_ok = lt.tm_year >= 125, .hour = lt.tm_hour, .min = lt.tm_min, .sec = lt.tm_sec,
                          .wday = lt.tm_wday, .mday = lt.tm_mday, .mon = lt.tm_mon,
-                         .battery = board_battery(), .charging = board_charging(), .version = VERSION,
+                         .battery = board_battery(), .slept_ms = slept_ms, .charging = board_charging(), .version = VERSION,
                          .board = BOARD_TITLE};
   st->usb = board_external_power() || usb_serial_jtag_is_connected();
   net_status(st);
@@ -733,6 +750,8 @@ void app_main(void) {
   pk_fb_init(&ui.fb, strip, LCD_W, LCD_H);
   printf("UI ready, version %s, free internal RAM %u bytes\n", VERSION,
          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+
+  pk_drain_print();  // the last time on the battery
 
   uint32_t last_bat = 0;
   button_t boot_btn = {0}, plus_btn = {0};

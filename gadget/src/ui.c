@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "pockon/drain.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
 
@@ -201,6 +202,7 @@ static void end_adding(void) {
 }
 
 static void hold_save(void);
+static int slop(void);
 
 // A plugin's code comes into the memory when it is opened. One that does not load shows its own page, with the reason.
 static screen_t opened(screen_t s, plug_t p) { return s == S_PLUGIN_APP && !pk_plugins_open(p.i) ? S_PLUGIN : s; }
@@ -1776,7 +1778,8 @@ static void talk_reply(pk_fb_t *fb) {
   const pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
   char buf[96], line[96];
   int x, w;
-  pk_span(&L, top, bottom, ALT(0, P(4)), &x, &w);
+  const int ring_in = P(6) + 3 * D(3) + P(4);  // the voice's ring, and a little air
+  pk_span_in(&L, top, bottom, ring_in, &x, &w);
   if (!L.round) w -= P(6);  // the scroll bar's
   if (l.rev != tk.rev) {
     l.rev = tk.rev, l.n = 0;
@@ -1802,10 +1805,11 @@ static void talk_reply(pk_fb_t *fb) {
     pk_text(fb, line, at == PK_CENTER ? x + w / 2 : x, y, f, C(PAPER), at);
   }
   if (l.why) wrap_in(fb, tk.why, x, top - scroll + words + P(12) + P(14), w, FONT(15_500), C(SILVER), P(20), at, top, bottom);
-  scrollbar(fb, top, view, scroll, content);
+  bool ringed = L.round && tk.voice && tk.state == PK_TALK_REPLY;  // the edge is the voice's until it ends
+  if (!ringed) scrollbar(fb, top, view, scroll, content);
   title_bar(fb, T(ASSISTANT_TITLE), true, NULL);
   int hx, hw;
-  pk_span(&L, ALT(P(44), P(78)), P(92), 0, &hx, &hw);
+  pk_span_in(&L, ALT(P(44), P(78)), P(92), ring_in, &hx, &hw);
   pk_text(fb, fit(buf, sizeof buf, tk.heard, FONT(14_500), hw), ALT(hx, W / 2), ALT(P(56), P(90)), FONT(14_500), C(DIM), at);
   if (tk.state == PK_TALK_DONE) {
     pk_text(fb, T(TALK_AGAIN), W / 2, ALT(P(222), P(288)), FONT(14_500), C(DIM), PK_CENTER);
@@ -1814,7 +1818,7 @@ static void talk_reply(pk_fb_t *fb) {
   const char *icon = tk.voice ? "speaker" : "mute";
   uint16_t c = tk.voice ? C(YELLOW) : C(DIM);
   if (L.round) {
-    if (tk.voice) progress(fb, 0, tk.said, 100, C(YELLOW), 0);
+    if (ringed) progress(fb, 0, tk.said, 100, C(YELLOW), 0);
     art_mid(fb, pk_icon(icon), P(270), D(2), c);
   } else {
     pk_art(fb, pk_icon(icon), MARGIN, P(208), D(2), c);
@@ -2212,6 +2216,14 @@ static void plugins_step(uint32_t now) {
 
 void pk_ui_wake(uint32_t now) { last_use = now, used_once = true, put_out = false; }
 
+static pk_lit_by_t lit_by = PK_LIT_BY_NEWS;  // what lights the screen now: a touch or a button say so
+
+// A finger on the glass, from its coming down to its leaving. On the dark screen only a tap lights it, as it ends: what
+// stays or slides is a pocket or a hand. Lit, a contact that rests where it is stops counting as use after a while.
+#define DARK_TAP_MS 600
+#define REST_MS 10000
+static struct { bool down, dark, moved; uint32_t since; int x, y; } contact;
+
 // What must stay lit whatever the screen time: the person has to see it or act on it now.
 static bool keep_lit(const pk_ui_status_t *st) {
   bool phone = screen == S_WIFI_ADD && st->setup.phase != PK_SETUP_OFF && st->setup.phase != PK_SETUP_DONE;
@@ -2241,6 +2253,8 @@ static bool run_power(const pk_ui_status_t *st, uint32_t now) {
   static pk_power_t applied;
   static bool told;
   bool relit = lit == PK_SCREEN_OFF && want != PK_SCREEN_OFF;
+  if (relit) pk_drain_lit(lit_by), lit_by = PK_LIT_BY_NEWS;
+  pk_drain_step(st->battery, !st->usb, want != PK_SCREEN_OFF, p.doze, st->slept_ms, now);
   if (want == PK_SCREEN_OFF && lit != PK_SCREEN_OFF && screen != S_LOCK && !first_start && !keep_lit(st) &&
       depth < (int)(sizeof stack / sizeof stack[0]))
     go(S_LOCK), end_adding();  // what it shows when it lights again; news opens over it
@@ -2576,9 +2590,24 @@ static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || s
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   // Any touch stops the ringing, and that touch does nothing else, up to the finger leaving the screen.
   static bool swallow;
-  // With the screen off the first touch only lights it, up to the finger leaving the screen.
-  if (down && lit == PK_SCREEN_OFF && !find.on) swallow = true, touch.down = false, pressed = -1;
-  if (down) pk_ui_wake(now);
+  if (down && !contact.down) contact = (typeof(contact)){.down = true, .since = now, .x = x, .y = y};
+  int from_x = x - contact.x, from_y = y - contact.y;
+  bool went = down && from_x * from_x + from_y * from_y > slop() * slop();
+  // With the screen off a tap only lights it.
+  if (down && lit == PK_SCREEN_OFF && !find.on) {
+    if (touch.down) hold_save(), slide.on = false;  // it went off under a finger at rest
+    contact.dark = swallow = true, contact.moved |= went, touch.down = false, pressed = -1;
+  } else if (down && !contact.dark) {
+    if (went) contact.since = now, contact.x = x, contact.y = y;
+    if (now - contact.since < REST_MS) pk_ui_wake(now);
+  }
+  if (!down && contact.down) {
+    contact.down = false;
+    if (contact.dark && lit == PK_SCREEN_OFF) {
+      if (!contact.moved && now - contact.since <= DARK_TAP_MS) lit_by = PK_LIT_BY_TOUCH, pk_ui_wake(now);
+      else pk_drain_ignored();
+    }
+  }
   if (find.on && down) find_stop("touch"), swallow = true, touch.down = false, pressed = -1;
   if (swallow) {
     if (!down) swallow = false;
@@ -2646,6 +2675,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
 void pk_ui_button(pk_button_t b, uint32_t now) {
   pressed = -1;
   bool was_off = lit == PK_SCREEN_OFF;
+  if (was_off) lit_by = PK_LIT_BY_BUTTON;
   pk_ui_wake(now);
   if (was_off && !find.on) return;  // with the screen off a press only lights it
   if (find.on) {
@@ -2744,6 +2774,7 @@ void pk_ui_key(pk_key_t k, bool down, uint32_t now) {
     return;
   }
   bool was_off = lit == PK_SCREEN_OFF;
+  if (was_off) lit_by = PK_LIT_BY_BUTTON;
   pk_ui_wake(now);
   key.t0 = now, key.done = true, pressed = -1, slide.on = false;
   if (find.on) return find_stop("button");

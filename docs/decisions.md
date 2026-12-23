@@ -83,6 +83,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 74 | The store comes from GitHub | A plugin merged into `plugins/` is built, signed and published by GitHub, and every dashboard finds it within 10 minutes, with updates. Who makes a plugin signs nothing. | 2026-12-22 |
 | 75 | A plugin nobody reviewed | Shown with who made it and "Not reviewed by Pockon", with no red. The permissions are always shown, and the gadget still asks. No list of trusted authors' keys. Changes the look of #68. | 2026-12-22 |
 | 76 | Installing by a link | The address of a GitHub repository whose release has a `.pockon` is enough; its newer releases show as updates, never installed alone. | 2026-12-22 |
+| 77 | A pocket is not a finger | On the dark screen only a tap lights it, as the finger leaves; a contact that stays or slides does nothing. A finger at rest stops counting as use after 10 s. The gadget keeps what it did for each 5% of the battery. See [Saving power](power.md#where-the-battery-goes). | 2026-12-22 |
 
 ## Later
 
