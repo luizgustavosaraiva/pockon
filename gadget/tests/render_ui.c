@@ -267,6 +267,15 @@ int main(int argc, char **argv) {
       if (!strcmp(argv[3], pk_language_codes[i])) saved_lang = i;
   pk_ui_init(&HOST, panel, 70, 60, true);
   EXPECT((int)pk_language() == saved_lang, "the saved language is not in use");
+  // The core's own toasts fit whole: only a plugin's words are cut short.
+  static const pk_tx_t TOASTS[] = {TX_TOAST_WORK_STOPPED, TX_TOAST_FOCUS, TX_TOAST_BREAK, TX_TOAST_POMODORO_OVER, TX_TOAST_APPROVAL_OVER,
+                                   TX_TOAST_ANSWERED, TX_TOAST_WIFI_ON, TX_TOAST_WIFI_OFF, TX_TOAST_SOUND_ON, TX_TOAST_QUIET, TX_TOAST_FORGOTTEN};
+  int room, from, high = pk_px(panel, panel->round ? 212 : 176);
+  pk_span(panel, high, high + pk_px(panel, 52), 0, &from, &room);
+  for (size_t i = 0; i < sizeof TOASTS / sizeof TOASTS[0]; i++) {
+    int wide = pk_text_width(pk_t(TOASTS[i]), panel->fonts->f16_600), most = room - pk_px(panel, 36) - 9 * pk_dot(panel, 3);
+    EXPECT(wide <= most, "the toast \"%s\" is %d px wide, of %d", pk_t(TOASTS[i]), wide, most);
+  }
   const char *names[] = {"home", "apps", "app-style", "settings", "wifi", "brightness", "volume", "about", "power",
                          "stopwatch", "timer", "pomodoro", "notices", "assistant", "language", "plugins"};
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {

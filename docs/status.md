@@ -18,7 +18,10 @@ Read this first when coming back to the project, and update it in the same commi
   Not tried: a real key, the cases for real models, the round board (only in the simulator), and orders over https from production.
 - **Services for the brain** ([Services](brain.md#services), its fourth and last stage): the owner connects an MCP server by name or address, each
   action has a rule, and what changes something outside asks for a yes on the gadget or in the dashboard. Tested against a stand-in, and in a
-  real browser. Two real public servers connected and listed their actions. Not tried: a real login to the end, a real action, the card on the real boards.
+  real browser. Two real public servers connected and listed their actions. The card was tried on the real
+  square board, with a service at home and stand-ins: it showed some 2 s after the request, a yes was carried out in 0.3 s, a no sent nothing, and
+  stopping on the dashboard took the card away in 0.3 to 1.3 s. Not tried: a real login to the end, a real action, the card on the real round board.
+- **Fixed, for the next firmware version:** three short messages in Portuguese ran over their edge on the square board. A test now measures them all.
 - **A platform and its plugin talk both ways** ([Connecting a platform](connecting-a-platform.md), decision 80): the person
   connects it in the dashboard, the plugin asks, and the platform sends events that wake the plugin. On the real square
   board, with a service at home and a stand-in for the platform, an event reached the plugin and came back in 106 to 183 ms, and
