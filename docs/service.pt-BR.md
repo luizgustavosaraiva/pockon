@@ -160,6 +160,9 @@ cada vez (`TEST_DATABASE_URL` escolhe o servidor). Cobrem a primeira conta do do
 instalação, senha curta e errada, sair e entrar de novo, e as rotas. O CI também confere os tipos, se as migrações batem com o esquema,
 se os arquivos do design estão em dia, e constrói o container.
 
+**Os testes do painel:** `cd service/web && bun test`. Eles abrem as telas de verdade numa página feita de código e
+passam pelo menu inteiro.
+
 **Mudando o banco:** edite `server/src/db/schema.ts`, rode `bun run db:generate` em `service/server` e faça commit do
 arquivo novo em `server/drizzle/`. O servidor aplica as migrações pendentes ao iniciar.
 

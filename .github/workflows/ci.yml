@@ -208,6 +208,11 @@ jobs:
       - name: Type check
         run: bun run typecheck
 
+      # React's own rules, such as never calling a hook inside another function.
+      - name: Rules of React
+        working-directory: service/web
+        run: bun run lint
+
       - name: Tests (on Postgres)
         working-directory: service/server
         env:
@@ -222,6 +227,10 @@ jobs:
 
       - name: Build the dashboard
         run: bun run build
+
+      - name: Dashboard tests
+        working-directory: service/web
+        run: bun test
 
       # The simulator: the real firmware core on the computer, against this service, on every board.
       - name: Simulator libraries

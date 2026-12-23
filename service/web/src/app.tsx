@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Guard } from "@/components/guard";
 import { Logo } from "@/components/pixel";
 import { PluginsPage } from "@/components/plugins";
 import { Shell, type User } from "@/components/shell";
@@ -55,7 +56,11 @@ export function App() {
         <div className="grid min-h-dvh place-items-center px-6 text-center text-silver">{state.message}</div>
       )}
       {state.kind === "login" && <LoginPage firstRun={state.firstRun} needsCode={state.needsCode} onDone={agentAsks ? () => {} : load} />}
-      {state.kind === "in" && path === "/permitir" && <PermitPage />}
+      {state.kind === "in" && path === "/permitir" && (
+        <Guard>
+          <PermitPage />
+        </Guard>
+      )}
       {state.kind === "in" && path !== "/permitir" && (
         <Shell user={state.user} onSignOut={load}>
           <Screen user={state.user} reload={load} />

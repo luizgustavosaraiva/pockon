@@ -8,7 +8,7 @@
     "dev:web": "bun --filter web dev",
     "build": "bun --filter web build",
     "start": "bun --filter server start",
-    "test": "bun --filter server test",
+    "test": "bun --filter '*' test",
     "typecheck": "bun --filter '*' typecheck"
   }
 }
