@@ -35,6 +35,8 @@ typedef struct {
 
 // Starts listening; whatever was going on ends. `voice`: false for an answer in text only (the volume is at zero).
 void pk_talk_begin(bool voice);
+// Reads the whole of a notice (pk_msg_t.whole): the same states from PK_TALK_THINKING on, with nobody speaking.
+void pk_talk_read(const char *id, bool voice);
 // The person let go: what they said is sent, or forgotten.
 void pk_talk_end(bool send);
 // Ends it all, the answer's voice too.

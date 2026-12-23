@@ -5,14 +5,17 @@
 //   down  [kind, 1 byte][length, 2 bytes, big endian][content] …
 //         h what was heard   t a sentence of the answer   a an Opus packet of its voice
 //         s its voice starts on sentence n: one byte, from 0
-//         f it failed: why   v the answer has no voice: why   e the end (without it the answer was cut off)
+//         f it failed: why   v a note under the answer, such as why it has no voice   e the end (without it the answer was cut off)
+import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { converse } from "../brain/think";
+import { db } from "../db";
+import { message, work } from "../db/schema";
 import { gadgetOf } from "../gadget";
 import { forGadget } from "../messages";
 import { decode, level, opusOut, packetReader, wav, HEARD_RATE } from "./audio";
 import { hear, speak } from "./providers";
-import { voiceOf } from "./settings";
+import { type Voice, voiceOf } from "./settings";
 import { say, whyWords } from "./words";
 
 const SPEECH_MAX_S = 62; // the gadget stops at 60
@@ -49,102 +52,28 @@ async function speech(body: ReadableStream<Uint8Array> | null): Promise<Uint8Arr
   return packets;
 }
 
-export async function talk(c: Context): Promise<Response> {
-  const d = await gadgetOf(c);
-  if (!d) return c.json({ error: "Gadget desconhecido: registre de novo.", code: "UNKNOWN_DEVICE" }, 401);
-  const lang = d.language, withVoice = c.req.query("voice") !== "0";
-  let packets: Awaited<ReturnType<typeof speech>>;
-  try {
-    packets = await speech(c.req.raw.body);
-  } catch {
-    return c.json({ error: "Fala inválida." }, 400); // cut off by the gadget (cancelled), or not the format above
-  }
+type Gadget = NonNullable<Awaited<ReturnType<typeof gadgetOf>>>;
+type Send = (kind: string, content: string | Uint8Array) => Promise<void>;
 
+/** An answer to a gadget, piece by piece, while `make` writes it. It ends when the gadget leaves or starts another. */
+function answering(d: Gadget, make: (send: Send, signal: AbortSignal) => Promise<unknown>): Response {
   const stop = new AbortController();
   talking.get(d.id)?.abort();
   talking.set(d.id, stop);
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const out = writable.getWriter();
   out.closed.catch(() => stop.abort()); // the gadget left
-  const send = async (kind: string, content: string | Uint8Array) => {
+  const send: Send = async (kind, content) => {
     const b = typeof content === "string" ? new TextEncoder().encode(content) : content;
     const f = new Uint8Array(3 + b.length);
     f.set([kind.charCodeAt(0), b.length >> 8, b.length & 255]), f.set(b, 3);
     await out.write(f);
   };
-  const failed = (why: string) => send("f", forGadget(why));
-
-  async function answer() {
-    if (!d!.ownerId) return failed(say(lang, "unpaired"));
-    const v = await voiceOf(d!.ownerId);
-    if (!v.hear || !v.think) return failed(say(lang, "missing"));
-    if (packets === "long") return failed(say(lang, "long"));
-    const pcm = await decode(packets);
-    if (pcm.length > SPEECH_MAX_S * HEARD_RATE) return failed(say(lang, "long"));
-    const loud = pcm.length < HEARD_RATE / 4 ? null : level(pcm);
-    const heard = loud ? await hear(v.hear.access, v.hear.model, wav(loud, HEARD_RATE), lang, stop.signal) : "";
-    if (!heard) return failed(say(lang, "nothing"));
-    await send("h", forGadget(heard).slice(0, 300));
-
-    // The answer is written and spoken side by side: the voice works on the first sentence while the next is written.
-    const waiting: string[] = [];
-    let said = 0;
-    let wake = () => {}, written = false, voiceWhy = "", text = "";
-    const speaking = (async () => {
-      if (!v.speak || !withVoice) return;
-      let opus: Awaited<ReturnType<typeof opusOut>> | null = null;
-      try {
-        for (;;) {
-          if (!waiting.length) {
-            if (written) break;
-            await new Promise<void>((go) => (wake = go));
-            continue;
-          }
-          await send("s", Uint8Array.of(said++));
-          for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, waiting.shift()!, stop.signal)) {
-            opus ??= await opusOut(s.rate);
-            for (const p of opus.add(s.pcm)) await send("a", p);
-          }
-        }
-        if (opus) for (const p of opus.end()) await send("a", p);
-      } catch (e) {
-        if (stop.signal.aborted) return;
-        console.warn(`voice: ${(e as Error).message}`);
-        voiceWhy = whyWords(lang, e); // the text still goes: the person reads the answer and why it is silent
-      } finally {
-        opus?.free();
-      }
-    })();
-    const cut = sentences();
-    const give = async (list: string[]) => {
-      for (const s of list) {
-        const shown = forGadget(s);
-        if (!shown) continue;
-        text += (text && " ") + shown;
-        await send("t", shown);
-        waiting.push(s), wake();
-      }
-    };
-    try {
-      for await (const piece of converse({ userId: d!.ownerId, deviceId: d!.id, language: lang, text: heard, via: "talk" }, v, stop.signal)) {
-        await give(cut(piece));
-        if (text.length > ANSWER_MAX) break;
-      }
-      if (text.length <= ANSWER_MAX) await give(cut("", true));
-    } finally {
-      (written = true), wake();
-      await speaking;
-    }
-    if (!text) return failed(say(lang, "empty"));
-    if (voiceWhy) await send("v", forGadget(voiceWhy));
-    await send("e", "");
-  }
-
-  answer()
+  make(send, stop.signal)
     .catch(async (e) => {
       if (stop.signal.aborted) return;
       console.warn(`voice: ${(e as Error).message}`); // never what was said, nor a key
-      await failed(whyWords(lang, e));
+      await send("f", forGadget(whyWords(d.language, e)));
     })
     .catch(() => {})
     .finally(() => {
@@ -152,4 +81,103 @@ export async function talk(c: Context): Promise<Response> {
       out.close().catch(() => {});
     });
   return new Response(readable, { headers: { "Content-Type": "application/x-pockon-talk", "Cache-Control": "no-store, no-transform" } });
+}
+
+/** Writes and speaks side by side: the voice works on the first sentence while the next is written. */
+async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterable<string>, send: Send, signal: AbortSignal): Promise<{ text: string; more: boolean; mute: string }> {
+  const waiting: string[] = [];
+  let said = 0, more = false;
+  let wake = () => {}, written = false, voiceWhy = "", text = "";
+  const speaking = (async () => {
+    if (!v.speak || !withVoice) return;
+    let opus: Awaited<ReturnType<typeof opusOut>> | null = null;
+    try {
+      for (;;) {
+        if (!waiting.length) {
+          if (written) break;
+          await new Promise<void>((go) => (wake = go));
+          continue;
+        }
+        await send("s", Uint8Array.of(said++));
+        for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, waiting.shift()!, signal)) {
+          opus ??= await opusOut(s.rate);
+          for (const p of opus.add(s.pcm)) await send("a", p);
+        }
+      }
+      if (opus) for (const p of opus.end()) await send("a", p);
+    } catch (e) {
+      if (signal.aborted) return;
+      console.warn(`voice: ${(e as Error).message}`);
+      voiceWhy = whyWords(d.language, e); // the text still goes: the person reads the answer and why it is silent
+    } finally {
+      opus?.free();
+    }
+  })();
+  const cut = sentences();
+  const give = async (list: string[]) => {
+    for (const s of list) {
+      const shown = forGadget(s);
+      if (!shown) continue;
+      if (text.length > ANSWER_MAX) return void (more = true);
+      text += (text && " ") + shown;
+      await send("t", shown);
+      waiting.push(s), wake();
+    }
+  };
+  try {
+    for await (const piece of pieces) {
+      await give(cut(piece));
+      if (more) break;
+    }
+    if (!more) await give(cut("", true));
+  } finally {
+    (written = true), wake();
+    await speaking;
+  }
+  return { text, more, mute: voiceWhy };
+}
+
+export async function talk(c: Context): Promise<Response> {
+  const d = await gadgetOf(c);
+  if (!d) return c.json({ error: "Gadget desconhecido: registre de novo.", code: "UNKNOWN_DEVICE" }, 401);
+  const lang = d.language, withVoice = c.req.query("voice") !== "0", hands = c.req.query("hands") === "1";
+  let packets: Awaited<ReturnType<typeof speech>>;
+  try {
+    packets = await speech(c.req.raw.body);
+  } catch {
+    return c.json({ error: "Fala inválida." }, 400); // cut off by the gadget (cancelled), or not the format above
+  }
+  return answering(d, async (send, signal) => {
+    const failed = (why: string) => send("f", forGadget(why));
+    if (!d.ownerId) return failed(say(lang, "unpaired"));
+    const v = await voiceOf(d.ownerId);
+    if (!v.hear || !v.think) return failed(say(lang, "missing"));
+    if (packets === "long") return failed(say(lang, "long"));
+    const pcm = await decode(packets);
+    if (pcm.length > SPEECH_MAX_S * HEARD_RATE) return failed(say(lang, "long"));
+    const loud = pcm.length < HEARD_RATE / 4 ? null : level(pcm);
+    const heard = loud ? await hear(v.hear.access, v.hear.model, wav(loud, HEARD_RATE), lang, signal) : "";
+    if (!heard) return failed(say(lang, "nothing"));
+    await send("h", forGadget(heard).slice(0, 300));
+    const { text, mute } = await tell(d, v, withVoice, converse({ userId: d.ownerId, deviceId: d.id, language: lang, text: heard, via: "talk", hands }, v, signal), send, signal);
+    if (!text) return failed(say(lang, "empty"));
+    if (mute) await send("v", forGadget(mute));
+    await send("e", "");
+  });
+}
+
+/** POST /api/device/read?id=: all of what a card told in short, in the same pieces as an answer; `h` is its title. */
+export async function read(c: Context): Promise<Response> {
+  const d = await gadgetOf(c);
+  if (!d) return c.json({ error: "Gadget desconhecido: registre de novo.", code: "UNKNOWN_DEVICE" }, 401);
+  const [m] = await db.select({ userId: message.userId, title: message.title, whole: work.result }).from(message).innerJoin(work, eq(work.id, message.workId)).where(and(eq(message.id, c.req.query("id") ?? ""), eq(message.deviceId, d.id)));
+  return answering(d, async (send, signal) => {
+    if (!d.ownerId || m?.userId !== d.ownerId || !m.whole) return send("f", forGadget(say(d.language, "gone")));
+    const v = await voiceOf(d.ownerId);
+    await send("h", m.title);
+    const { more, mute } = await tell(d, v, c.req.query("voice") !== "0", (async function* () { yield m.whole!; })(), send, signal);
+    const note = [mute, more && say(d.language, "more")].filter(Boolean).join(" ");
+    if (note) await send("v", forGadget(note));
+    await send("e", "");
+  });
 }

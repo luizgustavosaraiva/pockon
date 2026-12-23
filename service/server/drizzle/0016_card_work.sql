@@ -1,0 +1,2 @@
+ALTER TABLE "message" ADD COLUMN "work_id" bigint;--> statement-breakpoint
+ALTER TABLE "message" ADD CONSTRAINT "message_work_id_work_id_fk" FOREIGN KEY ("work_id") REFERENCES "public"."work"("id") ON DELETE set null ON UPDATE no action;

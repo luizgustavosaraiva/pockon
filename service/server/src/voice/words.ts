@@ -50,6 +50,8 @@ const OTHER = {
     empty: "A resposta veio vazia. Tente de novo.",
     broken: "O serviço falhou nesta conversa. Tente de novo.",
     long: "A fala passou de um minuto. Fale um pouco menos.",
+    gone: "Este resultado já saiu daqui. Ele está em Cérebro, no painel.",
+    more: "O resto está em Cérebro, no painel.",
   },
   en: {
     unpaired: "This gadget is not linked to an account. Open Dashboard, in Settings.",
@@ -58,6 +60,8 @@ const OTHER = {
     empty: "The answer came empty. Try again.",
     broken: "The service failed in this conversation. Try again.",
     long: "That was over a minute. Say a little less.",
+    gone: "This result is not here any more. It is in Cérebro, on the dashboard.",
+    more: "The rest is in Cérebro, on the dashboard.",
   },
 } as const;
 

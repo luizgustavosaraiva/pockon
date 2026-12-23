@@ -408,6 +408,61 @@ def scr_talk_setup():
     return s
 
 
+def work_card(s, y, title="Comparar voos"):
+    h = p(66)
+    x, w = L.span(y, y + h, p(22))
+    card(s, x, y, w, h)
+    s.pixels(icons.LOGO, x + p(18), y + (h - 10 * D(5)) // 2, D(5))
+    s.text("Trabalhando", x + p(82), y + p(28), F(15), C["silver"], 500)
+    s.text(title, x + p(82), y + p(50), F(16), C["paper"], 600)
+
+
+def scr_work_home():
+    s = screen()
+    side = 9 * D(2)
+    x = L.cx - (3 * side + 2 * p(10)) // 2
+    for i, name in enumerate(("bluetooth", "wifi", "battery-full")):
+        s.pixels(icons.SYSTEM[name], x + i * (side + p(10)), p(34), D(2))
+    big_time(s, "09:41", p(84), 13)
+    mid(s, "Sáb, 20 de dezembro", p(188), 17, C["silver"])
+    work_card(s, p(214))
+    page_dots(s, 2, 0, p(312))
+    return s
+
+
+def scr_work_talk():
+    s = screen()
+    title_bar(s, "ASSISTENTE")
+    d = D(7)
+    s.pixels(icons.LOGO, L.cx - len(icons.LOGO[0]) * d // 2, p(86), d)
+    mid(s, "Segure a tela e fale", p(194), 19, C["paper"], 650)
+    work_card(s, p(214))
+    return s
+
+
+def scr_work(several=False):
+    s = screen()
+    title_bar(s, "TRABALHANDO")
+    b = D(3) * 4
+    for i in range(3):
+        s.rect(L.cx - b // 2 + (i - 1) * 2 * b, p(100), b, b, C["yellow" if i == 1 else "raised"])
+    mid(s, "Comparar voos", p(156), 22, C["paper"], 650)
+    mid(s, "Recife a Lisboa em março", p(188), 16, C["silver"])
+    if several:
+        mid(s, "1 de 2", p(238), 14, C["dim"])
+        pair(s, "Parar", "Próximo")
+    else:
+        w = p(160)
+        button(s, L.cx - w // 2, p(256), w, "Parar", "secondary")
+    return s
+
+
+def scr_work_result():
+    s = message("AVISO", "bell", C["orange"], "Pockon", "Comparar voos", ["O melhor é o de terça, direto,", "por R$ 3.120."])
+    pair(s, "OK", "Ouvir")
+    return s
+
+
 def bars_list(s, items):
     y, h = p(80), p(72)
     x, w = L.span(y, y + 3 * h, p(10))  # one width for all, so the bars compare
@@ -608,6 +663,8 @@ SCREENS = [("01-face", scr_face), ("02-apps", scr_apps), ("02b-apps-grid", scr_a
            ("21f-plugin-2", scr_plugin_2), ("21g-permissions", scr_permissions),
            ("21h-permissions-unsigned", scr_permissions_unsigned), ("21i-level", scr_level), ("23-memory", scr_memory),
            ("22-agent", scr_agent), ("22a-agent-list", scr_agent_list), ("22b-agent-off", scr_agent_off),
+           ("24-work", scr_work), ("24a-works", lambda: scr_work(True)), ("24b-work-home", scr_work_home),
+           ("24c-work-talk", scr_work_talk), ("24d-work-result", scr_work_result),
            ("13-power", scr_power), ("14-toast", scr_toast), ("15-update-found", scr_update_found),
            ("16-updating", scr_updating), ("17-limits", scr_limits), ("18-screen-time", scr_screen_time),
            ("19-auto-off", scr_auto_off), ("20-language", scr_language), ("20b-first-start", scr_first_start),

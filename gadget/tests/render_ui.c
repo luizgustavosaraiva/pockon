@@ -137,6 +137,23 @@ static void talk_begin(bool voice) { note(voice ? 'b' : 'B'), said = (pk_talk_t)
 static void talk_end(bool send) { note(send ? 's' : 'c'), said.state = send ? PK_TALK_SENDING : PK_TALK_IDLE; }
 static void talk_stop(void) { note('x'), said.state = PK_TALK_IDLE; }
 static void talk_now(pk_talk_t *out) { *out = said; }
+static char reading[40];
+static void talk_read(const char *id, bool voice) {
+  snprintf(reading, sizeof reading, "%s", id), note(voice ? 'r' : 'R');
+  said = (pk_talk_t){.state = PK_TALK_THINKING, .rev = said.rev + 1, .heard = "Comparar voos"};
+}
+// The brain: its works, what it asks for, and what the screen said back.
+static pk_work_t jobs[PK_WORK_MAX];
+static int stopped;
+static bool work_n(int i, pk_work_t *out) { return i < cloud.works && (*out = jobs[i], true); }
+static void work_stop(int id) {
+  stopped = id, cloud.works--, cloud.works_rev++;
+  memmove(jobs, jobs + 1, sizeof jobs - sizeof *jobs);
+}
+static pk_order_t wanted;
+static pk_order_done_t went;
+static bool order(pk_order_t *out) { return wanted.id[0] && (*out = wanted, true); }
+static void order_done(const pk_order_done_t *how) { went = *how, wanted.id[0] = 0; }
 static int load_setting(const char *key, int fallback) {
   if (!strcmp(key, "apps") && saved_apps >= 0) return saved_apps;
   return strcmp(key, "lang") || saved_lang < 0 ? fallback : saved_lang;
@@ -144,7 +161,8 @@ static int load_setting(const char *key, int fallback) {
 static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .wifi_connect = wifi_connect, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
                                   .message_done = message_done, .talk_begin = talk_begin, .talk_end = talk_end,
-                                  .talk_stop = talk_stop, .talk = talk_now};
+                                  .talk_stop = talk_stop, .talk = talk_now, .talk_read = talk_read,
+                                  .work = work_n, .work_stop = work_stop, .order = order, .order_done = order_done};
 
 #define EXPECT(cond, ...) \
   if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
@@ -827,6 +845,112 @@ int main(int argc, char **argv) {
     pk_ui_button(PK_BTN_BACK, g += 100);
     EXPECT(!strcmp(talked, "xbsx"), "PWR did not stop: %s", talked);
     pk_ui_tick(g += 100);
+    cloud = was, said = (pk_talk_t){.rev = said.rev + 1};
+    pk_ui_tick(g += 100);
+  }
+  // The brain on the gadget: its works, a silent notice, a result to hear, and what it asks for.
+  {
+    uint32_t g = 4000000;
+    const pk_cloud_t was = cloud;
+    bool en = saved_lang == PK_LANG_EN;
+    cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .talks = true, .works = 1, .works_rev = 1};
+    jobs[0] = (pk_work_t){.id = 7}, jobs[1] = (pk_work_t){.id = 8, .title = "Resumo das notícias de tecnologia desta semana"};
+    snprintf(jobs[0].title, sizeof jobs[0].title, "%s", en ? "Compare flights" : "Comparar voos");
+    snprintf(jobs[0].doing, sizeof jobs[0].doing, "%s", en ? "Recife to Lisbon in March" : "Recife a Lisboa em março");
+#define ASK(...) wanted = (pk_order_t){.id = "o", __VA_ARGS__}, went = (pk_order_done_t){0}, pk_ui_tick(g += 100)
+    // A clock that runs keeps its place on Home: off with the ones of the tests before.
+    for (int what = PK_DO_TIMER; what <= PK_DO_POMODORO; what++) ASK(.what = (pk_do_t)what, .act = PK_ACT_STOP);
+    pk_ui_open("home", g += 3000);
+    SHOW("work-home");
+    pk_ui_touch(true, panel->w / 2, panel->round ? 285 : 181, g += 100), pk_ui_touch(false, 0, 0, g += 50);
+    ON("work");
+    SHOW("work");
+    pk_ui_button(PK_BTN_BACK, g += 100);
+    ON("home");
+    pk_ui_open("assistant", g += 100);
+    SHOW("work-assistant");
+    pk_ui_touch(true, panel->w / 2, panel->round ? 285 : 181, g += 100), pk_ui_touch(false, 0, 0, g += 50);
+    ON("work");
+    cloud.works = 2, cloud.works_rev++;
+    SHOW("works");
+    tap(RIGHT_BTN, g += 100);
+    SHOW("works-long");  // the second: two lines, and nothing done yet
+    tap(RIGHT_BTN, g += 100), pk_ui_tick(g += 100), draw(&fb, g);
+    tap(LEFT_BTN, g += 100);
+    EXPECT(stopped == 7 && cloud.works == 1, "stopped %d", stopped);
+    SHOW("work-stopped");
+    draw(&fb, g += 3000), tap(OK_BTN, g += 100), pk_ui_tick(g += 100);
+    ON("assistant");  // none left: the screen goes with it
+    // A silent notice waits in the dark, without a sound.
+    pk_ui_open("home", g += 100), pk_ui_tick(g), pk_ui_tick(g += 31000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "still lit");
+    int heard_before = notice_sounds;
+    push_message((pk_msg_t){.id = "q1", .from = "Pockon", .quiet = true, .title = "Resumo do dia", .text = "Dentista às 15h."});
+    pk_ui_tick(g += 100), pk_ui_tick(g += 9000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF && notice_sounds == heard_before, "a silent notice lit the screen or made a sound");
+    pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g += 100), draw(&fb, g);
+    ON("message");
+    tap(OK_BTN, g += 100);
+    EXPECT(!strcmp(done_id, "q1"), "the silent notice was not seen");
+    // A result, whole by voice; the volume at zero reads it only in writing.
+    push_message((pk_msg_t){.id = "w1", .from = "Pockon", .whole = true, .title = "Comparar voos",
+                            .text = "O melhor é o de terça, direto, por R$ 3.120."});
+    SHOW("work-result");
+    EXPECT(notice_sounds == heard_before + 1, "a result arrives with a sound");
+    memset(talked, 0, sizeof talked);
+    tap(RIGHT_BTN, g += 100);
+    ON("assistant");
+    EXPECT(!strcmp(reading, "w1") && !strcmp(done_id, "w1") && strchr(talked, 'r'), "it reads '%s' after '%s': %s", reading, done_id, talked);
+    SHOW("work-reading");
+    // What the brain asks for in a talk: done, shown, and told back.
+    ASK(.what = PK_DO_VOLUME, .value = 30);
+    EXPECT(went.ok && went.now == 30, "volume %d", went.now);
+    SHOW("order-volume");
+    ASK(.what = PK_DO_VOLUME, .by = true, .value = -50);
+    EXPECT(went.ok && went.now == 0, "volume %d", went.now);
+    ASK(.what = PK_DO_VOLUME, .value = 60);
+    ASK(.what = PK_DO_BRIGHTNESS, .by = true, .value = -100);
+    EXPECT(went.ok && went.now == 10, "brightness %d", went.now);
+    ASK(.what = PK_DO_BRIGHTNESS, .value = 70);
+    ASK(.what = PK_DO_TIMER, .act = PK_ACT_PAUSE);
+    EXPECT(!went.ok && went.clock == PK_CLOCK_IDLE, "paused a timer that is not running");
+    int minutes = pk_ui_timer_minutes();
+    ASK(.what = PK_DO_TIMER, .act = PK_ACT_START, .value = 90);
+    EXPECT(went.ok && went.now == 90 && went.clock == PK_CLOCK_RUNNING, "timer %d", went.now);
+    SHOW("order-timer");
+    ASK(.what = PK_DO_TIMER, .act = PK_ACT_PAUSE);
+    EXPECT(went.ok && went.clock == PK_CLOCK_PAUSED, "timer not paused");
+    ASK(.what = PK_DO_TIMER, .act = PK_ACT_RESUME);
+    ASK(.what = PK_DO_TIMER, .act = PK_ACT_STOP);
+    EXPECT(went.ok && went.clock == PK_CLOCK_IDLE && pk_ui_timer_minutes() == minutes, "the timer lost its minutes");
+    ASK(.what = PK_DO_POMODORO, .act = PK_ACT_START);
+    EXPECT(went.ok && went.now == 1500, "pomodoro %d", went.now);
+    ASK(.what = PK_DO_POMODORO, .act = PK_ACT_STOP);
+    ASK(.what = PK_DO_STOPWATCH, .act = PK_ACT_START);
+    ASK(.what = PK_DO_STOPWATCH, .act = PK_ACT_LOOK);
+    EXPECT(went.ok && went.clock == PK_CLOCK_RUNNING, "stopwatch");
+    ASK(.what = PK_DO_STOPWATCH, .act = PK_ACT_STOP);
+    EXPECT(went.ok && went.clock == PK_CLOCK_IDLE, "the stopwatch did not stop");
+    ASK(.what = PK_DO_STOPWATCH, .act = PK_ACT_START);  // it runs in the tests below
+    ASK(.what = PK_DO_UNKNOWN);
+    EXPECT(!went.ok, "did something it does not know");
+    ASK(.what = PK_DO_OPEN, .app = "nothing");
+    EXPECT(!went.ok, "opened an app that is not here");
+    // The app waits for the answer to end; a finger on the screen means that the person went on by themselves.
+    ASK(.what = PK_DO_OPEN, .app = "timer");
+    EXPECT(went.ok, "the timer did not open");
+    pk_ui_tick(g += 5000);
+    ON("assistant");
+    said.state = PK_TALK_DONE, said.rev++;
+    pk_ui_tick(g += 100), pk_ui_tick(g += 1000);
+    ON("assistant");
+    pk_ui_tick(g += 600);
+    ON("timer");
+    pk_ui_open("assistant", g += 100), said.state = PK_TALK_DONE;
+    ASK(.what = PK_DO_OPEN, .app = "timer");
+    pk_ui_touch(true, 120, 120, g += 100), pk_ui_tick(g += 50), pk_ui_touch(false, 0, 0, g += 50), pk_ui_tick(g += 3000);
+    ON("assistant");
+    pk_ui_open("home", g += 100);
     cloud = was, said = (pk_talk_t){.rev = said.rev + 1};
     pk_ui_tick(g += 100);
   }

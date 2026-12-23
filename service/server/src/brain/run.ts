@@ -9,6 +9,7 @@ import type { Turn } from "../voice/models";
 import { hourOf, nextTime } from "./clock";
 import { doJobs, promote } from "./learn";
 import { core, erase, find, longForgotten, used } from "./memory";
+import { worksChanged } from "./gadget";
 import { type Brain, brainOf, card, today } from "./state";
 import { instructions, lately, loop, verdict, wrong } from "./think";
 import { onWork, type Run } from "./tools";
@@ -35,8 +36,9 @@ type Work = typeof work.$inferSelect;
 const doing = new Map<number, AbortController>();
 
 async function cancel(userId: string, id: number) {
-  const [w] = await db.update(work).set({ state: "cancelled", endedAt: new Date(), doing: "" }).where(and(eq(work.id, id), eq(work.userId, userId), inArray(work.state, ["waiting", "working"]))).returning({ id: work.id });
+  const [w] = await db.update(work).set({ state: "cancelled", endedAt: new Date(), doing: "" }).where(and(eq(work.id, id), eq(work.userId, userId), inArray(work.state, ["waiting", "working"]))).returning({ id: work.id, deviceId: work.deviceId });
   doing.get(id)?.abort();
+  if (w) worksChanged(w.deviceId);
   return !!w;
 }
 
@@ -53,11 +55,12 @@ async function finish(w: Work, b: Brain, set: { state: "done" | "failed"; result
   const { outside, model, ...row } = set;
   const [ended] = await db.update(work).set({ ...row, doing: "", endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
   if (!ended) return; // cancelled meanwhile
+  worksChanged(w.deviceId);
   const words = SAY[language], text = set.result ?? set.why ?? "";
   const first = text.split(/\n\s*\n/)[0]!.replace(/\s+/g, " ").trim();
   // The conversation knows of it: "and what about the second one?" makes sense.
   if (set.state === "done") await db.insert(brainTurn).values({ userId: w.userId, deviceId: w.deviceId, talk: `work-${w.id}`, from: "assistant", text: `${w.title}: ${text}`.slice(0, 3000), via: "work", tools: set.tools, outside, model });
-  await card(b, w.deviceId, set.state === "done" ? w.title : `${words.failed}: ${w.title}`, first, w.own);
+  await card(b, w.deviceId, set.state === "done" ? w.title : `${words.failed}: ${w.title}`, first, w.own, set.state === "done" ? w.id : undefined);
 }
 
 async function perform(w: Work) {
@@ -66,9 +69,14 @@ async function perform(w: Work) {
   doing.set(w.id, stop);
   const limit = setTimeout(() => stop.abort("long"), WORK_MS);
   const did: Run["did"] = [];
-  const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: [w.request], signal: stop.signal, mode: "work", own: w.own, outside: false, addresses: w.request, did };
+  // What it is doing now, for the screens.
+  const show = async (about: string) => {
+    const [on] = await db.update(work).set({ doing: about.slice(0, 200) }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
+    if (on) worksChanged(w.deviceId);
+  };
+  const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: [w.request], signal: stop.signal, mode: "work", own: w.own, outside: false, addresses: w.request, did, doing: show };
   const beat = setInterval(async () => {
-    const [on] = await db.update(work).set({ beatAt: new Date(), tools: did, doing: did.at(-1)?.about ?? "" }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id }).catch(() => [{ id: 0 }]);
+    const [on] = await db.update(work).set({ beatAt: new Date(), tools: did }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id }).catch(() => [{ id: 0 }]);
     if (!on) stop.abort(); // cancelled through another process
   }, BEAT_MS);
   try {

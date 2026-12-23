@@ -1,6 +1,6 @@
 // The database. The first four tables are the login's (better-auth's layout); Pockon's own tables follow.
 import { type SQL, sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { Package } from "../plugins/package";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -166,6 +166,8 @@ export const message = pgTable("message", {
   options: text("options").array(), // an ask's buttons, in order
   urgent: boolean("urgent").notNull().default(false),
   quiet: boolean("quiet").notNull().default(false), // it shows without a sound
+  // The work it tells of in short: the gadget reads the whole result aloud when asked (docs/brain.md).
+  workId: bigint("work_id", { mode: "number" }).references((): AnyPgColumn => work.id, { onDelete: "set null" }),
   // open (on the gadget until seen or answered), seen, answered, closed (answered on another gadget, or cancelled),
   // expired.
   state: text("state").notNull().default("open"),

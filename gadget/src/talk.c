@@ -45,6 +45,7 @@ static PK_SLOW_RAM struct {
   pk_talk_t shown;
   uint32_t talk;
   bool voice;                   // the answer should come with one
+  char read[40];                // the notice to read; empty: a talk
   uint8_t *up, *down;
   size_t up_len, down_len, down_at;
   bool whole;                   // the last packet of what was said is in `up`
@@ -54,6 +55,10 @@ static PK_SLOW_RAM struct {
 } t;
 
 static bool mine(uint32_t talk) { return t.talk == talk; }  // under the lock
+// Under the lock: one that a task has to take. `talk` is the last one it took.
+static bool fresh_one(uint32_t talk) {
+  return !mine(talk) && (t.shown.state == PK_TALK_LISTENING || (t.read[0] && t.shown.state >= PK_TALK_THINKING && t.shown.state <= PK_TALK_REPLY));
+}
 
 static void set_why(pk_tx_t id) { snprintf(t.shown.why, sizeof t.shown.why, "%s", pk_t(id)); }
 
@@ -68,7 +73,7 @@ static void fail_with(uint32_t talk, pk_tx_t why) {
 
 // ---------------------------------------------------------------- the screen's side
 
-void pk_talk_begin(bool voice) {
+static void begin(bool voice, const char *read) {
   pk_port_talk_lock();
   if (!t.up) t.up = pk_port_big(UP_MAX);
   if (!t.down) t.down = pk_port_big(DOWN_MAX);
@@ -76,12 +81,16 @@ void pk_talk_begin(bool voice) {
   memset(&t.shown, 0, sizeof t.shown);
   t.shown.rev = rev, t.shown.left_s = LISTEN_MS / 1000;
   t.talk++, t.voice = voice;
-  t.up_len = t.down_len = t.down_at = 0, t.down_ms = t.played_ms = 0, t.over = t.whole = false, t.sentences = 0;
-  t.shown.state = PK_TALK_LISTENING;
+  snprintf(t.read, sizeof t.read, "%s", read);
+  t.up_len = t.down_len = t.down_at = 0, t.down_ms = t.played_ms = 0, t.over = false, t.whole = read[0], t.sentences = 0;
+  t.shown.state = read[0] ? PK_TALK_THINKING : PK_TALK_LISTENING;
   if (!t.up || !t.down) set_why(TX_TALK_NO_MEMORY), fail();
   pk_port_talk_unlock();
   pk_port_talk_wake();
 }
+
+void pk_talk_begin(bool voice) { begin(voice, ""); }
+void pk_talk_read(const char *id, bool voice) { begin(voice, id); }
 
 void pk_talk_end(bool send) {
   pk_port_talk_lock();
@@ -228,7 +237,7 @@ void pk_talk_audio(void) {
   int16_t *pcm = pk_port_big(OUT_SAMPLES * sizeof *pcm);
   for (uint32_t talk = 0;;) {
     pk_port_talk_lock();
-    bool fresh = !mine(talk) && t.shown.state == PK_TALK_LISTENING;
+    bool fresh = fresh_one(talk), reading = t.read[0];
     if (fresh) talk = t.talk;
     pk_port_talk_unlock();
     if (!fresh) {
@@ -245,7 +254,7 @@ void pk_talk_audio(void) {
       fail_with(talk, TX_TALK_NO_MEMORY);
       continue;
     }
-    listen(talk, pcm, enc);
+    if (!reading) listen(talk, pcm, enc);
     say(talk, pcm, dec);
   }
 }
@@ -355,11 +364,13 @@ static int send_up(uint32_t talk) {
   }
 }
 
-static void converse(uint32_t talk, bool voice) {
-  char url[160], token[64];
+static void converse(uint32_t talk, const char *read, bool voice) {
+  char url[200], token[64], path[96];
+  if (read[0]) snprintf(path, sizeof path, "/api/device/read?id=%s&voice=%d", read, voice);
+  else snprintf(path, sizeof path, "/api/device/talk?hands=1&voice=%d", voice);  // hands: it does what the brain asks
   int status = -1;
   for (int tries = 0; tries < 2 && status < 0; tries++) {
-    if (!pk_cloud_link(url, sizeof url, voice ? "/api/device/talk" : "/api/device/talk?voice=0", token, sizeof token)) break;
+    if (!pk_cloud_link(url, sizeof url, path, token, sizeof token)) break;
     bool open = pk_port_stream_open(url, token);
     memset(token, 0, sizeof token);
     if (open && (status = send_up(talk)) == 200) receive(talk);
@@ -381,7 +392,7 @@ static uint32_t at_talk;  // the last one the net task took
 // Somebody started to talk: the connection is theirs.
 static bool wanted(void) {
   pk_port_talk_lock();
-  bool yes = !mine(at_talk) && t.shown.state == PK_TALK_LISTENING;
+  bool yes = fresh_one(at_talk);
   pk_port_talk_unlock();
   return yes;
 }
@@ -389,12 +400,14 @@ static bool wanted(void) {
 void pk_talk_net(void) {
   for (;;) {
     pk_port_talk_lock();
-    bool fresh = !mine(at_talk) && t.shown.state == PK_TALK_LISTENING, voice = t.voice;
+    bool fresh = fresh_one(at_talk), voice = t.voice;
+    char read[sizeof t.read];
+    memcpy(read, t.read, sizeof read);
     uint32_t talk = t.talk;
     if (fresh) at_talk = talk;
     pk_port_talk_unlock();
     if (fresh) {
-      converse(talk, voice);
+      converse(talk, read, voice);
     } else {
       pk_ask_run(wanted);
       if (!wanted()) pk_port_talk_wait(60000);

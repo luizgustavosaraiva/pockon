@@ -107,6 +107,7 @@ export type GadgetMessage = {
   options?: string[];
   urgent?: boolean;
   quiet?: boolean; // it shows without a sound
+  whole?: boolean; // there is more to hear (POST /api/device/read)
 };
 
 // The messages open on this gadget, oldest first, at most GADGET_MAX.
@@ -126,6 +127,7 @@ export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
     ...(m.kind === "ask" ? { options: m.options ?? [] } : {}),
     ...(m.urgent ? { urgent: true } : {}),
     ...(m.quiet ? { quiet: true } : {}),
+    ...(m.workId ? { whole: true } : {}),
   }));
 }
 
@@ -207,7 +209,8 @@ export const AskInput = z.object({
   options: z.array(Text(12).pipe(z.string().min(1))).min(1).max(2).optional(),
   timeoutSec: z.number().int().min(10).max(ASK_MAX_S).optional(),
 });
-export type Notice = z.infer<typeof NoticeInput> & { quiet?: boolean }; // quiet: only the brain's own notices
+// The brain's own: `quiet` makes no sound, and `workId` is the work whose result it tells in short.
+export type Notice = z.infer<typeof NoticeInput> & { quiet?: boolean; workId?: number };
 export type Ask = z.infer<typeof AskInput>;
 
 export class SendError extends Error {
@@ -290,6 +293,7 @@ async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partia
       options: kind === "ask" ? (input.options ?? ["Negar", "Aprovar"]) : null,
       urgent: !!input.urgent,
       quiet: !!input.quiet,
+      workId: input.workId ?? null,
       expiresAt,
     })),
   );

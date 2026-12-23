@@ -542,6 +542,66 @@ def scr_talk_setup():
     return s
 
 
+# ---- the brain at work (docs/brain.md): a long work on Home, on the Assistant and on its own screen; its result
+
+WORK = "Comparar voos"
+
+
+def work_card(s, y, title=WORK, label="Trabalhando"):
+    card(s, MARGIN, y, W - 2 * MARGIN, 62)
+    s.pixels(icons.LOGO, MARGIN + 14, y + 6, 5)
+    s.text(label, MARGIN + 70, y + 26, 15, C["silver"], 500)
+    s.text(title, MARGIN + 70, y + 47, 16, C["paper"], 600)
+
+
+def scr_work_home():
+    s = Svg(W, W)
+    status_bar(s)
+    big_time(s, "09:41", 52, 7)
+    s.text("Sáb, 20 de dezembro", W // 2, 126, 16, C["silver"], 500, "middle")
+    work_card(s, 150)
+    page_dots(s, 2, 0)
+    return s
+
+
+def scr_work_talk():
+    s = Svg(W, W)
+    title_bar(s, "ASSISTENTE")
+    s.pixels(icons.LOGO, W // 2 - 24, 46, 6)
+    s.text("Segure a tela e fale", W // 2, 136, 19, C["paper"], 650, "middle")
+    work_card(s, 156)
+    return s
+
+
+def scr_work(several=False):
+    s = Svg(W, W)
+    title_bar(s, "TRABALHANDO", right=None)
+    for i in range(3):  # three blocks, one lit at a time
+        s.rect(W // 2 - 30 + i * 24, 52, 12, 12, C["yellow" if i == 1 else "raised"])
+    s.text(WORK, W // 2, 96, 19, C["paper"], 650, "middle")
+    s.text("Recife a Lisboa em março", W // 2, 122, 15, C["silver"], 500, "middle")
+    if several:
+        s.text("1 de 2", W // 2, 150, 14, C["dim"], 500, "middle")
+        button(s, MARGIN, 167, 102, "Parar", "secondary")
+        button(s, W - MARGIN - 102, 167, 102, "Próximo", "primary")
+    else:
+        button(s, MARGIN, 167, W - 2 * MARGIN, "Parar", "secondary")
+    return s
+
+
+def scr_work_result():
+    s = Svg(W, W)
+    title_bar(s, "AVISO", right="close")
+    s.pixels(icons.SYSTEM["bell"], MARGIN, 50, 2, C["orange"])
+    s.text("Pockon", MARGIN + 26, 64, 14, C["silver"], 500)
+    s.text(WORK, MARGIN, 96, 19, C["paper"], 650)
+    s.text("O melhor é o de terça, direto,", MARGIN, 122, 15, C["silver"], 500)
+    s.text("por R$ 3.120.", MARGIN, 142, 15, C["silver"], 500)
+    button(s, MARGIN, 167, 102, "OK", "secondary")
+    button(s, W - MARGIN - 102, 167, 102, "Ouvir", "primary")
+    return s
+
+
 # ---- plugins (docs/plugins.md): what is installed, each one's switch, and the screen of the sample one
 
 DICE = (ROOT / "plugins/dice/icon.txt").read_text().split()
@@ -849,6 +909,9 @@ SCREENS = [
     ("23-memory", "Memória", scr_memory),
     ("22-agent", "Quem responde", scr_agent), ("22a-agent-list", "Escolher o agente", scr_agent_list),
     ("22b-agent-off", "Falta conectar o agentes.chat", scr_agent_off),
+    ("24-work", "Trabalhando", scr_work), ("24a-works", "Dois trabalhos", lambda: scr_work(True)),
+    ("24b-work-home", "Trabalho no Início", scr_work_home), ("24c-work-talk", "Trabalho no Assistente", scr_work_talk),
+    ("24d-work-result", "Resultado, com Ouvir", scr_work_result),
     ("13-power", "Desligar", scr_power), ("14-toast", "Toast", scr_toast),
     ("15-update-found", "Versão nova", scr_update_found), ("16-updating", "Atualizando", scr_updating),
     ("17-limits", "Limites da IA", scr_limits), ("18-screen-time", "Tela apaga", scr_screen_time),

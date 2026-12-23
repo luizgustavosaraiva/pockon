@@ -43,11 +43,11 @@ export async function sounds(b: Brain, now = new Date()): Promise<boolean> {
   return n!.n < b.soundsPerDay;
 }
 
-/** A card. `own`: nobody asked for it, so its sound has a limit. Without a gadget it is only in the dashboard. */
-export async function card(b: Brain, deviceId: string | null, title: string, text: string, own: boolean): Promise<boolean> {
+/** A card. `own`: nobody asked for it, so its sound has a limit. `workId`: the work whose result the gadget reads aloud if asked. Without a gadget it is only in the dashboard. */
+export async function card(b: Brain, deviceId: string | null, title: string, text: string, own: boolean, workId?: number): Promise<boolean> {
   const gadgets = await to(b.userId, deviceId);
   if (!(await gadgetsOf(b.userId)).length) return false;
-  await sendNotice(sender(b.userId, gadgets, own), { title: cut(title, 60) || "Pockon", text: cut(text, 280), from: "Pockon", quiet: own && !(await sounds(b)) });
+  await sendNotice(sender(b.userId, gadgets, own), { title: cut(title, 60) || "Pockon", text: cut(text, 280), from: "Pockon", quiet: own && !(await sounds(b)), workId });
   return true;
 }
 

@@ -59,10 +59,37 @@ typedef struct {
   char id[40];
   bool ask;     // an approval: the person picks one of `options`
   bool urgent;  // a notice that must be heard
+  bool quiet;   // a notice that makes no sound and does not light the screen
+  bool whole;   // a notice that tells in short what the service can read whole (talk_read)
   char from[64], title[160], text[512];
   char options[2][40];
   int noptions;
 } pk_msg_t;
+
+// A long work of the owner's brain that was asked here (docs/brain.md), on the screen while it goes on.
+#define PK_WORK_MAX 3
+typedef struct {
+  int id;
+  char title[104], doing[124];  // `doing` is empty until it starts
+} pk_work_t;
+
+// Something the brain asks the gadget to do. It is done on the screen's task, which says how it went (order_done).
+typedef enum { PK_DO_UNKNOWN, PK_DO_VOLUME, PK_DO_BRIGHTNESS, PK_DO_TIMER, PK_DO_STOPWATCH, PK_DO_POMODORO, PK_DO_OPEN } pk_do_t;
+typedef enum { PK_ACT_LOOK, PK_ACT_START, PK_ACT_PAUSE, PK_ACT_RESUME, PK_ACT_STOP } pk_act_t;
+typedef struct {
+  char id[40];
+  pk_do_t what;
+  pk_act_t act;    // of a clock
+  bool by;         // a level: `value` is a change, not where to go
+  int value;       // the level, 0..100, or the timer's seconds
+  char app[24];    // PK_DO_OPEN: a screen's name or a plugin's id
+} pk_order_t;
+typedef enum { PK_CLOCK_NONE, PK_CLOCK_IDLE, PK_CLOCK_RUNNING, PK_CLOCK_PAUSED } pk_running_t;
+typedef struct {
+  bool ok;
+  int now;           // the level it is at, or the seconds on the clock
+  pk_running_t clock;  // PK_CLOCK_NONE: not about a clock
+} pk_order_done_t;
 
 typedef struct {
   pk_cloud_state_t state;
@@ -92,6 +119,9 @@ typedef struct {
   // Notices and approvals open on this gadget, and the first of them (host->message gives it whole).
   int messages;
   char message_head[40];
+  // The works on its screen (host->work gives each), and another number whenever they change.
+  int works;
+  uint32_t works_rev;
 } pk_cloud_t;
 
 typedef struct {
@@ -174,7 +204,13 @@ typedef struct {
   void (*talk_begin)(bool voice);
   void (*talk_end)(bool send);
   void (*talk_stop)(void);
+  void (*talk_read)(const char *id, bool voice);  // reads the whole of this notice, as an answer
   void (*talk)(pk_talk_t *out);
+  // The brain: work number i (false when there is none), the one the person stopped, and what it asks for.
+  bool (*work)(int i, pk_work_t *out);
+  void (*work_stop)(int id);
+  bool (*order)(pk_order_t *out);
+  void (*order_done)(const pk_order_done_t *how);
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);
 } pk_ui_host_t;

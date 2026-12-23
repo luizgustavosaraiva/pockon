@@ -8,6 +8,8 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "./auth";
+import { type Told, onGadgetNews, orderFor, orderTold, worksFor } from "./brain/gadget";
+import { cancelWork } from "./brain/run";
 import { db } from "./db";
 import { device, user } from "./db/schema";
 import { gadgetOf, sha256 } from "./gadget";
@@ -17,7 +19,7 @@ import { answering, forgetGadgetInPlugins, nextJob, onPluginsChange } from "./pl
 import { nextEvent, onPlatformEvent } from "./plugins/platform";
 import { onReleaseChange, updateFor } from "./releases";
 import { canTalk, onVoiceChange } from "./voice/settings";
-import { talk } from "./voice/talk";
+import { read, talk } from "./voice/talk";
 
 // How often the gadget sends its status, and how long without it before the dashboard shows it offline.
 export const STATUS_EVERY_S = 60;
@@ -52,6 +54,9 @@ onMessagesChange(wake);
 
 // A plugin to install or remove.
 onPluginsChange(wake);
+
+// The brain asks the gadget for something, or a work on its screen changed.
+onGadgetNews(wake);
 
 // Something from a plugin's platform.
 onPlatformEvent(wake);
@@ -135,6 +140,11 @@ const Status = z.object({
   talks: z.boolean().optional(), // what it knows of `voice` below, so a change that it missed is told at once
   // The last event of a plugin's platform that it took, or "": a gadget that does not say it takes none (platform.ts).
   event: z.string().max(64).optional(),
+  // The brain on the gadget (brain/gadget.ts): what it did of what was asked, the works it shows (their tag; a gadget
+  // that does not say it shows none) and the one the person stopped.
+  order: z.object({ id: z.string().max(64), ok: z.boolean(), now: z.number().int().optional(), state: z.enum(["idle", "running", "paused"]).optional() }).optional(),
+  works: z.string().max(32).optional(),
+  stop: z.number().int().positive().optional(),
   // Notices and approvals (messages.ts): the ones the gadget holds now, the notices seen and the approvals answered.
   have: z.array(z.string().max(64)).max(16).optional(),
   seen: z.array(z.string().max(64)).max(16).optional(),
@@ -206,6 +216,10 @@ gadgetApi.post("/status", async (c) => {
   }
   await db.update(device).set(update).where(eq(device.id, d.id));
   if (d.ownerId && (s.seen?.length || s.answers?.length)) await fromGadget(d.id, s.seen ?? [], s.answers ?? []);
+  if (s.order) orderTold(d.id, s.order.id, s.order satisfies Told);
+  if (d.ownerId && s.stop) await cancelWork(d.ownerId, s.stop);
+  let works = d.ownerId && s.works !== undefined ? await worksFor(d.id) : undefined;
+  const moved = () => !!orderFor(d.id) || (works && works.tag !== s.works);
   // The open messages differ from the ones the gadget holds: news.
   const held = [...(s.have ?? [])].sort().join(",");
   let messages = d.ownerId ? await openFor(d.id) : [];
@@ -217,7 +231,7 @@ gadgetApi.post("/status", async (c) => {
   const told = !fresh.ownerId || s.talks === undefined || s.talks === (await canTalk(fresh.ownerId));
   let job = await nextJob(fresh);
   let event = s.event === undefined ? undefined : await nextEvent(fresh, s.event);
-  if (fresh.ownerId && s.wait && !code && told && !job && !event && !news(fresh) && !changed(messages)) {
+  if (fresh.ownerId && s.wait && !code && told && !job && !event && !news(fresh) && !changed(messages) && !moved()) {
     if (wakes.get(d.id) === woken) await waitForNews(d.id, (await answering(fresh)) ? Math.min(s.wait, 2) : s.wait, c.req.raw.signal);
     const [again] = await db.select().from(device).where(eq(device.id, d.id));
     if (!again) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
@@ -225,10 +239,12 @@ gadgetApi.post("/status", async (c) => {
     messages = fresh.ownerId ? await openFor(d.id) : [];
     job = await nextJob(fresh);
     if (s.event !== undefined) event = await nextEvent(fresh);
+    if (works) works = fresh.ownerId ? await worksFor(d.id) : { tag: "", list: [] };
   }
   const owner = fresh.ownerId
     ? (await db.select({ name: user.name }).from(user).where(eq(user.id, fresh.ownerId)))[0]?.name
     : undefined;
+  const order = fresh.ownerId ? orderFor(d.id) : undefined;
   return c.json({
     paired: !!fresh.ownerId,
     ...(owner ? { owner, name: fresh.name } : {}),
@@ -238,11 +254,14 @@ gadgetApi.post("/status", async (c) => {
     ...(fresh.ownerId ? { messages: messages.slice(0, GADGET_MAX), voice: await canTalk(fresh.ownerId) } : {}),
     ...(job ? { plugin: job } : {}),
     ...(event ? { event } : {}),
+    ...(order ? { order } : {}),
+    ...(works ? { works } : {}),
     statusEvery: STATUS_EVERY_S,
   });
 });
 
 gadgetApi.post("/talk", talk);
+gadgetApi.post("/read", read);
 
 // The update for this gadget, if any; `install` when the dashboard asked for that very version.
 function offer(d: typeof device.$inferSelect, running: string, asked: boolean) {
