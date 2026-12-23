@@ -2,7 +2,9 @@
 // for the run. It pairs the gadget with the code on its screen, then finds it from the dashboard and stops it in every
 // way, and checks what each side shows.
 //
-//   bun sim/test.ts [--board waveshare-154] [--out sim/out]
+//   bun sim/test.ts [--board waveshare-154] [--out sim/out] [--part gadget|plugins]
+//
+// Without --part it does every step. The two parts share only the pairing, so they can run at the same time.
 //
 // Needs sim/build.sh first, and a Postgres: TEST_DATABASE_URL names the server (the database in it is replaced, as in
 // the service's tests); the default is the local one in service/README.md.
@@ -40,7 +42,10 @@ const SPOT = {
   underSwitch: spot([120, 201], [233, 321]),
   lastRow: spot([120, 193], [233, 336]),       // of a list at its end
 };
-const out = resolve(arg("out", join(here, "out", board)));
+const only = arg("part", "");
+if (!["", "gadget", "plugins"].includes(only)) throw new Error("--part is gadget or plugins");
+let part = ""; // of the steps that follow; "" goes with both
+const out = resolve(arg("out", join(here, "out", board, only)));
 rmSync(out, { recursive: true, force: true });  // only this run's screenshots
 mkdirSync(out, { recursive: true });
 
@@ -55,7 +60,7 @@ const freePort = () => {
 // ---------------------------------------------------------------- the service, on a fresh database
 
 const base = new URL(process.env.TEST_DATABASE_URL ?? "postgres://postgres:proto@127.0.0.1:55432/postgres");
-const dbName = `pockon_sim_${board.replaceAll("-", "_")}`;  // one per board: they can run at the same time
+const dbName = `pockon_sim_${board.replaceAll("-", "_")}${only && `_${only}`}`;  // one per run: they can go at the same time
 const admin = new SQL({ url: base.toString() });
 await admin.unsafe(`drop database if exists ${dbName} with (force)`);
 await admin.unsafe(`create database ${dbName}`);
@@ -102,6 +107,7 @@ let failures = 0;
 const results: string[] = [];
 let gadget = "";
 async function step(name: string, run: () => Promise<void>) {
+  if (part && only && part !== only) return;
   const t = Date.now();
   try {
     await run();
@@ -252,6 +258,7 @@ const v1 = async (path: string, body?: unknown) => {
   return { status: res.status, body: await res.json().catch(() => ({})) };
 };
 
+part = "gadget";
 await step("o idioma muda em Ajustes, e o serviço diz aos agentes em qual escrever", async () => {
   const made = await api("/api/keys", { body: { name: "Idioma" } });
   apiKey = made.body.key;
@@ -639,6 +646,7 @@ await step("o estado sobrevive a reiniciar (o token fica guardado)", async () =>
 const view = async () => (await state()).cloud.view;
 const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
 
+part = "plugins";
 await step("um plugin instalado vira um app: abre, responde ao botão e volta", async () => {
   await sim("/api/open", { screen: "dice" });
   await Bun.sleep(100);
@@ -751,6 +759,69 @@ await step("um plugin mandado pelo painel chega pela rede, e sem assinatura o ga
   expect((await view()) === "plugin-app", `tela ${await view()}`);
 });
 
+// ---------------------------------------------------------------- a plugin and its platform (docs/connecting-a-platform.md)
+
+const { HOST, permit, platform, signed } = await import("../service/server/test/fake-platform");
+const fromPlatform = async (body: unknown) => {
+  const e = signed(body);
+  const r = await fetch(platform.events!.url, { method: "POST", headers: { ...e.headers, "content-type": "application/json" }, body: e.body });
+  return { status: r.status, body: await r.json() };
+};
+const posts = () => platform.seen.filter((s) => s.method === "POST").map((s) => s.body.data);
+
+await step("Conectar: sem a conexão o plugin diz o que fazer; permitido na plataforma, ele conversa com ela", async () => {
+  await sim("/api/open", { screen: "home" });
+  const built = join(stateDir, "talker.pockon");
+  const r = Bun.spawnSync(["python3", resolve(here, "../tools/plugin.py"), "build", resolve(here, "../gadget/tests/talker"), "--chip", "host", "-o", built]);
+  expect(!r.exitCode, `${r.stdout}${r.stderr}`);
+  const id = await upload(await Bun.file(built).arrayBuffer());
+  await api(`/api/plugins/${id}/install`, { body: { gadgets: [(await onGadget()).id] } });
+  await until("a pergunta", view, (v) => v === "plugin-ask", 8000);
+  await Bun.sleep(400);
+  await sim("/api/tap", SPOT.right);
+  await until("o painel saber", onGadget, (g) => g.plugins.list.some((p: { id: string; state: string }) => p.id === "talker" && p.state === "on"), 30000);
+  await sim("/api/open", { screen: "talker" });
+  await sim("/api/tap", SPOT.ok);
+  await Bun.sleep(1500);
+  await shot("platform-not-connected");
+  const login = await api(`/api/plugins/${id}/connect`, { body: { server: HOST } });
+  expect(login.status === 200, JSON.stringify(login.body));
+  const back = await fetch(permit(login.body.url), { headers: { cookie }, redirect: "manual" });
+  expect(back.headers.get("location") === "/plugins?conectado=talker", `voltou para ${back.headers.get("location")}`);
+  platform.answer = () => new Response("Olá do outro lado");
+  await sim("/api/tap", SPOT.ok);
+  await until("o pedido na plataforma", async () => posts(), (p) => p.includes("hello"), 10000);
+  await Bun.sleep(500);
+  await shot("platform-answer");
+});
+
+await step("o que a plataforma manda chega ao plugin aberto, em ordem e ligeiro", async () => {
+  const t = Date.now(), before = posts().length;
+  expect((await fromPlatform({ data: "Pedido 4812 pago" })).body.gadgets === 1, "nenhum gadget");
+  await until("o plugin responder", async () => posts().length, (n) => n > before, 8000);
+  expect(Date.now() - t < 2500, `levou ${Date.now() - t} ms`);
+  await Bun.sleep(300);
+  await shot("platform-message");
+  // The biggest, with what JSON has to escape, whole.
+  await fromPlatform({ data: '"'.repeat(4096) });
+  await until("a maior inteira", async () => posts().at(-1)?.got, (n) => n === 4096, 8000);
+  await fromPlatform({ data: "Voltou ao normal" });
+  await until("a seguinte", async () => posts().at(-1)?.got, (n) => n === 16, 8000);
+});
+
+await step("com o plugin fechado, a mensagem acorda ele, que chama a pessoa", async () => {
+  await sim("/api/open", { screen: "home" });
+  await Bun.sleep(1500);
+  await fromPlatform({ data: "Pedido 4813 pago" });
+  await until("o aviso na tela", view, (v) => v === "message", 8000);
+  await Bun.sleep(300);
+  await shot("platform-notice");
+  await sim("/api/tap", SPOT.ok);
+  const gone = await api("/api/plugins/connections/talker", { method: "DELETE" });
+  expect(gone.status === 200 && (await fromPlatform({ data: "x" })).status === 410, "ainda recebe");
+  await sim("/api/open", { screen: "home" });
+});
+
 await step("uma versão nova entra no lugar da outra sem perguntar de novo", async () => {
   await sim("/api/open", { screen: "home" });
   const id = await upload(await levelFile("1.0.1"));
@@ -764,7 +835,7 @@ await step("uma versão nova entra no lugar da outra sem perguntar de novo", asy
 await step("remover pelo painel tira o plugin do gadget, e a tela diz", async () => {
   const r = await api(`/api/plugins/on/${(await onGadget()).id}/level`, { method: "DELETE" });
   expect(r.status === 200, `pedido ${r.status}`);
-  await until("sair da lista", onGadget, (g) => g.plugins.list.length === 1 && g.jobs[0]?.state === "done", 25000);
+  await until("sair da lista", onGadget, (g) => !g.plugins.list.some((p: { id: string }) => p.id === "level") && g.jobs[0]?.state === "done", 25000);
   await shot("dashboard-plugin-removed");
   expect(await sim("/api/open", { screen: "level" }).then(() => false, () => true), "ainda abre");
 });

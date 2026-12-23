@@ -63,6 +63,44 @@
           "background:run"
         ]
       }
+    },
+    "connect": {
+      "description": "The platform this plugin talks to. The person connects it in the dashboard, and the service passes the messages on. It takes messages:send or messages:receive. See docs/connecting-a-platform.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "server",
+        "path"
+      ],
+      "properties": {
+        "server": {
+          "description": "The platform's address, with nothing after it. Plain http only for one at home.",
+          "type": "string",
+          "pattern": "^https?://[^\\s/?#@]+$",
+          "maxLength": 200
+        },
+        "path": {
+          "description": "Where, on that server, it takes Pockon's messages.",
+          "type": "string",
+          "pattern": "^/[\\w\\-./]*$",
+          "maxLength": 200
+        },
+        "scopes": {
+          "description": "What the login asks for.",
+          "type": "array",
+          "maxItems": 16,
+          "default": [],
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "own_server": {
+          "description": "The person may type the address of a server of their own.",
+          "type": "boolean",
+          "default": false
+        }
+      }
     }
   }
 }

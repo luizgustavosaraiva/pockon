@@ -58,8 +58,12 @@ static int inbox_n;
 #define DONE_MAX 8
 static struct { char id[40]; int choice; } done_[DONE_MAX];  // choice -1: a notice seen
 static int ndone;
-// The service's answer: big with notices in it, so in the big memory too.
-#define REPLY_LEN 8192
+// What a plugin's platform sent, one at a time: here until the screen's task gives it to the plugin, then told to the
+// service, which sends the next one.
+static enum { EVENT_NONE, EVENT_HERE, EVENT_TAKEN } event_step;
+static struct { char id[40], plugin[24]; char *data; size_t len; } event;
+// The service's answer: big with notices or an event in it, so in the big memory too.
+#define REPLY_LEN 16384
 static char *reply;
 
 // The plugin to install or remove, one at a time, and how the last one went until the service knows.
@@ -152,6 +156,29 @@ static void take_messages(cJSON *list) {
   snprintf(cloud.message_head, sizeof cloud.message_head, "%s", inbox_n ? inbox[0].id : "");
 }
 
+static void take_event(cJSON *e) {
+  const char *data = str(e, "data");
+  size_t len = strlen(data);
+  if (event_step == EVENT_HERE || !str(e, "id")[0] || !event.data || len > PK_EVENT_MAX) return;
+  copy_(event.id, sizeof event.id, e, "id"), copy_(event.plugin, sizeof event.plugin, e, "plugin");
+  memcpy(event.data, data, len + 1), event.len = len, event_step = EVENT_HERE;
+}
+
+bool pk_cloud_event(pk_platform_event_t *out) {
+  pk_port_cloud_lock();
+  bool some = event_step == EVENT_HERE;
+  if (some) *out = (pk_platform_event_t){.plugin = event.plugin, .data = event.data, .len = event.len};
+  pk_port_cloud_unlock();
+  return some;
+}
+
+void pk_cloud_event_done(void) {
+  pk_port_cloud_lock();
+  if (event_step == EVENT_HERE) event_step = EVENT_TAKEN;
+  pk_port_cloud_unlock();
+  pk_port_cloud_wake();
+}
+
 // Sends the status and reads what the service wants; returns how long to wait for the next exchange.
 static uint32_t send_status(void) {
   if (!reply || !inbox) {
@@ -175,6 +202,10 @@ static uint32_t send_status(void) {
   snprintf(failed, sizeof failed, "%s", report_failed);
   pk_note_words(&report_why, failed_why, sizeof failed_why);
   bool talks = cloud.talks;
+  // Taken: the service forgets it. While one is still here no other is asked for.
+  char taken[sizeof event.id] = "";
+  bool wants_event = event_step != EVENT_HERE;
+  if (event_step == EVENT_TAKEN) memcpy(taken, event.id, sizeof taken);
   // What the person did, and what the gadget still holds.
   int told_n = ndone;
   bool asking = false;
@@ -210,6 +241,7 @@ static uint32_t send_status(void) {
   cJSON_AddBoolToObject(b, "wantCode", need_code);
   if (ringing[0]) cJSON_AddStringToObject(b, "ringing", ringing);
   cJSON_AddBoolToObject(b, "talks", talks);
+  if (wants_event) cJSON_AddStringToObject(b, "event", taken);
   cJSON_AddItemToObject(b, "have", have);
   cJSON_AddItemToObject(b, "seen", seen);
   cJSON_AddItemToObject(b, "answers", answers);
@@ -224,7 +256,7 @@ static uint32_t send_status(void) {
   static bool looked;
   bool look = attentive && !looked;
   looked = attentive;
-  bool wait = paired && !look && !found[0] && !ringing[0] && !updating[0] && !failed[0] && !asking && !told_n;
+  bool wait = paired && !look && !found[0] && !ringing[0] && !updating[0] && !failed[0] && !asking && !told_n && wants_event;
   // While an update waits to be installed, shorter waits: a tap on "Atualizar" starts within seconds.
   int wait_s = cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED ? 5 : WAIT_S;
   if (wait) cJSON_AddNumberToObject(b, "wait", wait_s);
@@ -255,6 +287,9 @@ static uint32_t send_status(void) {
   memmove(done_, done_ + told_n, (size_t)(ndone - told_n) * sizeof done_[0]);
   ndone -= told_n;
   take_messages(cJSON_GetObjectItem(j, "messages"));
+  if (wants_event && event_step == EVENT_TAKEN) event_step = EVENT_NONE;
+  take_event(cJSON_GetObjectItem(j, "event"));
+  bool event_here = event_step == EVENT_HERE;
   bool told = failed[0] && !strcmp(failed, report_failed);
   if (told) report_failed[0] = 0;
   // An update for this board: offered until installed. The dashboard's "install" starts it here.
@@ -316,11 +351,12 @@ static uint32_t send_status(void) {
   // one) gets a pause, so the gadget never asks in a tight loop. One quick answer is only news that came right after the
   // request: pausing there would hold the next approval for 5 s.
   static int quick;
-  if (wait) quick = pk_port_now_us() - sent < 1000000 ? quick + 1 : 0;
+  if (wait) quick = !event_here && pk_port_now_us() - sent < 1000000 ? quick + 1 : 0;
   if (told_rollback) pk_port_kv_set("ota_told", failed);  // the service knows: never told again
   if (on_trial) pk_port_ota_confirm(), on_trial = false;  // reached the service: this firmware is good
   if (now_install) return 0;
   if (now_ringing || now_asking) return RINGING_EVERY_MS;
+  if (event_here) return 1000;  // pk_cloud_event_done wakes it before that
   if (ndone) return 0;  // done while the request was out: tell it now
   if (now_paired) return quick > 4 ? 5000 : 0;
   return want || attentive ? PAIRING_EVERY_MS : next;
@@ -551,7 +587,7 @@ static void change_server(void) {
   cloud = (pk_cloud_t){.state = PK_CLOUD_CONNECTING};
   memcpy(cloud.rolled_back, rolled, sizeof rolled);
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
-  inbox_n = 0, ndone = 0, install = false;
+  inbox_n = 0, ndone = 0, install = false, event_step = EVENT_NONE;
   job.id[0] = job_done.id[0] = 0, plugins_told = 0;
   found_id[0] = report_failed[0] = update_url[0] = 0;
   pk_port_cloud_unlock();
@@ -655,6 +691,7 @@ void pk_cloud_init(const char *default_url, const char *version, const char *boa
   version_ = version, board_ = board, model_ = model, fill_ = fill;
   inbox = pk_port_big(PK_MSG_MAX * sizeof *inbox);
   reply = pk_port_big(REPLY_LEN);
+  event.data = pk_port_big(PK_EVENT_MAX + 1);
   on_trial = pk_port_ota_pending();
   // An update that did not start well: shown on screen, and told to the service once.
   char rb[24], told[24] = "";

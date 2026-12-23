@@ -13,7 +13,8 @@ import { device, user } from "./db/schema";
 import { gadgetOf, sha256 } from "./gadget";
 import { forgetGadgetInKeys, fromGadget, GADGET_MAX, onMessagesChange, openFor } from "./messages";
 import { forgetGadgetInAgents } from "./oauth";
-import { forgetGadgetInPlugins, nextJob, onPluginsChange } from "./plugins";
+import { answering, forgetGadgetInPlugins, nextJob, onPluginsChange } from "./plugins";
+import { nextEvent, onPlatformEvent } from "./plugins/platform";
 import { onReleaseChange, updateFor } from "./releases";
 import { canTalk, onVoiceChange } from "./voice/settings";
 import { talk } from "./voice/talk";
@@ -51,6 +52,9 @@ onMessagesChange(wake);
 
 // A plugin to install or remove.
 onPluginsChange(wake);
+
+// Something from a plugin's platform.
+onPlatformEvent(wake);
 
 // A new release: every waiting gadget answers now, with the update it is offered.
 onReleaseChange(() => {
@@ -129,6 +133,8 @@ const Status = z.object({
   updating: z.string().max(40).optional(),
   updateFailed: z.object({ version: z.string().max(40), why: z.string().max(200) }).optional(),
   talks: z.boolean().optional(), // what it knows of `voice` below, so a change that it missed is told at once
+  // The last event of a plugin's platform that it took, or "": a gadget that does not say it takes none (platform.ts).
+  event: z.string().max(64).optional(),
   // Notices and approvals (messages.ts): the ones the gadget holds now, the notices seen and the approvals answered.
   have: z.array(z.string().max(64)).max(16).optional(),
   seen: z.array(z.string().max(64)).max(16).optional(),
@@ -210,13 +216,15 @@ gadgetApi.post("/status", async (c) => {
   const news = (r: typeof fresh) => (findOpen(r) ? r.findId : "") !== (s.ringing ?? "") || asked(r);
   const told = !fresh.ownerId || s.talks === undefined || s.talks === (await canTalk(fresh.ownerId));
   let job = await nextJob(fresh);
-  if (fresh.ownerId && s.wait && !code && told && !job && !news(fresh) && !changed(messages)) {
-    if (wakes.get(d.id) === woken) await waitForNews(d.id, s.wait, c.req.raw.signal);
+  let event = s.event === undefined ? undefined : await nextEvent(fresh, s.event);
+  if (fresh.ownerId && s.wait && !code && told && !job && !event && !news(fresh) && !changed(messages)) {
+    if (wakes.get(d.id) === woken) await waitForNews(d.id, (await answering(fresh)) ? Math.min(s.wait, 2) : s.wait, c.req.raw.signal);
     const [again] = await db.select().from(device).where(eq(device.id, d.id));
     if (!again) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
     fresh = again;
     messages = fresh.ownerId ? await openFor(d.id) : [];
     job = await nextJob(fresh);
+    if (s.event !== undefined) event = await nextEvent(fresh);
   }
   const owner = fresh.ownerId
     ? (await db.select({ name: user.name }).from(user).where(eq(user.id, fresh.ownerId)))[0]?.name
@@ -229,6 +237,7 @@ gadgetApi.post("/status", async (c) => {
     ...offer(fresh, s.version, asked(fresh)),
     ...(fresh.ownerId ? { messages: messages.slice(0, GADGET_MAX), voice: await canTalk(fresh.ownerId) } : {}),
     ...(job ? { plugin: job } : {}),
+    ...(event ? { event } : {}),
     statusEvery: STATUS_EVERY_S,
   });
 });

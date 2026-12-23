@@ -27,7 +27,8 @@ typedef struct {
   uint32_t tail;    // what comes after `size`: the signature (pk_signature_t), or 0
 } pk_package_t;
 
-typedef enum { PK_PART_CODE = 1, PK_PART_TEXT, PK_PART_ICON, PK_PART_ASSET, PK_PART_PERMISSION } pk_part_kind_t;
+typedef enum { PK_PART_CODE = 1, PK_PART_TEXT, PK_PART_ICON, PK_PART_ASSET, PK_PART_PERMISSION,
+               PK_PART_CONNECT } pk_part_kind_t;
 
 typedef struct {
   uint32_t kind;
@@ -46,3 +47,4 @@ typedef struct {
 _Static_assert(sizeof(pk_signature_t) == 80, "as tools/plugin.py writes it");
 _Static_assert(sizeof(pk_package_t) == 128 && sizeof(pk_part_t) == 44, "as tools/plugin.py writes them");
 // CODE: the ELF. TEXT: key, zero, text, zero, again and again. ICON: 16 rows of 16 letters, as design/icons.py. PERMISSION: empty, its name says it.
+// CONNECT: where its platform is, in JSON, for the service only (docs/connecting-a-platform.md).

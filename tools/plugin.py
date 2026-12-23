@@ -21,7 +21,7 @@ INCLUDE = ROOT / "gadget/include"
 MAGIC, FORMAT, STEP = 0x4E4F4B50, 2, 4096
 HEAD, PART = "<IHHIIHHHH24s16s32s28sI", "<I28sIII"  # pk_package_t, pk_part_t
 SIGN, SIGN_MAGIC = "<II8s64s", 0x47534B50  # pk_signature_t
-CODE, TEXT, ICON, ASSET, PERMISSION = 1, 2, 3, 4, 5
+CODE, TEXT, ICON, ASSET, PERMISSION, CONNECT = 1, 2, 3, 4, 5, 6
 CHIPS = {"esp32s3": 9, "host": 0xFFFF}
 AREA, AREA_SIZE = 0x820000, 0x6E0000  # "storage" in bench/ui/partitions.csv
 LANGUAGES = ["en", "pt-BR"]
@@ -86,7 +86,7 @@ def texts(folder):
 
 def read_manifest(folder):
     m = json.loads((folder / "manifest.json").read_text())
-    extra = m.keys() - {"$schema", "id", "version", "ram_kb", "author", "source", "license", "permissions"}
+    extra = m.keys() - {"$schema", "id", "version", "ram_kb", "author", "source", "license", "permissions", "connect"}
     if extra:
         raise Refused(f"manifest.json: \"{sorted(extra)[0]}\" is unknown")
     if not re.fullmatch(r"[a-z][a-z0-9-]{1,22}", str(m.get("id"))):
@@ -103,7 +103,26 @@ def read_manifest(folder):
     for one in asked:
         if one not in permissions():
             raise Refused(f"manifest.json: there is no permission \"{one}\". There are {', '.join(permissions())}")
+    if "connect" in m:
+        check_connect(m["connect"], asked)
     return m
+
+
+def check_connect(c, asked):
+    """Where the plugin's platform is (docs/connecting-a-platform.md); the service checks the same (plugins/package.ts)."""
+    if not isinstance(c, dict) or c.keys() - {"server", "path", "scopes", "own_server"}:
+        raise Refused('manifest.json: "connect" has "server", "path", and may have "scopes" and "own_server"')
+    if not re.fullmatch(r"https?://[^\s/?#@]+", str(c.get("server"))) or len(c["server"]) > 200:
+        raise Refused('manifest.json: "connect.server" is like https://example.com, with nothing after it')
+    if not re.fullmatch(r"/[\w\-./]*", str(c.get("path")), re.A) or len(c["path"]) > 200:
+        raise Refused('manifest.json: "connect.path" is like /api/pockon')
+    scopes = c.get("scopes", [])
+    if not isinstance(scopes, list) or len(scopes) > 16 or not all(isinstance(s, str) and re.fullmatch(r"[\x21\x23-\x5b\x5d-\x7e]{1,64}", s) for s in scopes):
+        raise Refused('manifest.json: "connect.scopes" is a list of what the login asks for')
+    if not isinstance(c.get("own_server", False), bool):
+        raise Refused('manifest.json: "connect.own_server" is true or false')
+    if not {"messages:send", "messages:receive"} & set(asked):
+        raise Refused('manifest.json: "connect" needs the permission messages:send or messages:receive')
 
 
 def icon(folder):
@@ -198,6 +217,8 @@ def build(folder, chip, out=None, key=None):
     parts += [(TEXT, lang, b"".join(f"{k}\0{v}\0".encode() for k, v in t.items())) for lang, t in words.items()]
     parts.append((ICON, "", icon(folder)))
     parts += [(PERMISSION, one, b"") for one in m.get("permissions", [])]
+    if "connect" in m:
+        parts.append((CONNECT, "", json.dumps(m["connect"], ensure_ascii=False).encode()))
     assets = folder / "assets"
     parts += [(ASSET, f.relative_to(assets).as_posix(), f.read_bytes()) for f in sorted(assets.rglob("*")) if f.is_file()]
     if len(parts) > 64:

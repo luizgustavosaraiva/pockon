@@ -10,6 +10,7 @@ import { hooks } from "./hooks";
 import { mcp } from "./mcp";
 import { connectionsApi, forgetUnusedClients } from "./oauth";
 import { gadgetPlugins, pluginsApi } from "./plugins";
+import { eventsApi, gadgetPlatform } from "./plugins/platform";
 import { storeStatus } from "./plugins/store";
 import { releasesStatus } from "./releases";
 import { aiApi } from "./voice/settings";
@@ -21,6 +22,9 @@ export const app = new Hono<Vars>();
 // The gadget's API comes first and has no login session: a gadget sends its own token.
 app.route("/api/device", gadgetApi);
 app.route("/api/device", gadgetPlugins);
+app.route("/api/device", gadgetPlatform);
+// A platform's events: each one signed, with no login session.
+app.route("/api/events", eventsApi);
 // The public API (docs/api.md) has no login session either: an API key.
 publicApi.route("/hooks", hooks);
 app.route("/api/v1", publicApi);

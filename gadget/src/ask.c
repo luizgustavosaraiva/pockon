@@ -93,7 +93,7 @@ void pk_ask_run(bool (*busy)(void)) {
   int status = open && pk_port_stream_send(out, len) ? pk_port_stream_finish() : -1;
   size_t got = 0;
   int last = -1;
-  for (int64_t t0 = pk_port_now_us(); status == 200 && got < sizeof in;) {
+  for (int64_t t0 = pk_port_now_us(); status > 0 && got < sizeof in;) {
     if (busy()) return pk_port_stream_close();
     last = pk_port_stream_read((uint8_t *)in + got, sizeof in - got);
     if (last == PK_STREAM_WAIT && pk_port_now_us() - t0 < SILENT_MS * 1000LL) continue;
@@ -105,6 +105,8 @@ void pk_ask_run(bool (*busy)(void)) {
   if (status == 200 && !last) return answer(n, true, in, got);
   if (status == 404) return sorry(n, pk_t(TX_PLUGIN_NO_SERVICE));
   if (status == 409) return sorry(n, pk_t(TX_TALK_UNLINKED_HELP));  // the gadget has no account
+  // The service says it in the person's words: not connected, or the platform did not answer.
+  if (status > 0 && status != 200 && !last && got && got < sizeof why && in[0] != '{') return answer(n, false, in, got);
   if (status < 0 || status == 200) return sorry(n, pk_t(got > PK_ANSWER_MAX ? TX_CLOUD_STRANGE : TX_TALK_SILENT));
   pk_say(why, sizeof why, TX_TALK_ERROR, PK_NUM(status));
   sorry(n, why);

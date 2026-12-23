@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "pockon/ask.h"
+#include "pockon/cloud.h"
 #include "pockon/package.h"
 #include "pockon/port.h"
 #include "pockon/sha256.h"
@@ -931,6 +932,12 @@ uint32_t pk_plugins_tick(void) {
       if (!strcmp(all.slot[i]->head->id, a.id))
         give(all.slot[i], (pk_event_t){.kind = PK_EV_ANSWER, .id = !a.ok, .data = a.data, .len = a.len});
     pk_ask_done();
+  }
+  // From its platform. For one that is off, not allowed to or not here any more it is only let go.
+  pk_platform_event_t e;
+  if (!all.dead && !all.waiting && pk_cloud_event(&e)) {
+    pk_plugins_message(pk_plugins_find(e.plugin), e.data, e.len);
+    if (!all.dead) pk_cloud_event_done();
   }
   for (int i = 0; i < all.count && !all.dead; i++) {
     slot_t *s = all.slot[i];
