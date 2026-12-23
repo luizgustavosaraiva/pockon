@@ -13,6 +13,7 @@ import { sealer } from "../seal";
 import { type Access, type Part, PARTS, VoiceError } from "./ask";
 import { wav } from "./audio";
 import { MODEL_PROVIDERS, type ModelProvider, MODELS, models, prove, think } from "./models";
+import { type Effort, EFFORTS } from "./efforts";
 import { DEFAULTS, hear, NAMES, type Provider, PROVIDERS, speak, voices, WHERE } from "./providers";
 import { whyWords } from "./words";
 
@@ -54,7 +55,7 @@ const access = (r: KeyRow): Access => ({
   account: r.account,
 });
 
-export type Ready = { access: Access; model: string; voice: string };
+export type Ready = { access: Access; model: string; voice: string; effort?: Effort };
 export type Voice = Record<Part, Ready | null>;
 
 /** Who hears, answers and speaks for this owner, with the keys open; null for a part that can't work yet. */
@@ -66,11 +67,11 @@ export async function voiceOf(userId: string): Promise<Voice> {
   const out: Voice = { hear: null, think: null, speak: null, small: null, work: null, decide: null, search: null };
   for (const part of PARTS) {
     const p = s?.[part], k = p && keys.find((k) => k.kind === kindOf(part) && k.provider === p.provider);
-    if (p && k && whole(part, p)) out[part] = { access: access(k), model: p.model, voice: p.voice ?? "" };
+    if (p && k && whole(part, p)) out[part] = { access: access(k), model: p.model, voice: p.voice ?? "", effort: p.effort };
   }
-  // Nobody chosen: the fast model of who answers, and who answers.
+  // Nobody chosen: the fast model of who answers, as light as it comes, and who answers.
   const fast = out.think && (MODELS[out.think.access.provider as ModelProvider] as { model?: string }).model;
-  out.small ??= out.think && { ...out.think, model: fast ?? out.think.model };
+  out.small ??= out.think && { ...out.think, model: fast ?? out.think.model, effort: undefined };
   out.work ??= out.think;
   return out;
 }
@@ -173,13 +174,14 @@ aiApi.delete("/accounts/:kind/:provider", async (c) => {
 });
 
 const chosen = <T extends readonly [string, ...string[]]>(ids: T) => z.object({ provider: z.enum(ids), model: z.string().trim().min(1).max(100), voice: z.string().trim().max(100).optional() }).nullable();
+const thinks = chosen(MODEL_PROVIDERS).unwrap().extend({ effort: z.enum(EFFORTS).optional() }).nullable();
 const Choose = z
   .object({
     hear: chosen(PROVIDERS),
-    think: chosen(MODEL_PROVIDERS),
+    think: thinks,
     speak: chosen(PROVIDERS),
-    small: chosen(MODEL_PROVIDERS),
-    work: chosen(MODEL_PROVIDERS),
+    small: thinks,
+    work: thinks,
     decide: chosen(DECIDE_PROVIDERS),
     search: z.object({ provider: z.enum(SEARCH_PROVIDERS) }).transform((p) => ({ ...p, model: "" })).nullable(),
   })
@@ -215,7 +217,7 @@ aiApi.post("/test", async (c) => {
   try {
     if (v.think) {
       out.text = "";
-      for await (const p of think(v.think.access, v.think.model, "Responda em uma frase curta, em português do Brasil.", [{ from: "person", text: "Diga que a voz do Pockon está funcionando." }], crypto.randomUUID(), signal)) out.text += p;
+      for await (const p of think(v.think.access, v.think.model, "Responda em uma frase curta, em português do Brasil.", [{ from: "person", text: "Diga que a voz do Pockon está funcionando." }], crypto.randomUUID(), signal, { effort: v.think.effort })) out.text += p;
     }
     if (v.speak) {
       const parts: Uint8Array[] = [];

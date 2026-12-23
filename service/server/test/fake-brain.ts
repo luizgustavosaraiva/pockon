@@ -44,6 +44,16 @@ async function openai(body: any) {
   ]);
 }
 
+async function responses(body: any) {
+  const s = await next(body, body.instructions), said = typeof s === "string" ? s : (s.say ?? ""), use = typeof s === "string" ? [] : s.use;
+  const items = [
+    { type: "reasoning", id: "rs_0", summary: [], encrypted_content: "sealed" },
+    { type: "message", id: "msg_0", role: "assistant", status: "completed", content: [{ type: "output_text", text: said, annotations: [] }] },
+    ...use.map((u, i) => ({ type: "function_call", id: `fc_${i}`, call_id: `call_${i}`, name: u.name, arguments: JSON.stringify(u.input), status: "completed" })),
+  ];
+  return sse([...halves(said).map((delta) => ({ type: "response.output_text.delta", delta })), ...items.map((item) => ({ type: "response.output_item.done", item })), { type: "response.completed", response: {} }], true);
+}
+
 async function gemini(body: any) {
   const s = await next(body, body.systemInstruction.parts[0].text), said = typeof s === "string" ? s : (s.say ?? ""), use = typeof s === "string" ? [] : s.use;
   const parts = [...halves(said).map((text) => ({ text })), ...use.map((u, i) => ({ functionCall: { id: `g${i}`, name: u.name, args: u.input }, thoughtSignature: `sig-${i}` }))];
@@ -79,6 +89,7 @@ export const server = Bun.serve({
     if (brain.down) return Response.json({}, { status: 500 });
     if (brain.refuse?.(body)) return Response.json({ error: { message: "Invalid schema for function" } }, { status: 400 });
     if (path === "/own/chat/completions") return openai(body);
+    if (path === "/openai/responses") return responses(body);
     if (path.startsWith("/gemini/models/")) return gemini(body);
     if (path === "/anthropic/v1/messages") return claude(body);
     if (path.endsWith("/decisions") && Array.isArray(body.questions)) {

@@ -20,6 +20,15 @@ provedor, com busca; um nome que não está nela pode ser escrito. Groq, Mistral
 um modelo de costume: escolha um depois de colocar a chave. A Anthropic começa com o Claude Haiku 5.5, para responder
 rápido. Mais dois tipos de conta, decisão e busca, são opcionais: veja [o cérebro](brain.pt-BR.md#configurar).
 
+**Esforço.** Cada modelo escolhido (quem responde, quem faz as tarefas rápidas e quem faz os trabalhos demorados) tem o seu
+esforço: Desligado, Mínimo, Baixo, Médio, Alto, Extra alto ou Máximo. O painel mostra **só os níveis que aquele modelo tem**, lidos na
+hora: OpenCode, OpenCode Go, OpenRouter e Anthropic informam na própria lista de modelos; para os outros vale o
+[models.dev](https://models.dev), o catálogo aberto que o OpenCode mantém, lido uma vez por dia sem enviar nada do dono. Quando
+ninguém informa, o painel oferece os níveis comuns e avisa. Em **Automático**, os modelos da Anthropic recebem pouco esforço, o DeepSeek
+não pensa antes, e os outros usam o padrão do provedor. Mais esforço demora mais: o gadget só começa a falar depois.
+
+- **OpenAI** responde pela API Responses: é nela que os modelos novos usam ferramentas e esforço juntos. Nada da conversa fica guardado lá
+  (`store: false`).
 - **OpenCode** usa o saldo do OpenCode Console. Os modelos gratuitos só respondem dentro do OpenCode.
 - **OpenCode Go** é a assinatura, com endereço e limites próprios: uma chave do Go vai aqui, e não em OpenCode. Ela é
   [feita para agentes de código](https://opencode.ai/docs/go/), e o OpenCode vigia o uso fora do comum. O Pockon se

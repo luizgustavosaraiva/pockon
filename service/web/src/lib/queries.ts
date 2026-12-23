@@ -2,7 +2,7 @@
 // asked for again behind it. One place for every address the dashboard reads; a screen only says which it uses.
 import { infiniteQueryOptions, QueryCache, QueryClient, queryOptions } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { State as Ai } from "@/components/ai";
+import type { Choice, State as Ai } from "@/components/ai";
 import type { Gadget } from "@/components/gadget-picker";
 import type { Key } from "@/components/keys";
 import type { State as Plugins } from "@/components/plugins";
@@ -67,7 +67,7 @@ export const ai = queryOptions({ queryKey: ["ai"], queryFn: () => api<Ai>("/api/
 const list = (what: "models" | "voices" | "deciders", provider: string) =>
   queryOptions({
     queryKey: ["ai-list", what, provider],
-    queryFn: async () => (await api<Record<typeof what, { id: string; name: string }[]>>(`/api/ai/${what}/${provider}`))[what],
+    queryFn: async () => (await api<Record<typeof what, Choice[]>>(`/api/ai/${what}/${provider}`))[what],
     staleTime: Infinity,
     retry: false,
     throwOnError: false, // the name can be typed instead

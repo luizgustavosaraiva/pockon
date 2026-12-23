@@ -3,6 +3,7 @@ import { createDecoder } from "libopus-wasm";
 import { app } from "../src/app";
 import { client, migrateDb } from "../src/db";
 import { level, opusOut, packetReader } from "../src/voice/audio";
+import { CATALOGUE as LEVELS, forget } from "../src/voice/efforts";
 import { MODELS } from "../src/voice/models";
 import { BASES } from "../src/voice/providers";
 import { sentences } from "../src/voice/talk";
@@ -24,6 +25,8 @@ const api = (path: string, method = "GET", body?: unknown) => call(`/api/ai${pat
 
 beforeAll(async () => {
   await migrateDb();
+  LEVELS.url = `${at}/catalogue.json`;
+  forget();
   Object.assign(BASES, { gemini: `${at}/gemini`, openai: `${at}/openai`, elevenlabs: `${at}/eleven` });
   for (const [id, m] of Object.entries(MODELS)) if (m.base) m.base = id === "commandcode" ? `${at}/commandcode/v1` : `${at}/${id}`;
   cookie = await ownerCookie();
@@ -267,6 +270,66 @@ describe("the model accounts", () => {
     const r = await api("/accounts/model/opencodego", "PUT", { key: "no-plan" });
     expect([r.status, ((await r.json()) as any).error]).toEqual([400, expect.stringContaining("OpenCode Go")]);
     expect(fake.calls.at(-1)).toMatchObject({ key: "no-plan", body: {}, agent: "pockon/1.0", talk: expect.any(String) }); // the check
+  });
+
+  test("each model comes with the levels it has: from its provider's list, or from the open catalogue", async () => {
+    const of = async (provider: string) => Object.fromEntries(((await (await api(`/models/${provider}`)).json()) as any).models.map((m: any) => [m.id, m.efforts]));
+    expect(await of("opencodego")).toEqual({ "deepseek-flash": ["low", "high", "max"], "glm-5.3-flash": ["low", "high", "max"] }); // the first as its maker says
+    expect((await of("anthropic"))["claude-haiku-5-5"]).toEqual(["none", "low", "medium", "high"]);
+    expect((await of("gemini"))["gemini-3.5-flash-lite"]).toEqual(["minimal", "low", "medium", "high"]);
+    expect((await of("deepseek"))["deepseek-flash"]).toEqual(["none", "low", "high", "max"]);
+    expect((await of("commandcode"))["deepseek-flash"]).toEqual(["low", "max"]);
+    // Without the catalogue the models are still there.
+    LEVELS.url = `${at}/gone.json`;
+    forget();
+    expect(await of("gemini")).toEqual({ "gemini-3.5-flash-lite": undefined });
+    LEVELS.url = `${at}/catalogue.json`;
+    forget();
+  });
+
+  test("the chosen level goes the way each provider takes it, and none goes when nobody chose", async () => {
+    const ways: [string, string, string, string, Record<string, unknown>][] = [
+      ["openai", "gpt-6-luna", "xhigh", "/openai/responses", { reasoning: { effort: "xhigh" } }],
+      ["opencodego", "gpt-6-luna", "high", "/opencodego/responses", { reasoning: { effort: "high" } }],
+      ["opencodego", "glm-5.3-flash", "max", "/opencodego/chat/completions", { reasoning_effort: "max" }],
+      ["opencode", "glm-5.3-flash", "low", "/opencode/chat/completions", { reasoning_effort: "low" }],
+      ["commandcode", "z-ai/glm-5.3", "high", "/commandcode/v1/chat/completions", { reasoning_effort: "high" }],
+      ["commandcode", "claude-haiku-5-5", "high", "/commandcode/v1/messages", { output_config: { effort: "high" }, max_tokens: 32000 }],
+      ["anthropic", "claude-haiku-5-5", "max", "/anthropic/v1/messages", { output_config: { effort: "max" }, thinking: { type: "adaptive" } }],
+      ["anthropic", "claude-haiku-5-5", "none", "/anthropic/v1/messages", { thinking: { type: "disabled" } }],
+      ["gemini", "gemini-3.5-flash-lite", "minimal", "/gemini/models/gemini-3.5-flash-lite:streamGenerateContent", { generationConfig: { thinkingConfig: { thinkingLevel: "MINIMAL" } } }],
+      ["openrouter", "x", "medium", "/openrouter/chat/completions", { reasoning: { effort: "medium" } }],
+      ["deepseek", "deepseek-flash", "high", "/deepseek/chat/completions", { thinking: { type: "enabled" }, reasoning_effort: "high" }],
+      ["zai", "glm-4.7", "none", "/zai/chat/completions", { thinking: { type: "disabled" } }],
+      ["kimi", "kimi-k3", "low", "/kimi/chat/completions", { reasoning_effort: "low" }],
+      ...(["groq", "mistral", "xai"] as const).map((p): [string, string, string, string, Record<string, unknown>] => [p, "m", "high", `/${p}/chat/completions`, { reasoning_effort: "high" }]),
+    ];
+    const sent = (path: string) => fake.calls.filter((c) => c.path === path && (c.body?.model || c.body?.contents)).at(-1)!.body;
+    for (const [provider, model, effort, path, body] of ways) {
+      expect([provider, (await api("", "PATCH", { think: { provider, model, effort } })).status]).toEqual([provider, 200]);
+      expect([provider, (await talk(await spoken())).text.t?.length]).toEqual([provider, 2]);
+      expect(sent(path)).toMatchObject(body);
+    }
+    expect(((await (await api("")).json()) as any).think).toEqual({ provider: "xai", model: "m", effort: "high" });
+    await use("openai", "gpt-6-luna");
+    await talk(await spoken());
+    expect(sent("/openai/responses")).not.toHaveProperty("reasoning");
+    await use("groq", "m");
+    await talk(await spoken());
+    expect(sent("/groq/chat/completions")).not.toHaveProperty("reasoning_effort");
+    expect((await api("", "PATCH", { think: { provider: "groq", model: "m", effort: "huge" } })).status).toBe(400);
+  });
+
+  test("a level the model does not take is said in words", async () => {
+    for (const [provider, name] of [["groq", "Groq"], ["openai", "OpenAI"]]) {
+      await api("", "PATCH", { think: { provider, model: "m", effort: "max" } });
+      fake.think = "effort";
+      expect((await talk(await spoken())).text.f![0]).toBe(`${name} não aceita esse nível de esforço. Escolha outro em IA, no painel.`);
+    }
+    fake.think = "midway";
+    expect((await talk(await spoken())).text.f![0]).toContain("OpenAI está ocupado");
+    fake.think = "refusal";
+    expect((await talk(await spoken())).text.f![0]).toContain("OpenAI preferiu não responder");
   });
 
   test("a failure in the middle of the answer is not taken for its end", async () => {

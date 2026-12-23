@@ -29,6 +29,11 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   contas de voz, cada uma com a sua chave ([Voz](voice.pt-BR.md#ligar), decisão 79). Testado com substitutos e num
   navegador real; nenhuma chave de verdade de nenhum provedor foi usada. Os textos do gadget dizem **IA**
   desde a 0.3.4.
+- **Esforço por modelo:** ao lado de cada modelo do **IA** o dono escolhe quanto ele pensa, só entre os níveis que o modelo tem (decisão
+  96). Conferido com as listas reais de 23/12/2026: OpenCode Go 27 de 33 modelos com níveis e 6 sem; Command Code 89 de 118, com 5 que
+  ninguém informa; OpenRouter 274 de 477, com 5. O pedido de cada provedor foi testado com substitutos, não com chaves de verdade. A
+  documentação do Command Code não cita o campo do esforço: ele vai no formato da OpenAI, que ela diz seguir.
+- **OpenAI pela API Responses** (decisão 97): pela documentação dela, o `gpt-6-luna` recusava as ferramentas do cérebro no formato antigo.
 - **O painel troca de tela na hora:** cada tela começava vazia e buscava tudo de novo a cada visita. Agora os dados ficam
   acima das telas (decisão 78). Conferido num navegador real: dez cliques, um quadro em cada, nenhuma busca nova.
 - **Corrigido (#7, no ar):** o painel ficava todo cinza ao clicar no menu. Agora um teste passa pelo menu inteiro, uma

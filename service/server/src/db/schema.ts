@@ -2,6 +2,7 @@
 import { type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { Package } from "../plugins/package";
+import type { Effort } from "../voice/efforts";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () =>
@@ -200,7 +201,8 @@ export const voiceKey = pgTable(
 );
 
 // Who hears, who answers and who speaks. A null part was not chosen yet.
-export type VoicePart = { provider: string; model: string; voice?: string };
+// `effort`: how hard a model thinks; nobody chose when missing.
+export type VoicePart = { provider: string; model: string; voice?: string; effort?: Effort };
 export const voiceSettings = pgTable("voice_settings", {
   userId: text("user_id")
     .primaryKey()

@@ -20,6 +20,15 @@ list, which can be searched; a name that is not there can be typed. Groq, Mistra
 yours have no usual model: pick one after adding the key. Anthropic starts with Claude Haiku 5.5, for a quick answer. Two more kinds of
 account, decision and search, are optional: see [the brain](brain.md#setting-it-up).
 
+**Effort.** Each model picked (who answers, who does the quick tasks and who does the long works) has its own effort, **Esforço**:
+off, minimal, low, medium, high, extra high or maximum. The dashboard shows **only the levels that model has**, read as you
+look: OpenCode, OpenCode Go, OpenRouter and Anthropic tell them in their own list of models; for the others it is
+[models.dev](https://models.dev), the open catalogue OpenCode keeps, read once a day with nothing about the owner sent. When nobody
+tells, the dashboard offers the common levels and says so. On **Automático** (automatic), Anthropic's models get little effort, DeepSeek does not
+think first, and the others use the provider's default. More effort takes longer: the gadget only starts speaking after it.
+
+- **OpenAI** answers through its Responses API, where its newer models use tools and effort together. Nothing of the talk is kept there
+  (`store: false`).
 - **OpenCode** uses the balance of the OpenCode Console. Its free models answer only inside OpenCode.
 - **OpenCode Go** is the subscription, with an address and limits of its own: a Go key goes here, not in OpenCode. It is
   [made for coding agents](https://opencode.ai/docs/go/), and OpenCode watches for unusual use. Pockon says its own name there.

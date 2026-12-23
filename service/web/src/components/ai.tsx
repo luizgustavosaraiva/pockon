@@ -1,7 +1,7 @@
 // IA: who does each part of Pockon's thinking (docs/voice.md, docs/brain.md). Four kinds of account, each with its own
 // key: a model, which thinks; a voice, which hears and speaks; a decision model, which judges; and a search, which finds
 // things on the web. A key goes to the service once and never comes back: the page shows only its last characters.
-import { AudioLines, Check, ChevronsUpDown, Ear, Globe, Hourglass, KeyRound, MessageSquareText, Pencil, Plus, Scale, Trash2, Volume2, Zap } from "lucide-react";
+import { AudioLines, Check, ChevronsUpDown, Ear, Gauge, Globe, Hourglass, KeyRound, MessageSquareText, Pencil, Plus, Scale, Trash2, Volume2, Zap } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -28,7 +28,9 @@ import * as q from "@/lib/queries";
 
 type Kind = "model" | "voice" | "decide" | "search";
 type Part = "hear" | "think" | "speak" | "small" | "work" | "decide" | "search";
-type Chosen = { provider: string; model: string; voice?: string };
+type Chosen = { provider: string; model: string; voice?: string; effort?: string };
+/** `efforts`: the levels this model has. Empty: none to choose. Missing: nobody says. */
+export type Choice = { id: string; name: string; efforts?: string[] };
 type Account = {
   id: string;
   name: string;
@@ -332,7 +334,7 @@ function PartRow({
 
   const keep = (c: Chosen) => {
     setDraft(c);
-    if (whole(c) && (c.provider !== now?.provider || c.model !== now?.model || c.voice !== now?.voice)) onChoose(c);
+    if (whole(c) && (c.provider !== now?.provider || c.model !== now?.model || c.voice !== now?.voice || c.effort !== now?.effort)) onChoose(c);
   };
 
   return (
@@ -362,10 +364,11 @@ function PartRow({
             ))}
           </SelectContent>
         </Select>
-        {draft && PICKED[part.id] && <ModelPicker key={draft.provider} list={PICKED[part.id]!(draft.provider)} chosen={draft} onDone={(model) => keep({ ...draft, model })} />}
+        {draft && PICKED[part.id] && <ModelPicker key={draft.provider} list={PICKED[part.id]!(draft.provider)} chosen={draft} onDone={(model, efforts) => keep({ ...draft, model, effort: draft.effort && efforts?.includes(draft.effort) ? draft.effort : undefined })} />}
         {draft && (part.id === "hear" || part.id === "speak") && <Text key={`${draft.provider} ${draft.model}`} label="Modelo" value={draft.model} onDone={(model) => keep({ ...draft, model })} />}
         {draft && part.id === "speak" && <VoicePicker key={`${draft.provider}-voice`} chosen={draft} onDone={(voice) => keep({ ...draft, voice })} />}
       </div>
+      {draft?.model && EFFORT.has(part.id) && <EffortPicker part={part} chosen={draft} onDone={(effort) => keep({ ...draft, effort })} />}
     </div>
   );
 }
@@ -389,7 +392,7 @@ function Text({ label, value, onDone }: { label: string; value: string; onDone: 
 }
 
 // Some accounts have hundreds of models: the list is searched. One that is not in it can be typed.
-function ModelPicker({ list: from, chosen, onDone }: { list: ReturnType<typeof q.models>; chosen: Chosen; onDone: (v: string) => void }) {
+function ModelPicker({ list: from, chosen, onDone }: { list: ReturnType<typeof q.models>; chosen: Chosen; onDone: (v: string, efforts?: string[]) => void }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const { data: list = [], isPending, error } = useQuery(from);
@@ -397,7 +400,7 @@ function ModelPicker({ list: from, chosen, onDone }: { list: ReturnType<typeof q
   const pick = (id: string) => {
     setOpen(false);
     setSearch("");
-    onDone(id);
+    onDone(id, list.find((m) => m.id === id)?.efforts);
   };
   return (
     <Popover open={open} onOpenChange={setOpen} modal>
@@ -432,6 +435,57 @@ function ModelPicker({ list: from, chosen, onDone }: { list: ReturnType<typeof q
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+// How hard the model thinks. The levels are each model's own, as its provider tells them.
+const LEVELS: [string, string][] = [["none", "Desligado"], ["minimal", "Mínimo"], ["low", "Baixo"], ["medium", "Médio"], ["high", "Alto"], ["xhigh", "Extra alto"], ["max", "Máximo"]];
+const COMMON = ["low", "medium", "high", "xhigh", "max"]; // offered when nobody says which the model has
+const EFFORT = new Set<Part>(["think", "small", "work"]);
+const AUTO = "auto";
+const SLOW = new Set(["high", "xhigh", "max"]);
+
+function EffortPicker({ part, chosen, onDone }: { part: Row; chosen: Chosen; onDone: (v?: string) => void }) {
+  const { data, isPending } = useQuery(q.models(chosen.provider));
+  const told = data?.find((m) => m.id === chosen.model)?.efforts;
+  const has = told ?? COMMON;
+  // One kept from before that the model no longer has still shows, so that it can be changed.
+  const list = LEVELS.filter(([id]) => has.includes(id) || id === chosen.effort);
+  const none = !isPending && !list.length;
+  const note = isPending
+    ? "Buscando os níveis deste modelo…"
+    : none
+      ? "Este modelo não tem níveis de esforço para escolher."
+      : chosen.effort && told && !told.includes(chosen.effort)
+        ? "Este modelo não tem esse nível. Escolha outro."
+        : !told
+          ? "O provedor não informa os níveis deste modelo. Se ele recusar o escolhido, volte para Automático."
+          : part.id === "think" && chosen.effort && SLOW.has(chosen.effort)
+            ? "Pensa mais antes de falar: a resposta no gadget demora mais a começar."
+            : part.id === "think" && !chosen.effort
+              ? "Automático: o Pockon pede pouco esforço aos modelos da Anthropic e, nos outros, vale o padrão do provedor."
+              : "";
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <Select value={chosen.effort ?? AUTO} disabled={isPending || none} onValueChange={(v) => onDone(v === AUTO ? undefined : v)}>
+        <SelectTrigger aria-label={`Esforço: ${part.label}`}>
+          <span className="flex min-w-0 items-center gap-2">
+            <Gauge className="size-4 shrink-0 text-silver" aria-hidden />
+            <span className="text-silver">Esforço</span>
+            <SelectValue />
+          </span>
+        </SelectTrigger>
+        <SelectContent position="popper">
+          <SelectItem value={AUTO}>Automático</SelectItem>
+          {list.map(([id, name]) => (
+            <SelectItem key={id} value={id}>
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {note && <p className="text-sm text-silver">{note}</p>}
+    </div>
   );
 }
 

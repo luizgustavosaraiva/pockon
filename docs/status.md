@@ -27,6 +27,11 @@ Read this first when coming back to the project, and update it in the same commi
 - **The Assistant's brain is the owner's choice:** the dashboard's **IA** (AI) keeps model accounts (14 providers, OpenCode Go included) apart
   from voice accounts, each with its own key ([Voice](voice.md#turning-it-on), decision 79). Tested against stand-ins and in
   a real browser; no real key of any provider was used. The gadget's texts say **IA** since 0.3.4.
+- **Effort for each model:** beside each model in **IA** the owner picks how hard it thinks, only among the levels it has (decision 96).
+  Checked with the real lists of 2026-12-23: OpenCode Go 27 of 33 models with levels and 6 without; Command Code 89 of 118, with 5 that
+  nobody tells; OpenRouter 274 of 477, with 5. Each provider's request was tested against stand-ins, not with real keys. Command Code's
+  documentation does not name the effort field: it goes in OpenAI's format, which it says it follows.
+- **OpenAI through its Responses API** (decision 97): by its documentation, `gpt-6-luna` refused the brain's tools in the old format.
 - **The dashboard changes screens at once:** each screen used to start empty and ask for its data again on every visit. The
   data now stays above the screens (decision 78). Checked in a real browser: ten clicks, one picture each, no new request.
 - **Fixed (#7, live):** the dashboard went all grey on a click in the menu. A test now goes through the whole menu, a
