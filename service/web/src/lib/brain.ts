@@ -114,8 +114,15 @@ const TOOL: Record<string, string> = {
   ask_person: "Perguntou",
   web_search: "Pesquisou",
   read_page: "Leu a página",
+  gadget_level: "Mudou no gadget",
+  gadget_clock: "No gadget",
+  open_app: "Abriu no gadget",
 };
-export const toolWords = (t: ToolUse) => `${TOOL[t.name] ?? t.name}: ${t.about}`;
+const ON_GADGET: Record<string, string> = {
+  brightness: "brilho", stopwatch: "cronômetro", look: "ver", start: "iniciar", pause: "pausar", resume: "continuar", stop: "parar",
+};
+const aboutOf = (t: ToolUse) => (/^gadget_/.test(t.name) ? t.about.replace(/[a-z]+/g, (w) => ON_GADGET[w] ?? w) : t.about);
+export const toolWords = (t: ToolUse) => `${TOOL[t.name] ?? t.name}: ${aboutOf(t)}`;
 export const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 export const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

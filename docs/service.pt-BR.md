@@ -41,8 +41,9 @@ quando pedirem.
 | Chamada | Corpo | Resposta |
 |---|---|---|
 | `POST /api/device/register` | `{"board", "version", "model"?, "language"?}` | `201 {"id", "token", "statusEvery"}` |
-| `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?, "event"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "event"?, "statusEvery"}` |
+| `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?, "event"?, "works"?, "stop"?, "order"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "event"?, "works"?, "order"?, "statusEvery"}` |
 | `POST /api/device/plugin/<id>` com o mesmo token | o que o plugin manda, até 1024 bytes | a resposta da plataforma dele, ou o motivo em palavras: veja [Conectar uma plataforma](connecting-a-platform.pt-BR.md) |
+| `POST /api/device/read?id=<aviso>` com o mesmo token | | o resultado inteiro de um trabalho, como uma conversa responde |
 | `POST /api/device/talk` com o mesmo token | a voz da pessoa | a resposta, escrita e falada: veja [Voz](voice.pt-BR.md#como-funciona) |
 
 `wait` (até 25 segundos) segura a resposta até haver novidade. `ringing` é o pedido de encontrar pelo qual o gadget
@@ -50,6 +51,12 @@ está tocando, para um pedido em espera só responder quando isso mudar. `found:
 o som no gadget (`how`: `touch`, `button` ou `timeout`). `find: {"id", "by"}` pede para tocar.
 `event` é o último evento de uma plataforma que um plugin pegou, ou `""`; a resposta traz o próximo, `{"id", "plugin", "data"}`. Um
 firmware que não o manda não recebe nenhum.
+
+`works` é a marca dos trabalhos que o gadget mostra, ou `""`; a resposta traz `{"tag", "list": [{"id", "title", "doing"}]}`, e `stop` é o
+que a pessoa parou. `order`, na resposta, é algo que o [cérebro](brain.pt-BR.md#no-gadget) pede: `{"id", "do": "volume" ou "brightness",
+"to" ou "by"}`, `{"id", "do": "timer", "stopwatch" ou "pomodoro", "act": "look", "start", "pause", "resume" ou "stop", "seconds"?}` ou
+`{"id", "do": "open", "app"}`. O gadget faz uma vez só e avisa em `order: {"id", "ok", "now"?, "state"?}`. Num aviso, `quiet` pede sem som
+e sem acender, e `whole` diz que há mais para ler.
 
 O gadget manda o estado a cada `statusEvery` segundos (60), a cada 5 segundos com a tela Painel aberta, e só pede
 código (`wantCode`) nessa tela. Um `401` quer dizer que o serviço não conhece mais o gadget: ele se registra de novo.

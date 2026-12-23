@@ -29,6 +29,9 @@
 #include "pockon/port.h"
 #include "pockon/sha256.h"
 
+#ifndef PK_SLOW_RAM
+#define PK_SLOW_RAM
+#endif
 #define PAIRING_EVERY_MS 5000
 #define RETRY_MS 60000
 #define WAIT_S 20
@@ -62,6 +65,14 @@ static int ndone;
 // service, which sends the next one.
 static enum { EVENT_NONE, EVENT_HERE, EVENT_TAKEN } event_step;
 static struct { char id[40], plugin[24]; char *data; size_t len; } event;
+// The works of the owner's brain that show here, the service's tag of that list, and the ones the person stopped, to tell.
+static PK_SLOW_RAM pk_work_t works[PK_WORK_MAX];
+static char works_tag[16];
+static int stops[PK_WORK_MAX], nstops;
+// What the brain asked for, one at a time: here until the screen's task did it, then told until the service heard it.
+static enum { ORDER_NONE, ORDER_HERE, ORDER_DONE } order_step;
+static PK_SLOW_RAM pk_order_t order;
+static pk_order_done_t order_how;
 // The service's answer: big with notices or an event in it, so in the big memory too.
 #define REPLY_LEN 16384
 static char *reply;
@@ -144,6 +155,8 @@ static void take_messages(cJSON *list) {
     copy_(x->text, sizeof x->text, m, "text");
     x->ask = !strcmp(str(m, "kind"), "ask");
     x->urgent = cJSON_IsTrue(cJSON_GetObjectItem(m, "urgent"));
+    x->quiet = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "quiet"));
+    x->whole = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "whole"));
     cJSON *o;
     cJSON_ArrayForEach(o, cJSON_GetObjectItem(m, "options")) {
       if (x->noptions == 2 || !cJSON_IsString(o)) break;
@@ -162,6 +175,88 @@ static void take_event(cJSON *e) {
   if (event_step == EVENT_HERE || !str(e, "id")[0] || !event.data || len > PK_EVENT_MAX) return;
   copy_(event.id, sizeof event.id, e, "id"), copy_(event.plugin, sizeof event.plugin, e, "plugin");
   memcpy(event.data, data, len + 1), event.len = len, event_step = EVENT_HERE;
+}
+
+static int num(cJSON *o, const char *k) {
+  cJSON *v = cJSON_GetObjectItem(o, k);
+  return cJSON_IsNumber(v) ? v->valueint : 0;
+}
+
+static void take_works(cJSON *w) {
+  if (!cJSON_IsObject(w) || !strcmp(str(w, "tag"), works_tag)) return;
+  copy_(works_tag, sizeof works_tag, w, "tag");
+  cloud.works = 0, cloud.works_rev++;
+  cJSON *x;
+  cJSON_ArrayForEach(x, cJSON_GetObjectItem(w, "list")) {
+    if (cloud.works == PK_WORK_MAX) break;
+    pk_work_t *to = &works[cloud.works++];
+    to->id = num(x, "id");
+    copy_(to->title, sizeof to->title, x, "title"), copy_(to->doing, sizeof to->doing, x, "doing");
+  }
+}
+
+static void no_works(void) { cloud.works = 0, cloud.works_rev++, works_tag[0] = 0, nstops = 0; }
+
+static int which(const char *s, const char *const *names, int n) {
+  for (int i = 0; i < n; i++)
+    if (!strcmp(s, names[i])) return i;
+  return -1;
+}
+
+static void take_order(cJSON *o) {
+  static const char *const DO[] = {"", "volume", "brightness", "timer", "stopwatch", "pomodoro", "open"};
+  static const char *const ACT[] = {"look", "start", "pause", "resume", "stop"};
+  const char *id = str(o, "id");
+  if (!id[0] || strlen(id) >= sizeof order.id || order_step == ORDER_HERE) return;
+  if (!strcmp(id, order.id)) {  // done, and the service did not hear it: never twice
+    order_step = ORDER_DONE;
+    return;
+  }
+  order = (pk_order_t){0};
+  copy_(order.id, sizeof order.id, o, "id"), copy_(order.app, sizeof order.app, o, "app");
+  int what = which(str(o, "do"), DO, 7), act = which(str(o, "act"), ACT, 5);
+  order.by = cJSON_IsNumber(cJSON_GetObjectItem(o, "by"));
+  order.value = num(o, order.by ? "by" : what == PK_DO_TIMER ? "seconds" : "to");
+  order.what = what > 0 ? what : PK_DO_UNKNOWN, order.act = act > 0 ? act : PK_ACT_LOOK;
+  order_step = ORDER_HERE;
+}
+
+bool pk_cloud_work(int i, pk_work_t *out) {
+  pk_port_cloud_lock();
+  bool some = i >= 0 && i < cloud.works;
+  if (some) *out = works[i];
+  pk_port_cloud_unlock();
+  return some;
+}
+
+// It leaves the screen now; the service hears of it at once.
+void pk_cloud_work_stop(int id) {
+  pk_port_cloud_lock();
+  for (int i = 0; i < cloud.works; i++)
+    if (works[i].id == id) {
+      memmove(works + i, works + i + 1, (size_t)(cloud.works - i - 1) * sizeof *works);
+      cloud.works--, cloud.works_rev++;
+      break;
+    }
+  if (nstops < PK_WORK_MAX) stops[nstops++] = id;
+  strcpy(works_tag, "-");  // no list has this tag: the next answer brings it whole
+  pk_port_cloud_unlock();
+  pk_port_cloud_wake();
+}
+
+bool pk_cloud_order(pk_order_t *out) {
+  pk_port_cloud_lock();
+  bool some = order_step == ORDER_HERE;
+  if (some) *out = order;
+  pk_port_cloud_unlock();
+  return some;
+}
+
+void pk_cloud_order_done(const pk_order_done_t *how) {
+  pk_port_cloud_lock();
+  if (order_step == ORDER_HERE) order_how = *how, order_step = ORDER_DONE;
+  pk_port_cloud_unlock();
+  pk_port_cloud_wake();
 }
 
 bool pk_cloud_event(pk_platform_event_t *out) {
@@ -206,6 +301,11 @@ static uint32_t send_status(void) {
   char taken[sizeof event.id] = "";
   bool wants_event = event_step != EVENT_HERE;
   if (event_step == EVENT_TAKEN) memcpy(taken, event.id, sizeof taken);
+  char tag[sizeof works_tag], order_id[sizeof order.id] = "";
+  memcpy(tag, works_tag, sizeof tag);
+  int stopped = nstops ? stops[0] : 0;
+  pk_order_done_t how_it_went = order_how;
+  if (order_step == ORDER_DONE) memcpy(order_id, order.id, sizeof order_id);
   // What the person did, and what the gadget still holds.
   int told_n = ndone;
   bool asking = false;
@@ -242,6 +342,16 @@ static uint32_t send_status(void) {
   if (ringing[0]) cJSON_AddStringToObject(b, "ringing", ringing);
   cJSON_AddBoolToObject(b, "talks", talks);
   if (wants_event) cJSON_AddStringToObject(b, "event", taken);
+  cJSON_AddStringToObject(b, "works", tag);
+  if (stopped) cJSON_AddNumberToObject(b, "stop", stopped);
+  if (order_id[0]) {
+    static const char *const CLOCK[] = {"", "idle", "running", "paused"};
+    cJSON *o = cJSON_AddObjectToObject(b, "order");
+    cJSON_AddStringToObject(o, "id", order_id);
+    cJSON_AddBoolToObject(o, "ok", how_it_went.ok);
+    cJSON_AddNumberToObject(o, "now", how_it_went.now);
+    if (how_it_went.clock) cJSON_AddStringToObject(o, "state", CLOCK[how_it_went.clock]);
+  }
   cJSON_AddItemToObject(b, "have", have);
   cJSON_AddItemToObject(b, "seen", seen);
   cJSON_AddItemToObject(b, "answers", answers);
@@ -256,9 +366,11 @@ static uint32_t send_status(void) {
   static bool looked;
   bool look = attentive && !looked;
   looked = attentive;
-  bool wait = paired && !look && !found[0] && !ringing[0] && !updating[0] && !failed[0] && !asking && !told_n && wants_event;
-  // While an update waits to be installed, shorter waits: a tap on "Atualizar" starts within seconds.
-  int wait_s = cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED ? 5 : WAIT_S;
+  bool wait = paired && !look && !found[0] && !ringing[0] && !updating[0] && !failed[0] && !asking && !told_n && wants_event &&
+              !stopped && !order_id[0];
+  // While an update waits to be installed or a work goes on, shorter waits: a tap on "Atualizar" or "Parar" reaches the
+  // other side within seconds.
+  int wait_s = cloud.works || cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED ? 5 : WAIT_S;
   if (wait) cJSON_AddNumberToObject(b, "wait", wait_s);
   char *body = cJSON_PrintUnformatted(b);
   cJSON_Delete(b);
@@ -290,6 +402,12 @@ static uint32_t send_status(void) {
   if (wants_event && event_step == EVENT_TAKEN) event_step = EVENT_NONE;
   take_event(cJSON_GetObjectItem(j, "event"));
   bool event_here = event_step == EVENT_HERE;
+  if (order_id[0] && order_step == ORDER_DONE && !strcmp(order_id, order.id)) order_step = ORDER_NONE;
+  if (stopped && nstops) memmove(stops, stops + 1, (size_t)--nstops * sizeof *stops);
+  // Stopped while the request was out: this list still has it.
+  if (!nstops) take_works(cJSON_GetObjectItem(j, "works"));
+  take_order(cJSON_GetObjectItem(j, "order"));
+  bool order_here = order_step == ORDER_HERE, tell_now = order_step == ORDER_DONE || nstops;
   bool told = failed[0] && !strcmp(failed, report_failed);
   if (told) report_failed[0] = 0;
   // An update for this board: offered until installed. The dashboard's "install" starts it here.
@@ -332,6 +450,7 @@ static uint32_t send_status(void) {
   } else {
     cloud.state = PK_CLOUD_UNPAIRED, cloud.owner[0] = cloud.name[0] = cloud.find_id[0] = 0;
     inbox_n = 0, cloud.messages = 0, cloud.message_head[0] = 0;
+    no_works(), order_step = ORDER_NONE;
     const char *c = str(j, "code");
     cJSON *left = cJSON_GetObjectItem(j, "codeExpiresIn");
     if (strlen(c) == 6 && cJSON_IsNumber(left)) {
@@ -351,12 +470,13 @@ static uint32_t send_status(void) {
   // one) gets a pause, so the gadget never asks in a tight loop. One quick answer is only news that came right after the
   // request: pausing there would hold the next approval for 5 s.
   static int quick;
-  if (wait) quick = !event_here && pk_port_now_us() - sent < 1000000 ? quick + 1 : 0;
+  if (wait) quick = !event_here && !order_here && pk_port_now_us() - sent < 1000000 ? quick + 1 : 0;
   if (told_rollback) pk_port_kv_set("ota_told", failed);  // the service knows: never told again
   if (on_trial) pk_port_ota_confirm(), on_trial = false;  // reached the service: this firmware is good
   if (now_install) return 0;
+  if (tell_now) return 0;
+  if (event_here || order_here) return 1000;  // pk_cloud_event_done and pk_cloud_order_done wake it before that
   if (now_ringing || now_asking) return RINGING_EVERY_MS;
-  if (event_here) return 1000;  // pk_cloud_event_done wakes it before that
   if (ndone) return 0;  // done while the request was out: tell it now
   if (now_paired) return quick > 4 ? 5000 : 0;
   return want || attentive ? PAIRING_EVERY_MS : next;
@@ -588,6 +708,7 @@ static void change_server(void) {
   memcpy(cloud.rolled_back, rolled, sizeof rolled);
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
   inbox_n = 0, ndone = 0, install = false, event_step = EVENT_NONE;
+  order_step = ORDER_NONE, no_works();
   job.id[0] = job_done.id[0] = 0, plugins_told = 0;
   found_id[0] = report_failed[0] = update_url[0] = 0;
   pk_port_cloud_unlock();

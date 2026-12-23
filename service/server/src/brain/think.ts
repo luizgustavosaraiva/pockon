@@ -96,7 +96,7 @@ async function prepare(b: Brain, v: Voice, text: string, before: string, found: 
 
 // Said in the first person as done: worth checking when no tool did anything. Only this, so that an answer that did
 // not need checking never waits.
-export const CLAIMS = /(?<!n[ãa]o |not |never )\b(anotei|anotado|guardei|salvei|registrei|gravei|lembrei|lembrarei|vou (te )?(lembrar|avisar)|te (aviso|lembro)|avisarei|agendei|marquei|programei|criei|cancelei|apaguei|esqueci|enviei|mandei|atualizei|corrigi|pesquisei|procurei|estou (pesquisando|procurando)|(i('ve| have)?|i) (saved|noted|kept|set|scheduled|cancell?ed|deleted|sent|updated|searched|looked)|i'll (remind|let you know|remember)|reminder (is )?set|noted)\b/iu;
+export const CLAIMS = /(?<!n[ãa]o |not |never )\b(anotei|anotado|guardei|salvei|registrei|gravei|lembrei|lembrarei|vou (te )?(lembrar|avisar)|te (aviso|lembro)|avisarei|agendei|marquei|programei|criei|cancelei|apaguei|esqueci|enviei|mandei|atualizei|corrigi|pesquisei|procurei|liguei|iniciei|iniciado|parei|pausei|pausado|aumentei|aumentado|abaixei|abaixado|ajustei|ajustado|mudei|coloquei|abri|estou (pesquisando|procurando)|(i('ve| have)?|i) (saved|noted|kept|set|scheduled|cancell?ed|deleted|sent|updated|searched|looked|started|stopped|paused|opened)|i'll (remind|let you know|remember)|reminder (is )?set|noted)\b/iu;
 const VERDICT = {
   done: "It answered, or did what was asked.",
   continue: "It stopped in the middle: it says that it will still do something, and did not do it.",
@@ -154,7 +154,7 @@ export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system
 }
 
 /** One turn of the conversation, from any gadget or the dashboard. What was said is kept when it ends, even cut off. */
-export async function* converse(p: { userId: string; deviceId: string | null; language: string; text: string; via: "talk" | "write" }, v: Voice, signal: AbortSignal): AsyncGenerator<string, void> {
+export async function* converse(p: { userId: string; deviceId: string | null; language: string; text: string; via: "talk" | "write"; hands?: boolean }, v: Voice, signal: AbortSignal): AsyncGenerator<string, void> {
   const t0 = Date.now(), b = await brainOf(p.userId);
   const { near, last } = await lately(b);
   const fresh = !last || t0 - last.at.getTime() > TALK_MS;
@@ -168,7 +168,7 @@ export async function* converse(p: { userId: string; deviceId: string | null; la
   ]);
   const ready = await prepare(b, v, p.text, before, all.filter((m) => !memories.some((c) => c.id === m.id)), signal);
   const heard = [...near.filter((t) => t.from === "person" && t.talk === talk).map((t) => t.text), p.text];
-  const r: Run = { brain: b, voice: v, deviceId: p.deviceId, turnId: mine!.id, heard, signal, mode: "talk", own: false, outside: false, addresses: heard.join(" "), did: [] };
+  const r: Run = { brain: b, voice: v, deviceId: p.deviceId, turnId: mine!.id, heard, signal, mode: "talk", own: false, outside: false, addresses: heard.join(" "), did: [], hands: !!p.hands && !!p.deviceId };
   const turns: Turn[] = [...near.map((t) => ({ from: t.from, text: t.text })), { from: "person", text: p.text }];
   const system = await instructions(b, v, { language: p.language, mode: "talk", memories, found: ready.found });
   let text = "";

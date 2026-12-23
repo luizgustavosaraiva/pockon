@@ -70,7 +70,9 @@ compressed once, on the service, from what the provider sends at 24 kHz: no step
 
 One request carries the whole talk, so the first sentence plays while the rest is still being written:
 
-`POST /api/device/talk`, with the gadget's token. `?voice=0` asks for an answer in writing only.
+`POST /api/device/talk`, with the gadget's token. `?voice=0` asks for an answer in writing only, and
+`?hands=1` says that this gadget does [what the brain asks](brain.md#on-the-gadget). `POST /api/device/read?id=<notice>` sends
+nothing up and brings the whole result of a work the same way, for the notices that say `whole`.
 
 | Way | Format |
 |---|---|
@@ -79,11 +81,11 @@ One request carries the whole talk, so the first sentence plays while the rest i
 
 | Kind | Content |
 |---|---|
-| `h` | what was heard |
+| `h` | what was heard, or the title of what is read |
 | `t` | a sentence of the answer |
 | `s` | the voice starts on sentence *n* (one byte, from 0) |
 | `a` | an Opus packet of the voice, 40 ms |
-| `v` | why there is no voice; the answer goes on in writing |
+| `v` | a line under the answer: why there is no voice (it goes on in writing), or where the rest is |
 | `f` | why it failed |
 | `e` | the end; without it the answer was cut off |
 

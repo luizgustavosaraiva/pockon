@@ -751,7 +751,9 @@ static const pk_ui_host_t HOST = {
     .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
     .message = pk_cloud_message, .message_done = pk_cloud_message_done,
     .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive,
-    .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk = pk_talk_status};
+    .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk_read = pk_talk_read,
+    .work = pk_cloud_work, .work_stop = pk_cloud_work_stop, .order = pk_cloud_order, .order_done = pk_cloud_order_done,
+    .talk = pk_talk_status};
 
 // ---------------------------------------------------------------- the API for host.ts
 
@@ -918,6 +920,7 @@ int pksim_cloud(char *out, int len) {
   cJSON_AddStringToObject(u, "why", pk_note_words(&c.update_why, words, sizeof words));
   cJSON_AddStringToObject(u, "rolledBack", c.rolled_back);
   cJSON_AddNumberToObject(j, "messages", c.messages);
+  cJSON_AddNumberToObject(j, "works", c.works);
   static pk_talk_t talk;
   static const char *TALKS[] = {"idle", "listening", "sending", "thinking", "reply", "done", "failed"};
   pk_talk_status(&talk);

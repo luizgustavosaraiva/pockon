@@ -2,8 +2,8 @@
 
 **English** · [Português](brain.pt-BR.md)
 
-Pockon's own agent: who answers in the Assistant. Decisions 81 to 88. **Stages 1 and 2 are built, in the
-service and the dashboard**, and tested against stand-ins: no real key was used yet. Stages 3 and 4 are next.
+Pockon's own agent: who answers in the Assistant. Decisions 81 to 91. **Stages 1 to 3 are built, in the
+service, the dashboard and the gadget**, and tested against stand-ins: no real key was used yet. Stage 4 is next.
 
 ## The rules
 
@@ -27,7 +27,7 @@ service and the dashboard**, and tested against stand-ins: no real key was used 
 | Reminders | "Remind me at five", every day if asked. Or something to do at that time: "every morning, tell me the weather" | 2, built |
 | Long works | It says so at once and works with nobody waiting; the result arrives on a card | 2, built |
 | The internet, to read | A search, with the owner's search account, and public pages | 2, built |
-| The gadget | Timer, volume, brightness, opening an app; the work on the screen, with a button to stop it; notices without sound | 3 |
+| The gadget | Timer, volume, brightness, opening an app; the work on the screen, with a button to stop it; notices without sound | 3, built |
 | Tools from outside | The owner connects MCP servers, and anything that changes something outside asks for a yes on a card | 4 |
 
 ## Setting it up
@@ -95,6 +95,19 @@ It may set reminders of its own from what it heard, and they show in the agenda.
 notices a day, none from 22h to 8h. Past that they arrive in silence. What the person asked for always sounds. The summary of the day
 starts off. All of it is in **Ajustes** (Settings). Firmware up to 0.3.4 does not know silent cards: it sounds on every one.
 
+## On the gadget
+
+- **It does what is asked:** "a ten-minute timer", "volume at thirty", "open the stopwatch". The gadget does it, shows it and tells the
+  service, and only then does the model say that it is done. With no word from the gadget in 6 seconds, it says that it could not confirm.
+  The same request is never done twice. An app opens when the answer ends; a touch before that gives it up.
+- **A long work shows** on Home and in the Assistant of the gadget that asked for it, never on the others. A tap opens it: what it is
+  doing, and **Parar** (Stop). It leaves the screen at once; the service hears of it within 5 seconds.
+- **The result** arrives on a card with **Ouvir** (Listen): the gadget reads it whole, up to about 1200 letters, and the rest is in the
+  dashboard's **Cérebro** (Brain). Holding the screen afterwards goes on with the conversation.
+- **A silent card** neither sounds nor lights the screen: it is there when the person looks. One that asks for a choice always sounds.
+
+A gadget says what it can do, so older firmware is never asked for something it does not know ([Voice](voice.md#how-it-works)).
+
 ## What it reads outside
 
 Only public pages, over http or https: an address inside the house, or beside the server, is refused, also after a redirect and by the
@@ -104,7 +117,7 @@ address the name really has. What is read is marked for the model as someone els
 
 - **The scorecard** (Placar): how many answers had to be corrected, with and without memories, week by week. It reads what is already
   recorded and asks no model, so it costs nothing. The comparison shows only with 10 answers of each kind.
-- **The cases**, for whoever changes the brain: 58 of them, in Portuguese and English, against real models with your own key.
+- **The cases**, for whoever changes the brain: 66 of them, in Portuguese and English, against real models with your own key.
 
   ```sh
   cd service/server

@@ -11,9 +11,11 @@ Read this first when coming back to the project, and update it in the same commi
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
-- **Current work:** [the brain](brain.md), Pockon's own agent (decisions 81 to 88). The service and the dashboard's **Cérebro** (Brain) are done:
-  conversation, memory, learning, skills, reminders, long works, cards, search and scorecard. Tested against stand-ins and in a real
-  browser; **no real key was used**, and the cases for real models were not run. Next, the gadget's part.
+- **Current work:** [the brain](brain.md), Pockon's own agent (decisions 81 to 91). The service and the dashboard's **Cérebro** (Brain) are
+  live since #14. **Its part on the gadget is built:** timer, volume, brightness and apps by voice, works on the screen with a button to stop
+  them, results read aloud, silent cards. Tried on the real square board with a service at home and stand-ins for the models: the
+  gadget confirmed each order in 28 to 75 ms, and a stop reached the service in 0.4 s. At rest it keeps 78.7 KB free (78.9 in 0.3.4).
+  Not tried: a real key, the cases for real models, the round board (only in the simulator), and orders over https from production.
 - **A platform and its plugin talk both ways** ([Connecting a platform](connecting-a-platform.md), decision 80): the person
   connects it in the dashboard, the plugin asks, and the platform sends events that wake the plugin. On the real square
   board, with a service at home and a stand-in for the platform, an event reached the plugin and came back in 106 to 183 ms, and
@@ -53,8 +55,7 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
-1. **The brain on the gadget**, stage 3 of [its plan](brain.md#what-it-does): silent cards, timer, volume and brightness by voice, the work on the
-   screen. Then stage 4, MCP servers.
+1. **MCP servers for the brain**, stage 4 of [its plan](brain.md#what-it-does): tools from outside, with a yes on a card.
 2. **The event module on agentes.chat's side**: a first version is written and its tests pass, apart from this repository. Waits for the brain.
 3. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
 4. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
@@ -64,7 +65,7 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 
 ## Waiting for the owner
 
-- The plugin screens (21 to 21i), Memory (23) and the dashboard's Plugins: built already, to be approved or changed.
+- The plugin screens (21 to 21i), Memory (23), Working (24 to 24d) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision
   account makes the memory safer.

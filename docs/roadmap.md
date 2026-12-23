@@ -56,8 +56,8 @@ the steps are in [Where we are](status.md), and the rules in [The plugin model](
 
 ## 9. The brain
 
-Pockon's own agent, one for all the gadgets of an account, with memory, cards and reminders. The service and the dashboard are
-done; the gadget's part and MCP servers are next: see [The brain](brain.md).
+Pockon's own agent, one for all the gadgets of an account, with memory, cards and reminders. The service, the dashboard and
+the gadget's part are done; MCP servers are next: see [The brain](brain.md).
 
 ## 10. The agentes.chat plugin
 

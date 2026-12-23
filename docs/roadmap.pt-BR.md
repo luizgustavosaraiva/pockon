@@ -56,8 +56,8 @@ os passos estão em [Onde estamos](status.pt-BR.md), e as regras em [O modelo de
 
 ## 9. O cérebro
 
-O agente do próprio Pockon, um para todos os gadgets de uma conta, com memória, cartões e lembretes. O serviço e o painel
-estão feitos; a parte do gadget e os servidores MCP são os próximos: veja [O cérebro](brain.pt-BR.md).
+O agente do próprio Pockon, um para todos os gadgets de uma conta, com memória, cartões e lembretes. O serviço, o painel e a
+parte do gadget estão feitos; os servidores MCP são os próximos: veja [O cérebro](brain.pt-BR.md).
 
 ## 10. O plugin do agentes.chat
 

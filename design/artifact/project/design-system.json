@@ -401,14 +401,14 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "173a5c9b3101b7908060f29702e79da9",
-     "size": 506356,
+     "blob": "7b8f911d96e2131fe26757eaaf5f0f92",
+     "size": 560067,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "11d2de20afe96e65a61315d49b35c378",
-     "size": 1130793,
+     "blob": "8714d3aba8119626a5fa9eee4e41cb4e",
+     "size": 1248352,
      "type": "image/png"
     },
     "gestures.png": {
@@ -425,14 +425,14 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "1e0d5b8c75681acc9ab8fa7497bc6711",
-     "size": 558822,
+     "blob": "6b5672faae3f0df09376bf677a3376cb",
+     "size": 605232,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "f5566d76fc5efbde12213074c7d15e7b",
-     "size": 2505450,
+     "blob": "330b25051481be19afb4508858bd5c5d",
+     "size": 2684386,
      "type": "image/png"
     },
     "icons.png": {

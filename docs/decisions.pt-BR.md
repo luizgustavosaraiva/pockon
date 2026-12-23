@@ -95,6 +95,9 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 86 | Saber se ele aprende | Evals por comando, com chaves de verdade, antes de mudar o cérebro; no CI, com respostas fixas. No painel, um placar feito do que já foi registrado, sem chamar modelo. | 23/12/2026 11:14 |
 | 87 | O que se repete vira aprendizado ou habilidade | Preferência repetida vira proposta para as instruções; método que funcionou, com 3 pontos de uso em 2 dias ou conversas, vira habilidade. O que veio de fora ou deu errado, nunca. A pessoa vê, edita, trava e desfaz. | 23/12/2026 11:14 |
 | 88 | O que ele alcança fora | Busca e leitura de páginas públicas desde o início, com um quarto tipo de conta, a de **busca**. Agenda, e-mail e outros serviços vêm na etapa seguinte, por MCP e com cartão de aprovação. | 23/12/2026 11:16 |
+| 89 | O que o cérebro pede ao gadget | As ordens vão com o estado do gadget, não com a conversa, e o gadget conta como foi antes de o modelo dizer que fez. Cada uma tem um número e é feita uma vez. O gadget diz o que sabe fazer; a um firmware antigo nada é pedido. | 23/12/2026 |
+| 90 | Trabalhos na tela | Um trabalho aparece só no gadget em que foi pedido, com um botão para parar. O resultado chega num cartão que o gadget pode ler inteiro em voz alta: o cartão aponta para o trabalho, então apagar um apaga o que o outro lê. | 23/12/2026 |
+| 91 | Um cartão silencioso | Ele não toca nem acende a tela, e espera ser visto. O que pede uma escolha sempre toca. | 23/12/2026 |
 
 ## Para depois
 

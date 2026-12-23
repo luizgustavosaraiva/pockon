@@ -18,5 +18,5 @@ idf_component_register(SRCS "main.c" "board_${board}.c" "net.c" "port.c" "plugin
                        EMBED_TXTFILES "../../../gadget/web/setup.html")
 
 # The core's large state that needs no speed goes to PSRAM: internal RAM is for Wi-Fi, TLS and drawing.
-set_source_files_properties("../../../gadget/src/ui.c" "../../../gadget/src/talk.c" "../../../gadget/src/ask.c" "../../../gadget/src/drain.c" PROPERTIES COMPILE_OPTIONS
+set_source_files_properties("../../../gadget/src/ui.c" "../../../gadget/src/talk.c" "../../../gadget/src/ask.c" "../../../gadget/src/drain.c" "../../../gadget/src/cloud.c" PROPERTIES COMPILE_OPTIONS
                             "-include;esp_attr.h;-DPK_SLOW_RAM=EXT_RAM_BSS_ATTR")

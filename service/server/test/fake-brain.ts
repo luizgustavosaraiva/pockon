@@ -2,7 +2,8 @@
 // the next step, which is what it says, or the tools it uses. One that is asked for JSON (the brain's own questions,
 // src/voice/models.ts answerJson) takes from `brain.json`, by a word of its instructions.
 export const KEY = "good-key-1234567890-wxyz";
-export type Step = string | { say?: string; use: { name: string; input: unknown }[] } | ((body: any) => string | { say?: string; use: { name: string; input: unknown }[] });
+type Said = string | { say?: string; use: { name: string; input: unknown }[] };
+export type Step = Said | ((body: any) => Said | Promise<Said>);
 
 export const brain = {
   steps: [] as Step[],
@@ -20,7 +21,7 @@ const sse = (list: unknown[], named = false) =>
   new Response(list.map((x: any) => `${named ? `event: ${x.type}\n` : ""}data: ${JSON.stringify(x)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
 const halves = (s: string) => [s.slice(0, Math.ceil(s.length / 2)), s.slice(Math.ceil(s.length / 2))].filter(Boolean);
 
-function next(body: any, system: string) {
+async function next(body: any, system: string): Promise<Said> {
   if (system.includes("Answer with one JSON object and nothing else.")) {
     const j = brain.json.find((x) => system.includes(x.has));
     return j ? JSON.stringify(typeof j.answer === "function" ? j.answer(body) : j.answer) : "I would rather not.";
@@ -29,8 +30,8 @@ function next(body: any, system: string) {
   return typeof step === "function" ? step(body) : step;
 }
 
-function openai(body: any) {
-  const s = next(body, body.messages[0].content), said = typeof s === "string" ? s : (s.say ?? ""), use = typeof s === "string" ? [] : s.use;
+async function openai(body: any) {
+  const s = await next(body, body.messages[0].content), said = typeof s === "string" ? s : (s.say ?? ""), use = typeof s === "string" ? [] : s.use;
   return sse([
     ...(use.length ? [{ choices: [{ delta: { reasoning_content: "hm" } }] }] : []),
     ...halves(said).map((content) => ({ choices: [{ delta: { content } }] })),
@@ -42,14 +43,14 @@ function openai(body: any) {
   ]);
 }
 
-function gemini(body: any) {
-  const s = next(body, body.systemInstruction.parts[0].text), said = typeof s === "string" ? s : (s.say ?? ""), use = typeof s === "string" ? [] : s.use;
+async function gemini(body: any) {
+  const s = await next(body, body.systemInstruction.parts[0].text), said = typeof s === "string" ? s : (s.say ?? ""), use = typeof s === "string" ? [] : s.use;
   const parts = [...halves(said).map((text) => ({ text })), ...use.map((u, i) => ({ functionCall: { id: `g${i}`, name: u.name, args: u.input }, thoughtSignature: `sig-${i}` }))];
   return sse(parts.map((p) => ({ candidates: [{ content: { role: "model", parts: [p] } }] })));
 }
 
-function claude(body: any) {
-  const s = next(body, body.system), said = typeof s === "string" ? s : (s.say ?? ""), use = typeof s === "string" ? [] : s.use;
+async function claude(body: any) {
+  const s = await next(body, body.system), said = typeof s === "string" ? s : (s.say ?? ""), use = typeof s === "string" ? [] : s.use;
   const blocks = [
     { block: { type: "thinking", thinking: "", signature: "" }, deltas: [{ type: "signature_delta", signature: "signed" }] },
     ...(said ? [{ block: { type: "text", text: "" }, deltas: halves(said).map((text) => ({ type: "text_delta", text })) }] : []),

@@ -12,6 +12,7 @@ import { SQL } from "bun";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { Step } from "../service/server/test/fake-brain";
 
 const here = import.meta.dir;
 const arg = (name: string, fallback: string) => {
@@ -70,6 +71,7 @@ base.pathname = `/${dbName}`;
 // Releases come from a fake GitHub (the service's test one): the gadget downloads its files from it.
 const { fakeGithub, setRelease } = await import("../service/server/test/fake-github");
 const { fake: voices, KEY: voiceKey, server: voiceServer, tone } = await import("../service/server/test/fake-voices");
+const { brain, KEY: brainKey, at: brainAt } = await import("../service/server/test/fake-brain");
 const image = (text: string) => new TextEncoder().encode(text.padEnd(64 * 1024, "."));
 
 const servicePort = freePort();
@@ -414,6 +416,77 @@ await step("sair da tela para a voz na hora", async () => {
   const { saidMs } = await state();
   await Bun.sleep(500);
   expect((await state()).saidMs === saidMs && (await state()).cloud.talk.state === "idle", "continuou falando");
+});
+
+// The brain (docs/brain.md) with a model that follows a script: what it asks for is done by the core, for real.
+const lastTool = () => brain.asked.filter((a) => a.path === "/own/chat/completions").at(-1)!.body.messages.filter((m: { role: string }) => m.role === "tool").at(-1)?.content as string;
+const talked = (reply: string) => until("a resposta", state, (s) => s.cloud.talk.state === "done" && s.cloud.talk.reply === reply, 15000);
+const speak = async (...steps: Step[]) => {
+  brain.steps.push(...steps);
+  await sim("/api/open", { screen: "assistant" });
+  await Bun.sleep(100);
+  await say();
+  await sim("/api/hold", { ...SPOT.middle, ms: 1200 });
+};
+const running = spot([120, 181], [233, 285]);
+
+await step("o cérebro pede um timer: o gadget inicia, mostra, confirma, e abre o app só depois da resposta", async () => {
+  const kept = await api("/api/ai/accounts/model/custom", { method: "PUT", body: { key: brainKey, baseUrl: `${brainAt}/own` } });
+  expect(kept.status === 200, `chave ${JSON.stringify(kept.body)}`);
+  voices.heard = "Põe um timer de dez minutos";
+  await speak({ use: [{ name: "gadget_clock", input: { clock: "timer", act: "start", seconds: 600 } }] }, { use: [{ name: "open_app", input: { app: "timer" } }] }, "Dez minutos, contando.");
+  await until("o pedido", async () => brain.asked.length, (n) => n >= 2, 10000);
+  await shot("order-timer");
+  await talked("Dez minutos, contando.");
+  const heard = brain.asked.at(-1)!.body.messages.filter((m: { role: string }) => m.role === "tool").map((m: { content: string }) => m.content);
+  expect(heard[0] === "The timer is running, with 10 min left." && heard[1] === "It opens when your answer ends.", JSON.stringify(heard));
+  await until("o app", state, (s) => s.cloud.view === "timer", 5000);
+  await shot("order-open");
+  voices.heard = "Para o timer e abaixa o volume";
+  await speak({ use: [{ name: "gadget_clock", input: { clock: "timer", act: "stop" } }, { name: "gadget_level", input: { what: "volume", to: 40 } }] }, "Parei o timer.");
+  await talked("Parei o timer.");
+  expect(/40%/.test(lastTool()), lastTool());
+});
+
+await step("um trabalho longo aparece no gadget, e o resultado chega num cartão que ele lê inteiro", async () => {
+  const works = Promise.withResolvers<string>(), result = `O melhor é o de terça, direto. ${"Mais um detalhe do voo. ".repeat(12)}`.trim();
+  voices.heard = "Compara os voos para Lisboa";
+  await speak({ use: [{ name: "start_work", input: { title: "Comparar voos", request: "Compare os voos de Recife a Lisboa." } }] }, "Já estou vendo.", () => works.promise);
+  await talked("Já estou vendo.");
+  await until("o trabalho na tela", state, (s) => s.cloud.works === 1, 5000);
+  await sim("/api/open", { screen: "home" });
+  await Bun.sleep(300);
+  await shot("work-home");
+  await sim("/api/tap", running);
+  await until("a tela do trabalho", state, (s) => s.cloud.view === "work", 3000);
+  await shot("work");
+  works.resolve(result);
+  await until("o cartão", state, (s) => s.cloud.view === "message" && s.cloud.works === 0, 10000);
+  await Bun.sleep(100);
+  await shot("work-result");
+  await sim("/api/tap", SPOT.right);
+  const s = await until("a leitura", state, (s) => s.cloud.talk.state === "done", 30000);
+  await shot("work-read");
+  expect(s.cloud.view === "assistant" && s.cloud.talk.heard === "Comparar voos" && s.cloud.talk.voice && s.cloud.talk.said === 100, JSON.stringify(s.cloud.talk));
+  expect(s.cloud.talk.reply.replace(/\s+/g, " ").trim() === result, s.cloud.talk.reply);
+});
+
+await step("Parar no gadget cancela o trabalho no serviço", async () => {
+  const never = Promise.withResolvers<string>();
+  await speak({ use: [{ name: "start_work", input: { title: "Resumo da semana", request: "Resuma as notícias da semana." } }] }, "Vou ver.", () => never.promise);
+  await talked("Vou ver.");
+  await until("o trabalho na tela", state, (s) => s.cloud.works === 1, 5000);
+  await sim("/api/open", { screen: "home" });
+  await Bun.sleep(300);
+  await sim("/api/tap", running);
+  await until("a tela do trabalho", state, (s) => s.cloud.view === "work", 3000);
+  await sim("/api/tap", SPOT.ok);
+  await until("sair da tela", state, (s) => s.cloud.works === 0 && s.cloud.view === "home", 3000);
+  await until("o serviço", async () => (await api("/api/brain/works")).body, (b) => JSON.stringify(b).includes('"cancelled"'), 8000);  // a wait of 5 s may be out
+  never.resolve("tarde demais");
+  await Bun.sleep(500);
+  expect((await state()).cloud.messages === 0, "chegou o resultado de um trabalho parado");
+  await sim("/api/open", { screen: "home" });
 });
 
 await step("uma versão nova aparece no gadget e no painel", async () => {

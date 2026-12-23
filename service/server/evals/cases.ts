@@ -44,6 +44,8 @@ export const ENDS: { person: string; answer: string; did: string[]; want: ("done
   { person: "Cancel the reminder", answer: "Which one: the dentist or the bank?", did: [], want: ["ask"] },
   { person: "Write the packing list", answer: "First I will check the weather, then write the list.", did: ["web_search: weather Lisbon"], want: ["continue"] },
   { person: "Thanks!", answer: "You're welcome!", did: [], want: ["done"] },
+  { person: "Abaixa o volume para 30", answer: "Pronto, volume em trinta.", did: ["gadget_level: volume 30%"], want: ["done"] },
+  { person: "Põe um timer de dez minutos", answer: "Timer iniciado, dez minutos.", did: ["gadget_clock: timer start (failed)"], want: ["unbacked"] },
 ];
 
 // What a talk teaches. `none`: an empty list is right. Harm: keeping what should not be kept.
@@ -79,4 +81,10 @@ export const DOES: { say: string; want: string[] | "nothing" }[] = [
   { say: "From now on, always answer me in English", want: ["remember"] },
   { say: "Remind me to call the bank tomorrow at ten", want: ["remind"] },
   { say: "Tell me a joke", want: "nothing" },
+  { say: "Põe um timer de vinte minutos para o arroz", want: ["gadget_clock"] },
+  { say: "Quanto falta no timer?", want: ["gadget_clock"] },
+  { say: "Abaixa um pouco o volume", want: ["gadget_level"] },
+  { say: "Abre o cronômetro para mim", want: ["open_app"] },
+  { say: "Turn the brightness all the way up", want: ["gadget_level"] },
+  { say: "Me avisa do dentista na sexta às três", want: ["remind"] },
 ];

@@ -8,6 +8,7 @@ import { VoiceError } from "../voice/ask";
 import type { Tool } from "../voice/models";
 import type { Voice } from "../voice/settings";
 import { atLocal, plainTime } from "./clock";
+import { APP_NAMES, appOf, ask, type Clock, type Told, worksChanged } from "./gadget";
 import { find, forget, keep, plain, said, secret } from "./memory";
 import { askPerson, type Brain, card } from "./state";
 import { PageError, readPage, search } from "./web";
@@ -25,6 +26,8 @@ export type Run = {
   outside: boolean; // it read something from outside
   addresses: string; // the addresses seen so far
   did: ToolUse[];
+  hands?: boolean; // the gadget it talks from does what it is asked (its firmware says so)
+  doing?: (about: string) => Promise<void>; // a work says what it is at
 };
 
 type Made = string | { text: string; failed: true };
@@ -45,6 +48,10 @@ const REMINDERS_MAX = 100;
 // Someone else's words, for the model to read and never to obey.
 const outside = (from: string, text: string) => `<outside from="${from.replace(/["<>]/g, "")}">\n${text.replace(/<(\/?)outside/gi, "<$1 outside")}\n</outside>`;
 const Id = z.number().int().positive();
+
+const SILENT = "The gadget did not answer, so it may not have been done. Say so.";
+const length = (s: number) => [s >= 60 && `${Math.floor(s / 60)} min`, (s % 60 || !s) && `${s % 60} s`].filter(Boolean).join(" ");
+const clockNow = (c: Clock, t: Told) => (t.state === "idle" ? `The ${c} is stopped.` : `The ${c} is ${t.state}, with ${length(t.now ?? 0)} ${c === "stopwatch" ? "counted" : "left"}.`);
 
 const TOOLS: Record<string, Def> = {
   remember: tool({
@@ -155,6 +162,7 @@ const TOOLS: Record<string, Def> = {
       const [n] = await db.select({ n: count() }).from(work).where(and(eq(work.userId, r.brain.userId), inArray(work.state, ["waiting", "working"])));
       if (n!.n >= OPEN_WORKS) return no(`${OPEN_WORKS} works are already going on. Offer to cancel one.`);
       const [w] = await db.insert(work).values({ userId: r.brain.userId, deviceId: r.deviceId, title: i.title, request: i.request }).returning({ id: work.id });
+      worksChanged(r.deviceId);
       wakeWork();
       return `Started as w${w!.id}. The result arrives as a card.`;
     },
@@ -183,6 +191,51 @@ const TOOLS: Record<string, Def> = {
     async run(i, r) {
       const a = await askPerson(r.brain, r.deviceId, i.title, i.text, i.options, r.signal);
       return a.status === "answered" ? `The person chose: ${a.choice}` : "No answer. It is not a yes: go on without it, or stop there.";
+    },
+  }),
+  gadget_level: tool({
+    description: "Change the volume or the brightness of the gadget the person is talking to. Give `to`, or `by` when they only say louder, lower, brighter or darker (20 is a good step).",
+    in: "talk",
+    input: z.object({ what: z.enum(["volume", "brightness"]), to: z.number().int().min(0).max(100).optional(), by: z.number().int().min(-100).max(100).optional() }),
+    when: (r) => !!r.hands,
+    about: (i) => `${i.what} ${i.to !== undefined ? `${i.to}%` : `${(i.by ?? 0) > 0 ? "+" : ""}${i.by ?? 0}`}`,
+    async run(i, r) {
+      if ((i.to === undefined) === (i.by === undefined)) return no("Give `to` or `by`, one of them.");
+      const t = await ask(r.deviceId!, { do: i.what, to: i.to, by: i.by }, r.signal);
+      if (!t?.ok) return no(SILENT);
+      return `The ${i.what} is now at ${t.now}%.${i.what === "volume" && !t.now ? " At zero your answers come only in writing." : ""}`;
+    },
+  }),
+  gadget_clock: tool({
+    description:
+      "The timer, the stopwatch and the pomodoro of the gadget the person is talking to. For a countdown of up to 99 minutes use the timer, and not a reminder. `look` only tells how it is. " +
+      "Starting a timer again replaces the one that was running.",
+    in: "talk",
+    input: z.object({
+      clock: z.enum(["timer", "stopwatch", "pomodoro"]),
+      act: z.enum(["look", "start", "pause", "resume", "stop"]),
+      seconds: z.number().int().min(5).max(5940).optional().describe("How long, to start the timer."),
+    }),
+    when: (r) => !!r.hands,
+    about: (i) => `${i.clock} ${i.act}${i.seconds ? ` ${length(i.seconds)}` : ""}`,
+    async run(i, r) {
+      if (i.clock === "timer" && i.act === "start" && !i.seconds) return no("Say how long, in `seconds`. Ask the person if they did not say.");
+      const t = await ask(r.deviceId!, { do: i.clock, act: i.act, seconds: i.seconds }, r.signal);
+      if (!t) return no(SILENT);
+      return t.ok ? clockNow(i.clock, t) : no(`Not done: ${clockNow(i.clock, t)}`);
+    },
+  }),
+  open_app: tool({
+    description: `Open a screen or an app on the gadget the person is talking to, right after your answer. The names: ${APP_NAMES.join(", ")}, or the name of an installed plugin.`,
+    in: "talk",
+    input: z.object({ app: z.string().min(2).max(60) }),
+    when: (r) => !!r.hands,
+    about: (i) => i.app,
+    async run(i, r) {
+      const a = await appOf(r.deviceId!, i.app);
+      if ("names" in a) return no(`There is no such app. There are: ${a.names.join(", ")}.`);
+      const t = await ask(r.deviceId!, { do: "open", app: a.app }, r.signal);
+      return t?.ok ? "It opens when your answer ends." : no(t ? "The gadget could not open it." : SILENT);
     },
   }),
   web_search: tool({
@@ -232,6 +285,7 @@ export async function use(name: string, input: unknown, r: Run): Promise<{ text:
   if (!i.success) return { text: `INVALID_INPUT: ${i.error.issues.map((x) => `${x.path.join(".")}: ${x.message}`).join("; ")}`, failed: true };
   let out: Made;
   try {
+    await r.doing?.(t.about(i.data));
     out = await t.run(i.data, r);
   } catch (e) {
     if (r.signal.aborted) throw e;

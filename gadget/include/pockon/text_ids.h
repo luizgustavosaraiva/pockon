@@ -36,6 +36,9 @@ typedef enum {
   TX_DATE,  // {weekday}, {month} {day}
   TX_DECIMAL,  // .
   TX_BUTTON_OK,  // OK
+  TX_BUTTON_STOP,  // Stop
+  TX_BUTTON_NEXT,  // Next
+  TX_BUTTON_LISTEN,  // Listen
   TX_BUTTON_CANCEL,  // Cancel
   TX_BUTTON_START,  // Start
   TX_BUTTON_PAUSE,  // Pause
@@ -64,6 +67,7 @@ typedef enum {
   TX_APPS_LIST,  // List
   TX_CARD_FOCUS,  // Focus
   TX_CARD_BREAK,  // Break
+  TX_CARD_WORKING,  // Working
   TX_QUICK_SOUND,  // Sound
   TX_QUICK_SAVER,  // Saver
   TX_SETTINGS_TITLE,  // SETTINGS
@@ -249,6 +253,14 @@ typedef enum {
   TX_TALK_OLD,  // Your dashboard does not talk yet. Update the service.
   TX_TALK_ERROR,  // The dashboard answered error {code}. Try again.
   TX_TALK_CUT,  // The answer was cut off. Check the Wi-Fi and try again.
+  TX_WORK_TITLE,  // WORKING
+  TX_WORK_OF,  // {n} of {total}
+  TX_WORK_WAITING,  // Just a moment.
+  TX_TOAST_WORK_STOPPED,  // Work stopped
+  TX_ORDER_LEVEL,  // {what}: {percent}%
+  TX_ORDER_CLOCK,  // {what}: {time}
+  TX_ORDER_PAUSED,  // {what} paused
+  TX_ORDER_STOPPED,  // {what} stopped
   TX_ALARM_TITLE,  // ALARM
   TX_ALARM_HELP,  // The Alarm comes in a next version.
   TX_REMINDERS_TITLE,  // REMINDERS
@@ -370,6 +382,11 @@ enum {
   TX_POMODORO_FOCUS_N = 1,  // round
   TX_TALK_LEFT_N = 1,  // seconds
   TX_TALK_ERROR_N = 1,  // code
+  TX_WORK_OF_N = 2,  // n, total
+  TX_ORDER_LEVEL_N = 2,  // what, percent
+  TX_ORDER_CLOCK_N = 2,  // what, time
+  TX_ORDER_PAUSED_N = 1,  // what
+  TX_ORDER_STOPPED_N = 1,  // what
   TX_PLUGIN_BY_N = 1,  // author
   TX_PLUGIN_NO_ROOM_N = 1,  // kb
   TX_PLUGIN_INSTALLING_N = 1,  // name

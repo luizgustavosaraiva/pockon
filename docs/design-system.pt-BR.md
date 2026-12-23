@@ -172,6 +172,9 @@ Tela apaga e Desligamento.
 - **Permitir?** aparece antes de um plugin novo rodar: ícone, nome, quem assinou e o que ele quer usar, um ícone por linha.
   Sem a assinatura, diz quem fez e que o Pockon não revisou. O Permitir é amarelo nos dois casos.
 - **Memória**, em Ajustes: uma barra para os plugins, uma para os apps e uma para o sistema, com quanto está livre.
+- **Trabalhando** (24): um trabalho demorado do cérebro, no Início e no Assistente como um cartão com o logo, e numa tela própria com três
+  blocos que acendem um por vez, o que ele está fazendo e Parar. Com mais de um, "1 de 2" e Próximo. O resultado é um aviso com OK e Ouvir, em
+  amarelo.
 - **Agentes** (22) é um desenho para o futuro plugin do agentes.chat; não está no firmware.
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.

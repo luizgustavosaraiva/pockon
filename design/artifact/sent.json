@@ -201,11 +201,11 @@
  },
  "Folhas/board-screens.png": {
   "from": "design/preview/board-screens.png",
-  "sha256": "50b1c2d371d42cb2eba7be319fbf32d5f589b55831041fdceb9f9fbe8f821d57"
+  "sha256": "7a52bc0c44f301a990c6d7e8d7b80fd416a2afeb58aef70e712cb67f45cd69f7"
  },
  "Folhas/board-round.png": {
   "from": "design/preview/board-round.png",
-  "sha256": "2cb37ac3055a938efb46ff32e93c191dbae5b5f4bb7b8ed3b2d5556a9dd82f64"
+  "sha256": "1b58f2dbabda98c2fad10ccad7fb1af19dba5c1588646b1cbbb7a0c86dea5d24"
  },
  "Folhas/gestures.png": {
   "from": "design/preview/gestures.png",
@@ -217,11 +217,11 @@
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "0349c2afab96769c1df0a903b8e580e5f1d5cec893cc5ff04e17a36255bf34ad"
+  "sha256": "98f2d1565b36f34defcd8caf7b0a7b79b7732c95eed9fc729bc57499fbf17e62"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "ff2d2e93b547e1373e2bee3241e4aaa01769cecf04b9ca4702a07c25dcb01f1a"
+  "sha256": "7fc11700bbc5d581348f7cab4927aad7a575befd426b33136fdc7d704d69ba5d"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
@@ -433,7 +433,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "dd7ec563948b41cc860e5a35d766709343f569dd3e63e435d7c559f07b0a2051"
+  "sha256": "b6e5c9a9ecdebfb0d8848bc2ab3ad9eb9efcf7ca0627adc63b716cdf75cb1630"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -441,7 +441,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "c51e9cf34d31b2b1f41c6dd37d9e130cf76b830b365905da658d7848c97613c2"
+  "sha256": "32c122a2adcb72116717a03426a21571300e0bc6ccd0dd6ed5918a5b5248f07a"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -449,6 +449,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "da6f6d81dffc5a8a1bbaebe7948c21e15afe7cae1b69af41b4a43539c19726d2"
+  "sha256": "de7ba7e6acd01f90fb7c542998d92be40056500316ca03ca42795995327cd894"
  }
 }
