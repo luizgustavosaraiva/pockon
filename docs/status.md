@@ -6,16 +6,19 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.4, for the square and the round board, with voice, plugins and what a platform sends to them. Each gadget updates
+- **Released:** firmware 0.3.5, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
-- **Current work:** [the brain](brain.md), Pockon's own agent (decisions 81 to 91). The service and the dashboard's **Cérebro** (Brain) are
-  live since #14. **Its part on the gadget is built:** timer, volume, brightness and apps by voice, works on the screen with a button to stop
+- **Current work:** [the brain](brain.md), Pockon's own agent (decisions 81 to 95). The service and the dashboard's **Cérebro** (Brain) are
+  live since #14, and its part on the gadget since #15: timer, volume, brightness and apps by voice, works on the screen with a button to stop
   them, results read aloud, silent cards. Tried on the real square board with a service at home and stand-ins for the models: the
   gadget confirmed each order in 28 to 75 ms, and a stop reached the service in 0.4 s. At rest it keeps 78.7 KB free (78.9 in 0.3.4).
   Not tried: a real key, the cases for real models, the round board (only in the simulator), and orders over https from production.
+- **Services for the brain** ([Services](brain.md#services), its fourth and last stage): the owner connects an MCP server by name or address, each
+  action has a rule, and what changes something outside asks for a yes on the gadget or in the dashboard. Tested against a stand-in, and in a
+  real browser. Two real public servers connected and listed their actions. Not tried: a real login to the end, a real action, the card on the real boards.
 - **A platform and its plugin talk both ways** ([Connecting a platform](connecting-a-platform.md), decision 80): the person
   connects it in the dashboard, the plugin asks, and the platform sends events that wake the plugin. On the real square
   board, with a service at home and a stand-in for the platform, an event reached the plugin and came back in 106 to 183 ms, and
@@ -55,11 +58,10 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
-1. **MCP servers for the brain**, stage 4 of [its plan](brain.md#what-it-does): tools from outside, with a yes on a card.
-2. **The event module on agentes.chat's side**: a first version is written and its tests pass, apart from this repository. Waits for the brain.
-3. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
-4. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
-5. **The pull request to agentes.chat**, after the owner tries it on the gadget.
+1. **The event module on agentes.chat's side**: a first version is written and its tests pass, apart from this repository.
+2. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
+3. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
+4. **The pull request to agentes.chat**, after the owner tries it on the gadget.
 
 After that: development channel, signed images, AI limits, Bluetooth, Alarm, notices with a voice.
 
@@ -69,7 +71,8 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 - Keeping a copy of the signing key somewhere safe.
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision
   account makes the memory safer.
-- Updating the two gadgets to 0.3.4, and using the round one on the battery, to read its battery log.
+- Connecting a service of theirs in **Cérebro › Serviços**: the first real login.
+- Updating the two gadgets to 0.3.5, and using the round one on the battery, to read its battery log.
 
 ## Never tested yet
 

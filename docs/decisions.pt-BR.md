@@ -98,6 +98,10 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 89 | O que o cérebro pede ao gadget | As ordens vão com o estado do gadget, não com a conversa, e o gadget conta como foi antes de o modelo dizer que fez. Cada uma tem um número e é feita uma vez. O gadget diz o que sabe fazer; a um firmware antigo nada é pedido. | 23/12/2026 |
 | 90 | Trabalhos na tela | Um trabalho aparece só no gadget em que foi pedido, com um botão para parar. O resultado chega num cartão que o gadget pode ler inteiro em voz alta: o cartão aponta para o trabalho, então apagar um apaga o que o outro lê. | 23/12/2026 |
 | 91 | Um cartão silencioso | Ele não toca nem acende a tela, e espera ser visto. O que pede uma escolha sempre toca. | 23/12/2026 |
+| 92 | O que um serviço pode fazer sozinho | O que o próprio serviço diz que só lê é livre; todo o resto pede um sim num cartão, também quando ele não diz. A pessoa muda a regra de cada ação, e a que o serviço mudou volta a pedir. | 23/12/2026 |
+| 93 | Um sim vale para um pedido exato | O cartão mostra o que vai ser enviado e só isso é enviado, uma vez. Depois de um reinício no meio, ele diz que não sabe, em vez de tentar de novo. A resposta é dada no gadget ou no painel, e vale a primeira. | 23/12/2026 |
+| 94 | Um endereço que ninguém deu pergunta antes | Depois de ler algo de fora, uma ação livre que leva um endereço que a pessoa nunca citou pergunta. Uma página ou um e-mail não consegue fazer ele mandar dados para algum lugar. | 23/12/2026 |
+| 95 | Procurar serviços pelo nome | A busca usa o registro público de MCP e mostra quem publicou cada um. O selo é só do site que tem o nome procurado, porque qualquer um publica com qualquer nome. | 23/12/2026 |
 
 ## Para depois
 

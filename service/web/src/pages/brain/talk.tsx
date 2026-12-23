@@ -1,5 +1,5 @@
 // Conversa: what was said on every gadget, what each answer was made with, and writing to it from here.
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquareText, Send, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { send, toolWords, type Turn, useChange, when } from "@/lib/brain";
 import * as q from "@/lib/queries";
-import { type Asked, Confirm, Tag } from "./parts";
+import { type Asked, Asking, Confirm, Tag } from "./parts";
 
 export function TalkTab() {
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery(q.turns);
+  const { data: works } = useQuery(q.works);
   const client = useQueryClient();
   const change = useChange();
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -73,6 +74,7 @@ export function TalkTab() {
         </div>
       </form>
 
+      {works?.map((w) => w.ask && <Asking key={w.id} w={w} />)}
       {going && (
         <div className="grid gap-2" aria-live="polite">
           <Said>{going.said}</Said>

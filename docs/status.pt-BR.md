@@ -6,16 +6,20 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.4, para a placa quadrada e a redonda, com voz, plugins e o que uma plataforma manda a eles. Cada gadget só
+- **Publicado:** firmware 0.3.5, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
 - **No `main` desde 22/12/2026:** a voz e os plugins carregados pelo firmware (#1, com o #2), a base de plugins (#4), o painel
   com menu (#5) e a loja com plugins por link (#6). O #3 foi fechado: punha o agentes.chat dentro do serviço.
 - **A loja está no ar:** o GitHub compilou, assinou e publicou o Dado e o Nível no primeiro merge, e a produção lê os dois.
-- **Trabalho atual:** [o cérebro](brain.pt-BR.md), o agente do próprio Pockon (decisões 81 a 91). O serviço e o **Cérebro** do painel estão no
-  ar desde o #14. **A parte dele no gadget está feita:** timer, volume, brilho e apps por voz, trabalhos na tela com um botão para parar,
+- **Trabalho atual:** [o cérebro](brain.pt-BR.md), o agente do próprio Pockon (decisões 81 a 95). O serviço e o **Cérebro** do painel estão no
+  ar desde o #14, e a parte dele no gadget desde o #15: timer, volume, brilho e apps por voz, trabalhos na tela com um botão para parar,
   resultados lidos em voz alta, cartões silenciosos. Testado na placa quadrada de verdade, com um serviço em casa e substitutos dos modelos:
   o gadget confirmou cada ordem em 28 a 75 ms, e um "Parar" chegou ao serviço em 0,4 s. Em repouso ele guarda 78,7 KB livres (78,9 na 0.3.4).
   Não testado: uma chave de verdade, os casos para modelos de verdade, a placa redonda (só no simulador), e ordens por https da produção.
+- **Serviços para o cérebro** ([Serviços](brain.pt-BR.md#serviços), a quarta e última etapa): o dono conecta um servidor MCP pelo nome ou pelo
+  endereço, cada ação tem uma regra, e o que muda algo fora pede um sim no gadget ou no painel. Testado com um substituto, e num navegador
+  real. Dois servidores públicos de verdade conectaram e listaram as ações. Não testado: um login de verdade até o fim, uma ação de verdade,
+  o cartão nas placas de verdade.
 - **Uma plataforma e o plugin dela conversam nos dois sentidos** ([Conectar uma plataforma](connecting-a-platform.pt-BR.md),
   decisão 80): a pessoa conecta no painel, o plugin pede, e a plataforma manda eventos que acordam o plugin. Na placa quadrada
   de verdade, com um serviço em casa e um substituto da plataforma, um evento chegou ao plugin e voltou em 106 a 183 ms, e o
@@ -56,11 +60,10 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 ## Próximos passos, em ordem
 
-1. **Servidores MCP para o cérebro**, etapa 4 do [plano dele](brain.pt-BR.md#o-que-ele-faz): ferramentas de fora, com um sim num cartão.
-2. **O módulo de eventos do lado do agentes.chat**: a primeira versão está escrita e os testes dela passam, fora deste repositório. Espera o cérebro.
-3. **O plugin do agentes.chat:** a interface do Charm, até fazer o que o Charm faz.
-4. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
-5. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
+1. **O módulo de eventos do lado do agentes.chat**: a primeira versão está escrita e os testes dela passam, fora deste repositório.
+2. **O plugin do agentes.chat:** a interface do Charm, até fazer o que o Charm faz.
+3. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
+4. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
 
 Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Bluetooth, Alarme, avisos com voz.
 
@@ -70,7 +73,8 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 - Guardar uma cópia da chave de assinatura num lugar seguro.
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
   uma de decisão deixa a memória mais segura.
-- Atualizar os dois gadgets para a 0.3.4, e usar o redondo na bateria, para ler o registro dele.
+- Conectar um serviço dele em **Cérebro › Serviços**: o primeiro login de verdade.
+- Atualizar os dois gadgets para a 0.3.5, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado
 

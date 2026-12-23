@@ -7,7 +7,7 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
 
 ## O que já faz
 
-- **Um menu lateral**, que recolhe (Ctrl+B): Dispositivos, Plugins, Agentes e IA; para desenvolvedores, MCP, API e Registros.
+- **Um menu lateral**, que recolhe (Ctrl+B): Dispositivos, Plugins, Agentes, [Cérebro](brain.pt-BR.md) e IA; para desenvolvedores, MCP, API e Registros.
 - **Registros:** cada chamada à [API](api.pt-BR.md) e ao [servidor MCP](mcp.pt-BR.md), quem fez, como foi e quanto demorou
   (`GET /api/calls?before=&via=&failed=1`). O que foi escrito nunca aparece. Guardados por 30 dias, no máximo 5.000 chamadas.
 - **Minha conta:** nome, e-mail e senha, e sair dos outros navegadores. Trocar o e-mail pede a senha.

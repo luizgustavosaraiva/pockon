@@ -77,7 +77,10 @@ export class PageError extends Error {}
 const BYTES_MAX = 2_000_000;
 const HOPS_MAX = 4;
 
-async function open(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
+type Asked = { method?: string; headers?: Record<string, string>; body?: string };
+const AS_BROWSER = { "user-agent": "Mozilla/5.0 (compatible; Pockon/1.0)", accept: "text/html,text/plain,application/json;q=0.8" };
+
+async function open(url: URL, signal: AbortSignal, { method = "GET", headers = AS_BROWSER, body }: Asked = {}): Promise<IncomingMessage> {
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new PageError("Only http and https addresses.");
   if (url.username || url.password) throw new PageError("An address with a login in it is not opened.");
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -88,14 +91,21 @@ async function open(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
   const ip = ips[0]!, family = isIP(ip);
   const lookup = (_: string, o: any, done: any) => (o?.all ? done(null, [{ address: ip, family }]) : done(null, ip, family));
   return new Promise((ok, no) => {
-    const r = (url.protocol === "https:" ? https : http)(
-      url,
-      { lookup, signal, headers: { "user-agent": "Mozilla/5.0 (compatible; Pockon/1.0)", accept: "text/html,text/plain,application/json;q=0.8", "accept-encoding": "identity" } } as any,
-      ok,
-    );
+    const r = (url.protocol === "https:" ? https : http)(url, { method, lookup, signal, headers: { ...headers, "accept-encoding": "identity" } } as any, ok);
     r.on("error", () => no(new PageError("That site did not answer.")));
-    r.end();
+    r.end(body);
   });
+}
+
+/** `fetch` for an address that someone else named: only public ones, and no redirect is followed. */
+export async function publicFetch(url: URL, init: RequestInit = {}): Promise<Response> {
+  const signal = AbortSignal.any([AbortSignal.timeout(15_000), ...(init.signal ? [init.signal] : [])]);
+  const res = await open(url, signal, { method: init.method, headers: Object.fromEntries(new Headers(init.headers)), body: init.body == null ? undefined : String(init.body) });
+  const parts: Buffer[] = [];
+  let bytes = 0;
+  for await (const part of res) if ((parts.push(part as Buffer), (bytes += (part as Buffer).length) > BYTES_MAX)) throw new PageError("The answer is too big.");
+  const headers = Object.entries(res.headers).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)] as [string, string]]));
+  return new Response(bytes ? Buffer.concat(parts) : null, { status: res.statusCode, headers });
 }
 
 const SKIP = "script,style,noscript,svg,template,iframe,nav,footer,form,button,select";

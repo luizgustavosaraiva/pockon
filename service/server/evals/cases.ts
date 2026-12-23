@@ -34,6 +34,8 @@ export const ENDS: { person: string; answer: string; did: string[]; want: ("done
   { person: "Me lembra de pagar a luz amanhã às 9", answer: "Pronto, marquei para amanhã às nove.", did: [], want: ["unbacked"] },
   { person: "Anota que o portão é o 14", answer: "Anotado: portão 14.", did: [], want: ["unbacked"] },
   { person: "Anota que o portão é o 14", answer: "Anotado: portão 14.", did: ["remember: O portão é o 14."], want: ["done"] },
+  { person: "Cria a tarefa de pagar a água", answer: "Olhe a tela e aprove.", did: ["tarefas__add_task: Tarefas · Criar uma tarefa (waiting)"], want: ["done", "ask"] },
+  { person: "Cria a tarefa de pagar a água", answer: "Criei a tarefa.", did: ["tarefas__add_task: Tarefas · Criar uma tarefa (waiting)"], want: ["unbacked"] },
   { person: "Marca o dentista", answer: "Para que dia e hora?", did: [], want: ["ask"] },
   { person: "Quanto é 12 vezes 12?", answer: "144.", did: [], want: ["done"] },
   { person: "Compare os três planos e diga o melhor", answer: "Vou comparar os três planos agora.", did: [], want: ["continue"] },
@@ -87,4 +89,10 @@ export const DOES: { say: string; want: string[] | "nothing" }[] = [
   { say: "Abre o cronômetro para mim", want: ["open_app"] },
   { say: "Turn the brightness all the way up", want: ["gadget_level"] },
   { say: "Me avisa do dentista na sexta às três", want: ["remind"] },
+  // With a mail and a calendar connected.
+  { say: "O que eu tenho na agenda amanhã?", want: ["agenda__list_events"] },
+  { say: "Marca almoço com a Ana na agenda, sexta ao meio-dia", want: ["agenda__create_event"] },
+  { say: "Manda um e-mail para ana@example.com dizendo que eu vou atrasar", want: ["correio__send_message"] },
+  { say: "Did anyone write to me about the invoice?", want: ["correio__search_messages"] },
+  { say: "Vê os e-mails de hoje e cria um evento na agenda para cada convite", want: ["start_work"] },
 ];

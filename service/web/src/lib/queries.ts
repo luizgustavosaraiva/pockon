@@ -8,7 +8,7 @@ import type { Key } from "@/components/keys";
 import type { State as Plugins } from "@/components/plugins";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
-import type { Brain, Memory, Older, Reminder, Score, Skill, Turn, Work } from "@/lib/brain";
+import type { Brain, Listed, Memory, Older, Reminder, Score, Service, Skill, Turn, Work } from "@/lib/brain";
 import type { Connection } from "@/pages/agents";
 import type { Answer, Shown } from "@/pages/calls";
 import type { Device } from "@/pages/devices";
@@ -85,6 +85,17 @@ export const history = (id: number) =>
   queryOptions({ queryKey: ["brain", "history", id], queryFn: async () => (await api<{ history: Older[] }>(`/api/brain/memories/${id}/history`)).history });
 export const skills = queryOptions({ queryKey: ["brain", "skills"], queryFn: async () => (await api<{ skills: Skill[] }>("/api/brain/skills")).skills });
 export const reminders = queryOptions({ queryKey: ["brain", "reminders"], queryFn: async () => (await api<{ reminders: Reminder[] }>("/api/brain/reminders")).reminders });
+export const services = queryOptions({ queryKey: ["brain", "services"], queryFn: async () => (await api<{ services: Service[] }>("/api/brain/services")).services });
+export const findServices = (name: string) =>
+  queryOptions({
+    queryKey: ["services-found", name],
+    queryFn: async () => (await api<{ found: Listed[] }>(`/api/brain/services/find?q=${encodeURIComponent(name)}`)).found,
+    enabled: name.length > 1,
+    staleTime: 60 * 60_000,
+    retry: false,
+    throwOnError: false, // the address can be typed instead
+    meta: { quiet: true },
+  });
 // While one is going on, what it is doing shows as it goes.
 export const works = queryOptions({
   queryKey: ["brain", "works"],

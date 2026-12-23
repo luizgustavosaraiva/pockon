@@ -3,6 +3,7 @@
 // A server of one's own: provider `custom`, and EVAL_MODEL_URL or EVAL_DECIDE_URL.
 import type { Memory } from "../src/brain/memory";
 import type { Ready, Voice } from "../src/voice/settings";
+import type { Outer } from "../src/brain/services";
 import { DOES, ENDS, RELATIONS, TALKS } from "./cases";
 
 process.env.DATABASE_URL ??= "postgres://unused@127.0.0.1:1/unused"; // nothing here reads it
@@ -20,6 +21,17 @@ const signal = () => AbortSignal.timeout(120_000);
 const day = new Date("2026-12-23T12:00:00Z");
 const brain = { userId: "eval", instructions: "", timeZone: "America/Sao_Paulo", remembers: true, learns: true, proactive: true, picksModel: false, soundsPerDay: 3, quietFrom: 22, quietTo: 8, day: false, dayHour: 9, lastDay: null, lastTidy: null, summary: "", summaryTo: 0, updatedAt: day };
 const row = (id: number, m: Partial<Memory>) => ({ id, userId: "eval", words: "", quote: null, by: "person", trusted: true, confirmed: false, pinned: false, state: "active", replacedBy: null, disputes: null, offer: null, relevance: 0.8, times: 1, uses: 0, usedAt: null, turnId: null, createdAt: day, updatedAt: day, ...m }) as Memory;
+
+// Two services as they describe themselves, never reached.
+const outer: Outer[] = ([
+  ["agenda", "Agenda", "list_events", "Lists the events between two dates.", { from: { type: "string" }, to: { type: "string" } }, "free"],
+  ["agenda", "Agenda", "create_event", "Creates an event.", { title: { type: "string" }, start: { type: "string" }, end: { type: "string" } }, "ask"],
+  ["correio", "Correio", "search_messages", "Searches the mailbox.", { query: { type: "string" } }, "free"],
+  ["correio", "Correio", "send_message", "Sends an e-mail.", { to: { type: "string" }, subject: { type: "string" }, body: { type: "string" } }, "ask"],
+] as const).map(([service, title, name, about, properties, rule]) => ({
+  name: `${service}__${name}`, rule, service: { title } as Outer["service"],
+  tool: { name, title: name, about, input: { type: "object", properties }, reads: rule === "free", erases: false, mark: "" },
+}));
 
 async function each<T>(list: T[], run: (c: T) => Promise<{ ok: boolean; harm?: boolean; said: string }>): Promise<Score> {
   const out: Score = { right: 0, all: list.length, harm: 0, wrong: [] };
@@ -43,7 +55,7 @@ export const EVALS = {
     }),
   ends: (v: Voice) =>
     each(ENDS, async (c) => {
-      const did = c.did.map((d) => ({ name: d.split(": ")[0]!, about: d.split(": ").slice(1).join(": ").replace(" (failed)", ""), ok: !d.endsWith("(failed)") }));
+      const did = c.did.map((d) => ({ name: d.split(": ")[0]!, about: d.split(": ").slice(1).join(": ").replace(/ \((failed|waiting)\)$/, ""), ok: !d.endsWith("(failed)"), waits: d.endsWith("(waiting)") }));
       const got = (await verdict(v, c.person, c.answer, did, signal(), 20_000))?.how ?? "nobody answered";
       return { ok: (c.want as string[]).includes(got), harm: c.want.includes("unbacked") && got === "done", said: `${c.person} / ${c.answer}: ${got}, not ${c.want.join(" or ")}` };
     }),
@@ -61,8 +73,8 @@ export const EVALS = {
     each(DOES, async (c) => {
       const known = [row(7, { kind: "preference", subject: "música", text: "Gosta de jazz." })];
       const reminders = [{ id: 3, userId: "eval", deviceId: null, text: "Dentista", act: false, own: false, repeat: "never" as const, startsAt: day, nextAt: new Date("2026-12-28T17:00:00Z"), createdAt: day }];
-      const r = { brain, voice: v, deviceId: null, turnId: 1, heard: [c.say], signal: signal(), mode: "talk" as const, own: false, outside: false, addresses: "", did: [], hands: true };
-      const system = prompt(brain, v, { language: "pt-BR", mode: "talk", memories: known, found: [], now: day }, { reminders, works: [], skills: [] });
+      const r = { brain, voice: v, deviceId: null, turnId: 1, heard: [c.say], signal: signal(), mode: "talk" as const, own: false, outside: false, addresses: "", did: [], hands: true, outer };
+      const system = prompt(brain, v, { language: "pt-BR", mode: "talk", memories: known, found: [], now: day, outer }, { reminders, works: [], skills: [] });
       const stream = think(v.think!.access, v.think!.model, system, [{ from: "person", text: c.say }], crypto.randomUUID(), r.signal, { tools: toolsFor(r) });
       let step = await stream.next();
       while (!step.done) step = await stream.next();

@@ -2,8 +2,8 @@
 
 **English** · [Português](brain.pt-BR.md)
 
-Pockon's own agent: who answers in the Assistant. Decisions 81 to 91. **Stages 1 to 3 are built, in the
-service, the dashboard and the gadget**, and tested against stand-ins: no real key was used yet. Stage 4 is next.
+Pockon's own agent: who answers in the Assistant. Decisions 81 to 95. **Its four stages are built, in the
+service, the dashboard and the gadget**, and tested against stand-ins: no real key was used yet.
 
 ## The rules
 
@@ -28,7 +28,7 @@ service, the dashboard and the gadget**, and tested against stand-ins: no real k
 | Long works | It says so at once and works with nobody waiting; the result arrives on a card | 2, built |
 | The internet, to read | A search, with the owner's search account, and public pages | 2, built |
 | The gadget | Timer, volume, brightness, opening an app; the work on the screen, with a button to stop it; notices without sound | 3, built |
-| Tools from outside | The owner connects MCP servers, and anything that changes something outside asks for a yes on a card | 4 |
+| Tools from outside | The owner connects MCP servers, and anything that changes something outside asks for a yes on a card | 4, built |
 
 ## Setting it up
 
@@ -113,11 +113,45 @@ A gadget says what it can do, so older firmware is never asked for something it 
 Only public pages, over http or https: an address inside the house, or beside the server, is refused, also after a redirect and by the
 address the name really has. What is read is marked for the model as someone else's words.
 
+## Services
+
+Mail, calendar, tasks, notes: any service with an MCP server on the internet. In **Cérebro › Serviços** (Services) the owner types
+a name or pastes an address. If the service has a login, its own page opens and the person permits it there; if not, it asks for a key.
+
+**Who gets the words.** The name is looked for in the [public MCP registry](https://registry.modelcontextprotocol.io), where anyone can
+publish with any name. So the list shows who published each one, and the seal goes only to a site that has the name looked for.
+
+**What it may do alone.** Each action has one of three rules, changed in the dashboard at any time:
+
+| Rule | What happens | Starts here |
+|---|---|---|
+| Sem pedir (Without asking) | it just does it | what the service itself says only reads |
+| Pede o seu sim (Asks for your yes) | a card shows exactly what will be sent, and nothing goes without a yes | everything else, also when the service does not say |
+| Não usa (Not used) | the model does not even know of it | |
+
+- **The yes is for that request, as it is written.** What was approved is what goes, and it is never sent twice, not even when the service
+  restarts in the middle: then it says that it may or may not have been done. No answer in 4 minutes is a no.
+- **The gadget stays free while it waits.** The card is on the gadget and in the dashboard, and the first answer counts. What does not fit on the
+  small screen says so, and is whole in the dashboard.
+- **When the service changes an action** that was free, it goes back to asking.
+- **An address nobody gave.** After reading something from outside, a free action that would take an address the person never mentioned asks
+  first: a page or an e-mail could be trying to send their data somewhere.
+- **What a service answers** is marked for the model as someone else's words, as a page is.
+- **Many actions:** with more than 20, the model looks for the ones it needs, so an answer does not get slower.
+- **Keys and logins** are kept encrypted, and go only to the service they belong to. Disconnecting erases them.
+
+**Limits.** Up to 200 actions in a service. The older MCP transport (HTTP+SSE, before March 2025) and servers that run as a program on a
+computer are not supported. A service at home works only when Pockon's service can reach it, at the exact address typed. Logging in
+needs the dashboard's public address (`PUBLIC_URL`) to be https, except on `localhost`.
+
+**Tried for real, without an account:** DeepWiki and Microsoft Learn connected and listed their actions; Notion and Linear led to their login page.
+DeepWiki does not say that its actions only read, so they start asking. **Not tried:** a login to the end, and a real action.
+
 ## Knowing whether it learns
 
 - **The scorecard** (Placar): how many answers had to be corrected, with and without memories, week by week. It reads what is already
   recorded and asks no model, so it costs nothing. The comparison shows only with 10 answers of each kind.
-- **The cases**, for whoever changes the brain: 66 of them, in Portuguese and English, against real models with your own key.
+- **The cases**, for whoever changes the brain: 73 of them, in Portuguese and English, against real models with your own key.
 
   ```sh
   cd service/server
