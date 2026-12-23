@@ -72,10 +72,10 @@ test("writing to it: the answer comes in, and what was typed comes back when it 
   await waitFor(() => expect(sent).toEqual([{ path: "/api/brain/say", method: "POST", body: { text: "oi" } }]));
   await waitFor(() => expect(screen.getByRole("button", { name: "Enviar" })).toBeTruthy());
 
-  reply = () => Response.json({ error: "Falta escolher quem pensa." }, { status: 400 });
+  reply = () => Response.json({ error: "A conta recusou a chave." }, { status: 400 });
   await type(box, "e agora?");
   await act(async () => void fireEvent.keyDown(box, { key: "Enter" }));
-  await screen.findByText("Falta escolher quem pensa.");
+  await screen.findByText("A conta recusou a chave.");
   await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe("e agora?"));
 });
 
