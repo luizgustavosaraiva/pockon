@@ -2,8 +2,8 @@
 
 [English](brain.md) · **Português**
 
-O agente do próprio Pockon: quem responde no Assistente. Decisões 81 a 88. **As etapas 1 e 2 estão feitas, no serviço
-e no painel**, e testadas com substitutos: nenhuma chave de verdade foi usada ainda. As etapas 3 e 4 são as próximas.
+O agente do próprio Pockon: quem responde no Assistente. Decisões 81 a 91. **As etapas 1 a 3 estão feitas, no serviço,
+no painel e no gadget**, e testadas com substitutos: nenhuma chave de verdade foi usada ainda. A etapa 4 é a próxima.
 
 ## As regras
 
@@ -27,7 +27,7 @@ e no painel**, e testadas com substitutos: nenhuma chave de verdade foi usada ai
 | Lembretes | "Me lembra às cinco", todo dia se a pessoa pedir. Ou algo a fazer na hora: "toda manhã, me diga o tempo" | 2, feita |
 | Trabalhos demorados | Ele avisa na hora e trabalha sem ninguém esperando; o resultado chega num cartão | 2, feita |
 | A internet, para ler | Uma busca, com a conta de busca do dono, e páginas públicas | 2, feita |
-| O gadget | Timer, volume, brilho, abrir um app; o trabalho na tela, com um botão para parar; avisos sem som | 3 |
+| O gadget | Timer, volume, brilho, abrir um app; o trabalho na tela, com um botão para parar; avisos sem som | 3, feita |
 | Ferramentas de fora | O dono conecta servidores MCP, e tudo o que muda algo fora pede um sim num cartão | 4 |
 
 ## Configurar
@@ -95,6 +95,19 @@ Ele pode marcar lembretes por conta própria do que ouviu, e eles aparecem na ag
 nenhum das 22h às 8h. Passando disso, chegam em silêncio. O que a pessoa pediu sempre toca. O resumo do dia começa desligado. Tudo isso
 fica em **Ajustes**. O firmware até a 0.3.4 não conhece cartões silenciosos: ele toca em todos.
 
+## No gadget
+
+- **Ele faz o que é pedido:** "timer de dez minutos", "volume em trinta", "abre o cronômetro". O gadget faz, mostra e avisa o serviço, e só
+  então o modelo diz que está feito. Sem notícia do gadget em 6 segundos, ele diz que não conseguiu confirmar. O mesmo pedido nunca é feito
+  duas vezes. Um app abre quando a resposta acaba; um toque antes disso desiste dele.
+- **Um trabalho demorado aparece** no Início e no Assistente do gadget em que foi pedido, nunca nos outros. Um toque abre: o que ele está
+  fazendo, e **Parar**. Ele sai da tela na hora; o serviço fica sabendo em até 5 segundos.
+- **O resultado** chega num cartão com **Ouvir**: o gadget lê ele inteiro, até cerca de 1200 letras, e o resto fica no **Cérebro** do painel.
+  Segurar a tela depois continua a conversa.
+- **Um cartão silencioso** não toca nem acende a tela: ele está lá quando a pessoa olhar. O que pede uma escolha sempre toca.
+
+O gadget diz o que sabe fazer, então nada é pedido a um firmware antigo que não conheça ([Voz](voice.pt-BR.md#como-funciona)).
+
 ## O que ele lê fora
 
 Só páginas públicas, por http ou https: um endereço de dentro de casa, ou vizinho do servidor, é recusado, também depois de um
@@ -104,7 +117,7 @@ redirecionamento e pelo endereço que o nome realmente tem. O que é lido vai ma
 
 - **O placar:** quantas respostas precisaram de correção, com e sem memórias, semana a semana. Ele lê o que já foi registrado e não pergunta
   a nenhum modelo, então não custa nada. A comparação só aparece com 10 respostas de cada tipo.
-- **Os casos**, para quem muda o cérebro: 58, em português e inglês, contra modelos de verdade com a sua própria chave.
+- **Os casos**, para quem muda o cérebro: 66, em português e inglês, contra modelos de verdade com a sua própria chave.
 
   ```sh
   cd service/server

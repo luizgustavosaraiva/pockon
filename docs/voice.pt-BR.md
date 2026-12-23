@@ -71,7 +71,9 @@ vez só, no serviço, a partir do que o provedor manda a 24 kHz: nenhuma etapa n
 
 Um pedido só leva a conversa inteira, então a primeira frase toca enquanto o resto ainda é escrito:
 
-`POST /api/device/talk`, com o token do gadget. `?voice=0` pede a resposta só por escrito.
+`POST /api/device/talk`, com o token do gadget. `?voice=0` pede a resposta só por escrito, e `?hands=1` diz que
+este gadget faz [o que o cérebro pede](brain.pt-BR.md#no-gadget). `POST /api/device/read?id=<aviso>` não manda nada para cima e traz o
+resultado inteiro de um trabalho do mesmo jeito, para os avisos que dizem `whole`.
 
 | Sentido | Formato |
 |---|---|
@@ -80,11 +82,11 @@ Um pedido só leva a conversa inteira, então a primeira frase toca enquanto o r
 
 | Tipo | Conteúdo |
 |---|---|
-| `h` | o que foi ouvido |
+| `h` | o que foi ouvido, ou o título do que é lido |
 | `t` | uma frase da resposta |
 | `s` | a voz começa a frase *n* (um byte, a partir de 0) |
 | `a` | um pacote Opus da voz, 40 ms |
-| `v` | por que não há voz; a resposta segue por escrito |
+| `v` | uma linha embaixo da resposta: por que não há voz (ela segue por escrito), ou onde está o resto |
 | `f` | por que falhou |
 | `e` | o fim; sem ele a resposta foi cortada |
 

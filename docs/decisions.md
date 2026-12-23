@@ -95,6 +95,9 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 86 | Knowing whether it learns | Evals run by a command, with real keys, before the brain changes; in CI, with fixed answers. In the dashboard, a scorecard made of what is already recorded, with no model call. | 2026-12-23 11:14 |
 | 87 | What repeats becomes a lesson or a skill | A repeated preference becomes a proposal for the instructions; a way that worked, with 3 points of use on 2 days or conversations, becomes a skill. What came from outside or went wrong never does. The person sees, edits, locks and undoes it. | 2026-12-23 11:14 |
 | 88 | What it reaches outside | Searching and reading public pages from the start, with a fourth kind of account, **search**. Calendar, mail and other services come in the next stage, through MCP and with an approval card. | 2026-12-23 11:16 |
+| 89 | What the brain asks of the gadget | Orders go with the gadget's status, not with the talk, and the gadget tells how it went before the model says that it is done. Each has a number and is done once. A gadget says what it can do; older firmware is not asked. | 2026-12-23 |
+| 90 | Works on the screen | A work shows only on the gadget that asked for it, with a button to stop it. Its result arrives on a card that the gadget can read aloud, whole: the card points to the work, so erasing one erases what the other reads. | 2026-12-23 |
+| 91 | A silent card | It neither sounds nor lights the screen, and waits to be seen. One that asks for a choice always sounds. | 2026-12-23 |
 
 ## Later
 

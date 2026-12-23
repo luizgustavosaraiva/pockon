@@ -41,14 +41,21 @@ guessed. **Remove from account** frees the gadget: it keeps working and shows a 
 | Call | Body | Answer |
 |---|---|---|
 | `POST /api/device/register` | `{"board", "version", "model"?, "language"?}` | `201 {"id", "token", "statusEvery"}` |
-| `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?, "event"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "event"?, "statusEvery"}` |
+| `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?, "event"?, "works"?, "stop"?, "order"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "event"?, "works"?, "order"?, "statusEvery"}` |
 | `POST /api/device/plugin/<id>` with the same token | what the plugin sends, up to 1024 bytes | its platform's answer, or why not in words: see [Connecting a platform](connecting-a-platform.md) |
+| `POST /api/device/read?id=<notice>` with the same token | | the whole result of a work, as a talk answers |
 | `POST /api/device/talk` with the same token | the person's voice | the answer, written and spoken: see [Voice](voice.md#how-it-works) |
 
 `wait` (up to 25 seconds) holds the answer until there is news. `ringing` is the find request the gadget rings for,
 so a waiting request answers only when that changes. `found: {"id", "how"}` tells that someone stopped it on the
 gadget (`how`: `touch`, `button` or `timeout`). `find: {"id", "by"}` asks it to ring. `event` is the last event of a platform
 that a plugin took, or `""`; the answer brings the next one, `{"id", "plugin", "data"}`. A firmware that does not send it gets none.
+
+`works` is the tag of the works the gadget shows, or `""`; the answer brings `{"tag", "list": [{"id", "title", "doing"}]}`, and `stop` is
+the one the person stopped. `order` in the answer is something the [brain](brain.md#on-the-gadget) asks for: `{"id", "do": "volume" or
+"brightness", "to" or "by"}`, `{"id", "do": "timer", "stopwatch" or "pomodoro", "act": "look", "start", "pause", "resume" or "stop",
+"seconds"?}` or `{"id", "do": "open", "app"}`. The gadget does it once and tells in `order: {"id", "ok", "now"?, "state"?}`.
+In a notice, `quiet` asks for no sound and no light, and `whole` says that there is more to read.
 
 The gadget sends its status every `statusEvery` seconds (60), every 5 seconds while the Painel screen is open, and
 asks for a code (`wantCode`) only on that screen. A `401` means the service no longer knows it: it registers again.
