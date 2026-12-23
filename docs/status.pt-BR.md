@@ -18,8 +18,10 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   Não testado: uma chave de verdade, os casos para modelos de verdade, a placa redonda (só no simulador), e ordens por https da produção.
 - **Serviços para o cérebro** ([Serviços](brain.pt-BR.md#serviços), a quarta e última etapa): o dono conecta um servidor MCP pelo nome ou pelo
   endereço, cada ação tem uma regra, e o que muda algo fora pede um sim no gadget ou no painel. Testado com um substituto, e num navegador
-  real. Dois servidores públicos de verdade conectaram e listaram as ações. Não testado: um login de verdade até o fim, uma ação de verdade,
-  o cartão nas placas de verdade.
+  real. Dois servidores públicos de verdade conectaram e listaram as ações. O cartão foi testado na placa quadrada
+  de verdade, com um serviço em casa e substitutos: apareceu uns 2 s depois do pedido, o sim foi cumprido em 0,3 s, o não não enviou nada, e
+  parar no painel tirou o cartão em 0,3 a 1,3 s. Não testado: um login de verdade até o fim, uma ação de verdade, o cartão na redonda de verdade.
+- **Corrigido, vai na próxima versão do firmware:** três avisos curtos em português passavam da borda na placa quadrada. Um teste agora mede todos.
 - **Uma plataforma e o plugin dela conversam nos dois sentidos** ([Conectar uma plataforma](connecting-a-platform.pt-BR.md),
   decisão 80): a pessoa conecta no painel, o plugin pede, e a plataforma manda eventos que acordam o plugin. Na placa quadrada
   de verdade, com um serviço em casa e um substituto da plataforma, um evento chegou ao plugin e voltou em 106 a 183 ms, e o
