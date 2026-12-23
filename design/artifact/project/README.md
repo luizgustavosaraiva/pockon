@@ -198,6 +198,16 @@ O que muda no círculo:
 
 ![Telas redondas](/_blob/9e3ffc4213ca01d4d4c45cbf4817c029)
 
+## O plugin do agentes.chat (esperando aprovação)
+
+Desenhado, ainda não construído. Os bots são do pacote do plugin; o core não tem nenhum. Cada um mantém a cor, os olhos e o acessório
+que tem na plataforma. Um pedido longo ou um agente proposto só pode ser aceito depois de lido até o fim; recusar é sempre possível.
+O que não cabe se decide no app.
+
+![Na placa quadrada](/_blob/b652d258dc58716519aae961d90e6275)
+
+![Na placa redonda](/_blob/496c06f18a02f0a8cdaf8efd3b2a8273)
+
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo

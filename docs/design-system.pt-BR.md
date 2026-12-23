@@ -24,6 +24,7 @@ prévia é a tela do gadget, pixel por pixel.
 | [`build.py`](../design/build.py) | os componentes, as telas de referência e as folhas |
 | [`layout.py`](../design/layout.py) | como a tela se adapta à placa: densidade, toque, a largura livre dentro do círculo ([Responsivo](#responsivo)) |
 | [`round.py`](../design/round.py) | as telas de referência num painel redondo, com os mesmos componentes |
+| [`chat.py`](../design/chat.py), [`bots.py`](../design/bots.py) | as telas e os bots do plugin do agentes.chat, nas duas placas |
 | [`firmware.py`](../design/firmware.py) | todas as telas como o próprio firmware desenha, nos dois formatos ([abaixo](#o-que-o-firmware-desenha)) |
 | [`artifact.py`](../design/artifact.py) | mantém a página no claude.ai como cópia desta pasta: os textos dela ficam em `design/artifact/`, e o CI falha quando um desenho muda e a página fica para trás |
 | [`pages/round/`](../design/pages/round) | a página em que as telas redondas foram aprovadas |
@@ -257,3 +258,15 @@ formatos: uma versão nova não pode perder nada disso. `python3 design/firmware
 Um plugin pode desenhar as próprias telas, dentro destas regras: cores pelos tokens, toque mínimo de 61 px, a fonte
 pixel em pixels inteiros, uma ação amarela por tela e todo texto vindo das traduções. A [API](core-api.pt-BR.md) dá o
 mesmo título, os mesmos botões e as mesmas cores das telas do core.
+
+### O plugin do agentes.chat (esperando a aprovação do dono)
+
+Desenhado, ainda não construído. Os bots são do pacote do plugin; o core não tem nenhum. Cada um mantém a cor, os olhos e o acessório que
+tem na plataforma. Um pedido longo ou um agente proposto só pode ser aceito depois de lido até o fim; recusar é sempre possível. O que não
+cabe se decide no app.
+
+![Na placa quadrada](../design/preview/chat-square.png)
+
+![Na placa redonda](../design/preview/chat-round.png)
+
+Gerar: `python3 design/chat.py`.

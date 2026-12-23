@@ -23,6 +23,7 @@ sources, so a screen in a preview is the screen on the gadget, pixel for pixel.
 | [`build.py`](../design/build.py) | the components and the reference screens, and the sheets |
 | [`layout.py`](../design/layout.py) | how a screen adapts to its board: density, touch, the width free inside a circle ([Responsive](#responsive)) |
 | [`round.py`](../design/round.py) | the reference screens on a round panel, from the same components |
+| [`chat.py`](../design/chat.py), [`bots.py`](../design/bots.py) | the agentes.chat plugin's screens and bots, on both boards |
 | [`firmware.py`](../design/firmware.py) | every screen as the firmware itself draws it, on both shapes ([below](#what-the-firmware-draws)) |
 | [`artifact.py`](../design/artifact.py) | keeps the page on claude.ai a copy of this folder: its texts are in `design/artifact/`, and CI fails when a design changes and the page is left behind |
 | [`pages/round/`](../design/pages/round) | the page the round screens were approved on |
@@ -252,3 +253,15 @@ shapes: a new version must not lose any of it. `python3 design/firmware.py` draw
 A plugin can draw its own screens, inside these rules: colors from the tokens, the 61 px touch minimum, the pixel
 font at whole pixels, one yellow action per screen, and every text from the translations. The [API](core-api.md) gives
 the same title, buttons and colors the core's own screens have.
+
+### The agentes.chat plugin (waiting for the owner's approval)
+
+Drawn, not built yet. The bots belong to the plugin's package; the core has none. Each keeps the colour, eyes and accessory it has on the
+platform. A long request or a proposed agent is accepted only after it was read to the end; refusing is always possible. What does not fit
+is decided in the app.
+
+![On the square board](../design/preview/chat-square.png)
+
+![On the round board](../design/preview/chat-round.png)
+
+Build: `python3 design/chat.py`.
