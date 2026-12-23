@@ -96,7 +96,7 @@ async function prepare(b: Brain, v: Voice, text: string, before: string, found: 
 
 // Said in the first person as done: worth checking when no tool did anything. Only this, so that an answer that did
 // not need checking never waits.
-export const CLAIMS = /(?<!n[ãa]o |not |never )\b(anotei|anotado|guardei|salvei|registrei|gravei|lembrei|lembrarei|vou (te )?(lembrar|avisar)|te (aviso|lembro)|avisarei|agendei|marquei|programei|criei|cancelei|apaguei|esqueci|enviei|mandei|atualizei|corrigi|pesquisei|procurei|liguei|iniciei|parei|pausei|aumentei|abaixei|abri|estou (pesquisando|procurando)|(i('ve| have)?|i) (saved|noted|kept|set|scheduled|cancell?ed|deleted|sent|updated|searched|looked|started|stopped|paused|opened)|i'll (remind|let you know|remember)|reminder (is )?set|noted)\b/iu;
+export const CLAIMS = /(?<!n[ãa]o |not |never )\b(anotei|anotado|guardei|salvei|registrei|gravei|lembrei|lembrarei|vou (te )?(lembrar|avisar)|te (aviso|lembro)|avisarei|agendei|marquei|programei|criei|cancelei|apaguei|esqueci|enviei|mandei|atualizei|corrigi|pesquisei|procurei|liguei|iniciei|iniciado|parei|pausei|pausado|aumentei|aumentado|abaixei|abaixado|ajustei|ajustado|mudei|coloquei|abri|estou (pesquisando|procurando)|(i('ve| have)?|i) (saved|noted|kept|set|scheduled|cancell?ed|deleted|sent|updated|searched|looked|started|stopped|paused|opened)|i'll (remind|let you know|remember)|reminder (is )?set|noted)\b/iu;
 const VERDICT = {
   done: "It answered, or did what was asked.",
   continue: "It stopped in the middle: it says that it will still do something, and did not do it.",

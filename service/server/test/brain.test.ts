@@ -345,10 +345,12 @@ describe("work behind", () => {
   });
 
   test("it can be cancelled, and one left by a restart is taken again, at most twice", async () => {
-    step(() => { Bun.sleepSync(150); return "tarde"; });
+    const late = Promise.withResolvers<string>();
+    step(() => late.promise);
     const [w] = await db.insert(work).values({ userId: owner, title: "Longo", request: "Demore" }).returning();
     await works();
     expect((await api(`/works/${w!.id}/cancel`, "POST")).status).toBe(200);
+    late.resolve("tarde");
     await Bun.sleep(300);
     expect((await cards()).length).toBe(0);
     expect((await api(`/works/${w!.id}/cancel`, "POST")).status).toBe(409);
