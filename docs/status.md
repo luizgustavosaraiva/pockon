@@ -66,7 +66,9 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
-1. **The event module on agentes.chat's side**: a first version is written and its tests pass, apart from this repository.
+1. **The event module on agentes.chat's side**: written, with its tests passing, apart from this repository and not
+   sent yet: talk, approvals, proposed agents, runs that stop, 👍 and 👎. Teams, settings and threads stay in the app, and the
+   gadget says so. Not tried with a real account.
 2. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
 3. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
 4. **The pull request to agentes.chat**, after the owner tries it on the gadget.
