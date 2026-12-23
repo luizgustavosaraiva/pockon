@@ -2,15 +2,16 @@
 
 **English** · [Português](status.pt-BR.md)
 
-Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-22.
+Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-23.
 
 ## Now
 
-- **Released:** firmware 0.3.2, for the square and the round board.
+- **Released:** firmware 0.3.3, for the square and the round board: the first with voice and plugins. Each gadget updates
+  only when its owner says so.
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
-- **Current work:** firmware 0.3.3, the first release with voice and plugins.
+- **Current work:** what the owner finds in 0.3.3, then messages between a platform and its plugin.
 - **The dashboard changes screens at once:** each screen used to start empty and ask for its data again on every visit. The
   data now stays above the screens (decision 78). Checked in a real browser: ten clicks, one picture each, no new request.
 - **Fixed (#7, live):** the dashboard went all grey on a click in the menu. A test now goes through the whole menu, a
@@ -54,7 +55,7 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 
 - The plugin screens (21 to 21i), Memory (23) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
-- Firmware 0.3.3 is approved, on condition that every test passes: this final build has still to run on the real boards.
+- Updating the two gadgets to 0.3.3, and using the round one on the battery, to read its battery log.
 
 ## Never tested yet
 

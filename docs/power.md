@@ -99,3 +99,7 @@ Powering the CPU down in light sleep (`CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP`,
 costs 13.5 KB of internal RAM with its cache restore. The Wi-Fi's code moved from internal RAM to the flash
 (`CONFIG_ESP_WIFI_IRAM_OPT=n`, as on the Charm) gives back more than that. The first frame after start is slower
 (6 ms instead of 1.4 ms) while the cache fills; every frame after it draws as fast as before.
+
+On 0.3.3 (2026-12-23), made to doze with the cable on: the square board really slept 44 of 48 seconds with the screen off
+and the Wi-Fi joined. The round one was not measured asleep. With the service linked and the screen off there are 78,951
+bytes of internal RAM free on the square board and 107,543 on the round one.

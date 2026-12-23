@@ -2,15 +2,16 @@
 
 [English](status.md) · **Português**
 
-Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 22/12/2026.
+Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 23/12/2026.
 
 ## Agora
 
-- **Publicado:** firmware 0.3.2, para a placa quadrada e a redonda.
+- **Publicado:** firmware 0.3.3, para a placa quadrada e a redonda: o primeiro com voz e plugins. Cada gadget só
+  atualiza quando o dono manda.
 - **No `main` desde 22/12/2026:** a voz e os plugins carregados pelo firmware (#1, com o #2), a base de plugins (#4), o painel
   com menu (#5) e a loja com plugins por link (#6). O #3 foi fechado: punha o agentes.chat dentro do serviço.
 - **A loja está no ar:** o GitHub compilou, assinou e publicou o Dado e o Nível no primeiro merge, e a produção lê os dois.
-- **Trabalho atual:** o firmware 0.3.3, o primeiro publicado com voz e plugins.
+- **Trabalho atual:** o que o dono encontrar na 0.3.3, depois as mensagens entre uma plataforma e o plugin dela.
 - **O painel troca de tela na hora:** cada tela começava vazia e buscava tudo de novo a cada visita. Agora os dados ficam
   acima das telas (decisão 78). Conferido num navegador real: dez cliques, um quadro em cada, nenhuma busca nova.
 - **Corrigido (#7, no ar):** o painel ficava todo cinza ao clicar no menu. Agora um teste passa pelo menu inteiro, uma
@@ -54,7 +55,7 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 - As telas de plugins (21 a 21i), a Memória (23) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
-- O firmware 0.3.3 está aprovado, com a condição de todos os testes passarem: falta esta versão final rodar nas placas reais.
+- Atualizar os dois gadgets para a 0.3.3, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado
 
