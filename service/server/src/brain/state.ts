@@ -1,8 +1,8 @@
 // The owner's brain: how they set it (docs/brain.md), and how it reaches them.
 import { and, countDistinct, eq, gte } from "drizzle-orm";
 import { db } from "../db";
-import { brain, message } from "../db/schema";
-import { forGadget, gadgetsOf, sendAsk, type AskResult, sendNotice, type Sender } from "../messages";
+import { brain, device, message } from "../db/schema";
+import { cancelAsk, forGadget, gadgetsOf, sendAsk, type AskResult, sendNotice, type Sender } from "../messages";
 import { dayOf, HERE, hourOf, midnight, quietNow } from "./clock";
 
 export type Brain = Omit<typeof brain.$inferSelect, "timeZone"> & { timeZone: string };
@@ -16,6 +16,11 @@ export async function brainOf(userId: string): Promise<Brain> {
   return { ...b!, timeZone: b!.timeZone ?? HERE };
 }
 
+export const languageOf = async (deviceId: string | null, userId: string) => {
+  const [d] = await db.select({ language: device.language }).from(device).where(deviceId ? eq(device.id, deviceId) : eq(device.ownerId, userId)).limit(1);
+  return d?.language === "en" ? "en" : "pt-BR";
+};
+
 const OWN = "brain:own"; // its own idea: these are counted
 const sender = (userId: string, gadgets: string[] | null, own = false): Sender => ({ userId, name: "Pockon", keyId: own ? OWN : "brain", scopes: ["notify", "ask"], gadgets });
 
@@ -28,7 +33,7 @@ async function to(userId: string, deviceId: string | null): Promise<string[] | n
   return on.length ? on : asked ? [asked.id] : null;
 }
 
-const cut = (s: string, max: number) => {
+export const cut = (s: string, max: number) => {
   const t = forGadget(s).trim();
   if (t.length <= max) return t;
   const at = t.lastIndexOf(" ", max - 1);
@@ -52,8 +57,10 @@ export async function card(b: Brain, deviceId: string | null, title: string, tex
 }
 
 /** Asks for the person's yes, or for a choice between two, and waits. Only the option tapped counts. */
-export async function askPerson(b: Brain, deviceId: string | null, title: string, text: string, options: string[], signal: AbortSignal): Promise<AskResult> {
-  return sendAsk(sender(b.userId, await to(b.userId, deviceId)), { title: cut(title, 60), text: cut(text, 280), from: "Pockon", options: options.map((o) => cut(o, 12)), timeoutSec: 240 }, 240, signal);
+export async function askPerson(b: Brain, deviceId: string | null, title: string, text: string, options: string[], signal: AbortSignal, sent?: (id: string) => Promise<void>): Promise<AskResult> {
+  const a = await sendAsk(sender(b.userId, await to(b.userId, deviceId)), { title: cut(title, 60), text: cut(text, 280), from: "Pockon", options: options.map((o) => cut(o, 12)), timeoutSec: 240 }, 240, signal, sent);
+  if (signal.aborted) await cancelAsk(b.userId, a.id); // the work was stopped: the card leaves the gadget
+  return a;
 }
 
 export const today = (b: Brain, now = new Date()) => dayOf(now, b.timeZone);

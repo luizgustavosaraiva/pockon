@@ -2,7 +2,8 @@
 // daily tidying up. All of it is in the database, so a restart loses nothing.
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "../db";
-import { brain, brainJob, brainTurn, device, memory, reminder, skill, work } from "../db/schema";
+import { brain, brainJob, brainTurn, type Call, memory, reminder, skill, work } from "../db/schema";
+import { askResult } from "../messages";
 import { voiceOf } from "../voice/settings";
 import { whyWords } from "../voice/words";
 import type { Turn } from "../voice/models";
@@ -10,9 +11,10 @@ import { hourOf, nextTime } from "./clock";
 import { doJobs, promote } from "./learn";
 import { core, erase, find, longForgotten, used } from "./memory";
 import { worksChanged } from "./gadget";
-import { type Brain, brainOf, card, today } from "./state";
+import { askPerson, type Brain, brainOf, card, languageOf, today } from "./state";
 import { instructions, lately, loop, verdict, wrong } from "./think";
-import { onWork, type Run } from "./tools";
+import { outerOf } from "./services";
+import { callOuter, onWork, permit, type Run } from "./tools";
 
 const DAY = 24 * 60 * 60 * 1000;
 const AT_ONCE = 2; // works in this process
@@ -21,13 +23,9 @@ const BEAT_MS = 15_000, SILENT_MS = 60_000;
 const TRIES = 2;
 const TICK_MS = 10_000;
 
-const languageOf = async (deviceId: string | null, userId: string) => {
-  const [d] = await db.select({ language: device.language }).from(device).where(deviceId ? eq(device.id, deviceId) : eq(device.ownerId, userId)).limit(1);
-  return d?.language === "en" ? "en" : "pt-BR";
-};
 const SAY = {
-  "pt-BR": { done: "Pronto", failed: "Não consegui", reminder: "Lembrete", day: "Resumo do dia", lost: "O serviço parou no meio, duas vezes.", long: "Passou de dez minutos.", none: "Falta escolher quem responde. Abra IA, no painel.", empty: "A resposta veio vazia." },
-  en: { done: "Done", failed: "It did not work", reminder: "Reminder", day: "Your day", lost: "The service stopped in the middle, twice.", long: "It took over ten minutes.", none: "Nobody was chosen to answer. Open IA, on the dashboard.", empty: "The answer came empty." },
+  "pt-BR": { done: "Pronto", failed: "Não consegui", reminder: "Lembrete", day: "Resumo do dia", lost: "O serviço parou no meio, duas vezes.", long: "Passou de dez minutos.", none: "Falta escolher quem responde. Abra IA, no painel.", empty: "A resposta veio vazia.", yes: "Esperando o seu sim", no: "Você não aprovou, e não foi feito", silence: "Ninguém aprovou em 4 minutos. Não foi feito.", unsure: "O serviço parou bem na hora. Pode ter sido feito ou não: confira.", gone: "Esse serviço não está mais ligado ao Pockon. Não foi feito.", did: "Feito." },
+  en: { done: "Done", failed: "It did not work", reminder: "Reminder", day: "Your day", lost: "The service stopped in the middle, twice.", long: "It took over ten minutes.", none: "Nobody was chosen to answer. Open IA, on the dashboard.", empty: "The answer came empty.", yes: "Waiting for your yes", no: "You did not approve it, and it was not done", silence: "Nobody approved it in 4 minutes. It was not done.", unsure: "The service stopped right then. It may have been done or not: check.", gone: "That service is no longer connected to Pockon. It was not done.", did: "Done." },
 } as const;
 
 // ---------------------------------------------------------------- works
@@ -36,7 +34,7 @@ type Work = typeof work.$inferSelect;
 const doing = new Map<number, AbortController>();
 
 async function cancel(userId: string, id: number) {
-  const [w] = await db.update(work).set({ state: "cancelled", endedAt: new Date(), doing: "" }).where(and(eq(work.id, id), eq(work.userId, userId), inArray(work.state, ["waiting", "working"]))).returning({ id: work.id, deviceId: work.deviceId });
+  const [w] = await db.update(work).set({ state: "cancelled", endedAt: new Date(), doing: "", ask: null }).where(and(eq(work.id, id), eq(work.userId, userId), inArray(work.state, ["waiting", "working"]))).returning({ id: work.id, deviceId: work.deviceId });
   doing.get(id)?.abort();
   if (w) worksChanged(w.deviceId);
   return !!w;
@@ -53,7 +51,7 @@ async function take(): Promise<Work | null> {
 
 async function finish(w: Work, b: Brain, set: { state: "done" | "failed"; result?: string; why?: string; tools: Work["tools"]; outside: boolean; model?: string }, language: "pt-BR" | "en") {
   const { outside, model, ...row } = set;
-  const [ended] = await db.update(work).set({ ...row, doing: "", endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
+  const [ended] = await db.update(work).set({ ...row, doing: "", ask: null, endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
   if (!ended) return; // cancelled meanwhile
   worksChanged(w.deviceId);
   const words = SAY[language], text = set.result ?? set.why ?? "";
@@ -67,27 +65,66 @@ async function perform(w: Work) {
   const [b, v, language] = await Promise.all([brainOf(w.userId), voiceOf(w.userId), languageOf(w.deviceId, w.userId)]);
   const words = SAY[language], stop = new AbortController();
   doing.set(w.id, stop);
-  const limit = setTimeout(() => stop.abort("long"), WORK_MS);
+  // The time it takes the person to answer is not the work's.
+  let left = WORK_MS, since = Date.now(), limit = setTimeout(() => stop.abort("long"), left);
   const did: Run["did"] = [];
   // What it is doing now, for the screens.
   const show = async (about: string) => {
-    const [on] = await db.update(work).set({ doing: about.slice(0, 200) }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
+    const [on] = await db.update(work).set({ doing: about.slice(0, 200), tools: did }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
     if (on) worksChanged(w.deviceId);
   };
-  const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: [w.request], signal: stop.signal, mode: "work", own: w.own, outside: false, addresses: w.request, did, doing: show };
+  const ask: Run["ask"] = async (title, text, options) => {
+    clearTimeout(limit), (left -= Date.now() - since);
+    try {
+      await show(`${words.yes}: ${title}`);
+      return w.ask && w.call?.state === "asking"
+        ? await askResult(w.userId, w.ask.id, 240, stop.signal) // asked before a restart: the card is still there
+        : await askPerson(b, w.deviceId, title, text, options, stop.signal, async (id) => void (await db.update(work).set({ ask: { id, title, text, options } }).where(eq(work.id, w.id))));
+    } finally {
+      (since = Date.now()), (limit = setTimeout(() => stop.abort("long"), left));
+      await db.update(work).set({ ask: null }).where(eq(work.id, w.id));
+    }
+  };
+  const { outer, lost } = await outerOf(w.userId);
+  const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: [w.request], signal: stop.signal, mode: "work", own: w.own, outside: false, addresses: w.request, did, doing: show, ask, outer };
+  let called: string | null = null; // the approved step was done, whatever comes after
   const beat = setInterval(async () => {
     const [on] = await db.update(work).set({ beatAt: new Date(), tools: did }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id }).catch(() => [{ id: 0 }]);
     if (!on) stop.abort(); // cancelled through another process
   }, BEAT_MS);
   try {
+    let request = w.request;
+    if (w.call) {
+      const c = w.call, mark = (state: Call["state"]) => db.update(work).set({ call: { ...c, state } }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
+      if (c.state === "done") return await finish(w, b, { state: "done", result: words.did, tools: w.tools, outside: true }, language);
+      if (c.state === "doing") return await finish(w, b, { state: "failed", why: words.unsure, tools: w.tools, outside: false }, language);
+      const o = outer.find((x) => x.service.id === c.service && x.tool.name === c.tool);
+      if (!o) return await finish(w, b, { state: "failed", why: words.gone, tools: [], outside: false }, language);
+      const a = await permit(r, o, c.input);
+      if (stop.signal.aborted) return;
+      if (a === "silence") return await finish(w, b, { state: "failed", why: words.silence, tools: [], outside: false }, language);
+      if (a === "no") {
+        // They have just said it: no card tells them again, but the conversation knows.
+        await db.update(work).set({ state: "cancelled", why: `${words.no}.`, doing: "", endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "working")));
+        await db.insert(brainTurn).values({ userId: w.userId, deviceId: w.deviceId, talk: `work-${w.id}`, from: "assistant", text: `${words.no}: ${o.service.title}, ${o.tool.title}.`, via: "work" });
+        return worksChanged(w.deviceId);
+      }
+      if (!(await mark("doing")).length) return; // stopped in between
+      const x = await callOuter(r, o, c.input);
+      await mark("done");
+      request = `The person said: "${w.request}". You asked for their yes to one step, they gave it, and it was ${x.failed ? "tried" : "done"}: ${did[0]!.about}. What came back:\n${x.text}\nIf what they said needs more steps, do them. Do not repeat this one. Then write the result.`;
+      called = x.failed ? null : words.did;
+    } else if (w.tries > 1 && (w.tools.length || w.doing)) {
+      request += `\n(From Pockon: the service stopped in the middle of this. These steps were done: ${w.tools.map((t) => `${t.name}: ${t.about}${t.ok ? "" : " (failed)"}`).join("; ") || "none"}. It was at: ${w.doing || "the start"}. Do not repeat what changes something outside without looking first whether it was done.)`;
+    }
     if (w.tries > TRIES) return await finish(w, b, { state: "failed", why: words.lost, tools: w.tools, outside: false }, language);
     if (!v.work) return await finish(w, b, { state: "failed", why: words.none, tools: [], outside: false }, language);
     const memories = b.remembers ? await core(w.userId) : [];
     const found = b.remembers ? (await find(w.userId, w.request)).filter((m) => !memories.some((c) => c.id === m.id)) : [];
     const { near } = await lately(b);
     const recent = near.slice(-12).map((t) => `${t.from === "person" ? "Person" : "You"}: ${t.text.slice(0, 400)}`).join("\n");
-    const system = await instructions(b, v, { language, mode: "work", memories, found, recent });
-    const turns: Turn[] = [{ from: "person", text: w.request }];
+    const system = await instructions(b, v, { language, mode: "work", memories, found, recent, outer, lost });
+    const turns: Turn[] = [{ from: "person", text: request }];
     let text = "";
     const go = async () => {
       let out = "";
@@ -96,7 +133,7 @@ async function perform(w: Work) {
     };
     text = await go();
     for (let nudge = 0; nudge < 2; nudge++) {
-      const x = await verdict(v, w.request, text, did, stop.signal, 5000);
+      const x = await verdict(v, request, text, did, stop.signal, 5000);
       if (!wrong(x, true)) break;
       turns.push({ from: "assistant", text }, { from: "person", text: "(From Pockon's own check, not from the person) The work is not finished, or says that something was done that no tool did. Finish it now, then write the whole result again." });
       const again = await go();
@@ -107,6 +144,7 @@ async function perform(w: Work) {
   } catch (e) {
     if (stop.signal.aborted && stop.signal.reason !== "long") return;
     console.warn(`brain: work: ${(e as Error).message}`);
+    if (called) return await finish(w, b, { state: "done", result: called, tools: did, outside: true }, language);
     await finish(w, b, { state: "failed", why: stop.signal.aborted ? words.long : whyWords(language, e), tools: did, outside: false }, language);
   } finally {
     clearTimeout(limit), clearInterval(beat);

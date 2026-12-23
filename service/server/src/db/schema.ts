@@ -242,7 +242,8 @@ export const brain = pgTable("brain", {
   updatedAt: updated(),
 });
 
-export type ToolUse = { name: string; about: string; ok: boolean };
+// `waits`: asked for, and not done before the person's yes.
+export type ToolUse = { name: string; about: string; ok: boolean; waits?: boolean };
 
 // The conversation, the same on every gadget of the account.
 export const brainTurn = pgTable(
@@ -367,6 +368,11 @@ export const reminder = pgTable(
   (t) => [index("reminder_next").on(t.nextAt)],
 );
 
+// What a work waits to do outside, exactly as the person is shown it. `doing` is written before it goes: after a restart
+// nobody knows whether it was done, so it is never sent again.
+export type Call = { service: string; tool: string; input: Record<string, unknown>; state: "asking" | "doing" | "done" };
+export type Asking = { id: string; title: string; text: string; options: string[] };
+
 // Work that takes long: done behind, its result comes as a card.
 export const work = pgTable(
   "work",
@@ -386,6 +392,8 @@ export const work = pgTable(
     why: text("why"),
     tries: integer("tries").notNull().default(0),
     beatAt: timestamp("beat_at", { withTimezone: true }), // who works on it says so: silent for long, another takes it
+    call: jsonb("call").$type<Call>(), // it began by one call to a connected service, which waits for a yes
+    ask: jsonb("ask").$type<Asking>(), // what the person is being asked now
     createdAt: created(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },
@@ -486,4 +494,32 @@ export const pluginJob = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.deviceId, t.pluginId] })],
+);
+
+export type ServiceRule = "free" | "ask" | "off";
+/** A tool as the service described it. `reads`: it says that it changes nothing. `mark` changes with its description. */
+export type ServiceTool = { name: string; title: string; about: string; input: Record<string, unknown>; reads: boolean; erases: boolean; mark: string };
+
+// The services the person connected to the brain, by MCP (docs/brain.md, "Services").
+export const service = pgTable(
+  "service",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // how its tools' names begin, for the model
+    title: text("title").notNull(),
+    url: text("url").notNull(),
+    how: text("how").$type<"open" | "key" | "login">().notNull(),
+    header: text("header"), // where the key goes, when not in Authorization
+    secret: text("secret"), // sealed (src/seal.ts): the key, or the login
+    on: boolean("on").notNull().default(true),
+    lost: boolean("lost").notNull().default(false), // it no longer accepts the key or the login
+    tools: jsonb("tools").$type<ServiceTool[]>().notNull().default([]),
+    rules: jsonb("rules").$type<Record<string, { rule: ServiceRule; mark: string }>>().notNull().default({}), // only what the person chose
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("service_name").on(t.userId, t.name)],
 );

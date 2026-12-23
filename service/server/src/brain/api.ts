@@ -11,6 +11,9 @@ import { say, whyWords } from "../voice/words";
 import { atLocal, HERE, plainTime, zoneOk } from "./clock";
 import { offers } from "./learn";
 import { columns, erase, eraseTurns, history, type Memory, settle, weigh, write } from "./memory";
+import { answerHere } from "../messages";
+import { servicesApi } from "./services-api";
+import { servicesOf } from "./services";
 import { cancelWork } from "./run";
 import { brainOf } from "./state";
 import { converse, turnsOf } from "./think";
@@ -32,13 +35,15 @@ const idOf = (c: { req: { param: (k: "id") => string } }) => Number(c.req.param(
 
 async function view(userId: string) {
   const b = await brainOf(userId);
-  const [open, [disputed], [working]] = await Promise.all([
+  const [open, [disputed], [working], [asking], services] = await Promise.all([
     offers(userId),
     db.select({ n: count() }).from(memory).where(and(eq(memory.userId, userId), eq(memory.state, "active"), isNull(memory.replacedBy), isNotNull(memory.disputes))),
     db.select({ n: count() }).from(work).where(and(eq(work.userId, userId), inArray(work.state, ["waiting", "working"]))),
+    db.select({ n: count() }).from(work).where(and(eq(work.userId, userId), eq(work.state, "working"), isNotNull(work.ask))),
+    servicesOf(userId),
   ]);
   const { instructions, timeZone, remembers, learns, proactive, picksModel, soundsPerDay, quietFrom, quietTo, day, dayHour, summary } = b;
-  return { instructions, timeZone, serverZone: HERE, remembers, learns, proactive, picksModel, soundsPerDay, quietFrom, quietTo, day, dayHour, summary, waiting: { offers: open.length, disputed: disputed!.n, working: working!.n } };
+  return { instructions, timeZone, serverZone: HERE, remembers, learns, proactive, picksModel, soundsPerDay, quietFrom, quietTo, day, dayHour, summary, waiting: { offers: open.length, disputed: disputed!.n, working: working!.n, asking: asking!.n, lost: services.filter((s) => s.on && s.lost).length } };
 }
 
 const hour = z.number().int().min(0).max(23);
@@ -56,6 +61,7 @@ const Settings = z.object({
   dayHour: hour,
 }).partial().strict();
 
+brainApi.route("/services", servicesApi);
 brainApi.get("/", async (c) => c.json(await view(c.get("user")!.id)));
 brainApi.patch("/", async (c) => {
   const userId = c.get("user")!.id, b = await body(c, Settings);
@@ -189,9 +195,16 @@ brainApi.delete("/reminders/:id", async (c) => {
 
 brainApi.get("/works", async (c) => {
   const rows = await db.select({ w: work, gadget: device.name }).from(work).leftJoin(device, eq(device.id, work.deviceId)).where(eq(work.userId, c.get("user")!.id)).orderBy(desc(work.id)).limit(50);
-  return c.json({ works: rows.map(({ w, gadget }) => ({ id: w.id, title: w.title, request: w.request, own: w.own, state: w.state, doing: w.doing, tools: w.tools, result: w.result, why: w.why, createdAt: w.createdAt, endedAt: w.endedAt, gadget })) });
+  return c.json({ works: rows.map(({ w, gadget }) => ({ id: w.id, title: w.title, request: w.request, own: w.own, state: w.state, doing: w.doing, tools: w.tools, ask: w.ask, result: w.result, why: w.why, createdAt: w.createdAt, endedAt: w.endedAt, gadget })) });
 });
 brainApi.post("/works/:id/cancel", async (c) => ((await cancelWork(c.get("user")!.id, idOf(c))) ? c.json({ ok: true }) : c.json(words("Esse trabalho já terminou."), 409)));
+// The same card as on the gadgets, with the whole text: the first answer counts.
+brainApi.post("/works/:id/answer", async (c) => {
+  const b = await body(c, z.object({ choice: z.number().int().min(0).max(1) }));
+  const [w] = await db.select({ ask: work.ask }).from(work).where(and(eq(work.userId, c.get("user")!.id), eq(work.id, idOf(c))));
+  if (!b.success || !w) return c.json(words(GONE), 404);
+  return w.ask && (await answerHere(c.get("user")!.id, w.ask.id, b.data.choice)) ? c.json({ ok: true }) : c.json(words("Esse pedido já foi respondido, ou o tempo dele acabou."), 409);
+});
 brainApi.delete("/works/:id", async (c) => {
   const userId = c.get("user")!.id, id = idOf(c);
   await cancelWork(userId, id);

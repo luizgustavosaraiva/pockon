@@ -11,9 +11,10 @@ export const brain = {
   decide: null as null | ((questions: Record<string, any>, state: any) => Record<string, any>),
   asked: [] as { path: string; body: any }[],
   down: false,
+  refuse: null as null | ((body: any) => boolean), // a request it does not take
   pages: {} as Record<string, { status?: number; type?: string; to?: string; body?: string }>,
   reset() {
-    Object.assign(brain, { steps: [], json: [], decide: null, asked: [], pages: {}, down: false });
+    Object.assign(brain, { steps: [], json: [], decide: null, asked: [], pages: {}, down: false, refuse: null });
   },
 };
 
@@ -76,6 +77,7 @@ export const server = Bun.serve({
     if (key !== KEY && !path.startsWith("/searx")) return Response.json({ error: { code: "invalid_api_key" } }, { status: 401 });
     if (path.endsWith("/models")) return Response.json({ data: [{ id: "m", name: "M", type: "decision" }], models: [] });
     if (brain.down) return Response.json({}, { status: 500 });
+    if (brain.refuse?.(body)) return Response.json({ error: { message: "Invalid schema for function" } }, { status: 400 });
     if (path === "/own/chat/completions") return openai(body);
     if (path.startsWith("/gemini/models/")) return gemini(body);
     if (path === "/anthropic/v1/messages") return claude(body);

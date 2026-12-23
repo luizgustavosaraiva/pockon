@@ -2,6 +2,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { auth, hasOwner, type Session } from "./auth";
+import { CLIENT_PATH, clientMetadata } from "./brain/services";
 import { brainApi } from "./brain/api";
 import { callsApi } from "./calls";
 import { dashboardApi, gadgetApi } from "./devices";
@@ -102,6 +103,9 @@ app.route("/api/calls", callsApi);
 app.route("/api/ai", aiApi);
 app.route("/api/brain", brainApi);
 app.route("/api/plugins", pluginsApi);
+
+// Who Pockon is, for a service that asks for this in the place of a registration (docs/brain.md, "Services").
+app.get(CLIENT_PATH, (c) => c.json({ client_id: env.publicUrl + CLIENT_PATH, ...clientMetadata() }));
 
 app.all("/api/*", (c) => c.json({ error: "Esse caminho não existe." }, 404));
 

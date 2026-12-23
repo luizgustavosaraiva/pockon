@@ -144,17 +144,32 @@ export async function fromGadget(deviceId: string, seen: string[], answers: { id
       .select()
       .from(message)
       .where(and(eq(message.id, a.id), eq(message.deviceId, deviceId)));
-    if (!m || m.kind !== "ask" || m.state !== "open" || a.choice < 0 || a.choice >= (m.options?.length ?? 0)) continue;
-    await db.update(message).set({ state: "answered", answer: a.choice, endedAt: now }).where(eq(message.id, m.id));
-    // The others of the group leave their gadgets.
-    const others = await db
-      .update(message)
-      .set({ state: "closed", endedAt: now })
-      .where(and(eq(message.groupId, m.groupId), eq(message.state, "open")))
-      .returning({ deviceId: message.deviceId });
-    for (const o of others) wakeGadget(o.deviceId);
-    answered(m.groupId);
+    if (m?.kind === "ask") await answer(m.groupId, m.id, a.choice, now);
   }
+}
+
+// The first answer is the one that counts, whichever gadget or screen it comes from.
+async function answer(groupId: string, id: string | null, choice: number, now: Date): Promise<boolean> {
+  const leave = await db.transaction(async (tx) => {
+    const rows = await tx.select().from(message).where(eq(message.groupId, groupId)).orderBy(message.id).for("update");
+    const m = id ? rows.find((r) => r.id === id) : rows.find((r) => r.state === "open");
+    if (!m || m.state !== "open" || m.expiresAt <= now || choice < 0 || choice >= (m.options?.length ?? 0)) return null;
+    await tx.update(message).set({ state: "answered", answer: choice, endedAt: now }).where(eq(message.id, m.id));
+    // The others of the group leave their gadgets.
+    return tx.update(message).set({ state: "closed", endedAt: now }).where(and(eq(message.groupId, groupId), eq(message.state, "open"))).returning({ deviceId: message.deviceId });
+  });
+  if (!leave) return false;
+  for (const o of leave) wakeGadget(o.deviceId);
+  answered(groupId);
+  return true;
+}
+
+/** Answered on the dashboard. The card leaves every gadget. */
+export async function answerHere(userId: string, groupId: string, choice: number): Promise<boolean> {
+  const rows = await db.select({ deviceId: message.deviceId, state: message.state }).from(message).where(and(eq(message.groupId, groupId), eq(message.userId, userId), eq(message.kind, "ask")));
+  if (!rows.length || !(await answer(groupId, null, choice, new Date()))) return false;
+  for (const r of rows) wakeGadget(r.deviceId);
+  return true;
 }
 
 // ---------------------------------------------------------------- sending (the API and MCP)
@@ -310,7 +325,7 @@ export type AskResult =
   | { id: string; status: "answered"; choice: string; index: number; gadget: { id: string; name: string } }
   | { id: string; status: "timeout" | "pending" | "cancelled" };
 
-export async function sendAsk(by: Sender, input: Ask, waitS = HTTP_WAIT_MAX_S, signal?: AbortSignal) {
+export async function sendAsk(by: Sender, input: Ask, waitS = HTTP_WAIT_MAX_S, signal?: AbortSignal, sent?: (id: string) => Promise<void>) {
   const timeout = input.timeoutSec ?? ASK_DEFAULT_S;
   const { groupId, gadgets, expiresAt } = await create(by, "ask", input, timeout * 1000);
   expireLater(
@@ -318,6 +333,7 @@ export async function sendAsk(by: Sender, input: Ask, waitS = HTTP_WAIT_MAX_S, s
     gadgets.map((g) => g.id),
     expiresAt,
   );
+  await sent?.(groupId);
   return askResult(by.userId, groupId, waitS, signal);
 }
 

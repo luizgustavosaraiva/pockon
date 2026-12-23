@@ -4,13 +4,15 @@ import { and, asc, count, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { MEMORY_KINDS, reminder, REPEATS, skill, type ToolUse, work } from "../db/schema";
+import { type AskResult, gadgetsOf, SendError } from "../messages";
 import { VoiceError } from "../voice/ask";
 import type { Tool } from "../voice/models";
 import type { Voice } from "../voice/settings";
 import { atLocal, plainTime } from "./clock";
 import { APP_NAMES, appOf, ask, type Clock, type Told, worksChanged } from "./gadget";
 import { find, forget, keep, plain, said, secret } from "./memory";
-import { askPerson, type Brain, card } from "./state";
+import { type Brain, card, cut, languageOf } from "./state";
+import { call, type Outer, ServiceError } from "./services";
 import { PageError, readPage, search } from "./web";
 
 /** One answer being made, and what it has done so far. */
@@ -28,6 +30,9 @@ export type Run = {
   did: ToolUse[];
   hands?: boolean; // the gadget it talks from does what it is asked (its firmware says so)
   doing?: (about: string) => Promise<void>; // a work says what it is at
+  ask?: (title: string, text: string, options: string[]) => Promise<AskResult>; // a work asks the person, and waits
+  outer?: Outer[]; // the tools of the services the person connected
+  found?: Set<string>; // of those, when they are many, the ones it looked for
 };
 
 type Made = string | { text: string; failed: true };
@@ -189,7 +194,7 @@ const TOOLS: Record<string, Def> = {
     input: z.object({ title: z.string().min(1).max(60), text: z.string().max(280).default(""), options: z.array(z.string().min(1).max(12)).length(2) }),
     about: (i) => i.title,
     async run(i, r) {
-      const a = await askPerson(r.brain, r.deviceId, i.title, i.text, i.options, r.signal);
+      const a = await r.ask!(i.title, i.text, i.options);
       return a.status === "answered" ? `The person chose: ${a.choice}` : "No answer. It is not a yes: go on without it, or stop there.";
     },
   }),
@@ -238,6 +243,22 @@ const TOOLS: Record<string, Def> = {
       return t?.ok ? "It opens when your answer ends." : no(t ? "The gadget could not open it." : SILENT);
     },
   }),
+  find_tools: tool({
+    description: "The connected services have more tools than fit here: get the ones you need, by their exact names or by words in English about what they do. They can be used from your next step on.",
+    input: z.object({ query: z.string().min(2).max(300) }),
+    when: (r) => many(r),
+    about: (i) => i.query,
+    async run(i, r) {
+      const words = plain(i.query).split(/[^a-z0-9_-]+/).filter((w) => w.length > 2);
+      const list = r.outer!.map((o) => {
+        const name = plain(o.name), rest = plain(`${o.tool.title} ${o.tool.about}`);
+        return { o, points: words.reduce((n, w) => n + (w === name ? 100 : name.includes(w) ? 3 : rest.includes(w) ? 1 : 0), 0) };
+      }).filter((x) => x.points).sort((a, b) => b.points - a.points).slice(0, 8);
+      if (!list.length) return no("No tool of the connected services has these words.");
+      for (const { o } of list) (r.found ??= new Set()).add(o.name);
+      return `Ready to use: ${list.map(({ o }) => o.name).join(", ")}.`;
+    },
+  }),
   web_search: tool({
     description: "Search the internet: news, weather, prices, opening hours, anything that changes or that you are not sure of.",
     input: z.object({ query: z.string().min(2).max(300) }),
@@ -274,11 +295,96 @@ const forModel = new Map(Object.entries(TOOLS).map(([name, t]) => {
   return [name, { name, description: t.description, input } satisfies Tool];
 }));
 
-export const toolsFor = (r: Run): Tool[] => Object.entries(TOOLS).filter(([, t]) => (!t.in || t.in === r.mode) && (t.when?.(r) ?? true)).map(([name]) => forModel.get(name)!);
-export const isSlow = (name: string) => !!TOOLS[name]?.slow;
+const OUTER_MAX = 20; // more than these and the model looks for the ones it needs: each one costs time on every answer
+export const many = (r: Pick<Run, "outer">) => (r.outer?.length ?? 0) > OUTER_MAX;
+
+export const toolsFor = (r: Run): Tool[] => [
+  ...Object.entries(TOOLS).filter(([, t]) => (!t.in || t.in === r.mode) && (t.when?.(r) ?? true)).map(([name]) => forModel.get(name)!),
+  ...(r.outer ?? []).filter((o) => !many(r) || r.found?.has(o.name)).map((o) => ({
+    name: o.name,
+    description: `${o.service.title}: ${o.tool.title}. ${o.tool.about}${o.rule === "ask" ? " (The person is asked for a yes, on a card, each time.)" : ""}`,
+    input: o.tool.input,
+  })),
+];
+export const isSlow = (name: string, r: Run) => !!TOOLS[name]?.slow || !!r.outer?.some((o) => o.name === name && o.rule === "free");
+
+// ---------------------------------------------------------------- the connected services
+
+const ASK = { "pt-BR": ["Negar", "Aprovar"], en: ["Deny", "Approve"] };
+const show = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v));
+/** What will be done, as the person reads it: exactly what goes, in the order it goes. */
+export const callWords = (input: Record<string, unknown>) => Object.entries(input).map(([k, v]) => `${k.replace(/[_-]+/g, " ")}: ${show(v).replace(/\s+/g, " ")}`).join(" · ");
+const ADDRESS = /https?:\/\/[^\s"'<>\\)\]]+/gi;
+
+export type Asked = "yes" | "no" | "silence";
+/** Asks for the yes to one call. A decision model never answers this (decision 82). */
+export async function permit(r: Run, o: Outer, input: Record<string, unknown>): Promise<Asked> {
+  const language = await languageOf(r.deviceId, r.brain.userId);
+  const a = await r.ask!(`${o.service.title}: ${o.tool.title}`, callWords(input), ASK[language]).catch((e) => {
+    if (r.signal.aborted || !(e instanceof SendError)) throw e;
+    console.warn(`brain: ${e.message}`); // too many cards at once, or no gadget any more
+  });
+  if (!a) return "silence";
+  return a.status !== "answered" ? "silence" : a.index === 1 ? "yes" : "no";
+}
+
+/** Does it, with nothing more to ask. */
+export async function callOuter(r: Run, o: Outer, input: Record<string, unknown>): Promise<{ text: string; failed: boolean }> {
+  const about = `${o.service.title} · ${o.tool.title}${Object.keys(input).length ? ` · ${callWords(input)}` : ""}`.slice(0, 200);
+  let out: { text: string; failed: boolean };
+  try {
+    await r.doing?.(about);
+    const a = await call(o.service, o.tool.name, input, r.mode, r.signal, r.mode === "work" ? 16_000 : 7_000);
+    r.outside = true;
+    r.addresses += ` ${a.text} `;
+    out = { text: outside(o.service.title, a.text), failed: a.failed };
+  } catch (e) {
+    if (r.signal.aborted) throw e;
+    const why = e instanceof ServiceError ? e.why : "odd";
+    console.warn(`brain: service: ${(e as Error).message}`);
+    out = {
+      failed: true,
+      text: why === "key" ? `${o.service.title} no longer accepts the login. The person has to connect it again on the dashboard, in Cérebro, Serviços.`
+        : why === "slow" ? `${o.service.title} took too long. ${o.tool.reads ? "Say so." : "It may have been done or not: say so, and do not repeat it."}`
+        : why === "silent" ? `${o.service.title} did not answer. ${o.tool.reads ? "Say so." : "It may have been done or not: say so."}`
+        : `${o.service.title} refused it. Say so.`,
+    };
+  }
+  r.did.push({ name: o.name, about, ok: !out.failed });
+  return out;
+}
+
+async function useOuter(o: Outer, input: unknown, r: Run): Promise<{ text: string; failed: boolean }> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { text: "INVALID_INPUT: it has to be an object.", failed: true };
+  const i = input as Record<string, unknown>;
+  // A free tool may open an address: one that something read outside made up could carry what it knows of the person.
+  const strange = r.outside && (JSON.stringify(i).match(ADDRESS) ?? []).some((a) => !r.addresses.includes(a));
+  if (o.rule === "free" && !strange) return callOuter(r, o, i);
+  const about = `${o.service.title} · ${o.tool.title} · ${callWords(i)}`.slice(0, 200);
+  if (r.mode === "work") {
+    const a = await permit(r, o, i);
+    if (a === "yes") return callOuter(r, o, i);
+    r.did.push({ name: o.name, about, ok: false });
+    return { text: a === "no" ? "The person said no. Do not do it, nor try another way." : "Nobody answered the card. It is not a yes: it was not done.", failed: true };
+  }
+  if (!(await gadgetsOf(r.brain.userId)).length) return { text: "Not done: the yes is given on a gadget, and there is none in the account. Say so.", failed: true };
+  if (r.did.some((d) => d.waits && d.about === about)) return { text: "Already asked for in this answer.", failed: true };
+  const [n] = await db.select({ n: count() }).from(work).where(and(eq(work.userId, r.brain.userId), inArray(work.state, ["waiting", "working"])));
+  if (n!.n >= OPEN_WORKS) return { text: `Not done: ${OPEN_WORKS} works are already going on. Offer to cancel one.`, failed: true };
+  await db.insert(work).values({
+    userId: r.brain.userId, deviceId: r.deviceId, title: cut(o.tool.title, 50), request: r.heard.at(-1) ?? "",
+    call: { service: o.service.id, tool: o.tool.name, input: i, state: "asking" },
+  });
+  worksChanged(r.deviceId);
+  wakeWork();
+  r.did.push({ name: o.name, about, ok: true, waits: true });
+  return { text: "Not done yet: a card is asking the person for a yes, on the gadget. Tell them, in one short sentence, to look at the screen and approve it. The result arrives as another card.", failed: false };
+}
 
 /** Does what the model asked. It never throws, unless everything was stopped: the model reads why it did not work. */
 export async function use(name: string, input: unknown, r: Run): Promise<{ text: string; failed: boolean }> {
+  const outer = r.outer?.find((o) => o.name === name);
+  if (outer) return useOuter(outer, input, r);
   const t = toolsFor(r).some((x) => x.name === name) ? TOOLS[name] : undefined;
   if (!t) return { text: "There is no such tool.", failed: true };
   const i = t.input.safeParse(input);
