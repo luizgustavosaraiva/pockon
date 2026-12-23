@@ -40,6 +40,21 @@ conversa em si ([Voz](voice.pt-BR.md)).
 - **Honestidade.** Ele só diz que guardou, lembrou ou mandou algo quando a ferramenta respondeu que sim.
 - **Apagar é apagar.** O que a pessoa tira sai do banco, do histórico e do resumo.
 
+## O que foi decidido, e por quê
+
+Perguntas feitas ao dono do projeto em 23/12/2026, uma de cada vez, depois de estudar o agentes.chat. Horário de Brasília.
+
+| Hora | A pergunta | As opções | A escolha | O motivo |
+|---|---|---|---|---|
+| 11:09 | O que ele decide sozinho? | Só o interno · o interno e o que dá para desfazer · quase tudo | A segunda (#82) | Pedir licença para tudo cansa; agir sem licença no que não tem volta é perigoso. É também o padrão do agentes.chat |
+| 11:09 | E quando demora? | Esperar na tela · avisar e trabalhar por trás · perguntar antes | A segunda (#83) | Uma pesquisa leva minutos, e o gadget não pode ficar preso nela |
+| 11:11 | Ele pode falar primeiro? | Nunca · com motivo e limite · bem ativo | A segunda, "com ressalvas de ele ser proativo sempre" (#84) | O gadget faz som perto da pessoa: o limite é do som, nunca da iniciativa |
+| 11:12 | E sem conta de decisão? | Obrigatória · opcional com reserva · desligar essas partes | A segunda, igual ao agentes.chat instalado em casa (#85) | Quem instala pode ter só uma chave. No teste publicado por eles, com 46 casos, o modelo comum fez 8 mudanças prejudiciais na memória e o de decisão nenhuma: por isso ele não julga a memória |
+| 11:14 | Como medir se aprende? | Só um comando · o comando e um placar · também um botão para testar modelos | A segunda, e que a repetição vire aprendizado ou habilidade (#86, #87) | O placar não custa nada, porque lê o que já foi registrado |
+| 11:16 | O que ele alcança fora? | Nada · a internet para ler · tudo | A segunda (#88) | Sem internet não responde "vai chover amanhã?"; mexer nas contas da pessoa pede mais cuidado |
+
+Junto com a última resposta veio um pedido: **tudo isso se configura no painel**, com as chaves e os campos necessários.
+
 ## De onde vêm as ideias
 
 O comportamento foi estudado no agentes.chat, que faz isso há mais tempo: memórias com a origem, a nova no lugar da antiga, e

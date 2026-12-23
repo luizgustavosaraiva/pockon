@@ -40,6 +40,21 @@ itself ([Voice](voice.md)).
 - **Honesty.** It only says that it saved, reminded or sent something when the tool answered that it did.
 - **Erasing is erasing.** What the person takes out leaves the database, the history and the summary.
 
+## What was decided, and why
+
+Questions put to the project's owner on 2026-12-23, one at a time, after studying agentes.chat. Brasília time.
+
+| Time | The question | The options | The choice | The reason |
+|---|---|---|---|---|
+| 11:09 | What does it decide alone? | Only what is internal · that and what can be undone · nearly everything | The second (#82) | Asking for everything is tiring; acting alone where there is no way back is dangerous. It is agentes.chat's default too |
+| 11:09 | And when it takes long? | Wait on the screen · say so and work behind · ask first | The second (#83) | A search takes minutes, and the gadget cannot be stuck in it |
+| 11:11 | May it speak first? | Never · with a reason and a limit · very active | The second, "with the caveat that it is always proactive" (#84) | The gadget makes sound next to the person: the limit is on the sound, never on the initiative |
+| 11:12 | And without a decision account? | Required · optional with a fallback · turn those parts off | The second, as a self-hosted agentes.chat does (#85) | Whoever installs it may have one key. In the test they published, with 46 cases, the ordinary model made 8 harmful changes to the memory and the decision model none: so it does not judge the memory |
+| 11:14 | How to know that it learns? | Only a command · the command and a scorecard · also a button to try models | The second, and repetition becomes a lesson or a skill (#86, #87) | The scorecard costs nothing: it reads what is already recorded |
+| 11:16 | What does it reach outside? | Nothing · the internet, to read · everything | The second (#88) | Without the internet it cannot answer "will it rain tomorrow?"; touching the person's accounts asks for more care |
+
+With the last answer came a request: **all of it is set in the dashboard**, with the keys and the fields it needs.
+
 ## Where the ideas come from
 
 The behaviour was studied in agentes.chat, which has done this for a while: memories with their source, a new one in the place
