@@ -11,7 +11,7 @@ Read this first when coming back to the project, and update it in the same commi
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
-- **Current work:** the event module on agentes.chat's side.
+- **Current work:** [the brain](brain.md), Pockon's own agent (decision 81): planned, not started.
 - **A platform and its plugin talk both ways** ([Connecting a platform](connecting-a-platform.md), decision 80): the person
   connects it in the dashboard, the plugin asks, and the platform sends events that wake the plugin. On the real square
   board, with a service at home and a stand-in for the platform, an event reached the plugin and came back in 106 to 183 ms, and
@@ -51,10 +51,11 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
-1. **The event module on agentes.chat's side**, tried first on the owner's test server.
-2. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
-3. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
-4. **The pull request to agentes.chat**, after the owner tries it on the gadget.
+1. **The brain**, in the four stages of [its plan](brain.md#what-it-does): first the lasting conversation and the memory.
+2. **The event module on agentes.chat's side**: a first version is written and its tests pass, apart from this repository. Waits for the brain.
+3. **The agentes.chat plugin:** the Charm's interface, until it does what the Charm does.
+4. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
+5. **The pull request to agentes.chat**, after the owner tries it on the gadget.
 
 After that: development channel, signed images, AI limits, Bluetooth, Alarm, notices with a voice.
 
