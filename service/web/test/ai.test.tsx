@@ -1,4 +1,4 @@
-// The IA screen: a model account and a voice account, each with its own key, and what each one does.
+// The IA screen: accounts of four kinds, each with its own key, and what each one does.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App, makeDashboard } from "../src/app";
@@ -12,10 +12,19 @@ const start = () => ({
       { id: "groq", name: "Groq", does: { think: { model: "" } }, ...blank },
     ],
     voice: [{ id: "elevenlabs", name: "ElevenLabs", does: { hear: { model: "scribe_v3" }, speak: { model: "flash", voice: "" } }, ...blank }],
+    decide: [{ id: "cloudflare", name: "Cloudflare", account: true, accountId: null, does: { decide: { model: "clef" } }, ...blank }],
+    search: [
+      { id: "brave", name: "Brave", does: { search: { model: "" } }, ...blank },
+      { id: "custom", name: "SearXNG", does: { search: { model: "" } }, ...blank },
+    ],
   },
   hear: null as unknown,
   think: null as unknown,
   speak: null as unknown,
+  small: null as unknown,
+  work: null as unknown,
+  decide: null as unknown,
+  search: null as unknown,
   ready: false,
 });
 let state = start();
@@ -29,6 +38,7 @@ beforeEach(() => {
     if (path === "/api/ai") return state;
     if (path === "/api/ai/models/groq") return { models: [{ id: "fast-1", name: "Fast 1" }, { id: "big-2", name: "Big 2" }] };
     if (path === "/api/ai/models/anthropic") return { models: [{ id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }] };
+    if (path === "/api/ai/deciders/cloudflare") return { models: [{ id: "clef", name: "Clef" }] };
     if (path.startsWith("/api/ai/voices/")) return { voices: [{ id: "ana", name: "Ana" }] };
     if (!(path in ANSWERS)) throw new Error(`the test has no answer for ${path}`);
     return ANSWERS[path];
@@ -116,4 +126,30 @@ test("the old address still opens it", async () => {
   render(<App {...makeDashboard()} />);
   await screen.findByRole("heading", { level: 1, name: "IA" });
   expect(window.location.pathname).toBe("/ia");
+});
+
+test("a decision account at Cloudflare asks for the account's number, and nobody decides until it is chosen", async () => {
+  render(<App {...makeDashboard()} />);
+  await screen.findByRole("heading", { level: 1, name: "IA" });
+  await click(screen.getByRole("button", { name: "Adicionar conta de decisão" }));
+  const dialog = await screen.findByRole("dialog");
+  await act(async () => void fireEvent.change(dialog.querySelector("#ai-key")!, { target: { value: "a-key" } }));
+  const save = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Salvar" });
+  expect(save.disabled).toBe(true);
+  await act(async () => void fireEvent.change(within(dialog).getByLabelText("Número da conta (Account ID)"), { target: { value: "abc123" } }));
+  await act(async () => void fireEvent.submit(save.closest("form")!));
+  expect(sent).toEqual([{ path: "/api/ai/accounts/decide/cloudflare", method: "PUT", body: { key: "a-key", account: "abc123" } }]);
+  await waitFor(() => expect(within(section("Decisão")).getByText("Ninguém: o modelo rápido e a regra fixa")).toBeTruthy());
+  expect(sent).toHaveLength(1);
+});
+
+test("a search has no model to pick: the provider is enough", async () => {
+  Object.assign(state.accounts.search[0]!, { set: true, hint: "wxyz" });
+  render(<App {...makeDashboard()} />);
+  await screen.findByRole("heading", { level: 1, name: "IA" });
+  await act(async () => void fireEvent.keyDown(within(section("Busca")).getByRole("combobox"), { key: "ArrowDown" }));
+  await act(async () => void fireEvent.keyDown(await screen.findByRole("option", { name: "Brave" }), { key: "Enter" }));
+  expect(sent[0]!.method).toBe("PATCH");
+  expect(sent[0]!.body.search.provider).toBe("brave");
+  expect(within(section("Busca")).queryByLabelText("Modelo")).toBeNull();
 });

@@ -1,10 +1,11 @@
 // What every provider shares: one way to ask with the owner's key, and to say why one refused. A refusal becomes a
 // VoiceError with a reason the gadget and the dashboard put in words (words.ts), never the provider's raw answer.
 
-export const PARTS = ["hear", "think", "speak"] as const;
+// The last four are the brain's (docs/brain.md): `small` and `work` also think, for what is quick and what takes long.
+export const PARTS = ["hear", "think", "speak", "small", "work", "decide", "search"] as const;
 export type Part = (typeof PARTS)[number];
 
-export type Access = { provider: string; key: string | null; baseUrl: string | null };
+export type Access = { provider: string; key: string | null; baseUrl: string | null; account?: string | null };
 export type Choice = { id: string; name: string };
 
 /** An address without the slash at its end. */
@@ -74,6 +75,8 @@ export async function ask(a: Access, part: Part, url: string, init: RequestInit,
   if (a.key) {
     if (a.provider === "gemini") headers.set("x-goog-api-key", a.key);
     else if (a.provider === "elevenlabs") headers.set("xi-api-key", a.key);
+    else if (a.provider === "brave") headers.set("x-subscription-token", a.key);
+    else if (a.provider === "exa") headers.set("x-api-key", a.key);
     else headers.set("authorization", `Bearer ${a.key}`);
   }
   let res: Response;

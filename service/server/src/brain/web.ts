@@ -1,0 +1,164 @@
+// The web, only to read (docs/brain.md): the search accounts, and opening a public page. What comes from here is
+// someone else's words: it is marked as such for the model, and nothing learned from it is taken as the owner's.
+import { lookup as dns } from "node:dns/promises";
+import { type IncomingMessage, request as http } from "node:http";
+import { request as https } from "node:https";
+import { BlockList, isIP } from "node:net";
+import { type Access, ask, json, trim } from "../voice/ask";
+
+export type Found = { title: string; url: string; text: string };
+
+export const SEARCH = {
+  brave: { name: "Brave Search", where: "https://api-dashboard.search.brave.com/app/keys" },
+  tavily: { name: "Tavily", where: "https://app.tavily.com" },
+  exa: { name: "Exa", where: "https://dashboard.exa.ai/api-keys" },
+  firecrawl: { name: "Firecrawl", where: "https://www.firecrawl.dev/app/api-keys" },
+  custom: { name: "SearXNG" }, // one's own: it asks for no key
+} satisfies Record<string, { name: string; where?: string }>;
+export type SearchProvider = keyof typeof SEARCH;
+export const SEARCH_PROVIDERS = Object.keys(SEARCH) as [SearchProvider, ...SearchProvider[]];
+
+// Where each is. Only the tests change them.
+export const BASES = {
+  brave: "https://api.search.brave.com/res/v1",
+  tavily: "https://api.tavily.com",
+  exa: "https://api.exa.ai",
+  firecrawl: "https://api.firecrawl.dev/v2",
+};
+
+const HOW_MANY = 6;
+const short = (s: unknown, max: number) => {
+  const t = String(s ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
+export async function search(a: Access, query: string, signal: AbortSignal): Promise<Found[]> {
+  const q = query.slice(0, 380);
+  const get = async (url: string, init: RequestInit = {}) => (await (await ask(a, "search", url, init, signal, 15)).json()) as any;
+  let list: any[];
+  if (a.provider === "brave") list = (await get(`${BASES.brave}/web/search?${new URLSearchParams({ q, count: String(HOW_MANY), extra_snippets: "true" })}`)).web?.results;
+  else if (a.provider === "tavily") list = (await get(`${BASES.tavily}/search`, json({ query: q, max_results: HOW_MANY }))).results;
+  else if (a.provider === "exa") list = (await get(`${BASES.exa}/search`, json({ query: q, numResults: HOW_MANY, contents: { highlights: true } }))).results;
+  else if (a.provider === "firecrawl") list = (await get(`${BASES.firecrawl}/search`, json({ query: q, limit: HOW_MANY }))).data?.web;
+  else list = (await get(`${trim(a.baseUrl ?? "")}/search?${new URLSearchParams({ q, format: "json" })}`)).results;
+  return (Array.isArray(list) ? list : [])
+    .filter((r) => /^https?:\/\//.test(r?.url ?? ""))
+    .slice(0, HOW_MANY)
+    .map((r) => ({ title: short(r.title, 140), url: String(r.url), text: short([r.description ?? r.content, ...(r.extra_snippets ?? r.highlights ?? [])].filter(Boolean).join(" … "), 700) }));
+}
+
+/** Refuses a key that does not work, before it is kept. Tavily tells it for free; the others need a search. */
+export async function proveSearch(a: Access, signal: AbortSignal) {
+  if (a.provider === "tavily") return void (await ask(a, "search", `${BASES.tavily}/usage`, {}, signal, 15));
+  await search(a, "weather", signal);
+}
+
+// ---------------------------------------------------------------- opening a page
+
+// A page the model was told to open may point inside the house or at the server's own neighbours: only public addresses.
+const inside = new BlockList();
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 3]] as const)
+  inside.addSubnet(net, bits, "ipv4");
+const global6 = new BlockList(); // of IPv6 only 2000::/3 is public, less what carries an IPv4 address or is for examples
+global6.addSubnet("2000::", 3, "ipv6");
+const not6 = new BlockList();
+for (const [net, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]] as const) not6.addSubnet(net, bits, "ipv6");
+
+export function isPublic(ip: string): boolean {
+  if (isIP(ip) === 4) return !inside.check(ip, "ipv4");
+  if (isIP(ip) === 6) return global6.check(ip, "ipv6") && !not6.check(ip, "ipv6");
+  return false;
+}
+
+// Only the tests change them: their pages are on this computer.
+export const page = { allowed: isPublic, resolve: async (host: string) => (await dns(host, { all: true })).map((a) => a.address) };
+
+export class PageError extends Error {}
+const BYTES_MAX = 2_000_000;
+const HOPS_MAX = 4;
+
+async function open(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new PageError("Only http and https addresses.");
+  if (url.username || url.password) throw new PageError("An address with a login in it is not opened.");
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const ips = isIP(host) ? [host] : await page.resolve(host).catch(() => []);
+  if (!ips.length) throw new PageError("That site was not found.");
+  if (!ips.every(page.allowed)) throw new PageError("That address is not on the public internet.");
+  // It connects to the address just checked: the name is not looked up again.
+  const ip = ips[0]!, family = isIP(ip);
+  const lookup = (_: string, o: any, done: any) => (o?.all ? done(null, [{ address: ip, family }]) : done(null, ip, family));
+  return new Promise((ok, no) => {
+    const r = (url.protocol === "https:" ? https : http)(
+      url,
+      { lookup, signal, headers: { "user-agent": "Mozilla/5.0 (compatible; Pockon/1.0)", accept: "text/html,text/plain,application/json;q=0.8", "accept-encoding": "identity" } } as any,
+      ok,
+    );
+    r.on("error", () => no(new PageError("That site did not answer.")));
+    r.end();
+  });
+}
+
+const SKIP = "script,style,noscript,svg,template,iframe,nav,footer,form,button,select";
+const BLOCK = "p,div,section,article,br,li,tr,h1,h2,h3,h4,h5,h6,blockquote,pre,dt,dd,main,header,aside";
+
+/** The words of a page, without what is not for reading. */
+export async function wordsOf(html: string): Promise<{ title: string; text: string }> {
+  let title = "", text = "", skipping = 0;
+  await new HTMLRewriter()
+    .on(SKIP, { element: (e) => void (skipping++, e.onEndTag(() => void skipping--)) })
+    .on("title", { element: (e) => void (skipping++, e.onEndTag(() => void skipping--)), text: (t) => void (title += t.text) })
+    .on(BLOCK, { element: () => void (text += "\n") })
+    .on("td,th", { element: () => void (text += " | ") })
+    .onDocument({ text: (t) => void (skipping || (text += t.text)) })
+    .transform(new Response(html))
+    .text();
+  const clean = (s: string) =>
+    s
+      .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+      .replace(/&#(\d{1,7});/g, (m, n) => (Number(n) <= 0x10ffff ? String.fromCodePoint(Number(n)) : m))
+      .replace(/&amp;/g, "&")
+      .replace(/[ \t\r]+/g, " ").replace(/ ?\n[ \n|]*/g, "\n").trim();
+  return { title: clean(title).slice(0, 200), text: clean(text) };
+}
+
+export async function readPage(address: string, signal: AbortSignal, max = 12_000): Promise<Found> {
+  const limited = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    throw new PageError("That is not an address.");
+  }
+  for (let hop = 0; hop < HOPS_MAX; hop++) {
+    const res = await open(url, limited);
+    const status = res.statusCode ?? 0;
+    if (status >= 300 && status < 400 && res.headers.location) {
+      res.destroy();
+      url = new URL(res.headers.location, url); // checked again, as the first
+      continue;
+    }
+    if (status < 200 || status >= 300) throw (res.destroy(), new PageError(`The site answered ${status}.`));
+    const type = String(res.headers["content-type"] ?? "text/html");
+    if (!/^(text\/|application\/(json|xhtml|xml|rss|atom))/i.test(type)) throw (res.destroy(), new PageError(`It is not a page of text (${type.split(";")[0]}).`));
+    const parts: Buffer[] = [];
+    let bytes = 0;
+    try {
+      for await (const part of res) {
+        parts.push(part as Buffer);
+        if ((bytes += (part as Buffer).length) > BYTES_MAX) break;
+      }
+    } catch {
+      throw new PageError("The page did not come whole.");
+    }
+    let raw: string;
+    try {
+      raw = new TextDecoder((/charset=["']?([\w-]+)/i.exec(type)?.[1] ?? "utf-8") as Bun.Encoding).decode(Buffer.concat(parts));
+    } catch {
+      raw = Buffer.concat(parts).toString("utf8"); // a charset nobody knows
+    }
+    const { title, text } = /html|xml/i.test(type) ? await wordsOf(raw) : { title: "", text: raw };
+    return { title, url: url.href, text: text.length > max ? `${text.slice(0, max)}\n[the page goes on]` : text };
+  }
+  throw new PageError("The site kept sending to another address.");
+}
+

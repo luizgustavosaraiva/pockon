@@ -1,5 +1,6 @@
 // The database. The first four tables are the login's (better-auth's layout); Pockon's own tables follow.
-import { bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { type SQL, sql } from "drizzle-orm";
+import { bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { Package } from "../plugins/package";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -164,6 +165,7 @@ export const message = pgTable("message", {
   body: text("body").notNull().default(""),
   options: text("options").array(), // an ask's buttons, in order
   urgent: boolean("urgent").notNull().default(false),
+  quiet: boolean("quiet").notNull().default(false), // it shows without a sound
   // open (on the gadget until seen or answered), seen, answered, closed (answered on another gadget, or cancelled),
   // expired.
   state: text("state").notNull().default("open"),
@@ -176,7 +178,8 @@ export const message = pgTable("message", {
 // The owner's AI accounts (docs/voice.md): their own key for each provider, apart for each kind. A model account thinks
 // the answer, a voice account hears and speaks; the same provider may be both, with one key for each. The key is encrypted
 // (voice/settings.ts) and never leaves the service; `hint` is its last four characters, so the dashboard can tell it.
-export type AccountKind = "model" | "voice";
+// A decision account judges (typed answers with probabilities) and a search account searches the web (docs/brain.md).
+export type AccountKind = "model" | "voice" | "decide" | "search";
 export const voiceKey = pgTable(
   "voice_key",
   {
@@ -188,6 +191,7 @@ export const voiceKey = pgTable(
     keyEncrypted: text("key_encrypted"), // null: a server of one's own that asks for none
     hint: text("hint"),
     baseUrl: text("base_url"), // custom only: its address
+    account: text("account"), // Cloudflare only: the account's id, part of its address
     updatedAt: updated(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.kind, t.provider] })],
@@ -202,7 +206,202 @@ export const voiceSettings = pgTable("voice_settings", {
   hear: jsonb("hear").$type<VoicePart>(),
   think: jsonb("think").$type<VoicePart>(),
   speak: jsonb("speak").$type<VoicePart>(),
+  // The brain's other parts (docs/brain.md). Null: `small` and `work` use what `think` uses, the others are off.
+  small: jsonb("small").$type<VoicePart>(),
+  work: jsonb("work").$type<VoicePart>(),
+  decide: jsonb("decide").$type<VoicePart>(),
+  search: jsonb("search").$type<VoicePart>(),
   updatedAt: updated(),
+});
+
+// ---------------------------------------------------------------- the brain (docs/brain.md): one for each account
+
+export const brain = pgTable("brain", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  instructions: text("instructions").notNull().default(""), // the owner's own words on how it should be
+  timeZone: text("time_zone"), // null: the server's
+  remembers: boolean("remembers").notNull().default(true),
+  learns: boolean("learns").notNull().default(true), // by itself, after a talk
+  proactive: boolean("proactive").notNull().default(true),
+  picksModel: boolean("picks_model").notNull().default(true), // the small one for what is simple
+  // Its own notices: how many may sound in a day, and the hours when none does (equal: no such hours).
+  soundsPerDay: integer("sounds_per_day").notNull().default(3),
+  quietFrom: integer("quiet_from").notNull().default(22),
+  quietTo: integer("quiet_to").notNull().default(8),
+  day: boolean("day").notNull().default(false), // the day's summary
+  dayHour: integer("day_hour").notNull().default(9),
+  lastDay: text("last_day"), // the local date of the last one, and of the last tidying up
+  lastTidy: text("last_tidy"),
+  // The conversation's older part, in a few lines, and up to which turn it goes.
+  summary: text("summary").notNull().default(""),
+  summaryTo: bigint("summary_to", { mode: "number" }).notNull().default(0),
+  updatedAt: updated(),
+});
+
+export type ToolUse = { name: string; about: string; ok: boolean };
+
+// The conversation, the same on every gadget of the account.
+export const brainTurn = pgTable(
+  "brain_turn",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    deviceId: text("device_id").references(() => device.id, { onDelete: "set null" }), // null: from the dashboard
+    talk: text("talk").notNull(), // a new one after an hour of silence
+    from: text("from").$type<"person" | "assistant">().notNull(),
+    text: text("text").notNull(),
+    via: text("via").$type<"talk" | "write" | "work" | "notice">().notNull(),
+    tools: jsonb("tools").$type<ToolUse[]>(), // what it did for this answer
+    outside: boolean("outside").notNull().default(false), // it read something from outside for it
+    model: text("model"),
+    ms: integer("ms"),
+    good: boolean("good"), // the owner's thumb, in the dashboard
+    corrected: boolean("corrected").notNull().default(false), // the person's next words corrected it
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("brain_turn_user").on(t.userId, t.id)],
+);
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+export const MEMORY_KINDS = ["rule", "preference", "fact", "decision", "lesson", "how_to"] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+
+// What it remembers. Nothing is written over: a newer one takes the place of the old, which stays as its history until
+// the person erases it.
+export const memory = pgTable(
+  "memory",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<MemoryKind>().notNull(),
+    subject: text("subject").notNull(), // what it is about, in plain letters: the same thing has the same subject
+    text: text("text").notNull(),
+    words: text("words").notNull(), // the text, the subject and other words for it, in plain letters: what search reads
+    index: tsvector("index").generatedAlwaysAs((): SQL => sql`to_tsvector('simple', ${memory.words})`),
+    quote: text("quote"), // the person's own words it came from
+    by: text("by").$type<"person" | "agent">().notNull(), // who said it
+    trusted: boolean("trusted").notNull(), // false: it came from outside, a page
+    confirmed: boolean("confirmed").notNull().default(false), // the person vouched for it in the dashboard
+    pinned: boolean("pinned").notNull().default(false),
+    // Archived: out of use, still here to bring back. Forgotten: the person asked by voice; erased for good a week later.
+    state: text("state").$type<"active" | "archived" | "forgotten">().notNull().default("active"),
+    replacedBy: bigint("replaced_by", { mode: "number" }),
+    disputes: bigint("disputes", { mode: "number" }), // says the contrary of this one: the person decides
+    offer: text("offer").$type<"open" | "refused">(), // repeated: may become an instruction
+    relevance: real("relevance").notNull().default(0.7),
+    times: integer("times").notNull().default(1), // how many times it was said, or worked
+    uses: integer("uses").notNull().default(0),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    turnId: bigint("turn_id", { mode: "number" }), // where it was said
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("memory_user").on(t.userId, t.state), index("memory_index").using("gin", t.index)],
+);
+
+// Which memories went into each answer because they matched it.
+export const memoryUse = pgTable(
+  "memory_use",
+  {
+    memoryId: bigint("memory_id", { mode: "number" })
+      .notNull()
+      .references(() => memory.id, { onDelete: "cascade" }),
+    turnId: bigint("turn_id", { mode: "number" })
+      .notNull()
+      .references(() => brainTurn.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.memoryId, t.turnId] }), index("memory_use_turn").on(t.turnId)],
+);
+
+// A way of doing something, made from what worked more than once, or written by the owner.
+export const skill = pgTable(
+  "skill",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    body: text("body").notNull(),
+    before: jsonb("before").$type<{ description: string; body: string }>(), // to undo the last change
+    learned: boolean("learned").notNull(),
+    locked: boolean("locked").notNull().default(false), // it may not change it
+    state: text("state").$type<"active" | "archived">().notNull().default("active"),
+    uses: integer("uses").notNull().default(0),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [uniqueIndex("skill_one").on(t.userId, t.name)],
+);
+
+export const REPEATS = ["never", "daily", "weekdays", "weekly", "monthly"] as const;
+export type Repeat = (typeof REPEATS)[number];
+
+export const reminder = pgTable(
+  "reminder",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    deviceId: text("device_id").references(() => device.id, { onDelete: "set null" }),
+    text: text("text").notNull(),
+    act: boolean("act").notNull().default(false), // something to do at that time, not only to say
+    own: boolean("own").notNull().default(false), // its own idea, not asked for
+    repeat: text("repeat").$type<Repeat>().notNull().default("never"),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(), // a monthly one on the 31st comes back to the 31st
+    nextAt: timestamp("next_at", { withTimezone: true }), // null: it is over
+    createdAt: created(),
+  },
+  (t) => [index("reminder_next").on(t.nextAt)],
+);
+
+// Work that takes long: done behind, its result comes as a card.
+export const work = pgTable(
+  "work",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    deviceId: text("device_id").references(() => device.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    request: text("request").notNull(),
+    own: boolean("own").notNull().default(false),
+    state: text("state").$type<"waiting" | "working" | "done" | "failed" | "cancelled">().notNull().default("waiting"),
+    doing: text("doing").notNull().default(""),
+    tools: jsonb("tools").$type<ToolUse[]>().notNull().default([]),
+    result: text("result"),
+    why: text("why"),
+    tries: integer("tries").notNull().default(0),
+    beatAt: timestamp("beat_at", { withTimezone: true }), // who works on it says so: silent for long, another takes it
+    createdAt: created(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [index("work_user").on(t.userId, t.id), index("work_open").on(t.state)],
+);
+
+// What is done after a talk without anyone waiting: learning from it, putting the older part in a few lines.
+export const brainJob = pgTable("brain_job", {
+  id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  what: text("what").$type<"learn" | "summary">().notNull(),
+  turnId: bigint("turn_id", { mode: "number" }),
+  tries: integer("tries").notNull().default(0),
+  runAt: timestamp("run_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: created(),
+  doneAt: timestamp("done_at", { withTimezone: true }),
 });
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });

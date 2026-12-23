@@ -1,4 +1,5 @@
 import { app } from "./app";
+import { startBrain } from "./brain/run";
 import { migrateDb } from "./db";
 import { env } from "./env";
 import { startLinks } from "./plugins";
@@ -9,6 +10,7 @@ await migrateDb();
 startReleases();
 startStore();
 startLinks();
+startBrain();
 // A gadget's status request waits at the service for news (devices.ts, WAIT_MAX_S), and an approval asked through the
 // API waits for its answer (messages.ts, HTTP_WAIT_MAX_S): connections stay open longer than Bun's default 10 seconds.
 // 255 is Bun's most.

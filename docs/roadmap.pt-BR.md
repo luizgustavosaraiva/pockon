@@ -54,7 +54,12 @@ Feito, com instalação por USB: veja [Plugins](plugins.pt-BR.md). Depois: por W
 Permissões, um canal de mensagens, Início e Assistente, instalar pelo painel e Ajustes › Memória, tudo geral. É o próximo:
 os passos estão em [Onde estamos](status.pt-BR.md), e as regras em [O modelo de plugins](plugin-model.pt-BR.md).
 
-## 9. O plugin do agentes.chat
+## 9. O cérebro
+
+O agente do próprio Pockon, um para todos os gadgets de uma conta, com memória, cartões e lembretes. O serviço e o painel
+estão feitos; a parte do gadget e os servidores MCP são os próximos: veja [O cérebro](brain.pt-BR.md).
+
+## 10. O plugin do agentes.chat
 
 A interface inteira do Charm num pacote, e um pull request pequeno do lado deles que manda os eventos.
 

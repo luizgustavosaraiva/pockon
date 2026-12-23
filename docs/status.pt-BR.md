@@ -11,7 +11,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 - **No `main` desde 22/12/2026:** a voz e os plugins carregados pelo firmware (#1, com o #2), a base de plugins (#4), o painel
   com menu (#5) e a loja com plugins por link (#6). O #3 foi fechado: punha o agentes.chat dentro do serviço.
 - **A loja está no ar:** o GitHub compilou, assinou e publicou o Dado e o Nível no primeiro merge, e a produção lê os dois.
-- **Trabalho atual:** o módulo de eventos do lado do agentes.chat.
+- **Trabalho atual:** [o cérebro](brain.pt-BR.md), o agente do próprio Pockon (decisões 81 a 88). O serviço e o **Cérebro** do painel estão feitos:
+  conversa, memória, aprendizado, habilidades, lembretes, trabalhos demorados, cartões, busca e placar. Testado com substitutos e num navegador
+  real; **nenhuma chave de verdade foi usada**, e os casos para modelos de verdade não rodaram. Agora, a parte do gadget.
 - **Uma plataforma e o plugin dela conversam nos dois sentidos** ([Conectar uma plataforma](connecting-a-platform.pt-BR.md),
   decisão 80): a pessoa conecta no painel, o plugin pede, e a plataforma manda eventos que acordam o plugin. Na placa quadrada
   de verdade, com um serviço em casa e um substituto da plataforma, um evento chegou ao plugin e voltou em 106 a 183 ms, e o
@@ -52,10 +54,12 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 ## Próximos passos, em ordem
 
-1. **O módulo de eventos do lado do agentes.chat**, testado primeiro no servidor de testes do dono.
-2. **O plugin do agentes.chat:** a interface do Charm, até fazer o que o Charm faz.
-3. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
-4. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
+1. **O cérebro no gadget**, etapa 3 do [plano dele](brain.pt-BR.md#o-que-ele-faz): cartões silenciosos, timer, volume e brilho por voz, o trabalho na
+   tela. Depois a etapa 4, servidores MCP.
+2. **O módulo de eventos do lado do agentes.chat**: a primeira versão está escrita e os testes dela passam, fora deste repositório. Espera o cérebro.
+3. **O plugin do agentes.chat:** a interface do Charm, até fazer o que o Charm faz.
+4. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
+5. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
 
 Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Bluetooth, Alarme, avisos com voz.
 
@@ -63,7 +67,8 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 - As telas de plugins (21 a 21i), a Memória (23) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
-- Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade.
+- Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
+  uma de decisão deixa a memória mais segura.
 - Atualizar os dois gadgets para a 0.3.4, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado

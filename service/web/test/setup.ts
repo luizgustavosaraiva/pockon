@@ -23,7 +23,16 @@ export const ANSWERS: Record<string, unknown> = {
   "/api/devices": { devices: [] },
   "/api/plugins": { packages: [], gadgets: [], connections: [] },
   "/api/connections": { connections: [], gadgets: [] },
-  "/api/ai": { accounts: { model: [], voice: [] }, ready: false, hear: null, think: null, speak: null },
+  "/api/ai": { accounts: { model: [], voice: [], decide: [], search: [] }, ready: false, hear: null, think: null, speak: null, small: null, work: null, decide: null, search: null },
+  "/api/brain": {
+    instructions: "", timeZone: "America/Sao_Paulo", serverZone: "UTC", remembers: true, learns: true, proactive: true, picksModel: true,
+    soundsPerDay: 3, quietFrom: 22, quietTo: 8, day: false, dayHour: 8, summary: "", waiting: { offers: 0, disputed: 0, working: 0 },
+  },
+  "/api/brain/turns": { turns: [], more: false },
+  "/api/brain/memories": { memories: [] },
+  "/api/brain/skills": { skills: [] },
+  "/api/brain/reminders": { reminders: [] },
+  "/api/brain/works": { works: [] },
   "/api/keys": { keys: [] },
   "/api/calls": { calls: [], more: false, today: { calls: 0, failed: 0 } },
 };

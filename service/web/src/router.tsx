@@ -13,6 +13,7 @@ import { useSessionChanged, useUser } from "@/lib/session";
 import { AccountPage } from "@/pages/account";
 import { AgentsPage } from "@/pages/agents";
 import { ApiPage } from "@/pages/api";
+import { BrainPage } from "@/pages/brain";
 import { CallsPage } from "@/pages/calls";
 import { DevicesPage } from "@/pages/devices";
 import { LoginPage } from "@/pages/login";
@@ -38,6 +39,7 @@ export function makeRouter(client: QueryClient) {
   const keys = () => client.query(q.keys);
   const ai = () => client.query(q.ai);
   const calls = () => client.infiniteQuery(q.calls("all"));
+  const brain = () => client.query(q.brain);
 
   return createBrowserRouter([
     {
@@ -52,13 +54,14 @@ export function makeRouter(client: QueryClient) {
           Component: Inside,
           loader: async () => {
             const { kind } = await client.query(q.session);
-            if (kind === "in") for (const ask of [devices, plugins, connections, keys, ai, calls]) void ask().catch(noop);
+            if (kind === "in") for (const ask of [devices, plugins, connections, keys, ai, calls, brain]) void ask().catch(noop);
             return null;
           },
           children: [
             screen("", DevicesPage, () => [devices()]),
             screen("plugins", PluginsPage, () => [plugins(), devices()]),
             screen("agentes", AgentsPage, () => [connections()]),
+            screen("cerebro/:tab?", BrainPage, () => [brain(), ai()]),
             screen("ia", AiPage, () => [ai()]),
             { path: "voz", element: <Navigate to="/ia" replace /> }, // its name before 2026-12-23
             screen("desenvolvedor/mcp", McpPage),

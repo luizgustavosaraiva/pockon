@@ -2,6 +2,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { auth, hasOwner, type Session } from "./auth";
+import { brainApi } from "./brain/api";
 import { callsApi } from "./calls";
 import { dashboardApi, gadgetApi } from "./devices";
 import { keysApi, publicApi } from "./messages";
@@ -99,6 +100,7 @@ app.route("/api/keys", keysApi);
 app.route("/api/connections", connectionsApi);
 app.route("/api/calls", callsApi);
 app.route("/api/ai", aiApi);
+app.route("/api/brain", brainApi);
 app.route("/api/plugins", pluginsApi);
 
 app.all("/api/*", (c) => c.json({ error: "Esse caminho não existe." }, 404));

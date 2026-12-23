@@ -7,6 +7,7 @@
     "start": "bun src/index.ts",
     "test": "bun test --parallel=4",
     "typecheck": "tsc --noEmit",
+    "eval:brain": "bun evals/run.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

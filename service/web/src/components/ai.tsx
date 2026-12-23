@@ -1,7 +1,7 @@
-// IA: who thinks, hears and speaks in the Assistant (docs/voice.md). Two kinds of account, each with its own key: a model,
-// which thinks the answer, and a voice, which hears and speaks. A key goes to the service once and never comes back: the
-// page shows only its last characters.
-import { AudioLines, Check, ChevronsUpDown, Ear, KeyRound, MessageSquareText, Pencil, Plus, Trash2, Volume2 } from "lucide-react";
+// IA: who does each part of Pockon's thinking (docs/voice.md, docs/brain.md). Four kinds of account, each with its own
+// key: a model, which thinks; a voice, which hears and speaks; a decision model, which judges; and a search, which finds
+// things on the web. A key goes to the service once and never comes back: the page shows only its last characters.
+import { AudioLines, Check, ChevronsUpDown, Ear, Globe, Hourglass, KeyRound, MessageSquareText, Pencil, Plus, Scale, Trash2, Volume2, Zap } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -26,8 +26,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api } from "@/lib/api";
 import * as q from "@/lib/queries";
 
-type Kind = "model" | "voice";
-type Part = "hear" | "think" | "speak";
+type Kind = "model" | "voice" | "decide" | "search";
+type Part = "hear" | "think" | "speak" | "small" | "work" | "decide" | "search";
 type Chosen = { provider: string; model: string; voice?: string };
 type Account = {
   id: string;
@@ -38,12 +38,16 @@ type Account = {
   lost: boolean;
   hint: string | null;
   baseUrl: string | null;
+  account?: boolean; // it also asks for the account's id, kept in accountId
+  accountId?: string | null;
 };
 export type State = { accounts: Record<Kind, Account[]>; ready: boolean } & Record<Part, Chosen | null>;
 type Test = { text?: string; audio?: string; heard?: string; failed?: string };
 type Which = { kind: Kind; id: string };
 
-const KINDS: { id: Kind; title: string; text: string; add: string; none: string; dialog: string; parts: { id: Part; label: string; icon: typeof Ear }[] }[] = [
+// `nobody`: what happens when no account is chosen for it.
+type Row = { id: Part; label: string; icon: typeof Ear; nobody?: string };
+const KINDS: { id: Kind; title: string; text: string; add: string; none: string; dialog: string; of: string; optional?: boolean; parts: Row[] }[] = [
   {
     id: "model",
     title: "Modelo",
@@ -51,7 +55,12 @@ const KINDS: { id: Kind; title: string; text: string; add: string; none: string;
     add: "Adicionar conta de modelo",
     none: "Nenhuma conta de modelo. Use a sua chave da Anthropic, da OpenAI, do Gemini, do DeepSeek, do OpenCode e de outros.",
     dialog: "Conta de modelo",
-    parts: [{ id: "think", label: "Quem responde", icon: MessageSquareText }],
+    of: "de modelo",
+    parts: [
+      { id: "think", label: "Quem responde", icon: MessageSquareText },
+      { id: "small", label: "Quem faz as tarefas rápidas: aprender, resumir, conferir", icon: Zap, nobody: "O rápido de quem responde" },
+      { id: "work", label: "Quem faz os trabalhos demorados", icon: Hourglass, nobody: "O mesmo que responde" },
+    ],
   },
   {
     id: "voice",
@@ -60,10 +69,33 @@ const KINDS: { id: Kind; title: string; text: string; add: string; none: string;
     add: "Adicionar conta de voz",
     none: "Nenhuma conta de voz. Use a sua chave da ElevenLabs, do Gemini, da OpenAI ou de um servidor seu.",
     dialog: "Conta de voz",
+    of: "de voz",
     parts: [
       { id: "hear", label: "Quem ouve você", icon: Ear },
-      { id: "speak", label: "Quem fala a resposta", icon: Volume2 },
+      { id: "speak", label: "Quem fala a resposta", icon: Volume2, nobody: "Ninguém: só texto" },
     ],
+  },
+  {
+    id: "decide",
+    title: "Decisão",
+    text: "É o juiz: em meio segundo escolhe o modelo certo, separa as memórias que ajudam e diz se uma memória nova corrige outra. Nunca dá permissão para nada.",
+    add: "Adicionar conta de decisão",
+    none: "Nenhuma conta de decisão. Funciona sem ela: o modelo rápido confere as respostas, e uma regra fixa cuida das memórias parecidas, com mais chance de confundir duas.",
+    dialog: "Conta de decisão",
+    of: "de decisão",
+    optional: true,
+    parts: [{ id: "decide", label: "Quem decide", icon: Scale, nobody: "Ninguém: o modelo rápido e a regra fixa" }],
+  },
+  {
+    id: "search",
+    title: "Busca",
+    text: "São os olhos na internet: notícias, tempo, preços, horários. Só lê: para fora vai apenas o texto da busca.",
+    add: "Adicionar conta de busca",
+    none: "Nenhuma conta de busca. Sem ela, o Pockon não pesquisa na internet: só abre uma página se você disser o endereço.",
+    dialog: "Conta de busca",
+    of: "de busca",
+    optional: true,
+    parts: [{ id: "search", label: "Quem busca", icon: Globe, nobody: "Ninguém: sem internet" }],
   },
 ];
 
@@ -80,7 +112,22 @@ const ABOUT: Record<Kind, Record<string, string>> = {
     elevenlabs: "Ouve e fala, com as vozes da sua conta.",
     custom: "Um servidor seu, no formato da OpenAI (Whisper, Kokoro).",
   },
+  decide: {
+    opencodego: "Usa a mesma chave da assinatura Go. As decisões são cobradas à parte, pelo preço de tabela.",
+    typesafe: "A casa do Jev, o modelo de decisão mais testado até agora.",
+    openrouter: "Vários modelos de decisão com uma chave só.",
+    cloudflare: "O Clef, no Workers AI. O número da conta aparece no painel da Cloudflare, na página inicial da conta.",
+    custom: "Um servidor seu, no formato System One da TypeSafe. Escreva o endereço completo.",
+  },
+  search: {
+    brave: "Um buscador com índice próprio.",
+    tavily: "Feita para agentes: já traz o trecho que importa de cada página.",
+    exa: "Busca pelo sentido da pergunta, com os trechos em destaque.",
+    firecrawl: "Busca e traz a descrição de cada página.",
+    custom: "O seu SearXNG, sem chave. Ele precisa aceitar o formato json: em settings.yml, search.formats.",
+  },
 };
+const SERVER: Record<Kind, string> = { model: "https://ia.exemplo.com/v1", voice: "https://ia.exemplo.com/v1", decide: "https://ia.exemplo.com/v1/systemone", search: "https://busca.exemplo.com" };
 
 const send = (method: string, body?: unknown): RequestInit => ({
   method,
@@ -126,22 +173,25 @@ export function AiPage() {
   return (
     <Page
       title="IA"
-      text="No gadget, abra o Assistente, segure a tela e fale. O modelo pensa a resposta, a voz ouve e fala: cada um com a sua própria chave, guardada cifrada no seu servidor."
+      text="Quem pensa, ouve, fala, decide e busca pelo seu Pockon. Para falar no gadget bastam um modelo e uma voz. Cada conta tem a sua própria chave, guardada cifrada no seu servidor."
     >
       <div className="grid gap-4">
         {KINDS.map((kind) => {
           const known = state.accounts[kind.id].filter((a) => a.set || a.lost);
           return (
-            <section key={kind.id} aria-labelledby={`ai-${kind.id}`} className="notch grid gap-5 bg-card p-5">
+            <section key={kind.id} aria-labelledby={`ai-${kind.id}`} className="notch grid grid-cols-[minmax(0,1fr)] gap-5 bg-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
                 <div className="min-w-0">
-                  <h2 id={`ai-${kind.id}`} className="text-lg font-semibold">
-                    {kind.title}
-                  </h2>
+                  <div className="flex items-baseline gap-2">
+                    <h2 id={`ai-${kind.id}`} className="text-lg font-semibold">
+                      {kind.title}
+                    </h2>
+                    {kind.optional && <span className="text-sm text-silver">opcional</span>}
+                  </div>
                   <p className="mt-1 text-sm text-silver">{kind.text}</p>
                 </div>
                 <Button
-                  variant={known.length ? "secondary" : "default"}
+                  variant={known.length || kind.optional ? "secondary" : "default"}
                   onClick={() => setAdding({ kind: kind.id, id: (state.accounts[kind.id].find((a) => !a.set) ?? state.accounts[kind.id][0]!).id })}
                 >
                   <Plus /> {kind.add}
@@ -203,7 +253,7 @@ export function AiPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Apagar a conta de {removing?.kind === "model" ? "modelo" : "voz"} de {removing?.name}?
+              Apagar a conta {KINDS.find((k) => k.id === removing?.kind)?.of} de {removing?.name}?
             </AlertDialogTitle>
             <AlertDialogDescription>O que ela fazia no gadget para na hora, até você escolher outra.</AlertDialogDescription>
           </AlertDialogHeader>
@@ -226,7 +276,7 @@ function missing(s: State) {
 }
 
 function AccountRow({ account: a, kind, onEdit, onRemove }: { account: Account; kind: Kind; onEdit: () => void; onRemove: () => void }) {
-  const of = `${kind === "model" ? "de modelo" : "de voz"} de ${a.name}`;
+  const of = `${KINDS.find((k) => k.id === kind)!.of} de ${a.name}`;
   return (
     <li className="notch-sm flex min-w-0 items-center gap-3 bg-raised px-4 py-2">
       <KeyRound className="size-5 shrink-0 text-dim" aria-hidden />
@@ -251,6 +301,8 @@ function AccountRow({ account: a, kind, onEdit, onRemove }: { account: Account; 
 }
 
 const NOBODY = "nobody";
+// These have a list of models to pick from.
+const PICKED: Partial<Record<Part, typeof q.models>> = { think: q.models, small: q.models, work: q.models, decide: q.deciders };
 
 function PartRow({
   part,
@@ -258,7 +310,7 @@ function PartRow({
   can,
   onChoose,
 }: {
-  part: { id: Part; label: string; icon: typeof Ear };
+  part: Row;
   now: Chosen | null;
   can: Account[];
   onChoose: (c: Chosen | null) => void;
@@ -267,9 +319,11 @@ function PartRow({
     const d = a.does[part.id];
     return { provider: a.id, model: d?.model ?? "", ...(part.id === "speak" ? { voice: d?.voice ?? "" } : {}) };
   };
+  const whole = (c: Chosen) => part.id === "search" || (!!c.model.trim() && (part.id !== "speak" || !!c.voice?.trim()));
   // What is being chosen but not whole yet: a provider without a usual model or voice waits for them. The only account
-  // there is comes already picked.
-  const start = () => now ?? (can.length === 1 ? from(can[0]!) : null);
+  // comes already picked when just that is missing; with nothing missing the service has already picked it, so nobody
+  // means the person wanted nobody. The quick tasks and the long works have who does them without an account chosen.
+  const start = () => now ?? (can.length === 1 && part.id !== "small" && part.id !== "work" && !whole(from(can[0]!)) ? from(can[0]!) : null);
   const [draft, setDraft] = useState<Chosen | null>(start);
   const base = `${JSON.stringify(now)} ${can.map((a) => a.id)}`;
   const [seen, setSeen] = useState(base);
@@ -278,8 +332,7 @@ function PartRow({
 
   const keep = (c: Chosen) => {
     setDraft(c);
-    const whole = c.model.trim() && (part.id !== "speak" || c.voice?.trim());
-    if (whole && (c.provider !== now?.provider || c.model !== now?.model || c.voice !== now?.voice)) onChoose(c);
+    if (whole(c) && (c.provider !== now?.provider || c.model !== now?.model || c.voice !== now?.voice)) onChoose(c);
   };
 
   return (
@@ -287,7 +340,7 @@ function PartRow({
       <Label htmlFor={`ai-${part.id}`} className="flex items-center gap-2">
         <Icon className="size-4 text-yellow" aria-hidden /> {part.label}
       </Label>
-      <div className={`grid gap-2 ${part.id === "speak" ? "sm:grid-cols-3" : "sm:grid-cols-[1fr_2fr]"}`}>
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${!draft || part.id === "search" ? "" : part.id === "speak" ? "sm:grid-cols-3" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"}`}>
         <Select
           value={draft?.provider ?? NOBODY}
           onValueChange={(v) => {
@@ -301,7 +354,7 @@ function PartRow({
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper">
-            <SelectItem value={NOBODY}>{part.id === "speak" ? "Ninguém: só texto" : "Ninguém"}</SelectItem>
+            <SelectItem value={NOBODY}>{part.nobody ?? "Ninguém"}</SelectItem>
             {can.map((a) => (
               <SelectItem key={a.id} value={a.id}>
                 {a.name}
@@ -309,8 +362,8 @@ function PartRow({
             ))}
           </SelectContent>
         </Select>
-        {draft && part.id === "think" && <ModelPicker key={draft.provider} chosen={draft} onDone={(model) => keep({ ...draft, model })} />}
-        {draft && part.id !== "think" && <Text key={`${draft.provider} ${draft.model}`} label="Modelo" value={draft.model} onDone={(model) => keep({ ...draft, model })} />}
+        {draft && PICKED[part.id] && <ModelPicker key={draft.provider} list={PICKED[part.id]!(draft.provider)} chosen={draft} onDone={(model) => keep({ ...draft, model })} />}
+        {draft && (part.id === "hear" || part.id === "speak") && <Text key={`${draft.provider} ${draft.model}`} label="Modelo" value={draft.model} onDone={(model) => keep({ ...draft, model })} />}
         {draft && part.id === "speak" && <VoicePicker key={`${draft.provider}-voice`} chosen={draft} onDone={(voice) => keep({ ...draft, voice })} />}
       </div>
     </div>
@@ -336,10 +389,10 @@ function Text({ label, value, onDone }: { label: string; value: string; onDone: 
 }
 
 // Some accounts have hundreds of models: the list is searched. One that is not in it can be typed.
-function ModelPicker({ chosen, onDone }: { chosen: Chosen; onDone: (v: string) => void }) {
+function ModelPicker({ list: from, chosen, onDone }: { list: ReturnType<typeof q.models>; chosen: Chosen; onDone: (v: string) => void }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const { data: list = [], isPending, error } = useQuery(q.models(chosen.provider));
+  const { data: list = [], isPending, error } = useQuery(from);
   const typed = search.trim();
   const pick = (id: string) => {
     setOpen(false);
@@ -485,6 +538,7 @@ function AccountDialog({
 function KeyForm({ kind, account: a, onSaved }: { kind: Kind; account: Account; onSaved: (s: State, a: Account) => void }) {
   const [key, setKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(a.baseUrl ?? "");
+  const [accountId, setAccountId] = useState(a.accountId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const own = a.id === "custom";
@@ -494,7 +548,7 @@ function KeyForm({ kind, account: a, onSaved }: { kind: Kind; account: Account; 
     setBusy(true);
     setError(null);
     try {
-      onSaved(await api<State>(`/api/ai/accounts/${kind}/${a.id}`, send("PUT", own ? { key, baseUrl } : { key })), a);
+      onSaved(await api<State>(`/api/ai/accounts/${kind}/${a.id}`, send("PUT", { key, ...(own ? { baseUrl } : {}), ...(a.account ? { account: accountId } : {}) })), a);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -508,7 +562,13 @@ function KeyForm({ kind, account: a, onSaved }: { kind: Kind; account: Account; 
       {own && (
         <div className="grid gap-1">
           <Label htmlFor="ai-url">Endereço</Label>
-          <Input id="ai-url" type="url" placeholder="https://ia.exemplo.com/v1" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+          <Input id="ai-url" type="url" placeholder={SERVER[kind]} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+        </div>
+      )}
+      {a.account && (
+        <div className="grid gap-1">
+          <Label htmlFor="ai-account">Número da conta (Account ID)</Label>
+          <Input id="ai-account" autoComplete="off" spellCheck={false} maxLength={64} value={accountId} onChange={(e) => setAccountId(e.target.value)} />
         </div>
       )}
       <div className="grid gap-1">
@@ -526,7 +586,7 @@ function KeyForm({ kind, account: a, onSaved }: { kind: Kind; account: Account; 
         )}
       </div>
       <DialogFooter>
-        <Button type="submit" disabled={busy || (own ? !baseUrl.trim() : !key.trim())}>
+        <Button type="submit" disabled={busy || (own ? !baseUrl.trim() : !key.trim()) || (a.account && !accountId.trim())}>
           {busy ? "Conferindo…" : "Salvar"}
         </Button>
       </DialogFooter>

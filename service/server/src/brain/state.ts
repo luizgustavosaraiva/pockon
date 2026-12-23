@@ -1,0 +1,59 @@
+// The owner's brain: how they set it (docs/brain.md), and how it reaches them.
+import { and, countDistinct, eq, gte } from "drizzle-orm";
+import { db } from "../db";
+import { brain, message } from "../db/schema";
+import { forGadget, gadgetsOf, sendAsk, type AskResult, sendNotice, type Sender } from "../messages";
+import { dayOf, HERE, hourOf, midnight, quietNow } from "./clock";
+
+export type Brain = Omit<typeof brain.$inferSelect, "timeZone"> & { timeZone: string };
+
+export async function brainOf(userId: string): Promise<Brain> {
+  let [b] = await db.select().from(brain).where(eq(brain.userId, userId));
+  if (!b) {
+    await db.insert(brain).values({ userId }).onConflictDoNothing();
+    [b] = await db.select().from(brain).where(eq(brain.userId, userId));
+  }
+  return { ...b!, timeZone: b!.timeZone ?? HERE };
+}
+
+const OWN = "brain:own"; // its own idea: these are counted
+const sender = (userId: string, gadgets: string[] | null, own = false): Sender => ({ userId, name: "Pockon", keyId: own ? OWN : "brain", scopes: ["notify", "ask"], gadgets });
+
+/** Where a card goes: the gadget it was asked on; if it is off, the others that are on; if none is, it waits there. */
+async function to(userId: string, deviceId: string | null): Promise<string[] | null> {
+  const all = await gadgetsOf(userId);
+  const asked = all.find((g) => g.id === deviceId);
+  if (asked?.online) return [asked.id];
+  const on = all.filter((g) => g.online).map((g) => g.id);
+  return on.length ? on : asked ? [asked.id] : null;
+}
+
+const cut = (s: string, max: number) => {
+  const t = forGadget(s).trim();
+  if (t.length <= max) return t;
+  const at = t.lastIndexOf(" ", max - 1);
+  return `${t.slice(0, at > max / 2 ? at : max - 1).trimEnd()}…`;
+};
+
+/** Does a notice of its own sound now? It always arrives: only the sound is held back (decision 84). */
+export async function sounds(b: Brain, now = new Date()): Promise<boolean> {
+  if (quietNow(hourOf(now, b.timeZone), b.quietFrom, b.quietTo)) return false;
+  const [n] = await db.select({ n: countDistinct(message.groupId) }).from(message)
+    .where(and(eq(message.userId, b.userId), eq(message.keyId, OWN), eq(message.quiet, false), gte(message.createdAt, midnight(now, b.timeZone))));
+  return n!.n < b.soundsPerDay;
+}
+
+/** A card. `own`: nobody asked for it, so its sound has a limit. Without a gadget it is only in the dashboard. */
+export async function card(b: Brain, deviceId: string | null, title: string, text: string, own: boolean): Promise<boolean> {
+  const gadgets = await to(b.userId, deviceId);
+  if (!(await gadgetsOf(b.userId)).length) return false;
+  await sendNotice(sender(b.userId, gadgets, own), { title: cut(title, 60) || "Pockon", text: cut(text, 280), from: "Pockon", quiet: own && !(await sounds(b)) });
+  return true;
+}
+
+/** Asks for the person's yes, or for a choice between two, and waits. Only the option tapped counts. */
+export async function askPerson(b: Brain, deviceId: string | null, title: string, text: string, options: string[], signal: AbortSignal): Promise<AskResult> {
+  return sendAsk(sender(b.userId, await to(b.userId, deviceId)), { title: cut(title, 60), text: cut(text, 280), from: "Pockon", options: options.map((o) => cut(o, 12)), timeoutSec: 240 }, 240, signal);
+}
+
+export const today = (b: Brain, now = new Date()) => dayOf(now, b.timeZone);

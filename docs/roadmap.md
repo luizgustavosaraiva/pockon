@@ -54,7 +54,12 @@ Done, installed by USB: see [Plugins](plugins.md). Later: by Wi-Fi from the dash
 Permissions, a message channel, Home and Assistant, installing from the dashboard and Settings › Memory, all general. Next:
 the steps are in [Where we are](status.md), and the rules in [The plugin model](plugin-model.md).
 
-## 9. The agentes.chat plugin
+## 9. The brain
+
+Pockon's own agent, one for all the gadgets of an account, with memory, cards and reminders. The service and the dashboard are
+done; the gadget's part and MCP servers are next: see [The brain](brain.md).
+
+## 10. The agentes.chat plugin
 
 The Charm's whole interface in one package, and one small pull request on their side that sends the events.
 

@@ -1,0 +1,135 @@
+# O cérebro
+
+[English](brain.md) · **Português**
+
+O agente do próprio Pockon: quem responde no Assistente. Decisões 81 a 88. **As etapas 1 e 2 estão feitas, no serviço
+e no painel**, e testadas com substitutos: nenhuma chave de verdade foi usada ainda. As etapas 3 e 4 são as próximas.
+
+## As regras
+
+1. **Um agente por conta, em todos os gadgets dela.** O que é dito em um os outros sabem: a mesma conversa e a mesma
+   memória. O gadget é de onde ele fala, não quem ele é.
+2. **Ele mora no serviço do Pockon** e pensa com a conta de modelo do dono. Nenhuma outra plataforma é necessária.
+3. **Ele é geral.** Outras plataformas, o agentes.chat inclusive, vêm como plugins e são opcionais.
+4. **Um canal, não um espelho.** O que foi perguntado num gadget é respondido nele. Um lembrete ou um aviso chega aos
+   gadgets da conta, como os avisos de hoje.
+5. **Tudo aparece.** A pessoa vê o que ele lembra, o que está fazendo e por que algo falhou, e pode apagar.
+
+## O que ele faz
+
+| Parte | O que é | Etapa |
+|---|---|---|
+| Conversa que dura | Guardada no banco, dividida entre os gadgets e o painel, e ainda lá depois de reiniciar. As partes antigas viram um resumo | 1, feita |
+| Memória | Fatos, preferências, regras, decisões, lições e jeitos de fazer. A nova toma o lugar da antiga, que fica no histórico | 1, feita |
+| Aprender | Depois da conversa ele separa o que vale guardar; o que se repete vira instrução ou habilidade | 1, feita |
+| O **Cérebro** no painel | Conversa, memória, habilidades, agenda, placar e ajustes: tudo para ver, corrigir e apagar | 1, feita |
+| Cartões | Ele manda um aviso, ou pede para a pessoa escolher, nos cartões que já existem ([API](api.pt-BR.md)) | 2, feita |
+| Lembretes | "Me lembra às cinco", todo dia se a pessoa pedir. Ou algo a fazer na hora: "toda manhã, me diga o tempo" | 2, feita |
+| Trabalhos demorados | Ele avisa na hora e trabalha sem ninguém esperando; o resultado chega num cartão | 2, feita |
+| A internet, para ler | Uma busca, com a conta de busca do dono, e páginas públicas | 2, feita |
+| O gadget | Timer, volume, brilho, abrir um app; o trabalho na tela, com um botão para parar; avisos sem som | 3 |
+| Ferramentas de fora | O dono conecta servidores MCP, e tudo o que muda algo fora pede um sim num cartão | 4 |
+
+## Configurar
+
+No **IA** do painel. Só a primeira conta é necessária para escrever para ele, e as duas primeiras para falar no gadget:
+
+| Conta | Para quê | Provedores | Sem ela |
+|---|---|---|---|
+| Modelo | pensa. Um modelo rápido pode fazer as tarefas rápidas, e outro os trabalhos demorados | [os 14 da conversa](voice.pt-BR.md#ligar) | nada responde |
+| Voz | ouve e fala | [os mesmos](voice.pt-BR.md#ligar) | só por escrito, no painel |
+| Decisão | julga, numa fração de segundo | OpenCode Go, TypeSafe, OpenRouter, Cloudflare, Gemini, OpenAI, um servidor seu | veja abaixo |
+| Busca | acha coisas na internet | Brave, Tavily, Exa, Firecrawl, o seu SearXNG | ele só abre uma página se você disser o endereço |
+
+- **Cloudflare** pede também o número da conta.
+- **Um servidor de decisão seu** fala o formato System One da TypeSafe, no endereço exato que você escrever.
+- **SearXNG** precisa aceitar programas: acrescente `json` em `search.formats`, no `settings.yml` dele.
+
+**O que a conta de decisão muda.** Com ela, uma pergunta simples vai para o modelo rápido, só as memórias que ajudam entram na
+resposta, e uma memória nova é comparada pelo significado com as que já existem. Sem ela, o modelo rápido confere as respostas e uma
+**regra fixa** compara as memórias: mesmo tipo e assunto com 80% das mesmas palavras, e os mesmos números, é a mesma; outras
+palavras, uma mais nova. Nos nossos 18 casos a regra acertou 13 e trocou a memória errada em 3, como a alergia do filho no lugar da
+alergia da filha. O que foi trocado fica no histórico, e o que ele aprende por trás nunca troca o que a pessoa disse. Uma decisão
+nunca dá permissão para nada.
+
+## Uma resposta, passo a passo
+
+1. O que entra: as instruções, as regras e preferências, o que está fixado, as memórias e habilidades que têm a ver com as
+   palavras, a conversa da última hora e o resumo do resto. Cada parte tem um tamanho fixo.
+2. Com uma conta de decisão, até 600 ms para escolher o modelo e deixar de fora memórias que não ajudam. Passou disso, segue sem ela.
+3. O modelo responde e usa as ferramentas, até 5 rodadas numa conversa e 16 num trabalho. Quando uma demora, ele diz "um momento".
+4. **Honestidade.** Se ele diz que guardou, marcou ou mandou algo e nenhuma ferramenta fez isso, a resposta é conferida e corrigida.
+5. A fala é guardada com o que usou, quanto demorou e quais memórias ajudaram. O painel mostra embaixo de cada resposta.
+
+Neste computador, com um substituto do modelo, 10.000 memórias e 10.000 falas: 28 ms a mais numa resposta. O resto é o provedor.
+
+## Como a memória funciona
+
+- **De onde veio.** Cada memória guarda as palavras da própria pessoa e o dia. O que veio de uma página nunca é tomado como dito
+  pela pessoa: espera um "está certo" no painel, ou sai depois de 14 dias sem uso.
+- **Como acha.** A busca por palavras do próprio Postgres, sem acentos e com os sinônimos que o modelo conhece. A busca por significado
+  precisa de outro tipo de chave, então fica para depois, e só se fizer falta.
+- **Contradições.** "Agora eu moro em Recife" toma o lugar de "mora em Natal"; a antiga fica no histórico. Quando ele não tem certeza, ou
+  aprendeu sozinho, as duas ficam e o painel pergunta qual vale.
+- **O que enfraquece.** O que ele descobriu sozinho perde peso sem uso e é arquivado depois de 30 dias. O que a pessoa disse nunca enfraquece.
+- **Nunca guarda:** senhas, chaves e números de cartão, peça quem pedir.
+- **Esquecer por voz** tira de uso na hora e apaga de vez 7 dias depois, porque uma voz pode ser mal ouvida. **Apagar no painel** é na hora:
+  o histórico, as falas de onde veio e o resumo que pode contar aquilo também saem.
+
+## Como ele aprende
+
+Dois minutos depois das últimas palavras, até 20 vezes por dia, o modelo rápido lê a conversa e propõe. **Quem decide é o código:** cada coisa
+precisa apontar as palavras de onde veio. E o que se repete muda de lugar:
+
+| O quê | Quando | Vira |
+|---|---|---|
+| Uma preferência dita de novo em outra conversa | o painel pergunta | uma instrução, se a pessoa disser sim |
+| Um jeito de fazer que deu certo | 3 pontos, em mais de uma conversa (cada vez vale 1, uma boa resposta 2), nenhuma corrigida | uma habilidade |
+| Uma habilidade aprendida que ninguém usou em 30 dias | sozinha | arquivada; um toque traz de volta |
+
+Uma habilidade travada, ou escrita pela pessoa, ele nunca muda. Toda mudança numa habilidade pode ser desfeita.
+
+## Falar primeiro
+
+Ele pode marcar lembretes por conta própria do que ouviu, e eles aparecem na agenda. Só o **som** tem limite: 3 avisos dele por dia,
+nenhum das 22h às 8h. Passando disso, chegam em silêncio. O que a pessoa pediu sempre toca. O resumo do dia começa desligado. Tudo isso
+fica em **Ajustes**. O firmware até a 0.3.4 não conhece cartões silenciosos: ele toca em todos.
+
+## O que ele lê fora
+
+Só páginas públicas, por http ou https: um endereço de dentro de casa, ou vizinho do servidor, é recusado, também depois de um
+redirecionamento e pelo endereço que o nome realmente tem. O que é lido vai marcado para o modelo como palavras de outra pessoa.
+
+## Saber se ele aprende
+
+- **O placar:** quantas respostas precisaram de correção, com e sem memórias, semana a semana. Ele lê o que já foi registrado e não pergunta
+  a nenhum modelo, então não custa nada. A comparação só aparece com 10 respostas de cada tipo.
+- **Os casos**, para quem muda o cérebro: 58, em português e inglês, contra modelos de verdade com a sua própria chave.
+
+  ```sh
+  cd service/server
+  EVAL_MODEL=anthropic:claude-haiku-5-5 EVAL_MODEL_KEY=... bun run eval:brain
+  ```
+
+  Acrescente `EVAL_DECIDE=typesafe:jev-1.16.0` e `EVAL_DECIDE_KEY` para o modelo de decisão. **Ainda não rodaram com uma chave de verdade.**
+
+## O que foi decidido, e por quê
+
+Perguntas feitas ao dono do projeto em 23/12/2026, uma de cada vez, depois de estudar o agentes.chat. Horário de Brasília.
+
+| Hora | A pergunta | As opções | A escolha | O motivo |
+|---|---|---|---|---|
+| 11:09 | O que ele decide sozinho? | Só o interno · o interno e o que dá para desfazer · quase tudo | A segunda (#82) | Pedir licença para tudo cansa; agir sem licença no que não tem volta é perigoso. É também o padrão do agentes.chat |
+| 11:09 | E quando demora? | Esperar na tela · avisar e trabalhar por trás · perguntar antes | A segunda (#83) | Uma pesquisa leva minutos, e o gadget não pode ficar preso nela |
+| 11:11 | Ele pode falar primeiro? | Nunca · com motivo e limite · bem ativo | A segunda, "com ressalvas de ele ser proativo sempre" (#84) | O gadget faz som perto da pessoa: o limite é do som, nunca da iniciativa |
+| 11:12 | E sem conta de decisão? | Obrigatória · opcional com reserva · desligar essas partes | A segunda, igual ao agentes.chat instalado em casa (#85) | Quem instala pode ter só uma chave. No teste publicado por eles, com 46 casos, o modelo comum fez 8 mudanças prejudiciais na memória e o de decisão nenhuma: por isso ele não julga a memória |
+| 11:14 | Como medir se aprende? | Só um comando · o comando e um placar · também um botão para testar modelos | A segunda, e que a repetição vire aprendizado ou habilidade (#86, #87) | O placar não custa nada, porque lê o que já foi registrado |
+| 11:16 | O que ele alcança fora? | Nada · a internet para ler · tudo | A segunda (#88) | Sem internet não responde "vai chover amanhã?"; mexer nas contas da pessoa pede mais cuidado |
+
+Junto com a última resposta veio um pedido: **tudo isso se configura no painel**, com as chaves e os campos necessários.
+
+## De onde vêm as ideias
+
+O comportamento foi estudado no agentes.chat, que faz isso há mais tempo: memórias com a origem, a nova no lugar da antiga, e
+nenhum resultado afirmado sem que uma ferramenta o tenha dado. O código deles é AGPL-3.0 e o do Pockon é Apache-2.0, então
+**nenhum código é copiado**: só as ideias, escritas de novo para uma pessoa e um agente.

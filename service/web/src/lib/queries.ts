@@ -8,6 +8,7 @@ import type { Key } from "@/components/keys";
 import type { State as Plugins } from "@/components/plugins";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
+import type { Brain, Memory, Older, Reminder, Score, Skill, Turn, Work } from "@/lib/brain";
 import type { Connection } from "@/pages/agents";
 import type { Answer, Shown } from "@/pages/calls";
 import type { Device } from "@/pages/devices";
@@ -63,7 +64,7 @@ export const keys = queryOptions({
 export const ai = queryOptions({ queryKey: ["ai"], queryFn: () => api<Ai>("/api/ai") });
 
 // What an account has to pick from, asked of the provider through the service.
-const list = (what: "models" | "voices", provider: string) =>
+const list = (what: "models" | "voices" | "deciders", provider: string) =>
   queryOptions({
     queryKey: ["ai-list", what, provider],
     queryFn: async () => (await api<Record<typeof what, { id: string; name: string }[]>>(`/api/ai/${what}/${provider}`))[what],
@@ -74,6 +75,30 @@ const list = (what: "models" | "voices", provider: string) =>
   });
 export const models = (provider: string) => list("models", provider);
 export const voices = (provider: string) => list("voices", provider);
+export const deciders = (provider: string) => list("deciders", provider);
+
+// ---------------------------------------------------------------- the brain (docs/brain.md)
+
+export const brain = queryOptions({ queryKey: ["brain", "settings"], queryFn: () => api<Brain>("/api/brain"), refetchInterval: 20_000, meta: { quiet: true } });
+export const memories = queryOptions({ queryKey: ["brain", "memories"], queryFn: async () => (await api<{ memories: Memory[] }>("/api/brain/memories")).memories });
+export const history = (id: number) =>
+  queryOptions({ queryKey: ["brain", "history", id], queryFn: async () => (await api<{ history: Older[] }>(`/api/brain/memories/${id}/history`)).history });
+export const skills = queryOptions({ queryKey: ["brain", "skills"], queryFn: async () => (await api<{ skills: Skill[] }>("/api/brain/skills")).skills });
+export const reminders = queryOptions({ queryKey: ["brain", "reminders"], queryFn: async () => (await api<{ reminders: Reminder[] }>("/api/brain/reminders")).reminders });
+// While one is going on, what it is doing shows as it goes.
+export const works = queryOptions({
+  queryKey: ["brain", "works"],
+  queryFn: async () => (await api<{ works: Work[] }>("/api/brain/works")).works,
+  refetchInterval: (q) => (q.state.data?.some((w) => w.state === "waiting" || w.state === "working") ? 3_000 : 20_000),
+  meta: { quiet: true },
+});
+export const score = queryOptions({ queryKey: ["brain", "score"], queryFn: () => api<Score>("/api/brain/score") });
+export const turns = infiniteQueryOptions({
+  queryKey: ["brain", "turns"],
+  queryFn: ({ pageParam }) => api<{ turns: Turn[]; more: boolean }>(`/api/brain/turns${pageParam ? `?before=${pageParam}` : ""}`),
+  initialPageParam: 0,
+  getNextPageParam: (last) => (last.more ? last.turns.at(-1)?.id : undefined),
+});
 
 const filter = (s: Shown) => (s === "all" ? "" : s === "failed" ? "failed=1" : `via=${s}`);
 export const calls = (shown: Shown) =>
