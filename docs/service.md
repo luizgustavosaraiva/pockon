@@ -156,8 +156,8 @@ bun run dev:web      # the dashboard on http://localhost:5173, sending /api to t
 Without settings, the server uses the database above and a development-only secret. `bun run build` builds the
 dashboard; then `bun run start` serves it from http://localhost:3000.
 
-**Tests:** `cd service/server && bun test`. They run against a real Postgres, in a database `pockon_test` made again
-from nothing on every run (`TEST_DATABASE_URL` picks the server). They cover the owner's first account, the refusal of
+**Tests:** `cd service/server && bun run test`. They run against a real Postgres, four files at a
+time, each in a database made again from nothing (`TEST_DATABASE_URL` picks the server). They cover the owner's first account, the refusal of
 a second one, the setup code, a short and a wrong password, signing out and in again, and the routes. CI also checks the types, that
 the migrations match the schema, that the design files are current, and builds the container.
 

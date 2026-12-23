@@ -46,7 +46,7 @@ Quem faz o trabalho é o core ([`gadget/src/cloud.c`](../gadget/src/cloud.c)). O
 
 ## Testes
 
-- `bun test` em `service/server`: oferta, o botão do painel, progresso e falhas, contra um GitHub falso
+- `bun run test` em `service/server`: oferta, o botão do painel, progresso e falhas, contra um GitHub falso
   ([`test/fake-github.ts`](../service/server/test/fake-github.ts)).
 - `bun sim/test.ts`: o core de verdade no [simulador](../sim/) atualiza a partir desse GitHub falso, recusa um arquivo
   cujo hash não confere e volta sozinho de uma versão que não liga. O simulador faz o papel do bootloader: uma imagem

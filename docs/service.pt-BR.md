@@ -156,8 +156,8 @@ bun run dev:web      # o painel em http://localhost:5173, mandando /api para o s
 Sem configuração, o servidor usa o banco acima e um segredo só de desenvolvimento. `bun run build` constrói o painel;
 depois `bun run start` o serve em http://localhost:3000.
 
-**Testes:** `cd service/server && bun test`. Rodam num Postgres de verdade, num banco `pockon_test` recriado do zero a
-cada vez (`TEST_DATABASE_URL` escolhe o servidor). Cobrem a primeira conta do dono, a recusa de uma segunda, o código de
+**Testes:** `cd service/server && bun run test`. Rodam num Postgres de verdade, quatro arquivos por
+vez, cada um num banco recriado do zero (`TEST_DATABASE_URL` escolhe o servidor). Cobrem a primeira conta do dono, a recusa de uma segunda, o código de
 instalação, senha curta e errada, sair e entrar de novo, e as rotas. O CI também confere os tipos, se as migrações batem com o esquema,
 se os arquivos do design estão em dia, e constrói o container.
 
