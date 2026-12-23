@@ -40,6 +40,7 @@ const GROUPS: { name: string; items: Item[] }[] = [
       { path: "/", name: "Dispositivos", icon: "gadget" },
       { path: "/plugins", name: "Plugins", icon: "plugin" },
       { path: "/agentes", name: "Agentes", icon: "bot" },
+      { path: "/cerebro", name: "Cérebro", icon: "brain" },
       { path: "/ia", name: "IA", icon: "ai" },
     ],
   },
@@ -54,11 +55,14 @@ const GROUPS: { name: string; items: Item[] }[] = [
 ];
 const ALL = [...GROUPS.flatMap((g) => g.items), { path: "/conta", name: "Minha conta" }];
 
+// A screen with tabs has an address for each.
+const within = (path: string, item: string) => path === item || (item !== "/" && path.startsWith(`${item}/`));
+
 const wasOpen = () => !document.cookie.includes("sidebar_state=false");
 
 export function Shell({ user, children }: { user: User; children: ReactNode }) {
   const path = useLocation().pathname;
-  const here = ALL.find((i) => i.path === path)?.name;
+  const here = ALL.find((i) => within(path, i.path))?.name;
   useEffect(() => {
     document.title = here ? `${here} · Pockon` : "Pockon";
   }, [here]);
@@ -107,8 +111,8 @@ function Menu({ user }: { user: User }) {
               <SidebarMenu>
                 {g.items.map((i) => (
                   <SidebarMenuItem key={i.path}>
-                    <SidebarMenuButton asChild isActive={path === i.path} tooltip={i.name} className="h-10 data-[active=true]:text-yellow">
-                      <Link to={i.path} aria-current={path === i.path ? "page" : undefined} onClick={() => setOpenMobile(false)}>
+                    <SidebarMenuButton asChild isActive={within(path, i.path)} tooltip={i.name} className="h-10 data-[active=true]:text-yellow">
+                      <Link to={i.path} aria-current={within(path, i.path) ? "page" : undefined} onClick={() => setOpenMobile(false)}>
                         <PixelIcon name={i.icon} dot={2} className="size-[18px]!" />
                         <span>{i.name}</span>
                       </Link>

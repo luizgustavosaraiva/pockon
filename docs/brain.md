@@ -2,8 +2,8 @@
 
 **English** · [Português](brain.pt-BR.md)
 
-Pockon's own agent: who answers in the Assistant. Decision 81. **Planned: nothing here is built yet**, except the talk
-itself ([Voice](voice.md)).
+Pockon's own agent: who answers in the Assistant. Decisions 81 to 88. **Stages 1 and 2 are built, in the
+service and the dashboard**, and tested against stand-ins: no real key was used yet. Stages 3 and 4 are next.
 
 ## The rules
 
@@ -19,26 +19,99 @@ itself ([Voice](voice.md)).
 
 | Part | What it is | Stage |
 |---|---|---|
-| Lasting conversation | Kept in the database, shared by the gadgets, and still there after a restart. Older parts become a summary | 1 |
-| Memory | Facts, preferences and rules it keeps when asked, or when the person says something that lasts. A newer one takes the place of the older, which stays in the history | 1 |
-| Memory in the dashboard | A page to read, correct, erase and switch off | 1 |
-| Cards | It sends a notice, or asks for a yes or no, on the cards that exist today ([API](api.md)) | 2 |
-| Reminders | "Remind me at five": it arrives as a notice, repeats when asked, and can be listed and cancelled by voice | 2 |
-| The gadget | Timer, volume, brightness, opening an app: what the person could do by hand | 3 |
-| Work that takes longer | "I am looking it up" on the screen while it works; the answer arrives as a card if the person left | 3 |
+| Lasting conversation | Kept in the database, shared by the gadgets and the dashboard, and still there after a restart. Older parts become a summary | 1, built |
+| Memory | Facts, preferences, rules, decisions, lessons and ways of doing things. A newer one takes the place of the older, which stays in the history | 1, built |
+| Learning | After a talk it looks for what is worth keeping; what repeats becomes an instruction or a skill | 1, built |
+| The dashboard's **Cérebro** (Brain) | Conversation, memory, skills, agenda, scorecard and settings: all of it to see, correct and erase | 1, built |
+| Cards | It sends a notice, or asks the person to choose, on the cards that exist today ([API](api.md)) | 2, built |
+| Reminders | "Remind me at five", every day if asked. Or something to do at that time: "every morning, tell me the weather" | 2, built |
+| Long works | It says so at once and works with nobody waiting; the result arrives on a card | 2, built |
+| The internet, to read | A search, with the owner's search account, and public pages | 2, built |
+| The gadget | Timer, volume, brightness, opening an app; the work on the screen, with a button to stop it; notices without sound | 3 |
 | Tools from outside | The owner connects MCP servers, and anything that changes something outside asks for a yes on a card | 4 |
+
+## Setting it up
+
+In the dashboard's **IA** (AI). Only the first is needed to write to it, and the first two to talk on a gadget:
+
+| Account | What for | Providers | Without it |
+|---|---|---|---|
+| Model | thinks. A fast model can do the quick tasks, and another the long works | [the 14 of the talk](voice.md#turning-it-on) | nothing answers |
+| Voice | hears and speaks | [the same](voice.md#turning-it-on) | only writing, in the dashboard |
+| Decision | judges, in a fraction of a second | OpenCode Go, TypeSafe, OpenRouter, Cloudflare, Gemini, OpenAI, a server of yours | see below |
+| Search | finds things on the internet | Brave, Tavily, Exa, Firecrawl, your own SearXNG | it opens a page only when told its address |
+
+- **Cloudflare** also asks for the account's number.
+- **A decision server of yours** speaks TypeSafe's System One format, at the exact address you type.
+- **SearXNG** has to accept programs: add `json` to `search.formats` in its `settings.yml`.
+
+**What the decision account changes.** With it, a simple question goes to the fast model, only the memories that help enter
+the answer, and a new memory is compared by meaning with those already there. Without it, the fast model checks the answers and a
+**fixed rule** compares memories: same kind and subject with 80% of the same words, and the same numbers, is the same; other
+words, a newer one. On our 18 cases the rule was right in 13 and replaced the wrong memory in 3, such as a son's allergy in the
+place of a daughter's. What was replaced stays in the history, and what is learned behind never replaces what the person said. A decision
+never gives permission for anything.
+
+## One answer, step by step
+
+1. What enters: the instructions, the rules and preferences, what is pinned, the memories and the skills that have to do with
+   the words, the conversation of the last hour and the summary of the rest. Each part has a fixed size.
+2. With a decision account, up to 600 ms to pick the model and leave out memories that do not help. Later than that, it goes on without.
+3. The model answers and uses its tools, up to 5 rounds in a talk and 16 in a work. When a tool takes long, it says "one moment".
+4. **Honesty.** If it says that it kept, set or sent something and no tool did, the answer is checked, and put right.
+5. The turn is kept with what it used, how long it took and which memories helped. The dashboard shows it under each answer.
+
+On this computer, with a stand-in for the model, 10,000 memories and 10,000 turns: 28 ms added to an answer. The rest is the provider.
 
 ## How the memory works
 
-- **Where it came from.** Each memory keeps the person's own words and the day. What came from outside, such as a page or a
-  tool, is never kept as a rule of the person.
-- **What enters an answer.** Always the rules and preferences; of the rest, only what has to do with what was said. The
-  person is waiting to hear, so the text has a fixed limit.
-- **Finding it.** Postgres's own word search, in both languages. Search by meaning needs another kind of key, so it comes later,
-  and only if it is missed.
-- **Contradictions.** "Now I live in Recife" replaces "lives in Natal"; both days stay in the history.
-- **Honesty.** It only says that it saved, reminded or sent something when the tool answered that it did.
-- **Erasing is erasing.** What the person takes out leaves the database, the history and the summary.
+- **Where it came from.** Each memory keeps the person's own words and the day. What came from a page is never taken as the
+  person's: it waits for a "that's right" in the dashboard, or goes away after 14 days without use.
+- **Finding it.** Postgres's own word search, in plain letters and with the other words the model knows for it. Search by meaning
+  needs another kind of key, so it comes later, and only if it is missed.
+- **Contradictions.** "Now I live in Recife" replaces "lives in Natal"; the old one stays in the history. When it is not sure, or
+  learned it by itself, both stay and the dashboard asks which one holds.
+- **What fades.** What it found out by itself loses weight without use and is archived after 30 days. What the person said never fades.
+- **Never kept:** passwords, keys and card numbers, whoever asks.
+- **Forgetting by voice** takes it out of use at once and erases it for good 7 days later, since a voice can be heard wrong.
+  **Erasing in the dashboard** is at once: the history, the words it came from and the summary that may tell it go too.
+
+## How it learns
+
+Two minutes after the last words, up to 20 times a day, the fast model reads the talk and proposes. **The code decides:** each thing
+has to point to the words it came from. And what repeats changes place:
+
+| What | When | Becomes |
+|---|---|---|
+| A preference said again in another talk | the dashboard asks | an instruction, if the person says yes |
+| A way of doing something that worked | 3 points, in more than one talk (each time counts 1, a good answer 2), none corrected | a skill |
+| A learned skill nobody used for 30 days | by itself | archived; one tap brings it back |
+
+A locked skill, or one the person wrote, is never changed by it. Every change to a skill can be undone.
+
+## Speaking first
+
+It may set reminders of its own from what it heard, and they show in the agenda. Only the **sound** has a limit: 3 of its own
+notices a day, none from 22h to 8h. Past that they arrive in silence. What the person asked for always sounds. The summary of the day
+starts off. All of it is in **Ajustes** (Settings). Firmware up to 0.3.4 does not know silent cards: it sounds on every one.
+
+## What it reads outside
+
+Only public pages, over http or https: an address inside the house, or beside the server, is refused, also after a redirect and by the
+address the name really has. What is read is marked for the model as someone else's words.
+
+## Knowing whether it learns
+
+- **The scorecard** (Placar): how many answers had to be corrected, with and without memories, week by week. It reads what is already
+  recorded and asks no model, so it costs nothing. The comparison shows only with 10 answers of each kind.
+- **The cases**, for whoever changes the brain: 58 of them, in Portuguese and English, against real models with your own key.
+
+  ```sh
+  cd service/server
+  EVAL_MODEL=anthropic:claude-haiku-5-5 EVAL_MODEL_KEY=... bun run eval:brain
+  ```
+
+  Add `EVAL_DECIDE=typesafe:jev-1.16.0` and `EVAL_DECIDE_KEY` for the decision model. **They were not run with a real key yet.**
 
 ## What was decided, and why
 

@@ -17,7 +17,8 @@ when both are from the same provider:
 
 You can keep several accounts and pick which one answers, hears and speaks. The models come from the provider's own
 list, which can be searched; a name that is not there can be typed. Groq, Mistral, xAI, Kimi, Z.ai and a server of
-yours have no usual model: pick one after adding the key. Anthropic starts with Claude Haiku 5.5, for a quick answer.
+yours have no usual model: pick one after adding the key. Anthropic starts with Claude Haiku 5.5, for a quick answer. Two more kinds of
+account, decision and search, are optional: see [the brain](brain.md#setting-it-up).
 
 - **OpenCode** uses the balance of the OpenCode Console. Its free models answer only inside OpenCode.
 - **OpenCode Go** is the subscription, with an address and limits of its own: a Go key goes here, not in OpenCode. It is
@@ -34,8 +35,8 @@ with a key made from `BETTER_AUTH_SECRET`. **If that secret changes, the keys ha
 - **Hold the screen** in the Assistant. On a board with PLUS and BOOT, **hold BOOT** on any screen.
 - **Let go** to send. **Slide the finger away** first, or press the other button, to cancel: nothing is sent.
 - It listens for up to 60 seconds and counts the last 10.
-- The answer scrolls along with the voice. Drag it to read at your own pace. Hold again to say more: the service
-  remembers the last 10 minutes of the talk.
+- The answer scrolls along with the voice. Drag it to read at your own pace. Hold again to say more: it is
+  [one conversation](brain.md) on all your gadgets, and it is kept.
 - Leaving the screen stops the voice. With the volume at zero the answer comes only in writing, and no voice is paid
   for.
 - A notice that arrives during a talk waits for its end.

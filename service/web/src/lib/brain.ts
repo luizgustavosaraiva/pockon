@@ -1,0 +1,139 @@
+// What the service says of the brain (docs/brain.md), and the words the screens use for it.
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { api } from "@/lib/api";
+
+export type Brain = {
+  instructions: string;
+  timeZone: string;
+  serverZone: string;
+  remembers: boolean;
+  learns: boolean;
+  proactive: boolean;
+  picksModel: boolean;
+  soundsPerDay: number;
+  quietFrom: number;
+  quietTo: number;
+  day: boolean;
+  dayHour: number;
+  summary: string;
+  waiting: { offers: number; disputed: number; working: number };
+};
+export type Kind = "rule" | "preference" | "fact" | "decision" | "lesson" | "how_to";
+export type Memory = {
+  id: number;
+  kind: Kind;
+  subject: string;
+  text: string;
+  quote: string | null;
+  by: "person" | "agent";
+  trusted: boolean;
+  confirmed: boolean;
+  pinned: boolean;
+  state: "active" | "archived" | "forgotten";
+  disputes: number | null;
+  offer: "open" | "refused" | null;
+  times: number;
+  uses: number;
+  usedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  older: number;
+};
+export type Older = { id: number; text: string; quote: string | null; createdAt: string };
+export type Skill = {
+  id: string;
+  name: string;
+  description: string;
+  body: string;
+  learned: boolean;
+  locked: boolean;
+  state: "active" | "archived";
+  uses: number;
+  usedAt: string | null;
+  canUndo: boolean;
+};
+export type Repeat = "never" | "daily" | "weekdays" | "weekly" | "monthly";
+export type Reminder = { id: number; text: string; act: boolean; own: boolean; repeat: Repeat; nextAt: string; gadget: string | null };
+export type ToolUse = { name: string; about: string; ok: boolean };
+export type Work = {
+  id: number;
+  title: string;
+  request: string;
+  own: boolean;
+  state: "waiting" | "working" | "done" | "failed" | "cancelled";
+  doing: string;
+  tools: ToolUse[];
+  result: string | null;
+  why: string | null;
+  createdAt: string;
+  endedAt: string | null;
+  gadget: string | null;
+};
+export type Turn = {
+  id: number;
+  talk: string;
+  from: "person" | "assistant";
+  text: string;
+  via: "talk" | "write" | "work" | "notice";
+  tools: ToolUse[];
+  outside: boolean;
+  model: string | null;
+  ms: number | null;
+  good: boolean | null;
+  corrected: boolean;
+  at: string;
+  gadget: string | null;
+  memories: { id: number; text: string }[];
+};
+type Tally = { answers: number; wrong: number; good: number };
+export type Score = {
+  weeks: (Tally & { from: string })[];
+  all: Tally;
+  withMemory: Tally;
+  without: Tally;
+  usualMs: number | null;
+  tools: { all: number; failed: number };
+  memories: { all: number; used: number; learned: number };
+  skills: { all: number; used: number };
+  works: { done: number; failed: number };
+};
+
+export const KIND: Record<Kind, string> = { rule: "Regra", preference: "Preferência", fact: "Fato", decision: "Decisão", lesson: "Lição", how_to: "Como fazer" };
+export const REPEAT: Record<Repeat, string> = { never: "Uma vez", daily: "Todo dia", weekdays: "De segunda a sexta", weekly: "Toda semana", monthly: "Todo mês" };
+const TOOL: Record<string, string> = {
+  remember: "Guardou",
+  forget: "Esqueceu",
+  search_memory: "Procurou na memória",
+  use_skill: "Usou a habilidade",
+  remind: "Marcou",
+  cancel_reminder: "Cancelou o lembrete",
+  start_work: "Começou",
+  cancel_work: "Parou o trabalho",
+  send_card: "Mandou o cartão",
+  ask_person: "Perguntou",
+  web_search: "Pesquisou",
+  read_page: "Leu a página",
+};
+export const toolWords = (t: ToolUse) => `${TOOL[t.name] ?? t.name}: ${t.about}`;
+export const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
+export const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+export const send = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+
+/** Changes something of the brain, and brings what the screens show up to date. False when the service refused. */
+export function useChange() {
+  const client = useQueryClient();
+  return async (path: string, init: RequestInit, done?: string): Promise<boolean> => {
+    try {
+      await api(`/api/brain${path}`, init);
+      await client.invalidateQueries({ queryKey: ["brain"] });
+      if (done) toast.success(done);
+      return true;
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+  };
+}

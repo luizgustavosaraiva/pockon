@@ -18,7 +18,7 @@ são do mesmo provedor:
 Dá para guardar várias contas e escolher qual responde, qual ouve e qual fala. Os modelos vêm da lista do próprio
 provedor, com busca; um nome que não está nela pode ser escrito. Groq, Mistral, xAI, Kimi, Z.ai e um servidor seu não têm
 um modelo de costume: escolha um depois de colocar a chave. A Anthropic começa com o Claude Haiku 5.5, para responder
-rápido.
+rápido. Mais dois tipos de conta, decisão e busca, são opcionais: veja [o cérebro](brain.pt-BR.md#configurar).
 
 - **OpenCode** usa o saldo do OpenCode Console. Os modelos gratuitos só respondem dentro do OpenCode.
 - **OpenCode Go** é a assinatura, com endereço e limites próprios: uma chave do Go vai aqui, e não em OpenCode. Ela é
@@ -37,8 +37,8 @@ feita do `BETTER_AUTH_SECRET`. **Se esse segredo mudar, as chaves precisam ser d
 - **Solte** para enviar. Para cancelar, **deslize o dedo para longe** antes de soltar, ou aperte o outro botão: nada é
   enviado.
 - Ele ouve por até 60 segundos e conta os 10 últimos.
-- A resposta rola junto com a voz. Arraste para ler no seu ritmo. Segure de novo para falar mais: o serviço lembra os
-  últimos 10 minutos da conversa.
+- A resposta rola junto com a voz. Arraste para ler no seu ritmo. Segure de novo para falar mais: é
+  [uma conversa só](brain.pt-BR.md) em todos os seus gadgets, e ela fica guardada.
 - Sair da tela para a voz. Com o volume em zero a resposta vem só escrita, e nenhuma voz é cobrada.
 - Um aviso que chega durante a conversa espera ela acabar.
 
