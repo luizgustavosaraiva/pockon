@@ -160,6 +160,9 @@ from nothing on every run (`TEST_DATABASE_URL` picks the server). They cover the
 a second one, the setup code, a short and a wrong password, signing out and in again, and the routes. CI also checks the types, that
 the migrations match the schema, that the design files are current, and builds the container.
 
+**The dashboard's tests:** `cd service/web && bun test`. They open the real screens in a page made of code and go
+through the whole menu.
+
 **Changing the database:** edit `server/src/db/schema.ts`, run `bun run db:generate` in `service/server` and commit
 the new file in `server/drizzle/`. The server applies pending migrations when it starts.
 

@@ -223,6 +223,10 @@ jobs:
       - name: Build the dashboard
         run: bun run build
 
+      - name: Dashboard tests
+        working-directory: service/web
+        run: bun test
+
       # The simulator: the real firmware core on the computer, against this service, on every board.
       - name: Simulator libraries
         run: sudo apt-get update -q && sudo apt-get install -yq libcurl4-openssl-dev libcjson-dev libqrencode-dev libopus-dev libssl-dev

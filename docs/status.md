@@ -7,11 +7,12 @@ Read this first when coming back to the project, and update it in the same commi
 ## Now
 
 - **Released:** firmware 0.3.2, for the square and the round board.
-- **Merged on 2026-12-22:** #1, with #2: the voice, and plugins loaded by the firmware. #3 was closed: it put agentes.chat inside
-  the service.
-- **Current work:** the plugin base, in one new pull request, following the [plugin model](plugin-model.md).
-- **The dashboard with a menu** (devices, plugins, agents, voice, MCP, API, records, account): built, in a pull request of its own
-  over the plugin base. To be approved by the owner.
+- **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
+  with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
+- **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
+- **Current work:** firmware 0.3.3, the first release with voice and plugins.
+- **Fixed:** the dashboard went all grey on a click in the menu. A test now goes through the whole menu, and a screen that
+  fails says so in its own place.
 
 ## The plugin base
 
@@ -23,9 +24,9 @@ Read this first when coming back to the project, and update it in the same commi
 | In the memory only while it is open | done |
 | Use as Home, a row in Settings, notices | done; tried only on the computer, no real plugin uses them yet |
 | Settings › Memory | done |
-| Motion sensor, and the Level plugin as the proof | done; the owner tilted both and the sensor's axes were wrong, on each in its own way. Fixed, to be tried again |
+| Motion sensor, and the Level plugin as the proof | done; the owner tilted both and the sensor's axes were wrong, on each in its own way. Fixed, and checked by the owner on both |
 | Installing by Wi-Fi, from the dashboard, with a library | done; tried on the square board against a service at home: half a second for a small one, 17 s for 3 MB. Not tried on the round board, nor over https from production |
-| The store: built and signed by GitHub on merge, read by every dashboard, with **Update** | built and tested against a stand-in for GitHub; the key is in the repository's secrets; the workflow never ran |
+| The store: built and signed by GitHub on merge, read by every dashboard, with **Update** | built and tested against a stand-in for GitHub; the key is in the repository's secrets; the workflow ran and published the first two |
 | A plugin by its author's GitHub link, with its updates | built and tested against a stand-in for GitHub |
 | A plugin nobody reviewed: a plain notice, no red | built, drawn in the design system; not on the boards yet |
 | Messages between a platform and its plugin | the event and the permissions exist; the service's half is next |
@@ -47,10 +48,9 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 ## Waiting for the owner
 
 - The plugin screens (21 to 21i), Memory (23) and the dashboard's Plugins: built already, to be approved or changed.
-- Tilting both boards again, with the axes fixed (by cable, or 0.3.3): the bubble must go to the higher side.
 - Keeping a copy of the signing key somewhere safe.
 - Releasing firmware 0.3.3.
 
 ## Never tested yet
 
-Real voice keys (Gemini, OpenAI, ElevenLabs), a real agentes.chat account, and a talk with an agent on the round board.
+A real agentes.chat account, and a talk with an agent on the round board.

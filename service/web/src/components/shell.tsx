@@ -1,6 +1,7 @@
 // The dashboard's frame: the menu at the side, which folds to its icons (Ctrl+B) and on a phone opens over the page.
 import { ChevronsUpDown, CircleUser, LogOut } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
+import { Guard } from "@/components/guard";
 import { Logo, PixelIcon, PixelText } from "@/components/pixel";
 import {
   DropdownMenu,
@@ -57,7 +58,8 @@ const ALL = [...GROUPS.flatMap((g) => g.items), { path: "/conta", name: "Minha c
 const wasOpen = () => !document.cookie.includes("sidebar_state=false");
 
 export function Shell({ user, onSignOut, children }: { user: User; onSignOut: () => void; children: ReactNode }) {
-  const here = ALL.find((i) => i.path === usePath())?.name;
+  const path = usePath();
+  const here = ALL.find((i) => i.path === path)?.name;
   useEffect(() => {
     document.title = here ? `${here} · Pockon` : "Pockon";
   }, [here]);
@@ -71,7 +73,7 @@ export function Shell({ user, onSignOut, children }: { user: User; onSignOut: ()
             <Logo dot={2} />
             <span className="font-semibold">{here}</span>
           </header>
-          {children}
+          <Guard key={path}>{children}</Guard>
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>
