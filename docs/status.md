@@ -52,7 +52,7 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 
 - The plugin screens (21 to 21i), Memory (23) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
-- Releasing firmware 0.3.3.
+- Firmware 0.3.3 is approved, on condition that every test passes: this final build has still to run on the real boards.
 
 ## Never tested yet
 

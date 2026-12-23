@@ -188,7 +188,7 @@ Nunca uma tela de 240 ampliada.
 O que muda no círculo:
 
 - **Voltar** fica no alto, no meio, com o título embaixo.
-- **Níveis e progresso** viram um anel de blocos na borda, aberto embaixo. **Menos e mais** ficam ao lado do valor.
+- **Níveis e progresso** viram um anel de blocos na borda, aberto embaixo. O texto fica dentro do anel, e a barra de rolagem espera ele sair. **Menos e mais** ficam ao lado do valor.
 - **As listas** acompanham a curva, e a barra de rolagem é um arco curto à direita.
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.

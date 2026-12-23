@@ -433,7 +433,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "3b2e8056a4ccd1d0b5b0d67e1888fab84c97c8673777aa620fe8dba78be51ae9"
+  "sha256": "dd7ec563948b41cc860e5a35d766709343f569dd3e63e435d7c559f07b0a2051"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -449,6 +449,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "9b52dfb9eb715fdec0fae2516098c9c3b360f68459064c74bfbbf8597b2551c0"
+  "sha256": "da6f6d81dffc5a8a1bbaebe7948c21e15afe7cae1b69af41b4a43539c19726d2"
  }
 }

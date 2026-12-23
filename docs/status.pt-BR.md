@@ -52,7 +52,7 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 - As telas de plugins (21 a 21i), a Memória (23) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
-- Publicar o firmware 0.3.3.
+- O firmware 0.3.3 está aprovado, com a condição de todos os testes passarem: falta esta versão final rodar nas placas reais.
 
 ## Ainda nunca testado
 
