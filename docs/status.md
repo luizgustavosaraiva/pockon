@@ -72,6 +72,7 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 
 ## Waiting for the owner
 
+- The agentes.chat plugin's twelve screens, [drawn for both boards](design-system.md#the-agenteschat-plugin-waiting-for-the-owners-approval): to be approved or changed before they are built.
 - The plugin screens (21 to 21i), Memory (23), Working (24 to 24d) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision

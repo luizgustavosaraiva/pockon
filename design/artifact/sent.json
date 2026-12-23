@@ -207,6 +207,14 @@
   "from": "design/preview/board-round.png",
   "sha256": "1b58f2dbabda98c2fad10ccad7fb1af19dba5c1588646b1cbbb7a0c86dea5d24"
  },
+ "Folhas/chat-square.png": {
+  "from": "design/preview/chat-square.png",
+  "sha256": "9a5e187e83a6d9212584933220d8fbd9fa9ef6621d70bf7ecc1ee5f0d65849fa"
+ },
+ "Folhas/chat-round.png": {
+  "from": "design/preview/chat-round.png",
+  "sha256": "7416b065767771c19fd00f7a931f8bc9a96389db39882860e1954a97f909d3bc"
+ },
  "Folhas/gestures.png": {
   "from": "design/preview/gestures.png",
   "sha256": "381295eeadca682aeca33432eba9d83913a506222b86f9ed366ec2c030bc3bed"
@@ -433,7 +441,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "b6e5c9a9ecdebfb0d8848bc2ab3ad9eb9efcf7ca0627adc63b716cdf75cb1630"
+  "sha256": "f93134b7141d6ee5f42e54751f6a8933d0858117619495f1c0b0bf0f35bc8e49"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -441,7 +449,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "32c122a2adcb72116717a03426a21571300e0bc6ccd0dd6ed5918a5b5248f07a"
+  "sha256": "928e0e668756057e8635b2ef72a2a99f339da5dffe51a02ad7331955b42f89c6"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -449,6 +457,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "de7ba7e6acd01f90fb7c542998d92be40056500316ca03ca42795995327cd894"
+  "sha256": "f2b4867ae050e7a0d2112850525cc7ddab6bcbcd3c66cf97e10a063e586e9ef7"
  }
 }
