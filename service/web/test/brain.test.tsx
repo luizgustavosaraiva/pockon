@@ -58,6 +58,17 @@ test("each tab has its address, and the menu stays on the brain", async () => {
   expect(await screen.findByText("Nada marcado")).toBeTruthy();
 });
 
+test("every tab opens after another, and so does another screen", async () => {
+  await open("/cerebro");
+  for (const name of ["Memória", "Habilidades", "Serviços", "Agenda", "Placar", "Ajustes", "Conversa"]) {
+    await act(async () => void fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 }));
+    await waitFor(() => expect(screen.getByRole("tab", { name }).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.queryByText("Esta tela falhou")).toBeNull();
+  }
+  await click(screen.getByRole("link", { name: "IA" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "IA" })).toBeTruthy();
+});
+
 test("without a model it says where to add one", async () => {
   await open("/cerebro");
   expect(screen.getByRole("link", { name: "Adicionar uma conta de modelo" }).getAttribute("href")).toBe("/ia");

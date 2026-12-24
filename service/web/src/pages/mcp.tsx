@@ -35,7 +35,7 @@ export function McpPage() {
   return (
     <Page title="MCP" text="O jeito de um agente falar com os seus gadgets. Você permite pelo navegador e escolhe quais gadgets ele alcança.">
       <Tabs defaultValue={uses[0]!.name}>
-        <TabsList className="max-w-full justify-start overflow-x-auto">
+        <TabsList>
           {uses.map((u) => (
             <TabsTrigger key={u.name} value={u.name} className="flex-none">
               {u.name}

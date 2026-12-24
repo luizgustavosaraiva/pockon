@@ -95,6 +95,7 @@ export const server = Bun.serve({
       return claude(body.model);
     }
     if (path === "/openrouter/key") return Response.json({ data: { label: "x" } });
+    if (path === "/groq/models") return Response.json({ data: [...LIST, ...["whisper-large-v3-turbo", "whisper-large-v3", "canopylabs/orpheus-v1-english"].map((id) => ({ id }))] });
     if (/^\/\w+\/models$/.test(path)) return Response.json({ data: LIST });
     if (path === "/gemini/models/gemini-3.5-flash-lite:generateContent") return Response.json(gem([{ text: fake.heard || "[silence]" }]));
     if (path === "/gemini/models/gemini-3.5-flash-lite:streamGenerateContent") return sse(pieces(fake.answer).map((text) => gem([{ text }])));
@@ -102,7 +103,7 @@ export const server = Bun.serve({
       const half = 10_001; // cut in the middle of a sample, as a network may
       return sse([pcm.slice(0, half), pcm.slice(half)].map((p) => gem([{ inlineData: { mimeType: `audio/L16;codec=pcm;rate=${RATE}`, data: Buffer.from(p).toString("base64") } }])));
     }
-    if (path === "/openai/audio/transcriptions" || path === "/eleven/v1/speech-to-text") return Response.json({ text: fake.heard });
+    if (path === "/openai/audio/transcriptions" || path === "/groq/audio/transcriptions" || path === "/eleven/v1/speech-to-text") return Response.json({ text: fake.heard });
     if (path.endsWith("/chat/completions") && !body.model) return Response.json({ error: { message: "`model` must be a non-empty string", code: null } }, { status: 400 });
     if (path === "/commandcode/v1/chat/completions" && !req.headers.get("commandcode-session-id")) return Response.json({ error: { code: "session_id_required" } }, { status: 400 });
     if (/\/(chat\/completions|responses)$/.test(path) && fake.think === "effort") return Response.json({ error: { message: "Unsupported value: 'reasoning_effort' does not support 'max' with this model.", param: "reasoning_effort" } }, { status: 400 });

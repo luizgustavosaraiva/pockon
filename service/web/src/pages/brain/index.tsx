@@ -31,7 +31,9 @@ export function BrainPage() {
   const now = TABS.find((t) => t.id === tab)?.id ?? TABS[0]!.id;
   // On a phone the tabs are wider than the screen: the open one comes into sight.
   const open = useRef<HTMLButtonElement>(null);
-  useEffect(() => open.current?.scrollIntoView({ block: "nearest", inline: "center" }), [now]);
+  useEffect(() => {
+    void open.current?.scrollIntoView({ block: "nearest", inline: "center" }); // a promise in new browsers: never the effect's answer
+  }, [now]);
   const waiting: Record<string, number> = { memoria: (b?.waiting.offers ?? 0) + (b?.waiting.disputed ?? 0), agenda: b?.waiting.working ?? 0, conversa: b?.waiting.asking ?? 0, servicos: b?.waiting.lost ?? 0 };
   return (
     <Page title="CÉREBRO" text="Um só Pockon em todos os seus gadgets: a mesma conversa e a mesma memória. Aqui você vê, corrige e apaga tudo o que ele sabe.">
@@ -44,7 +46,7 @@ export function BrainPage() {
         </p>
       )}
       <Tabs value={now} onValueChange={(t) => void navigate(t === TABS[0]!.id ? "/cerebro" : `/cerebro/${t}`, { replace: true, preventScrollReset: true })}>
-        <TabsList className="max-w-full justify-start overflow-x-auto">
+        <TabsList>
           {TABS.map((t) => (
             <TabsTrigger key={t.id} ref={t.id === now ? open : undefined} value={t.id} className="flex-none">
               {t.name}

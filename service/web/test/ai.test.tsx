@@ -39,6 +39,7 @@ beforeEach(() => {
     if (path === "/api/ai/models/groq") return { models: [{ id: "fast-1", name: "Fast 1", efforts: [] }, { id: "big-2", name: "Big 2", efforts: ["low", "high", "max"] }] };
     if (path === "/api/ai/models/anthropic") return { models: [{ id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }] };
     if (path === "/api/ai/deciders/cloudflare") return { models: [{ id: "clef", name: "Clef" }] };
+    if (path === "/api/ai/hearers/elevenlabs") return { hearers: [{ id: "scribe_v3", name: "scribe_v3" }, { id: "scribe_v2", name: "scribe_v2" }] };
     if (path.startsWith("/api/ai/voices/")) return { voices: [{ id: "ana", name: "Ana" }] };
     if (!(path in ANSWERS)) throw new Error(`the test has no answer for ${path}`);
     return ANSWERS[path];

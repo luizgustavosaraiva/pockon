@@ -78,7 +78,7 @@ export function TalkTab() {
       {going && (
         <div className="grid gap-2" aria-live="polite">
           <Said>{going.said}</Said>
-          <div className="notch-sm bg-card px-4 py-3 text-sm whitespace-pre-line">{going.answer || <span className="animate-pulse text-silver">Pensando…</span>}</div>
+          <div className="notch-sm bg-card px-4 py-3 text-sm whitespace-pre-line text-yellow">{going.answer || <span className="animate-pulse text-silver">Pensando…</span>}</div>
         </div>
       )}
       {!turns.length && !going ? (
@@ -136,6 +136,7 @@ const erasing = (t: Turn, change: ReturnType<typeof useChange>): Asked => ({
   run: () => void change(`/turns/${t.id}`, send("DELETE"), "Fala apagada."),
 });
 
+// Who is who by colour: the person in the grey plate, Pockon in yellow.
 const Said = ({ children }: { children: string }) => <div className="notch-sm ml-auto max-w-[85%] bg-raised px-4 py-3 text-sm whitespace-pre-line">{children}</div>;
 
 function Person({ t, onErase }: { t: Turn; onErase: () => void }) {
@@ -157,7 +158,7 @@ function Answer({ t, onRate }: { t: Turn; onRate: (good: boolean | null) => void
   const more = t.tools.length + t.memories.length;
   return (
     <div className="notch-sm mr-auto grid max-w-[92%] gap-2 bg-card px-4 py-3 text-sm">
-      <p className="whitespace-pre-line">{t.text}</p>
+      <p className="whitespace-pre-line text-yellow">{t.text}</p>
       {more > 0 && (
         <details className="text-xs text-silver">
           <summary className="cursor-pointer py-1">Como chegou nisso ({more})</summary>

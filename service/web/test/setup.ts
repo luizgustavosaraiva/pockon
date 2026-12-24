@@ -4,6 +4,9 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 GlobalRegistrator.register({ url: "http://localhost:3000/", width: 1280, height: 800 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// As in Chromium since 2026: scrolling answers with a promise, which an effect must not hand to React as its clean-up.
+Element.prototype.scrollIntoView = (() => Promise.resolve()) as unknown as typeof Element.prototype.scrollIntoView;
+
 // The login keeps the fetch it finds when it loads: this one is there first and asks the test each time.
 export const server: { answer: (path: string) => unknown; wait: number } = { answer: () => ({}), wait: 0 };
 globalThis.fetch = (async (to: string | URL | Request) => {

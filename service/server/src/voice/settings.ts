@@ -14,7 +14,7 @@ import { type Access, type Part, PARTS, VoiceError } from "./ask";
 import { wav } from "./audio";
 import { MODEL_PROVIDERS, type ModelProvider, MODELS, models, prove, think } from "./models";
 import { type Effort, EFFORTS } from "./efforts";
-import { DEFAULTS, hear, NAMES, type Provider, PROVIDERS, speak, voices, WHERE } from "./providers";
+import { DEFAULTS, hear, hearers, NAMES, type Provider, PROVIDERS, speak, SPEAKERS, voices, WHERE } from "./providers";
 import { whyWords } from "./words";
 
 const { seal, open } = sealer("pockon voice keys v1");
@@ -179,7 +179,7 @@ const Choose = z
   .object({
     hear: chosen(PROVIDERS),
     think: thinks,
-    speak: chosen(PROVIDERS),
+    speak: chosen(SPEAKERS),
     small: thinks,
     work: thinks,
     decide: chosen(DECIDE_PROVIDERS),
@@ -198,7 +198,7 @@ aiApi.patch("/", async (c) => {
 });
 
 // What there is to pick from, as the provider tells it: the models of a model account, the voices of a voice account.
-for (const [path, kind, read] of [["models", "model", models], ["voices", "voice", voices], ["deciders", "decide", deciders]] as const)
+for (const [path, kind, read] of [["models", "model", models], ["voices", "voice", voices], ["hearers", "voice", hearers], ["deciders", "decide", deciders]] as const)
   aiApi.get(`/${path}/:provider`, async (c) => {
     const [k] = await db.select().from(voiceKey)
       .where(and(eq(voiceKey.userId, c.get("user")!.id), eq(voiceKey.kind, kind), eq(voiceKey.provider, c.req.param("provider"))));
