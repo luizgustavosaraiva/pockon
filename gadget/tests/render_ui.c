@@ -796,6 +796,19 @@ int main(int argc, char **argv) {
     snprintf(said.heard, sizeof said.heard, "%s", saved_lang == PK_LANG_EN ? "What time is the meeting tomorrow?" : "Que horas é a reunião de amanhã?");
     said.state = PK_TALK_THINKING, said.rev++;
     SHOW("talk-thinking");
+    {  // a question of a whole minute is cut with "…": what is under it stays as it was
+      const pk_talk_t kept = said;
+      static uint16_t was[466 * 466];
+      draw(&fb, g), memcpy(was, fb.px, (size_t)panel->w * panel->h * sizeof *was);
+      while (strlen(said.heard) + 40 < sizeof said.heard) strcat(said.heard, " e depois me lembra de ligar pra ela");
+      said.rev++;
+      pk_ui_tick(g), draw(&fb, g), save(&fb, dir, "talk-thinking-long");
+      for (int i = pk_px(panel, panel->round ? 176 : 124) * panel->w; i < panel->w * panel->h; i++)
+        if (fb.px[i] != was[i]) { EXPECT(false, "a long question runs over what is under it, at line %d", i / panel->w); break; }
+      uint32_t rev = said.rev + 1;
+      said = kept, said.rev = rev;
+      pk_ui_tick(g), draw(&fb, g);
+    }
     // A notice waits for the end of the talk, and the screen stays lit.
     push_message((pk_msg_t){.id = "talk-n", .title = "Testes", .text = "Passaram"});
     snprintf(said.reply, sizeof said.reply, "%s", "A reunião com a equipe é amanhã às dez da manhã. Quer que eu avise quinze minutos antes, "
