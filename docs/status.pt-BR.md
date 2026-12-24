@@ -6,11 +6,19 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.8, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.9, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
 - **Na 0.3.7:** API de plugins 0.6 (#24): um plugin desenha as próprias imagens, recebe o que a pessoa fala, fala, e abre a
   tela dele quando algo acontece. O plugin do agentes.chat precisa dela. Na placa quadrada, com o plugin aberto e agentes
   inventados, cada imagem leva de 5 a 16 ms para ser feita. Ainda não numa placa redonda de verdade.
+- **Na 0.3.9:** passar entre as páginas de um plugin move só o que está nelas, e na placa redonda com o dobro de imagens por segundo; um agente
+  parado custa cerca de metade do trabalho ([Benchmarks](benchmarks.pt-BR.md#um-plugin-que-se-mexe-na-placa-redonda), decisões 110 e 111). Vem com
+  o plugin do agentes.chat 0.3.1, que precisa da 0.3.9 (API 0.8). Medido na placa redonda do dono; na quadrada não. A bateria não foi medida.
+- **Corrigido, no plugin do agentes.chat 0.3.1:** aberto antes de o Wi-Fi conectar, ele ficava só com o último agente. Agora ele pede a lista de novo. E "Lodi respondeu"
+  não cobre mais o cartão e a fala do próprio Lodi.
+- **O painel diz onde um plugin já está** e só oferece o que falta fazer (decisão 112). Testado num navegador simulado.
+- **O segundo teste do dono, 24/12/2026:** a 0.3.8 com o plugin 0.3.0, nas duas placas: tudo funcionou, até a saída do "Pensando", que também
+  parou o agente no agentes.chat. O que estava errado: a troca lenta de agentes e a loja oferecendo o que já estava instalado.
 - **Na 0.3.8:** API de plugins 0.7 (decisões 106 a 109): o ícone de um plugin é uma imagem, e ele traz os próprios sons. O plugin
   do agentes.chat 0.3.0 usa os dois, tem saída do "Pensando", acompanha sozinho o visual novo de um agente e não tem joinhas.
   Testado no computador, nos dois tamanhos de tela, também com um agentes.chat de verdade (só os modelos eram substitutos); ainda não numa placa.
@@ -105,8 +113,8 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
   uma de decisão deixa a memória mais segura.
 - Conectar um serviço dele em **Cérebro › Serviços**: o primeiro login de verdade.
-- Atualizar os dois gadgets para a 0.3.8, depois o plugin do agentes.chat para a 0.3.0 nos dois, e usar o redondo na bateria, para ler o registro dele.
+- Atualizar os dois gadgets para a 0.3.9 e depois o plugin do agentes.chat para a 0.3.1, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado
 
-Um cartão, um som de plugin e o ícone em imagem numa placa de verdade; o agentes.chat de produção do dono.
+A troca de agentes da 0.3.9 na placa quadrada; quanto a 0.3.9 poupa de bateria; o agentes.chat de produção do dono.

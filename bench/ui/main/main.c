@@ -116,6 +116,11 @@ typedef void (*paint_t)(uint16_t *px, int y0, int rows, void *arg);
 
 static int64_t paint_us;  // of the last picture, for the log
 
+#if POCKON_DEBUG
+// What the main loop did since the last "perf": how long it worked, and the pictures it made.
+static struct { int64_t since, busy, tick, frame, paint, worst; int frames, rows; } perf;
+#endif
+
 static int show(paint_t paint, void *arg, bool all) {
   if (send_all) all = true, send_all = false;
   int count = 0;
@@ -445,8 +450,10 @@ static void run_command(char *line) {
     c.op = 's';
   } else if (!strcmp(word, "battery")) {
     c.op = 'b';
+  } else if (!strcmp(word, "perf")) {
+    c.op = 'f';
   } else {
-    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state, battery\n", line);
+    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state, battery, perf\n", line);
     return;
   }
   if (xQueueSend(cmds, &c, 0) != pdTRUE) printf("ERR busy: wait for the last answer\n");
@@ -533,6 +540,16 @@ static bool debug_step(uint32_t now) {
       pk_drain_print();
       answer = "OK battery";
       break;
+    case 'f': {
+      int64_t t = esp_timer_get_time(), all = t - perf.since;
+      int n = perf.frames ? perf.frames : 1;
+      printf("UI perf: %.1f s, %.1f frames/s, %.1f ms each (%.1f drawing, worst %.1f), %d rows each, %.0f%% of the time at work, %.0f%% before drawing\n",
+             all / 1e6, perf.frames * 1e6 / all, perf.frame / 1e3 / n, perf.paint / 1e3 / n, perf.worst / 1e3, perf.rows / n,
+             perf.busy * 100.0 / all, perf.tick * 100.0 / all);
+      perf = (typeof(perf)){.since = t};
+      answer = "OK perf";
+      break;
+    }
     case 'h':
       dump_screen(now);
       break;
@@ -771,6 +788,7 @@ void app_main(void) {
   for (bool first = true;; first = false) {
     uint32_t now = now_ms();
 #if POCKON_DEBUG
+    int64_t began = esp_timer_get_time();
     bool real_touch = debug_step(now);  // a command's finger, while it is down, stands for the real one
 #else
     bool real_touch = true;
@@ -804,7 +822,11 @@ void app_main(void) {
     tick = tick || finger.on || answer;  // a command is seen at once, dark or not
 #endif
     if (tick) last_tick = now;
-    if (tick && (pk_ui_tick(now) || first) && !screen_dark) {
+    bool draw = tick && (pk_ui_tick(now) || first) && !screen_dark;
+#if POCKON_DEBUG
+    perf.tick += esp_timer_get_time() - began;
+#endif
+    if (draw) {
       fast(true);
       int64_t t0 = esp_timer_get_time();
       ui.now = now;
@@ -813,8 +835,14 @@ void app_main(void) {
       if (light_after_push >= 0) backlight(light_after_push), light_after_push = -1;
       if (rows > LCD_H / 2)  // big changes only: a new screen
         printf("UI frame: %lld us, %lld of them drawing; %d rows sent\n", esp_timer_get_time() - t0, paint_us, rows);
+#if POCKON_DEBUG
+      int64_t took_us = esp_timer_get_time() - t0;
+      perf.frames++, perf.rows += rows, perf.frame += took_us, perf.paint += paint_us;
+      if (took_us > perf.worst) perf.worst = took_us;
+#endif
     }
 #if POCKON_DEBUG
+    perf.busy += esp_timer_get_time() - began;
     debug_answer();
 #endif
     // A pass every 15 ms while lit; one that took longer (a whole new picture) goes on at once, for a smooth scroll.

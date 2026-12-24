@@ -116,6 +116,9 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 107 | A plugin sounds like its platform | Asked by the owner. The sounds are files of the package; the core plays them on the plugin's own screens and notices, with no new permission, since they never leave it. Changing the sounds of the whole gadget stays planned as `sounds:replace`. | 2026-12-24 |
 | 108 | An agent that thinks can always be left, or stopped | Asked by the owner, who got stuck on "Thinking". A touch asks "Stop?"; stopping ends the turn on the platform too. When the person goes on in the app, the gadget lets go by itself. | 2026-12-24 |
 | 109 | No thumbs after an answer | Asked by the owner: a question after each answer adds nothing. It is gone from the plugin and from the module. | 2026-12-24 |
+| 110 | Between the pages of a plugin only what is on them moves | Asked by the owner: the time, the Wi-Fi and the battery slid along with the agent, and on the round board it was slow. Pages of one plugin's screen now go side by side, whole, with no shrinking and no fading; the status bar stays, and so does what the plugin draws as `fixed` (API 0.8). | 2026-12-24 |
+| 111 | A picture that would look the same is not made | The battery comes first, asked by the owner. The agentes.chat plugin paints an agent only when it moved by a pixel or changed its face, and half as often after five seconds with nobody touching. What a plugin computes runs at full speed, and the processor rests for the rest of the time. Measured in [Benchmarks](benchmarks.md#a-plugin-that-moves-on-the-round-board). | 2026-12-24 |
+| 112 | The dashboard says where a plugin already is | Asked by the owner: a plugin both gadgets had was still offered for installing. A gadget that has the version says so, and **Update** shows only for a newer one. | 2026-12-24 |
 
 ## Later
 

@@ -6,11 +6,19 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.8, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.9, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
 - **In 0.3.7:** plugin API 0.6 (#24): a plugin draws its own pictures, takes what the person says, speaks, and opens its
   screen for an event. The agentes.chat plugin needs it. On the square board, with the plugin open and made-up agents, a
   picture takes 5 to 16 ms to make. Not on a real round board yet.
+- **In 0.3.9:** swiping between the pages of a plugin moves only what is on them, and on the round board twice as many pictures a second;
+  an agent at rest costs about half the work ([Benchmarks](benchmarks.md#a-plugin-that-moves-on-the-round-board), decisions 110 and 111). It
+  comes with the agentes.chat plugin 0.3.1, which needs 0.3.9 (API 0.8). Measured on the owner's round board; not on the square one. The battery was not measured.
+- **Fixed, in the agentes.chat plugin 0.3.1:** opened before the Wi-Fi had joined, it stayed with only the last agent. It now asks for the list again. And "Lodi answered" no longer
+  covers Lodi's own card and words.
+- **The dashboard says where a plugin already is** and offers only what is left to do (decision 112). Tested in a simulated browser.
+- **The owner's second test, 2026-12-24:** 0.3.8 with the plugin 0.3.0, on both boards: everything worked, the way out of "Thinking"
+  included, which also stopped the agent in agentes.chat. What was wrong: the slow swipe and the store offering what was installed.
 - **In 0.3.8:** plugin API 0.7 (decisions 106 to 109): a plugin's icon is a picture, and it brings its own sounds. The agentes.chat
   plugin 0.3.0 uses both, has a way out of "Thinking", follows an agent's new look by itself and has no thumbs. Tested on the
   computer, on both screen sizes, also with a real agentes.chat (only the models were stand-ins); not on a real board yet.
@@ -104,8 +112,8 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision
   account makes the memory safer.
 - Connecting a service of theirs in **Cérebro › Serviços**: the first real login.
-- Updating the two gadgets to 0.3.8, then the agentes.chat plugin to 0.3.0 on both, and using the round one on the battery, to read its battery log.
+- Updating the two gadgets to 0.3.9 and then the agentes.chat plugin to 0.3.1, and using the round one on the battery, to read its battery log.
 
 ## Never tested yet
 
-A card, a sound of a plugin and the picture icon on a real board; the owner's production agentes.chat.
+The swipe between agents of 0.3.9 on the square board; what 0.3.9 saves in battery; the owner's production agentes.chat.

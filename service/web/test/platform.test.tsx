@@ -126,3 +126,46 @@ test("a plugin that no gadget has asks for nothing", async () => {
   await open();
   expect(accounts()).toBeNull();
 });
+
+const two = (first: unknown[], second: unknown[]) => [{ ...gadget(first), id: "a", name: "Mesa" }, { ...gadget(second), id: "b", name: "Bolsa" }];
+const store = () => within(screen.getByRole("heading", { name: "Loja" }).nextElementSibling as HTMLElement);
+
+test("a plugin that every gadget has says where it is, and is not offered again", async () => {
+  state.gadgets = two([on], [on]);
+  await open();
+  expect(store().getByText("Instalado em Mesa e Bolsa")).toBeDefined();
+  expect(store().getByText("Já instalado")).toBeDefined();
+  expect(store().queryByRole("button", { name: "Instalar" })).toBeNull();
+});
+
+test("one gadget has it: only the other can be chosen, and it already is", async () => {
+  state.gadgets = two([on], []);
+  await open();
+  await click(store().getByRole("button", { name: "Instalar" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("versão 1.0.0 já instalada")).toBeDefined();
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
+  await click(within(dialog).getByRole("button", { name: "Permitir e instalar" }));
+  expect(sent.at(-1)).toEqual({ path: "/api/plugins/talker%401.0.0/install", method: "POST", body: { gadgets: ["b"] } });
+});
+
+test("an older version on a gadget is an update, from which version", async () => {
+  state.gadgets = two([{ ...on, version: "0.9.0", update: "talker@1.0.0" }], [on]);
+  await open();
+  await click(store().getByRole("button", { name: "Atualizar" }));
+  const dialog = await screen.findByRole("dialog", { name: "Atualizar Conversa?" });
+  expect(within(dialog).getByText("atualiza da 0.9.0")).toBeDefined();
+  await click(within(dialog).getByRole("button", { name: "Permitir e atualizar" }));
+  expect(sent.at(-1)!.body).toEqual({ gadgets: ["a"] });
+});
+
+test("the same version sent again: the person hears that it is already there", async () => {
+  await open();
+  server.answer = (path) => (path === "/api/plugins" ? state : ANSWERS[path]);
+  const fetched = globalThis.fetch;
+  globalThis.fetch = (async (to: string, init?: RequestInit) =>
+    init?.method === "POST" ? Response.json({ ...state, added: "talker@1.0.0" }) : fetched(to, init)) as typeof fetch;
+  await act(async () => void fireEvent.change(screen.getByLabelText("Arquivo do plugin"), { target: { files: [new File(["x"], "talker.pockon")] } }));
+  const dialog = await screen.findByRole("dialog", { name: "Conversa já está instalado" });
+  expect(within(dialog).queryByRole("button", { name: /Permitir/ })).toBeNull();
+});

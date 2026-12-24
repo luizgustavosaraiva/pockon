@@ -116,6 +116,9 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 107 | Um plugin tem os sons da plataforma dele | Pedido do dono. Os sons são arquivos do pacote; o core os toca nas telas e nos avisos do próprio plugin, sem permissão nova, porque nunca saem dele. Trocar os sons do gadget inteiro segue planejado, como `sounds:replace`. | 24/12/2026 |
 | 108 | De um agente que pensa sempre dá para sair, ou parar | Pedido do dono, que ficou preso em "Pensando". Um toque pergunta "Parar?"; parar encerra a vez na plataforma também. Quando a pessoa segue no app, o gadget se solta sozinho. | 24/12/2026 |
 | 109 | Sem joinhas depois da resposta | Pedido do dono: uma pergunta depois de cada resposta não agrega. Saiu do plugin e do módulo. | 24/12/2026 |
+| 110 | Entre as páginas de um plugin só anda o que está nelas | Pedido do dono: a hora, o Wi-Fi e a bateria deslizavam junto com o agente, e na placa redonda ficava lento. As páginas de uma tela do plugin agora vão lado a lado, inteiras, sem encolher nem escurecer; a barra de status fica parada, e também o que o plugin desenha como `fixed` (API 0.8). | 2026-12-24 |
+| 111 | Uma imagem que ficaria igual não é feita | A bateria vem primeiro, pedido do dono. O plugin do agentes.chat só pinta um agente quando ele andou um pixel ou mudou de rosto, e metade das vezes depois de cinco segundos sem ninguém tocar. O que um plugin calcula roda na velocidade máxima, e o processador descansa no resto do tempo. Medido em [Benchmarks](benchmarks.pt-BR.md#um-plugin-que-se-mexe-na-placa-redonda). | 2026-12-24 |
+| 112 | O painel diz onde um plugin já está | Pedido do dono: um plugin que os dois gadgets tinham ainda aparecia para instalar. O gadget que tem a versão diz isso, e **Atualizar** só aparece para uma mais nova. | 2026-12-24 |
 
 ## Para depois
 

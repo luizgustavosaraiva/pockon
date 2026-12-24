@@ -158,7 +158,7 @@ static PK_SLOW_RAM pk_talk_t tk;
 static struct { bool finger, boot, cancel, hands; int goal; } talk;
 // What a plugin's screen has of the core (pk_api_t). The part that scrolls: what is drawn in it goes up by `by` and shows
 // from `y0` to `y1`; `goal`: where scroll_to takes it, -1 when the person has it.
-static struct { bool on, shown; int by, y0, y1, goal; } part = {.goal = -1};
+static struct { bool on, shown, fixed; int by, y0, y1, goal; } part = {.goal = -1};
 static struct { uint16_t i, screen; int count; } pages;
 // Whose the voice is: the plugin that listens on its screens, and the one that hears or speaks now.
 static struct { bool on; int i; } listens;
@@ -2288,11 +2288,17 @@ static int units(int px) { return (px * PK_REFERENCE_DENSITY + L.density / 2) / 
 
 static int part_y(int y) { return P(y) - part.by; }
 
+static void p_fixed(bool on);
+// Between two pages of a plugin's screen: they are one screen, of which only what is on them moves.
+static bool paging(void) {
+  return slide.on && slide.still.screen == S_PLUGIN_APP && (slide.kind == SL_NEXT || slide.kind == SL_PREV);
+}
 static void scr_plugin_app(pk_fb_t *fb) {
   plug_t p = showing();
   canvas = fb, part.shown = false, part.by = 0;
   pk_plugins_send(p.i, (pk_event_t){.kind = PK_EV_DRAW, .screen = p.screen, .id = p.page});
   if (part.on) pk_unclip(fb);
+  p_fixed(false);
   canvas = NULL, part.on = false, part.by = 0;
   if (!part.shown) scroll_max = 0;
 }
@@ -2378,8 +2384,15 @@ static int p_pixels(int16_t n) { return P(n); }
 static void p_image(int16_t x, int16_t y, int w, int h, const pk_color_t *px) {
   if (canvas && px && w > 0 && h > 0 && w <= 4 * W && h <= 4 * H) pk_image(canvas, P(x), part_y(y), w, h, px);
 }
-static void p_status(void) {
-  if (!canvas) return;
+// What stays while the pages slide is drawn where it always is, by each page in its own part of the glass.
+static void p_fixed(bool on) {
+  static int ox;
+  if (!canvas || on == part.fixed || !paging()) return;
+  if (on) ox = canvas->ox, canvas->ox = 0;
+  else canvas->ox = ox;
+  part.fixed = on;
+}
+static void status_row(void) {
   const pk_ui_status_t *st = status_now();
   if (!L.round) return status_bar(canvas, st);
   char t[8];  // in one row, in the middle: the circle has no corners
@@ -2389,6 +2402,11 @@ static void p_status(void) {
   pk_ptext(canvas, t, W / 2 - P(61), P(33), D(2), C(PAPER), PK_LEFT);
   pk_art(canvas, pk_icon(wifi_icon(st)), W / 2 + P(10), P(31), D(2), C(PAPER));
   if (bat) pk_art(canvas, pk_icon(bat), W / 2 + P(38), P(31), D(2), C(PAPER));
+}
+static void p_status(void) {
+  if (!canvas) return;
+  bool was = part.fixed;
+  p_fixed(true), status_row(), p_fixed(was);
 }
 static void p_ring(int count, int from, int to, int16_t start, int16_t sweep, pk_color_t color) {
   if (canvas && count > 0 && count <= 120) ring(canvas, count, from, to, color, start, sweep, 3 * D(3), P(6));
@@ -2490,7 +2508,7 @@ static const pk_api_t PLUGIN_SCREEN = {
     .clock = p_clock, .toast = p_toast, .cue = p_cue, .canvas = p_canvas, .tone = p_tone, .title = p_title,
     .button = p_button, .area = p_area, .span = p_span, .rect = p_rect, .text = p_text, .text_width = p_text_width,
     .paragraph = p_paragraph, .pixel_text = p_pixel_text, .pixel_width = p_pixel_width, .art = p_art, .icon = p_icon,
-    .pixels = p_pixels, .image = p_image, .status = p_status, .ring = p_ring, .readable = p_readable, .scroll = p_scroll,
+    .pixels = p_pixels, .image = p_image, .status = p_status, .fixed = p_fixed, .ring = p_ring, .readable = p_readable, .scroll = p_scroll,
     .scroll_end = p_scroll_end, .scroll_rest = p_scroll_rest, .scroll_to = p_scroll_to};
 
 // ---- what the screen does for a plugin: its pages, coming up by itself, and the voice
@@ -3451,18 +3469,20 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
     case S_MEMORY: scr_memory(fb); break;
     case S_WORK: scr_work(fb, st, now); break;
   }
+  if (paging()) fb->ox = 0;
   grip(fb);
 }
 
 // One of the two screens of a slide: moved by ox, oy, inside its part of the glass, and `far` away (0 in front, 256
 // gone: smaller and darker, down to black). Only the screen the person is on leaves its targets and its scroll.
+#define BESIDE -1  // not in front nor behind: whole, as it is
 static void draw_view(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now, const view_t *v, int far, int ox, int oy,
                       int x, int y, int w, int h) {
   bool here = v->screen == screen && (screen != S_PAGER || v->page == page) &&
               (screen != S_PLUGIN_APP || (v->plug.screen == plug.screen && v->plug.page == plug.page));
   pk_window(fb, ox, oy, x, y, w, h);
   pk_fill(fb, C(BLACK));
-  pk_depth(fb, 256 - far * 80 / 256, 256 - far, P(24));
+  if (far != BESIDE) pk_depth(fb, 256 - far * 80 / 256, 256 - far, P(24));
   if (!here && (fb->wx0 >= fb->wx1 || fb->wy0 >= fb->wy1)) return;  // nothing of it in this strip
   view_t was = {screen, page, scroll, plug};
   int was_max = scroll_max, was_targets = ntargets;
@@ -3480,6 +3500,7 @@ static void draw_slide(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   int gone = part * 5 / 4 > 256 ? 256 : part * 5 / 4, coming = 256 - part;  // `gone`: before the other covers it all
   int back = 256 - part * 5 / 4 < 0 ? 0 : 256 - part * 5 / 4;
   const view_t *a = &slide.still, *b = &slide.moving;
+  if (paging()) part = coming = BESIDE;  // with no depth, which also draws faster
   switch (slide.kind) {
     case SL_QUICK:
       draw_view(fb, st, now, a, gone, 0, 0, 0, p, W, H - p);

@@ -104,6 +104,27 @@ static void drag(int x0, int y0, int x1, int y1) {
   for (int k = 0; k <= 10; k++) pk_ui_touch(true, x0 + (x1 - x0) * k / 10, y0 + (y1 - y0) * k / 10, now_ms), pass(10);
   pk_ui_touch(false, 0, 0, now_ms), pass(400);
 }
+// Half way between two agents, the agent has moved, and the time, the battery, the dots and the mark at the foot are where they were.
+static void stays_while_swiping(void) {
+  static uint16_t still[466 * 466];
+  pk_ui_draw(&fb, now_ms), memcpy(still, pixels, sizeof still);
+  for (int k = 0; k <= 5; k++) pk_ui_touch(true, at(200, 400) - k * at(16, 33), at(100, 200), now_ms), pass(10);
+  pk_ui_draw(&fb, now_ms);
+  int bar = 0, dots = 0, agent = 0;
+  for (int y = 0; y < fb.h; y++) {
+    for (int x = 0; x < fb.w; x++) {
+      uint16_t was = still[y * fb.w + x], is = pixels[y * fb.w + x];
+      if (y < at(16, 64)) bar += was != is;  // above the tallest hat
+      else if (y >= at(234, 440)) bar += was != is;  // the mark at the foot
+      else if (y >= at(221, 407) && y < at(229, 417)) dots += !was != !is;  // which one is lit may change, where they are may not
+      else agent += was != is;
+    }
+  }
+  CHECK(!bar), CHECK(!dots), CHECK(agent > fb.w * fb.h / 20);
+  shot("25-agent-swiping");
+  for (int k = 5; k >= 0; k--) pk_ui_touch(true, at(200, 400) - k * at(16, 33), at(100, 200), now_ms), pass(10);
+  pk_ui_touch(false, 0, 0, now_ms), pass(400);
+}
 static void left_button(void) { tap(at(60, 160), at(197, 345)); }
 static void right_button(void) { tap(at(180, 306), at(197, 345)); }
 
@@ -232,6 +253,7 @@ int main(int argc, char **argv) {
   tap(at(120, 233), at(120, 233)), pass(100), CHECK(asked("\"op\":\"agents\""));
   answer(AGENTS, true), pass(500), shot("25a-arriving"), pass(900), shot("25-agent"), CHECK(strstr(played, "done.wav"));
 
+  stays_while_swiping();
   drag(at(200, 400), at(100, 200), at(40, 66), at(100, 200)), pass(400), shot("25-agent-2");
   drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000);
 
@@ -268,6 +290,10 @@ int main(int argc, char **argv) {
   memmove(look + 38, look + 6, strlen(look + 6) + 1), memcpy(look, "\"#ff8800\",\"ends\":[\"#ffc080\",\"#c25f00\"]", 38);
   answer(other, true), pass(400), shot("25p-new-look-comes"), pass(1200), shot("25p-new-look");
   event("{\"type\":\"agents\"}"), answer(AGENTS, true), pass(1500), played[0] = 0;
+  // The list that did not come is asked for again by itself, later each time.
+  event("{\"type\":\"agents\"}"), answer("sem rede", false), pass(4000), CHECK(!t_asked[0]), pass(1500), CHECK(asked("\"op\":\"agents\""));
+  answer("sem rede", false), pass(9000), CHECK(!t_asked[0]), pass(1500), CHECK(asked("\"op\":\"agents\"")), answer(AGENTS, true), pass(12000), CHECK(!t_asked[0]);
+  played[0] = 0;
 
   // A question that fits, refused; a script, only after it was read; a proposal, accepted.
   event("{\"type\":\"approval\",\"id\":\"a1\",\"agent\":\"" LODI "\",\"title\":\"Enviar o relatório?\",\"detail\":\"Vai para a equipe de vendas, hoje, às 9h.\",\"body\":\"\",\"decide\":true}");
@@ -275,10 +301,18 @@ int main(int argc, char **argv) {
   CHECK(asked("\"op\":\"decide\"") && asked("a1") && asked("false")), answer("{\"ok\":true}", true), pass(2500);
   CHECK(!t_asked[0]);
   event("{\"type\":\"approval\",\"id\":\"a2\",\"agent\":\"" LODI "\",\"title\":\"Quer rodar na Mesa\",\"detail\":\"\",\"body\":\"set -euo pipefail\\ncd ~/projeto/loja\\ngit fetch origin main\\ngit checkout release\\nbun install\\nbun run build\\nbun run deploy\\necho 'Publicado'\\nrm -f /tmp/loja.tgz\",\"decide\":true}");
+  // What the same agent says meanwhile does not cover the card: it comes once the card is over.
+  static uint16_t card[466 * 466];
+  pass(600), pk_ui_draw(&fb, now_ms), memcpy(card, pixels, sizeof card), spoken[0] = 0;
+  event("{\"type\":\"reply\",\"id\":\"m8\",\"agent\":\"" LODI "\",\"text\":\"Está com você.\",\"more\":false}"), pass(300), pk_ui_draw(&fb, now_ms);
+  int covered = 0;
+  for (int i = fb.w * fb.h / 2; i < fb.w * fb.h; i++) covered += card[i] != pixels[i];
+  CHECK(!covered), CHECK(!spoken[0]);
   pass(600), shot("25i-script"), right_button(), CHECK(!t_asked[0]);
   for (int k = 0; k < 4; k++) drag(at(120, 233), at(150, 290), at(120, 233), at(75, 150));
   shot("25j-script-read"), played[0] = 0, right_button(), CHECK(sounds("approved.wav ") && asked("a2") && asked("true"));
   answer("{\"ok\":true}", true), pass(700), shot("mood-deal"), pass(2500);
+  CHECK(!strcmp(spoken, "Está com você.")), talk.state = PK_TALK_DONE, pass(12000);
   event("{\"type\":\"proposal\",\"id\":\"p1\",\"agent\":\"" LODI "\",\"name\":\"Vital\",\"handle\":\"vital\",\"role\":\"Responde as dúvidas dos clientes e avisa quando alguém reclama.\",\"look\":{\"color\":\"violet\",\"eyes\":\"happy\",\"accessory\":\"crown\"},\"why\":\"\",\"instructions\":\"\",\"gets\":[{\"kind\":\"channel\",\"name\":\"canal #vendas\"},{\"kind\":\"app\",\"name\":\"Gmail\",\"level\":\"read\"}],\"decide\":true}");
   pass(600), shot("25k-proposal"), right_button(), CHECK(!t_asked[0]);
   for (int k = 0; k < 3; k++) drag(at(120, 233), at(150, 300), at(120, 233), at(95, 210));

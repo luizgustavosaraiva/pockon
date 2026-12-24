@@ -104,7 +104,9 @@ static int find(const char *id) {
 
 // ---------------------------------------------------------------- pictures
 
-static struct { pic_t hero, dots; int page; int64_t at; bool on; } side[3];  // the agent here and the ones beside it
+static struct { pic_t hero, dots; int page; int64_t at; bool on; bot_pose_t pose; } side[3];  // the agent here and the ones beside it
+static int64_t slid_at, held_at;  // two pages were drawn: the person is between them, and the agents hold still
+static int64_t touched_at;        // the last thing the person did
 static pic_t stage, strip, plate, act[4];  // what else moves, what is under it, and the buttons in the agent's color
 static pic_t rows[5];                      // of the list
 static int row_page[5];
@@ -133,16 +135,31 @@ static void paint_dots(pic_t *p, int page) {
     pic_rect(p, CX + (2 * i - n) * d + d / 2, sc(222, 408), d, d, first + i == page ? light_of(&agents[page].look) : api->tone(PK_TONE_RAISED));
 }
 
-static void paint_hero(int slot, float t) {
+static float step_of(float v, float steps) {
+  int i = (int)(v * steps + (v < 0 ? -.5f : .5f));
+  return (float)i / steps;
+}
+static bool same_pose(const bot_pose_t *a, const bot_pose_t *b) {
+  return a->turn_x == b->turn_x && a->turn_y == b->turn_y && a->squash == b->squash && a->lift == b->lift && a->formed == b->formed &&
+         a->blink == b->blink && a->expression == b->expression;
+}
+
+// False when it would look the same as it is: at rest most pictures do, and each one painted costs battery.
+static bool paint_hero(int slot, float t) {
   agent_t *a = &agents[side[slot].page];
   spot_t s = hero_spot(&a->look);
-  if (!pic_room(&side[slot].hero, sc(190, 330), sc(172, 340)) || !hero_at(&side[slot].hero, s, &a->look, 0)) return;
   bot_pose_t p = bot_idle(t, (float)(side[slot].page % 24) * 1.7f, false);
+  p.turn_x = step_of(p.turn_x, 40), p.turn_y = step_of(p.turn_y, 40);
+  p.squash = step_of(p.squash, (float)s.side * .045f), p.lift = step_of(p.lift, (float)s.side);  // whole pixels
   if (mode == ARRIVING && side[slot].page == cur) {
     float k = .15f + since(mode_at) * .75f;
     if (k < 1) p = (bot_pose_t){.formed = k};
   }
+  if (side[slot].hero.w && same_pose(&p, &side[slot].pose)) return false;
+  if (!pic_room(&side[slot].hero, sc(190, 330), sc(172, 340)) || !hero_at(&side[slot].hero, s, &a->look, 0)) return false;
   pic_bot(&side[slot].hero, &a->look, s.x, s.y, s.side, &p);
+  side[slot].pose = p;
+  return true;
 }
 
 static int slot_of(int page) {
@@ -159,7 +176,7 @@ static int slot_for(int page) {
     int d = !side[i].on ? 1000 : side[i].page > cur ? side[i].page - cur : cur - side[i].page;
     if (d > far) far = d, s = i;
   }
-  side[s].on = true, side[s].page = page, side[s].at = now();
+  side[s].on = true, side[s].page = page, side[s].at = now(), side[s].hero.w = 0;
   paint_dots(&side[s].dots, page);
   return s;
 }
@@ -326,7 +343,8 @@ static void hear_here(void) { api->listen(shows(S_MAIN) ? mode != LOADING && cou
 static void set_mode(mode_t m) {
   mode = m, mode_at = now();
   stage.w = strip.w = 0, plated = false;
-  if (m == HOME || m == ARRIVING) stop_sides();
+  int here = slot_of(cur);  // its life starts over; the ones beside it stay as they are, ready for a swipe
+  if (here >= 0 && (m == HOME || m == ARRIVING)) side[here].at = now(), side[here].hero.w = 0;
   hear_here();
   api->redraw();
 }
@@ -623,6 +641,7 @@ static void on_words(const char *data, bool progress) {
     return;
   }
   if (shows(S_MAIN) && a == me() && mode != LISTENING && mode != REPLY) return settle();
+  if (a == me() && (shows(S_CARD) || shows(S_OPTIONS))) return;  // its words come by themselves once the card is over
   if (nup) {  // the person is with another one, or reads something
     snprintf(toast, sizeof toast, T("new_answer"), a->name);
     api->toast(toast), api->play("reply.wav"), api->redraw();
@@ -718,6 +737,11 @@ static void on_message(const char *data) {
   else if (json_is(type, "agents")) ask_agents();  // one of them looks different
 }
 
+// The agents it remembers show at once; when the list did not come (the gadget had just started, and the network not
+// yet), it is asked for again, each time later, up to a minute.
+static int64_t list_failed_at;
+static int list_wait = 5;
+
 static void on_answer(bool ok, const char *data) {
   asking = false;
   if (!nrequests) return;
@@ -730,13 +754,14 @@ static void on_answer(bool ok, const char *data) {
   if (!ok) {
     take_text(NULL, why, sizeof why), api->readable(why, sizeof why, data);
     int i = find(agent);
+    if (what == ASK_AGENTS) list_failed_at = now();
     bool said_ = what == ASK_SAY || what == ASK_ANSWER;
     if (said_ && i >= 0) agents[i].does = CALM;
     if (said_ && i == cur && (mode == THINKING || mode == STOPPING)) api->play("error.wav"), trouble_is(T("failed"), why), set_mode(ASLEEP);
     else if (what == ASK_AGENTS && (mode == LOADING || mode == TROUBLE)) trouble_is(T("no_link"), why), set_mode(TROUBLE);
     else if (what != ASK_AGENTS) api->toast(why);
   } else if (what == ASK_AGENTS) {
-    took_agents(data);
+    list_failed_at = 0, list_wait = 5, took_agents(data);
   } else if (what == ASK_CREATE && yes) {
     ask_agents();
   }
@@ -948,6 +973,9 @@ static void frame_main(void) {
   if (v.state == PK_VOICE_LISTENING && mode != LISTENING) set_mode(LISTENING), t = 0;
   if (mode == LISTENING && v.state == PK_VOICE_IDLE) api->play("discard.wav"), settle();  // too short, or thrown away
   if (mode == TROUBLE && t > 5 && !nrequests) mode_at = now(), ask_agents();  // the person is putting it right elsewhere
+  if (mode == HOME && list_failed_at && since(list_failed_at) > (float)list_wait && !nrequests) {
+    list_failed_at = 0, list_wait = list_wait < 30 ? list_wait * 2 : 60, ask_agents();
+  }
   if (a && (mode == HOME || mode == STOPPING || mode == THINKING || mode == ASLEEP) && ncards && !cards[0].seen) {
     api->play("attention.wav"), open_card(), api->push(S_CARD);
     return;
@@ -976,13 +1004,26 @@ static void frame_main(void) {
     return;
   }
   bot_pose_t p;
+  if (slid_at && now() - slid_at < 120) {  // a swipe: all the time there is goes to moving them
+    int slot = slot_of(cur);
+    if (slot >= 0 && held_at) side[slot].at += now() - held_at;
+    held_at = now();
+    return;
+  }
+  held_at = 0;
   switch (mode) {
     case ARRIVING:
     case HOME: {
       int slot = slot_for(cur);
-      paint_hero(slot, mode == HOME ? since(side[slot].at) : 0);
+      bool painted = paint_hero(slot, mode == HOME ? since(side[slot].at) : 0);
       if (mode == HOME) prepare_sides();
-      break;
+      static int said_was;  // the words under it
+      int says = cur * 8 + (int)a->does * 2 + waits();
+      if (painted || says != said_was) {
+        said_was = says;
+        break;
+      }
+      return;
     }
     case LISTENING:
     case THINKING: paint_talk(&a->look, &v, t); break;
@@ -1151,8 +1192,17 @@ static void frame_options(void) {
   api->redraw();
 }
 
+// Nobody is touching it and nothing is going on: half as many pictures.
+static bool calm(void) {
+  static bool odd;
+  if (now() - touched_at < 5000 || mood_card || heard_at || picked >= 0) return false;
+  if (shows(S_MAIN) && mode != HOME && mode != ASLEEP && mode != STOPPING) return false;
+  return odd = !odd;
+}
+
 static void frame(void) {
   if (back) back = false, settle();
+  if (calm()) return;
   hear_here();
   if (shows(S_MAIN)) frame_main();
   else if (shows(S_AGENTS)) frame_agents();
@@ -1175,7 +1225,7 @@ static void draw_page(int page) {
   const agent_t *a = &agents[page];
   char name[48];
   int s = slot_of(page);
-  if (s >= 0) pic_show(&side[s].hero), pic_show(&side[s].dots);
+  if (s >= 0) pic_show(&side[s].hero), api->fixed(true), pic_show(&side[s].dots), api->fixed(false);
   api->status();
   if (mode == ARRIVING && page == cur) return;
   middle(PK_SIZE_DISPLAY, 186, 354, PAPER, words_fit(name, sizeof name, PK_SIZE_DISPLAY, 190, a->name));
@@ -1248,7 +1298,10 @@ static void draw_talk(const pk_voice_t *v, const char *after) {
 
 static void draw_main(int page) {
   const agent_t *a = me();
-  if (page != cur && page < count) return draw_page(page);
+  if (page != cur && page < count) {
+    slid_at = now();
+    return draw_page(page);
+  }
   if (!a) {
     api->status();
     if (mode == TROUBLE) {
@@ -1443,6 +1496,7 @@ static bool init(const pk_api_t *a) {
 }
 
 static void on_event(const pk_event_t *ev) {
+  if (ev->kind != PK_EV_DRAW && ev->kind != PK_EV_TIMER) touched_at = now();
   switch (ev->kind) {
     case PK_EV_START:
       agents = api->alloc(AGENTS * sizeof *agents), cards = api->alloc(CARDS * sizeof *cards), requests = api->alloc(REQUESTS * sizeof *requests);
