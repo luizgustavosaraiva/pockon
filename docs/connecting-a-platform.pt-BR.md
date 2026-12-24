@@ -52,7 +52,7 @@ Todo pedido traz `Authorization: Bearer <token>`, que diz quem é a pessoa.
 
 - **PUT:** guarde `url` e `secret`, no lugar dos anteriores, e responda qualquer 2xx. Com outra resposta a conexão não é
   feita, e a anterior continua.
-- **POST:** `data` é o que o plugin mandou (até 1024 bytes), como JSON quando é JSON e como texto quando não é. O corpo de uma
+- **POST:** `data` é o que o plugin mandou (até 2048 bytes), como JSON quando é JSON e como texto quando não é. O corpo de uma
   resposta 2xx vai para o plugin como está, até 4096 bytes. O prazo é de 15 segundos.
 - **DELETE:** esqueça o endereço. O token também é revogado, quando o login tem onde.
 - **401** quer dizer que o token acabou: o Pockon renova uma vez e tenta de novo. Quando não consegue, o plugin e o painel pedem

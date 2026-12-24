@@ -151,7 +151,7 @@ describe("what the plugin asks", () => {
   });
 
   test("too much, too long an answer and an error say so", async () => {
-    expect((await ask("x".repeat(1025))).status).toBe(400);
+    expect((await ask("x".repeat(2049))).status).toBe(400);
     platform.answer = () => new Response("x".repeat(4097));
     expect(await (await ask("a")).text()).toContain("more than fits");
     platform.answer = () => new Response("no", { status: 500 });

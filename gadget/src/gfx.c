@@ -233,7 +233,7 @@ int pk_ptext(pk_fb_t *fb, const char *s, int x, int y, int dot, uint16_t color, 
   return w;
 }
 
-static const pk_glyph_t *font_glyph(const pk_font_t *f, uint32_t cp) {
+static const pk_glyph_t *find_glyph(const pk_font_t *f, uint32_t cp) {
   int lo = 0, hi = f->count - 1;  // the table is sorted by code point
   while (lo <= hi) {
     int mid = (lo + hi) / 2;
@@ -241,9 +241,16 @@ static const pk_glyph_t *font_glyph(const pk_font_t *f, uint32_t cp) {
     if (f->glyphs[mid].cp < cp) lo = mid + 1;
     else hi = mid - 1;
   }
-  if (cp == '?') return NULL;
+  return NULL;
+}
+
+bool pk_has_glyph(const pk_font_t *f, uint32_t cp) { return find_glyph(f, cp) != NULL; }
+
+static const pk_glyph_t *font_glyph(const pk_font_t *f, uint32_t cp) {
+  const pk_glyph_t *g = find_glyph(f, cp);
+  if (g || cp == '?') return g;
   pk_missing_glyph = cp;
-  return font_glyph(f, '?');
+  return find_glyph(f, '?');
 }
 
 int pk_text_width(const char *s, const pk_font_t *f) {

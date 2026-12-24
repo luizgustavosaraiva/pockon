@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: AGPL-3.0-only (see this plugin's LICENSE and the repository's NOTICE)
+// The plugin inside the core's real screens, on the computer, with a stand-in for its platform: every screen it has, as
+// the gadget draws it, to PPM files, and what it asks of the platform, checked. tests/run.sh builds and runs it.
+// Usage: film <out dir> square|round pt-BR|en <texts of each language> [frames]: with "frames", all of them, 25 a second.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../../gadget/tests/plugin_port.h"
+#include "pockon/talk.h"
+#include "pockon/ui.h"
+
+int pockon_plugin(int argc, char **argv);
+static const t_code_t CODE[] = {{"agentes", pockon_plugin}, {0}};
+static const pk_panel_t SQUARE = {240, 240, 866, false, &pk_fonts_100}, ROUND = {466, 466, 1048, true, &pk_fonts_121};
+static const pk_panel_t *panel = &SQUARE;
+static uint16_t pixels[466 * 466];
+static pk_fb_t fb;
+static uint32_t now_ms = 1000;
+static int saved_lang, volume_on = 1, frame_n, bad;
+static bool frames;
+static const char *dir;
+
+#define CHECK(cond) ((cond) ? (void)0 : (void)(bad++, fprintf(stderr, "film.c:%d (%s): %s\n", __LINE__, dir, #cond)))
+
+static void status(pk_ui_status_t *st) {
+  *st = (pk_ui_status_t){.time_ok = true, .hour = 9, .min = 41, .wday = 6, .mday = 20, .mon = 11, .battery = 80, .wifi = PK_WIFI_CONNECTED,
+                         .ssid = "Casa", .ip = "192.168.0.42", .version = "0.1.0", .board = "Test",
+                         .cloud = {.state = PK_CLOUD_PAIRED, .owner = "Bia", .talks = true, .hears = true}};
+}
+static int load(const char *key, int fallback) { return !strcmp(key, "lang") ? saved_lang : fallback; }
+static void save_(const char *key, int v) { (void)key, (void)v; }
+static void sound(pk_sound_t s) { (void)s; }
+static bool no_message(pk_msg_t *out) { return (void)out, false; }
+static void nothing(void) {}
+static void on(bool b) { (void)b; }
+static void power(const pk_power_t *p) { (void)p; }
+
+// The voice, as the service would play it.
+static pk_talk_t talk;
+static char spoken[1600];
+static void hear(void) { talk = (pk_talk_t){.state = PK_TALK_LISTENING, .left_s = 60, .rev = talk.rev + 1}; }
+static void say(const char *text) { snprintf(spoken, sizeof spoken, "%s", text), talk = (pk_talk_t){.state = PK_TALK_REPLY, .voice = true, .rev = talk.rev + 1}; }
+static void talk_end(bool send) { talk.state = send ? PK_TALK_SENDING : PK_TALK_IDLE; }
+static void talk_stop(void) { talk.state = PK_TALK_IDLE; }
+static void talk_begin(bool v) { (void)v; }
+static void talk_read(const char *id, bool v) { (void)id, (void)v; }
+static void talk_now(pk_talk_t *out) { *out = talk; }
+static const pk_ui_host_t HOST = {.save = save_, .load = load, .wifi_power = on, .status = status, .sound = sound, .power = power, .power_off = nothing,
+                                  .message = no_message, .talk_begin = talk_begin, .talk_end = talk_end, .talk_stop = talk_stop, .talk = talk_now,
+                                  .talk_read = talk_read, .talk_hear = hear, .talk_say = say};
+
+static void write_out(const char *name) {
+  char path[300];
+  if (pk_missing_glyph) bad++, fprintf(stderr, "%s: the fonts have no U+%04X\n", name, (unsigned)pk_missing_glyph), pk_missing_glyph = 0;
+  snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+  FILE *f = fopen(path, "wb");
+  if (!f) return perror(path), exit(1);
+  fprintf(f, "P6\n%d %d\n255\n", fb.w, fb.h);
+  static uint8_t rgb[466 * 466 * 3];
+  for (int i = 0; i < fb.w * fb.h; i++) {
+    uint16_t c = pixels[i];
+    rgb[3 * i] = (uint8_t)((c >> 11) * 255 / 31), rgb[3 * i + 1] = (uint8_t)((c >> 5 & 63) * 255 / 63), rgb[3 * i + 2] = (uint8_t)((c & 31) * 255 / 31);
+  }
+  fwrite(rgb, 3, (size_t)(fb.w * fb.h), f), fclose(f);
+}
+
+// Time passes as on the gadget: the loop every 10 ms, a picture every 40.
+static void pass(int ms) {
+  for (int k = 0; k < ms; k += 10) {
+    now_ms += 10, clock_us = now_ms * 1000LL;
+    pk_ui_tick(now_ms);
+    if (now_ms % 40) continue;
+    pk_ui_wake(now_ms), pk_ui_draw(&fb, now_ms);
+    if (!frames) continue;
+    char name[24];
+    snprintf(name, sizeof name, "f%05d", frame_n++), write_out(name);
+  }
+}
+static void shot(const char *name) {
+  static uint16_t strip[466 * 70];
+  pk_ui_draw(&fb, now_ms);
+  if (!frames) write_out(name);
+  pk_fb_t part;  // drawn in strips, as the big panel does, it is the same
+  pk_fb_init(&part, strip, fb.w, fb.h);
+  for (int y = 0; y < fb.h; y += 70) {
+    int rows = y + 70 < fb.h ? 70 : fb.h - y;
+    pk_fb_strip(&part, strip, y, rows), pk_ui_draw(&part, now_ms);
+    if (memcmp(strip, pixels + y * fb.w, (size_t)rows * (size_t)fb.w * 2)) bad++, fprintf(stderr, "%s: not the same in strips\n", name);
+  }
+}
+
+static int at(int square, int round) { return panel->round ? round : square; }
+static void tap(int x, int y) { pk_ui_touch(true, x, y, now_ms), pass(50), pk_ui_touch(false, 0, 0, now_ms), pass(10); }
+static void drag(int x0, int y0, int x1, int y1) {
+  for (int k = 0; k <= 10; k++) pk_ui_touch(true, x0 + (x1 - x0) * k / 10, y0 + (y1 - y0) * k / 10, now_ms), pass(10);
+  pk_ui_touch(false, 0, 0, now_ms), pass(400);
+}
+static void left_button(void) { tap(at(60, 160), at(197, 345)); }
+static void right_button(void) { tap(at(180, 306), at(197, 345)); }
+
+static void event(const char *json) {
+  CHECK(pk_plugins_message(0, json, strlen(json)));
+  pass(20);
+}
+static bool asked(const char *what) { return strstr(t_asked, what) != NULL; }
+static void answer(const char *json, bool ok) {
+  t_answer = (pk_answer_t){.id = "agentes-chat", .ok = ok, .data = json, .len = strlen(json)};
+  pass(20);
+}
+
+#define LODI "11111111-1111-4111-8111-111111111111"
+#define VITAL "22222222-2222-4222-8222-222222222222"
+static const char AGENTS[] =
+    "{\"person\":\"Bia\",\"workspace\":\"Loja\",\"agents\":["
+    "{\"id\":\"" LODI "\",\"name\":\"Lodi\",\"role\":\"Braço direito\",\"look\":{\"color\":\"teal\",\"eyes\":\"round\",\"accessory\":\"headset\"}},"
+    "{\"id\":\"" VITAL "\",\"name\":\"Vital\",\"role\":\"Atende os clientes\",\"look\":{\"color\":\"violet\",\"eyes\":\"happy\",\"accessory\":\"crown\"}},"
+    "{\"id\":\"3\",\"name\":\"Nina\",\"role\":\"Pesquisa\",\"look\":{\"color\":\"rose\",\"eyes\":\"round\",\"accessory\":\"antenna\"}},"
+    "{\"id\":\"4\",\"name\":\"Rui\",\"role\":\"Programa\",\"look\":{\"color\":\"amber\",\"eyes\":\"wide\",\"accessory\":\"beanie\"}}]}";
+
+static void talk_to(const char *words) {
+  pk_ui_touch(true, at(120, 233), at(100, 200), now_ms), pass(300);
+  CHECK(talk.state == PK_TALK_LISTENING);
+  for (int k = 0; k < 40; k++) {
+    memmove(talk.level, talk.level + 1, PK_TALK_LEVELS - 1), talk.level[PK_TALK_LEVELS - 1] = (uint8_t)(30 + k * 37 % 70);
+    pass(40);
+    if (k == 20) shot("25b-listening");
+  }
+  pk_ui_touch(false, 0, 0, now_ms), pass(300);
+  snprintf(talk.heard, sizeof talk.heard, "%s", words), talk.state = PK_TALK_DONE;
+  pass(40);
+}
+
+static size_t file(const char *path, char *out, size_t room) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return perror(path), exit(1), 0;
+  size_t n = fread(out, 1, room, f);
+  return fclose(f), n;
+}
+
+int main(int argc, char **argv) {
+  if (argc < 6) return 2;
+  dir = argv[1], panel = !strcmp(argv[2], "round") ? &ROUND : &SQUARE, frames = argc > 6;
+  for (int i = 0; i < PK_LANGS; i++)
+    if (!strcmp(argv[3], pk_language_codes[i])) saved_lang = i;
+  static char en[8192], pt[8192];
+  size_t en_n = file(argv[4], en, sizeof en), pt_n = file(argv[5], pt, sizeof pt);
+  const t_part_t parts[] = {{PK_PART_CODE, "", "agentes", 7}, {PK_PART_TEXT, "en", en, en_n}, {PK_PART_TEXT, "pt-BR", pt, pt_n},
+                            {PK_PART_PERMISSION, "messages:send", "", 0}, {PK_PART_PERMISSION, "messages:receive", "", 0},
+                            {PK_PART_PERMISSION, "talk:answer", "", 0}, {PK_PART_PERMISSION, "voice:play", "", 0},
+                            {PK_PART_PERMISSION, "notices:show", "", 0}, {PK_PART_PERMISSION, "background:run", "", 0}};
+  t_code = CODE;
+  memset(area, 0xFF, sizeof area);
+  pk_package_t *h = t_put(0, "agentes-chat", "agentes.chat", parts, 9);
+  h->ram_kb = 1536, t_sign(h);
+  pk_fb_init(&fb, pixels, panel->w, panel->h);
+  pk_ui_init(&HOST, panel, 70, volume_on ? 60 : 0, true), pass(100);
+  CHECK(!strcmp(pk_ui_screen_name(), "plugin-ask"));
+  right_button(), pass(400);
+  frame_n = 0;
+  pk_plugin_info_t info;
+  CHECK(pk_plugins_get(0, &info) && info.state == PK_PLUGIN_ON);
+  CHECK(pk_ui_open("plugin:agentes-chat", now_ms) || pk_ui_open("agentes-chat", now_ms));
+  pass(60), CHECK(!strcmp(pk_ui_screen_name(), "plugin-app"));
+  pass(100), shot("0-looking");
+  CHECK(asked("\"op\":\"agents\""));
+  answer("sem rede", false), pass(60), shot("0-no-link");
+  tap(at(120, 233), at(120, 233)), pass(100), CHECK(asked("\"op\":\"agents\""));
+  answer(AGENTS, true), pass(500), shot("25a-arriving"), pass(900), shot("25-agent");
+
+  drag(at(200, 400), at(100, 200), at(40, 66), at(100, 200)), pass(400), shot("25-agent-2");
+  drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000);
+
+  talk_to("Como foram as vendas? \"Tudo\"");
+  CHECK(asked("\"op\":\"say\"") && asked(LODI) && asked("Tudo\\\""));
+  answer("{\"ok\":true,\"message\":\"m1\"}", true);
+  event("{\"type\":\"progress\",\"id\":\"m1\",\"agent\":\"" LODI "\",\"text\":\"Lendo #vendas\"}");
+  pass(500), shot("25c-thinking"), pass(1500);
+  event("{\"type\":\"reply\",\"id\":\"m2\",\"agent\":\"" LODI "\",\"text\":\"O **relatório** está pronto. As vendas subiram 12% e o melhor dia foi sábado.\",\"more\":false}");
+  CHECK(!strcmp(spoken, "O relatório está pronto. As vendas subiram 12% e o melhor dia foi sábado."));
+  for (int k = 1; k <= 100; k++) {
+    talk.said = k, talk.loud = 20 + k * 31 % 70, pass(50);
+    if (k == 45) shot("25d-reply");
+  }
+  talk.state = PK_TALK_DONE, pass(2000), shot("25e-react"), pass(1000);
+  tap(at(180, 306), at(197, 340)), CHECK(asked("\"op\":\"react\"") && asked("\"m2\"") && asked("true"));
+  answer("{\"ok\":true}", true), pass(400), shot("25e-react-pressed"), pass(1900), shot("25f-sticker-love"), pass(3000), shot("home-again");
+
+  // A question that fits, refused; a script, only after it was read; a proposal, accepted.
+  event("{\"type\":\"approval\",\"id\":\"a1\",\"agent\":\"" LODI "\",\"title\":\"Enviar o relatório?\",\"detail\":\"Vai para a equipe de vendas, hoje, às 9h.\",\"body\":\"\",\"decide\":true}");
+  pass(600), shot("25h-approval"), left_button();
+  CHECK(asked("\"op\":\"decide\"") && asked("a1") && asked("false")), answer("{\"ok\":true}", true), pass(2500);
+  CHECK(!t_asked[0]);
+  event("{\"type\":\"approval\",\"id\":\"a2\",\"agent\":\"" LODI "\",\"title\":\"Quer rodar na Mesa\",\"detail\":\"\",\"body\":\"set -euo pipefail\\ncd ~/projeto/loja\\ngit fetch origin main\\ngit checkout release\\nbun install\\nbun run build\\nbun run deploy\\necho 'Publicado'\\nrm -f /tmp/loja.tgz\",\"decide\":true}");
+  pass(600), shot("25i-script"), right_button(), CHECK(!t_asked[0]);
+  for (int k = 0; k < 4; k++) drag(at(120, 233), at(150, 290), at(120, 233), at(75, 150));
+  shot("25j-script-read"), right_button(), CHECK(asked("a2") && asked("true"));
+  answer("{\"ok\":true}", true), pass(700), shot("mood-deal"), pass(2500);
+  event("{\"type\":\"proposal\",\"id\":\"p1\",\"agent\":\"" LODI "\",\"name\":\"Vital\",\"handle\":\"vital\",\"role\":\"Responde as dúvidas dos clientes e avisa quando alguém reclama.\",\"look\":{\"color\":\"violet\",\"eyes\":\"happy\",\"accessory\":\"crown\"},\"why\":\"\",\"instructions\":\"\",\"gets\":[{\"kind\":\"channel\",\"name\":\"canal #vendas\"},{\"kind\":\"app\",\"name\":\"Gmail\",\"level\":\"read\"}],\"decide\":true}");
+  pass(600), shot("25k-proposal"), right_button(), CHECK(!t_asked[0]);
+  for (int k = 0; k < 3; k++) drag(at(120, 233), at(150, 300), at(120, 233), at(95, 210));
+  shot("25l-proposal-read"), right_button(), CHECK(asked("\"op\":\"create\"") && asked("p1"));
+  pass(220), shot("25g-sticker-celebrate"), answer("{\"ok\":true,\"agent\":\"" VITAL "\"}", true), pass(80), CHECK(asked("\"op\":\"agents\"")), answer(AGENTS, true), pass(2500);
+  event("{\"type\":\"approval\",\"id\":\"a3\",\"agent\":\"" LODI "\",\"title\":\"Guardar uma chave?\",\"detail\":\"\",\"body\":\"\",\"decide\":false}");
+  pass(600), shot("25m-in-app"), tap(at(120, 233), at(197, 345)), pass(500), CHECK(!t_asked[0]);
+
+  talk_to("Oi"), answer("{\"ok\":true,\"message\":\"m3\"}", true);
+  event("{\"type\":\"ended\",\"agent\":\"" LODI "\",\"status\":\"waiting\",\"code\":\"run.computer_failed\"}");
+  pass(1000), shot("25n-asleep"), pass(2000), tap(at(120, 233), at(120, 233)), pass(400);
+  event("{\"type\":\"progress\",\"id\":\"m4\",\"agent\":\"" VITAL "\",\"text\":\"Vendo\"}");
+  event("{\"type\":\"reply\",\"id\":\"m5\",\"agent\":\"3\",\"text\":\"Achei!\",\"more\":false}");
+  pass(3500), tap(at(120, 233), at(120, 233)), pass(600), shot("25o-agents"), pass(1500);
+  tap(at(120, 233), at(203, 325)), pass(900), shot("nina-answers");
+  CHECK(!strcmp(spoken, "Achei!"));
+
+  // Every reason it may have not to answer fits.
+  static const char *const WHY[][2] = {{"waiting", "run.plan_limit"}, {"waiting", "run.provider_unavailable"}, {"failed", "run.failed"}};
+  talk.state = PK_TALK_DONE, pass(12000);
+  for (int i = 0; i < 3; i++) {
+    char json[200], name[24];
+    talk_to("Oi"), answer("{\"ok\":true}", true);
+    snprintf(json, sizeof json, "{\"type\":\"ended\",\"agent\":\"3\",\"status\":\"%s\",\"code\":\"%s\"}", WHY[i][0], WHY[i][1]);
+    event(json), pass(700), snprintf(name, sizeof name, "asleep-%d", i), shot(name), tap(at(120, 233), at(120, 233)), pass(300);
+  }
+  talk_to(""), pass(500), shot("not-heard"), tap(at(120, 233), at(120, 233)), pass(300);
+  talk_to("Oi"), answer("O agentes.chat não respondeu.", false), pass(500), shot("not-sent"), tap(at(120, 233), at(120, 233)), pass(300);
+  // Broken data from the platform does nothing.
+  static const char *const ODD[] = {"", "{", "[]", "{\"type\":\"reply\"}", "{\"type\":\"approval\"}", "{\"type\":\"reply\",\"agent\":\"3\",\"text\":{}}", "{\"type\":7,\"agent\":[[["};
+  for (size_t i = 0; i < sizeof ODD / sizeof *ODD; i++) pk_plugins_message(0, ODD[i], strlen(ODD[i])), pass(60);
+  CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && pk_plugins_get(0, &info) && info.state == PK_PLUGIN_ON);
+  // Closed, an answer opens it by itself, on who answered.
+  if (t_asked[0]) answer(AGENTS, true);
+  pk_ui_open("home", now_ms), pass(500), spoken[0] = 0;
+  event("{\"type\":\"reply\",\"id\":\"m9\",\"agent\":\"" VITAL "\",\"text\":\"Cheguei\",\"more\":false}"), pass(800);
+  CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && !strcmp(spoken, "Cheguei")), shot("opened-by-answer");
+  return bad ? 1 : 0;
+}

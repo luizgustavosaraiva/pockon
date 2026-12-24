@@ -22,6 +22,16 @@ class Store(unittest.TestCase):
         m = {"id": "try", "version": version, "name": "Try", "author": "Someone"}
         (self.out / f"try-{version}.pockon").write_bytes(plugin.pack(m, "esp32s3", [(plugin.CODE, "", code)]))
 
+    def test_a_version_still_being_made_stays_out(self):
+        built = []
+        for id_, version in (("done", "1.0.0"), ("draft", "0.9.0")):
+            folder = self.out.parent / "plugins" / id_
+            folder.mkdir(parents=True)
+            (folder / "manifest.json").write_text(json.dumps({"id": id_, "version": version}))
+        with patch.object(plugin, "build", lambda folder, chip, out: built.append(out.name)):
+            store.build(self.out, self.out.parent / "plugins")
+        self.assertEqual(built, ["done-1.0.0.pockon"])
+
     def test_new_is_signed_and_listed(self):
         self.make("1.0.0", b"one")
         self.assertEqual(store.sign(self.out, self.have, self.key), ["try-1.0.0.pockon"])

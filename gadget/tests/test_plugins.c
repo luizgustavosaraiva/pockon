@@ -35,10 +35,21 @@ static void clean(void) {
 }
 // A restart: the runtime forgets, the flash and the settings stay.
 static bool noticed(const char *from, const char *title, const char *text);
+// The screen's half: what a plugin asked of it.
+static bool may_show, listening;
+static int shown, pages_n, pages_at, hushed;
+static char say_text[32];
+static bool do_show(int i) { return shown = i, may_show; }
+static void do_pages(int i, uint16_t s, int count, int at) { (void)i, (void)s, pages_n = count, pages_at = at; }
+static void do_listen(int i, bool on) { (void)i, listening = on; }
+static bool do_say(int i, const char *text) { return (void)i, snprintf(say_text, sizeof say_text, "%s", text), true; }
+static void do_hush(int i) { (void)i, hushed++; }
+static void do_voice(int i, pk_voice_t *out) { (void)i, out->state = PK_VOICE_SPEAKING, out->said = 40; }
+static const pk_plugins_screen_t DOES = {noticed, do_show, do_pages, do_listen, do_say, do_hush, do_voice};
 static void boot(void) {
   memset(got, 0, sizeof got), in_event = NULL, restarted = false;
   static const pk_api_t none;
-  pk_plugins_start(&none, noticed);
+  pk_plugins_start(&none, &DOES);
 }
 // The person allows each one that asks and opens it.
 static void allow(void) {
@@ -518,10 +529,35 @@ static void removed(void) {
   CHECK(info(0).state == PK_PLUGIN_ON && info(1).state == PK_PLUGIN_ON);
 }
 
+// Hearing, speaking and showing itself need the person's word; pages do not.
+static void tries(const pk_event_t *ev) {
+  (void)ev;
+  pk_voice_t v = {0};
+  bool may = ev->id == 1;
+  listening = false, say_text[0] = 0, hushed = 0, shown = -1, may_show = true;
+  api->pages(0, 4, 2), CHECK(pages_n == 4 && pages_at == 2);
+  api->listen(true), CHECK(listening == may);
+  CHECK(api->say("oi") == may && !strcmp(say_text, may ? "oi" : ""));
+  api->voice(&v), CHECK(v.state == PK_VOICE_SPEAKING && v.said == 40);
+  CHECK(api->show(2) == may && (shown == 0) == may);
+}
+static void voices(void) {
+  clean();
+  const char *const CAN[][3] = {{"home:replace", NULL, NULL}, {"talk:answer", "voice:play", "notices:show"}};
+  for (int k = 0; k < 2; k++) {
+    clean(), wants(0, "y", "1.0.0", true, CAN[k][0], CAN[k][1], CAN[k][2]), start();
+    in_event = tries, CHECK(pk_plugins_send(0, (pk_event_t){.kind = PK_EV_ACTION, .id = (uint16_t)k}));
+    CHECK(!in_event);
+    uint16_t to = 9;
+    CHECK(pk_plugins_asked(0, &to) == (k ? PK_ASK_SHOW : PK_ASK_NOTHING) && (!k || to == 2));
+  }
+  may_show = false;
+}
+
 int main(void) {
   t_code = CODE;
   good(), refused(), values(), timers(), offers(), service(), trouble(), removed(), asks(), allowed(), closed(), installing(),
-  from_dashboard();
+  from_dashboard(), voices();
   printf("test_plugins: %s\n", bad ? "FAILED" : "ok");
   return bad != 0;
 }

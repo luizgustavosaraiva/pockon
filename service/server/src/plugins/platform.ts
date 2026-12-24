@@ -21,7 +21,7 @@ type Link = typeof platformLink.$inferSelect;
 type Device = typeof device.$inferSelect;
 type Tokens = { access: string; refresh?: string; until?: number };
 
-const ASK_MAX = 1024, DATA_MAX = 4096; // as in the gadget: gadget/include/pockon/ask.h
+const ASK_MAX = 2048, DATA_MAX = 4096; // as in the gadget: gadget/include/pockon/ask.h
 const BODY_MAX = 32 * 1024;
 const WAITING_MAX = 32; // events waiting for one gadget: past that the oldest leaves
 const PER_MINUTE = 120; // events a connection may send

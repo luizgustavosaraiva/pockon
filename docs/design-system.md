@@ -254,9 +254,10 @@ A plugin can draw its own screens, inside these rules: colors from the tokens, t
 font at whole pixels, one yellow action per screen, and every text from the translations. The [API](core-api.md) gives
 the same title, buttons and colors the core's own screens have.
 
-### The agentes.chat plugin (waiting for the owner's approval)
+### The agentes.chat plugin
 
-Second drawing, not built on the gadget yet. The first was refused: it had drawn the agents anew. Now they are the platform's own: a port
+Approved by the owner on 2026-12-23, as the first visual version, and built in [`plugins/agentes-chat`](../plugins/agentes-chat). A first
+drawing was refused: it had drawn the agents anew. Now they are the platform's own: a port
 in C ([`bot.c`](../plugins/agentes-chat/bot.c)) of the drawing agentes.chat uses, with its body, dots, eyes, expressions, accessories, turn
 and stickers. These pictures are made by that code. Beside the original in a browser, at 112 and 224 px, the mean difference is under
 0.4%, at the edges of the shapes. On purpose, the hat, the cap and the headphones are lighter here, as the ground is pure black.

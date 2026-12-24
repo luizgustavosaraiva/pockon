@@ -106,6 +106,9 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 97 | OpenAI pela API Responses | Os modelos novos da OpenAI só usam ferramentas e esforço juntos nela. Os GPT do OpenCode e do Command Code vão pelo mesmo caminho. Nada fica guardado lá. | 23/12/2026 |
 | 98 | A Groq ouve, e quem ouve é escolhido numa lista | O dono tem uma chave lá. Ela só ouve: as vozes dela não falam português. Na conversa, as palavras do Pockon ficam em amarelo e as da pessoa continuam no quadro cinza. | 23/12/2026 |
 | 99 | Um plugin pode desenhar os próprios pixels: `image` e `pixels`, API 0.6 | A arte dele ficava limitada a quadrados coloridos e texto. A função é geral e o core não sabe o que é desenhado. Os agentes do agentes.chat são um porte do desenho da própria plataforma, nunca redesenhados, e ficam no pacote dela, com a licença dela (AGPL-3.0). | 23/12/2026 |
+| 100 | Um plugin ouve e fala por meio do core | Segurar a tela dele entrega ao plugin as palavras, nunca o som, e só o core abre o microfone. O serviço só transforma voz em palavras e palavras em voz: nenhum cérebro roda. Duas permissões, `talk:answer` e `voice:play`. | 23/12/2026 |
+| 101 | A tela de um plugin pode abrir sozinha, quando a pessoa está livre | A resposta ou a pergunta de um agente não pode esperar ser achada. Ela nunca cobre um alarme, uma aprovação, uma conversa ou algo sendo configurado: aí vira aviso. Com `notices:show`. | 23/12/2026 |
+| 102 | As dezesseis telas do plugin do agentes.chat estão aprovadas, desenhadas ao vivo no gadget | Aprovadas pelo dono como primeira versão visual, com as mesmas animações do filme. Quem desenha é o plugin, 25 vezes por segundo: não é vídeo. | 23/12/2026 |
 
 ## Para depois
 

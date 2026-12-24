@@ -48,6 +48,7 @@ const OTHER = {
   "pt-BR": {
     unpaired: "Este gadget não está ligado a uma conta. Abra Painel, em Ajustes.",
     missing: "Falta escolher quem ouve e responde. Abra IA, no painel.",
+    mute: "Falta escolher a voz que fala. Abra IA, no painel.",
     nothing: "Não ouvi nada. Segure, fale perto do gadget e solte.",
     empty: "A resposta veio vazia. Tente de novo.",
     broken: "O serviço falhou nesta conversa. Tente de novo.",
@@ -58,6 +59,7 @@ const OTHER = {
   en: {
     unpaired: "This gadget is not linked to an account. Open Dashboard, in Settings.",
     missing: "Nobody was chosen to hear and answer. Open IA, on the dashboard.",
+    mute: "No voice was chosen to speak. Open IA, on the dashboard.",
     nothing: "I heard nothing. Hold, speak close to the gadget and let go.",
     empty: "The answer came empty. Try again.",
     broken: "The service failed in this conversation. Try again.",

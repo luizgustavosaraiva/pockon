@@ -198,9 +198,9 @@ O que muda no círculo:
 
 ![Telas redondas](/_blob/9e3ffc4213ca01d4d4c45cbf4817c029)
 
-## O plugin do agentes.chat (esperando aprovação)
+## O plugin do agentes.chat
 
-Segundo desenho, dezesseis telas, em **chat-square** e **chat-round** (Folhas). Ainda não está no gadget.
+Aprovado em 23/12/2026, dezesseis telas, em **chat-square** e **chat-round** (Folhas). O plugin as desenha ao vivo no gadget.
 
 - Os agentes são os da própria plataforma: um porte em C (`plugins/agentes-chat/bot.c`) do desenho do agentes.chat, com o corpo, os
   pontos, os olhos, as expressões, os acessórios, o giro e as figurinhas dele. As imagens são feitas por esse código.

@@ -55,7 +55,9 @@ nothing that was not allowed.
 |---|---|
 | `messages:send` | send to its platform, with `ask` |
 | `messages:receive` | get what its platform sends, also while it is closed |
-| `notices:show` | put a notice on the screen, with its sound |
+| `notices:show` | put a notice on the screen, with its sound, or open its own when the person is free |
+| `talk:answer` | get, in words, what the person says while holding its screen |
+| `voice:play` | speak |
 | `motion:read` | read the motion sensor |
 | `home:replace` | be chosen as the Home screen |
 | `settings:add` | have a row of its own in Settings, which opens a screen of the plugin |
@@ -67,8 +69,7 @@ a newer Pockon".
 
 The list is one file, [`permissions.h`](../gadget/include/pockon/permissions.h), read by the core and by the tool.
 
-**Planned**, each when the first plugin needs it: `talk:answer` (answer when the person holds to talk), `voice:play`,
-`sounds:replace`, `quick:replace`, `lock:replace`, `settings:replace`. The core's own Settings always stay within
+**Planned**, each when the first plugin needs it: `sounds:replace`, `quick:replace`, `lock:replace`, `settings:replace`. The core's own Settings always stay within
 reach.
 
 ## Signature

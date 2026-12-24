@@ -29,11 +29,15 @@ typedef enum {
   PK_EV_LANGUAGE,   // the gadget changed its language
   PK_EV_ANSWER,     // to `ask`: `data`, `len`. `id` 0; else it did not work, and `data` is why, in words to show
   PK_EV_MESSAGE,    // its platform sent something (messages:receive): `data`, `len`. It comes with the plugin closed too
+  // Since 0.6.
+  PK_EV_PAGE,       // the person swiped to the page `id` of `screen` (see `pages`)
+  PK_EV_HEARD,      // what the person said (see `listen`): `data`, `len`. `id` 1: it did not work, and `data` is why
+  PK_EV_SAID,       // the voice ended (see `say`). `id` 1: it did not work, and `data` is why
 } pk_event_kind_t;
 
 typedef struct {
   pk_event_kind_t kind;
-  uint16_t id;      // PK_EV_ACTION, PK_EV_TIMER, PK_EV_ANSWER
+  uint16_t id;      // PK_EV_ACTION, PK_EV_TIMER, PK_EV_ANSWER, PK_EV_PAGE, PK_EV_HEARD, PK_EV_SAID; PK_EV_DRAW: the page
   uint16_t screen;  // PK_EV_OPEN, PK_EV_CLOSE, PK_EV_DRAW, PK_EV_ACTION, PK_EV_TAP
   int16_t x, y;     // PK_EV_TAP
   int64_t now_ms;   // since the gadget started
@@ -63,13 +67,33 @@ typedef uint16_t pk_color_t;  // RGB565
 typedef enum { PK_TONE_LEAD, PK_TONE_GRAPHITE, PK_TONE_RAISED, PK_TONE_DIM, PK_TONE_SILVER, PK_TONE_PAPER,
                PK_TONE_YELLOW, PK_TONE_ORANGE, PK_TONE_RED, PK_TONE_BLACK } pk_tone_t;
 
-typedef enum { PK_SIZE_SMALL, PK_SIZE_BODY, PK_SIZE_TITLE } pk_size_t;
+// SMALL and BODY are plain, TITLE and the ones after it stand out. LABEL is as big as SMALL.
+typedef enum { PK_SIZE_SMALL, PK_SIZE_BODY, PK_SIZE_TITLE,
+               PK_SIZE_LABEL, PK_SIZE_STRONG, PK_SIZE_LEAD, PK_SIZE_HEAD, PK_SIZE_DISPLAY } pk_size_t;  // since 0.6
 typedef enum { PK_ALIGN_LEFT, PK_ALIGN_CENTER, PK_ALIGN_RIGHT } pk_align_t;
 
 typedef enum { PK_BUTTON_MAIN, PK_BUTTON_PLAIN, PK_BUTTON_DANGER, PK_BUTTON_OFF } pk_button_kind_t;
 typedef enum { PK_PLACE_ONE, PK_PLACE_LEFT, PK_PLACE_RIGHT } pk_place_t;  // at the bottom: alone, or two side by side
 
 typedef enum { PK_CUE_CLICK, PK_CUE_DONE, PK_CUE_NOTICE } pk_cue_t;
+
+// The voice, for a plugin that listens (talk:answer) or speaks (voice:play).
+typedef enum {
+  PK_VOICE_IDLE,
+  PK_VOICE_LISTENING,  // the person holds the screen, or BOOT, and speaks
+  PK_VOICE_HEARING,    // they let go: a PK_EV_HEARD comes
+  PK_VOICE_WAITING,    // `say`: its voice is on the way
+  PK_VOICE_SPEAKING,
+} pk_voice_state_t;
+#define PK_VOICE_LEVELS 24
+typedef struct {
+  pk_voice_state_t state;
+  bool cancel;     // LISTENING: the finger went away; letting go there forgets what was said
+  uint8_t left_s;  // LISTENING: seconds until it is sent by itself
+  uint8_t loud;    // how loud it is now, 0..100: the person's voice, or the gadget's
+  uint8_t said;    // SPEAKING: how much of it was said, 0..100
+  uint8_t level[PK_VOICE_LEVELS];  // LISTENING: how loud it was, the newest last
+} pk_voice_t;
 
 // Gravity and movement, in thousandths of g, as the person sees the screen: x to the right, y down, z into the glass.
 // A gadget flat on a table, screen up, has z near 1000; held upright, y.
@@ -144,7 +168,7 @@ typedef struct {
   bool (*provide)(const char *name, uint16_t version, const void *functions);
   const void *(*capability)(const char *name, uint16_t version);
 
-  // Since 0.4. Asks the plugin's other half on the Pockon service (docs/core-api.md): up to 1024 bytes there, up to 4096
+  // Since 0.4. Asks the plugin's other half on the Pockon service (docs/core-api.md): up to 2048 bytes there, up to 4096
   // back, in a PK_EV_ANSWER, seconds later on a bad network. One at a time in the whole gadget: false while another is on
   // its way (try again with a timer), and it waits for the end of a talk.
   // It takes messages:send.
@@ -160,6 +184,39 @@ typedef struct {
   // PK_EV_DRAW (in a timer, say), in memory from `alloc`: a draw comes several times for one picture.
   int (*pixels)(int16_t units);
   void (*image)(int16_t x, int16_t y, int w, int h, const pk_color_t *px);
+  void (*status)(void);  // the bar with the time, the Wi-Fi and the battery, for a screen without a title
+  // `count` square blocks around the edge of the screen, from the angle `start` (degrees, 0 at the right, clockwise) over
+  // `sweep`; the ones from `from` to `to` in `color`, the others dark.
+  void (*ring)(int count, int from, int to, int16_t start, int16_t sweep, pk_color_t color);
+  // `utf8` with only what the gadget's letters can write: what they have no drawing for is left out, or becomes the
+  // nearest one. Returns the length. For words that come from people and platforms.
+  size_t (*readable)(char *out, size_t room, const char *utf8);
+
+  // A part of the screen that scrolls, one on each screen. Between scroll and scroll_end, what is drawn as if all of
+  // `content` (units, from y0 down) fit shows only between y0 and y1, moved by where the person dragged it to: how far,
+  // is what scroll returns. One that goes to the bottom of the screen is a list and gets the core's bar. scroll_rest: what is still below, 0 once the person reached the end; -1 when nothing scrolls.
+  // scroll_to glides there: `take` even when the person has moved it by hand, which otherwise stops the gliding.
+  int16_t (*scroll)(int16_t y0, int16_t y1, int16_t content);
+  void (*scroll_end)(void);
+  int16_t (*scroll_rest)(void);
+  void (*scroll_to)(int16_t offset, bool take);
+
+  // Several pages side by side in `screen`, which the person swipes through; it is on `at` now. PK_EV_DRAW then has the
+  // page to draw in `id` (two of them during a swipe), and a PK_EV_PAGE says that the person went to another.
+  void (*pages)(uint16_t screen, int count, int at);
+
+  // notices:show. Lights the gadget with `screen` of this plugin on it. False when the person is in the middle of
+  // something else: then call them with a notice.
+  bool (*show)(uint16_t screen);
+
+  // talk:answer. While on, holding the finger where there is no button, or BOOT, on this plugin's screens makes the
+  // gadget listen; the core alone starts and ends it. The words come in a PK_EV_HEARD.
+  void (*listen)(bool on);
+  // voice:play. Says up to 1500 characters in the owner's voice, at the person's volume, while a screen of this plugin is
+  // up; a PK_EV_SAID tells its end. False when it can't now, or the sound is off. hush ends it, without the event.
+  bool (*say)(const char *utf8);
+  void (*hush)(void);
+  void (*voice)(pk_voice_t *out);  // what is going on now, for this plugin
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

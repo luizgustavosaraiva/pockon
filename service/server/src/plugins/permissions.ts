@@ -8,6 +8,8 @@ const WORDS: Record<string, string> = {
   "home:replace": "Ser a tela inicial",
   "settings:add": "Entrar nos Ajustes do gadget",
   "background:run": "Rodar com o app fechado",
+  "talk:answer": "Ouvir você enquanto segura a tela dele",
+  "voice:play": "Falar em voz alta",
 };
 
 export const known = Object.keys(WORDS);

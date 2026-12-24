@@ -78,8 +78,12 @@ export async function voiceOf(userId: string): Promise<Voice> {
 
 /** The gadget can talk: someone hears and someone answers (without a voice the answer comes in text). */
 export async function canTalk(userId: string): Promise<boolean> {
+  return (await canDo(userId)).talk;
+}
+/** `talk`: with the Assistant. `hear`: only who hears, which is all that a plugin needs to get the person's words. */
+export async function canDo(userId: string): Promise<{ talk: boolean; hear: boolean }> {
   const v = await voiceOf(userId);
-  return !!v.hear && !!v.think;
+  return { talk: !!v.hear && !!v.think, hear: !!v.hear };
 }
 
 const listeners: ((userId: string) => void)[] = [];

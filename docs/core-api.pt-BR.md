@@ -26,6 +26,9 @@ PK_PLUGIN(init, on_event)
 | `PK_EV_LANGUAGE` | O gadget trocou de idioma |
 | `PK_EV_ANSWER` | O que o serviço respondeu ao `ask`, ou por que não respondeu |
 | `PK_EV_MESSAGE` | A plataforma dele mandou algo (`messages:receive`), também com o plugin fechado |
+| `PK_EV_PAGE` | A pessoa deslizou para outra página da tela dele |
+| `PK_EV_HEARD` | O que a pessoa disse para ele, em palavras, ou por que não deu |
+| `PK_EV_SAID` | O que ele pediu para falar foi falado, ou por que não deu |
 
 Duas das telas dele são abertas pelo core, quando a pessoa permitiu: `PK_SCREEN_HOME` no lugar do Início, e
 `PK_SCREEN_SETTINGS` pela linha dele em Ajustes. Ele desenha as duas como qualquer outra.
@@ -44,7 +47,11 @@ Duas das telas dele são abertas pelo core, quando a pessoa permitiu: `PK_SCREEN
 | Seus textos e arquivos | `t`, `language`, `asset` (lido na flash, sem cópia) |
 | A outra metade dele, no serviço | `ask` ([abaixo](#falar-com-o-serviço)) |
 | O sensor de movimento | `motion`: a gravidade nos eixos da tela (`motion:read`) |
-| Chamar a pessoa | `notice` (`notices:show`) |
+| Chamar a pessoa | `notice`, e `show`, que abre uma tela dele quando a pessoa está livre (`notices:show`) |
+| Texto que vem de fora | `readable` (tira os caracteres que o gadget não sabe desenhar), `text_width` |
+| Mais do que cabe | `scroll`, `scroll_end`, `scroll_rest`, `scroll_to`: uma parte que rola; `pages`: telas lado a lado |
+| A cara do próprio core | `status` (hora, Wi-Fi, bateria), `ring` |
+| Ouvir e falar | `listen` (`talk:answer`), `say`, `hush` (`voice:play`), `voice`: [abaixo](#ouvir-e-falar) |
 | As permissões dele | `allowed` |
 | Outros plugins | `provide`, `capability` |
 | Outras | `random`, `log` (no console USB) |
@@ -59,7 +66,7 @@ Sem a [permissão](plugin-package.pt-BR.md#permissões), uma função que precis
 
 ## Falar com o serviço
 
-`ask(data, len)` manda até 1024 bytes para a outra metade do plugin, no serviço do Pockon, e a resposta, de até 4096,
+`ask(data, len)` manda até 2048 bytes para a outra metade do plugin, no serviço do Pockon, e a resposta, de até 4096,
 chega num `PK_EV_ANSWER`. Com `id` 0 é a resposta. Senão não deu certo, e `data` é o motivo, já no idioma da pessoa e
 pronto para mostrar.
 
@@ -70,6 +77,15 @@ pronto para mostrar.
 
 Precisa de `messages:send`. A outra metade é a plataforma do plugin, que a pessoa conecta no painel, e que também pode
 mandar primeiro: [Conectar uma plataforma](connecting-a-platform.pt-BR.md).
+
+## Ouvir e falar
+
+Depois de `listen(true)`, um dedo segurado na tela do plugin, ou o BOOT, abre o microfone. **Só o core abre e fecha**, e só enquanto a
+pessoa segura: o plugin diz que quer ouvir e recebe as palavras, nunca o som. Deslizar o dedo para fora joga fora, como no Assistente.
+`voice` conta como está indo, para o plugin desenhar: as barras, os segundos que faltam, quanto já foi falado.
+
+`say` fala um texto na voz que a pessoa escolheu, até 1500 caracteres. Devolve false com o volume em zero, no silêncio ou enquanto a
+pessoa fala: aí o texto na tela basta. Os dois usam a conta de voz configurada no painel.
 
 ## Regras do código de plugin
 

@@ -41,6 +41,8 @@ The store is what every Pockon dashboard shows in **Plugins**. The source of its
 A new version is a pull request that raises `version` in the manifest. A published version never changes: with the same
 number, the workflow warns and keeps the old file. Taking the folder out takes the plugin out of the store.
 
+A 0.x version is still being made: it stays in the repository and does not go to the store.
+
 A service of one's own reads this project's store too. `RELEASES_API` points it at another repository; what that one builds is
 not signed by this project, and the person is told.
 

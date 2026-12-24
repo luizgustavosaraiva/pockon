@@ -60,7 +60,9 @@
           "motion:read",
           "home:replace",
           "settings:add",
-          "background:run"
+          "background:run",
+          "talk:answer",
+          "voice:play"
         ]
       }
     },

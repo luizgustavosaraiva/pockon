@@ -106,6 +106,9 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 97 | OpenAI through its Responses API | OpenAI's newer models use tools and effort together only there. The GPTs of OpenCode and Command Code go the same way. Nothing is kept there. | 2026-12-23 |
 | 98 | Groq hears, and who hears is picked from a list | The owner has a key there. It only hears: its voices do not speak Portuguese. In the talk, Pockon's words are yellow and the person's stay in the grey plate. | 2026-12-23 |
 | 99 | A plugin may draw its own pixels: `image` and `pixels`, API 0.6 | Its art was limited to coloured squares and text. The function is general and the core knows nothing of what is drawn. The agents of agentes.chat are a port of the platform's own drawing, never drawn anew, and stay in its package under its licence (AGPL-3.0). | 2026-12-23 |
+| 100 | A plugin hears and speaks through the core | Holding its screen gives the plugin the words, never the sound, and only the core opens the microphone. The service only turns voice into words and words into voice: no brain runs. Two permissions, `talk:answer` and `voice:play`. | 2026-12-23 |
+| 101 | A plugin's screen may open by itself, when the person is free | An agent's answer or question must not wait to be found. It never covers an alarm, an approval, a talk or something being set up: then it is a notice. With `notices:show`. | 2026-12-23 |
+| 102 | The sixteen screens of the agentes.chat plugin are approved, drawn live on the gadget | Approved by the owner as the first visual version, with the same animations as the film. They are drawn 25 times a second by the plugin, not played. | 2026-12-23 |
 
 ## Later
 

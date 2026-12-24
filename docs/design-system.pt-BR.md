@@ -259,9 +259,10 @@ Um plugin pode desenhar as próprias telas, dentro destas regras: cores pelos to
 pixel em pixels inteiros, uma ação amarela por tela e todo texto vindo das traduções. A [API](core-api.pt-BR.md) dá o
 mesmo título, os mesmos botões e as mesmas cores das telas do core.
 
-### O plugin do agentes.chat (esperando a aprovação do dono)
+### O plugin do agentes.chat
 
-Segundo desenho, ainda não construído no gadget. O primeiro foi recusado: tinha redesenhado os agentes. Agora são os da própria plataforma:
+Aprovado pelo dono em 23/12/2026, como primeira versão visual, e construído em [`plugins/agentes-chat`](../plugins/agentes-chat). Um primeiro
+desenho foi recusado: tinha redesenhado os agentes. Agora são os da própria plataforma:
 um porte em C ([`bot.c`](../plugins/agentes-chat/bot.c)) do desenho que o agentes.chat usa, com o corpo, os pontos, os olhos, as
 expressões, os acessórios, o giro e as figurinhas dele. Estas imagens são feitas por esse código. Ao lado do original num navegador, a 112
 e 224 px, a diferença média fica abaixo de 0,4%, nas bordas das formas. De propósito, o chapéu, o boné e os fones são mais claros aqui,

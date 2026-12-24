@@ -696,7 +696,7 @@ static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_bri
                                   .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk_read = pk_talk_read,
                                   .work = pk_cloud_work, .work_stop = pk_cloud_work_stop,
                                   .order = pk_cloud_order, .order_done = pk_cloud_order_done,
-                                  .talk = pk_talk_status};
+                                  .talk = pk_talk_status, .talk_hear = pk_talk_hear, .talk_say = pk_talk_say};
 
 // ---------------------------------------------------------------- main loop
 

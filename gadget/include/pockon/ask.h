@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define PK_ASK_MAX 1024     // what is asked, in bytes
+#define PK_ASK_MAX 2048     // what is asked, in bytes
 #define PK_ANSWER_MAX 4096  // what comes back
 
 // Sends `data` for the plugin `id`. False when it is too long, or another request is on its way.

@@ -529,11 +529,37 @@ static bool a_motion(pk_motion_t *out) {
   return true;
 }
 
-static bool (*show_notice)(const char *from, const char *title, const char *text);  // the screen's half (ui.c)
+static const pk_plugins_screen_t *does;  // the screen's half (ui.c)
 static bool a_notice(const char *title, const char *text) {
-  if (!title || !title[0] || !may(PK_CAN_NOTICES_SHOW) || !show_notice) return false;
+  if (!title || !title[0] || !may(PK_CAN_NOTICES_SHOW)) return false;
   const char *name = say(cur, "name");
-  return show_notice(name ? name : cur->head->name, title, text ? text : "");
+  return does->notice(name ? name : cur->head->name, title, text ? text : "");
+}
+
+static int number(const slot_t *s) {
+  int i = 0;
+  while (i < all.count && all.slot[i] != s) i++;
+  return i;
+}
+static bool a_show(uint16_t screen) {
+  if (!may(PK_CAN_NOTICES_SHOW) || !does->show(number(cur))) return false;
+  cur->ask = PK_ASK_SHOW, cur->ask_screen = screen;
+  return true;
+}
+static void a_pages(uint16_t screen, int count, int at) {
+  if (cur) does->pages(number(cur), screen, count, at);
+}
+static void a_listen(bool on) {
+  if (cur && (!on || may(PK_CAN_TALK_ANSWER))) does->listen(number(cur), on);
+}
+static bool a_say(const char *text) { return text && text[0] && may(PK_CAN_VOICE_PLAY) && does->say(number(cur), text); }
+static void a_hush(void) {
+  if (cur) does->hush(number(cur));
+}
+static void a_voice(pk_voice_t *out) {
+  if (!out) return;
+  *out = (pk_voice_t){0};
+  if (cur) does->voice(number(cur), out);
 }
 
 static void a_redraw(void) { all.rev++; }
@@ -591,9 +617,9 @@ static void load_all(void) {
   for (int i = 0; i < all.count; i++) settle(i);
 }
 
-void pk_plugins_start(const pk_api_t *screen, bool (*notice)(const char *from, const char *title, const char *text)) {
+void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *screen_does) {
   memset(&all, 0, sizeof all), cur = NULL;
-  show_notice = notice;
+  does = screen_does;
   if (!pk_port_kv_get(HOME_KEY, all.home, sizeof all.home)) all.home[0] = 0;
   api = *screen;
   api.major = PK_API_MAJOR, api.minor = PK_API_MINOR;
@@ -602,6 +628,7 @@ void pk_plugins_start(const pk_api_t *screen, bool (*notice)(const char *from, c
   api.language = a_language, api.asset = a_asset, api.redraw = a_redraw, api.push = a_push, api.pop = a_pop;
   api.provide = a_provide, api.capability = a_capability, api.ask = a_ask;
   api.allowed = a_allowed, api.motion = a_motion, api.notice = a_notice;
+  api.show = a_show, api.pages = a_pages, api.listen = a_listen, api.say = a_say, api.hush = a_hush, api.voice = a_voice;
   all.area = pk_port_plugin_area(&all.area_size);
   all.broke = -1;
   if (!all.area) return;
@@ -724,7 +751,7 @@ bool pk_plugins_message(int i, const char *data, size_t len) {
   bool was = all.slot[i]->plugin != NULL;
   if (!pk_plugins_open(i)) return false;
   give(all.slot[i], (pk_event_t){.kind = PK_EV_MESSAGE, .data = data, .len = len});
-  if (!was) pk_plugins_close(i);
+  if (!was && all.slot[i]->ask != PK_ASK_SHOW) pk_plugins_close(i);
   return !all.dead;
 }
 
