@@ -226,7 +226,8 @@ await step("the plugin goes from the dashboard to the gadget, and the person all
 });
 
 await step("Connect: agentes.chat asks the person, they allow it, and the agents come to the gadget", async () => {
-  const { url } = must("connect", await owner(`/api/plugins/${pack}/connect`, { server: platform })).data;
+  must("server", await owner("/api/plugins/settings/agentes-chat", { server: platform }, "PUT"));
+  const { url } = must("connect", await owner(`/api/plugins/${pack}/connect`, undefined, "POST")).data;
   const page = await person(url);
   const req = new URL(page.location, platform).searchParams.get("req");
   if (!req) throw new Error(`no consent page: ${page.status} ${page.location}`);
