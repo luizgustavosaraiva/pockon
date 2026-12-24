@@ -376,9 +376,11 @@ await step("an agent that thinks is stopped from the gadget, and agentes.chat st
   await Bun.sleep(700);
   await shot("stop");
   await sim("/api/tap", SPOT.yes);
+  const spoken = voices.calls.length;
   await until("the model's call to be cut", () => thinking!.aborted, Boolean, 15000);
-  await Bun.sleep(1500);
+  await Bun.sleep(2500);
   await shot("stopped");
+  if (voices.calls.slice(spoken).some((c) => c.path.endsWith("/audio/speech"))) throw new Error("the note of the stop was read aloud");
 });
 
 await step("a new look of an agent shows on the gadget by itself", async () => {
