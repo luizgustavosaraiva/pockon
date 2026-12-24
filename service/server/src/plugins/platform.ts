@@ -9,7 +9,7 @@ import { Webhook } from "standardwebhooks";
 import { z } from "zod";
 import type { Session } from "../auth";
 import { db } from "../db";
-import { device, platformEvent, platformLink } from "../db/schema";
+import { device, platformEvent, platformLink, pluginSetting } from "../db/schema";
 import { env } from "../env";
 import { gadgetOf } from "../gadget";
 import { sealer } from "../seal";
@@ -368,20 +368,43 @@ eventsApi.post("/:id", async (c) => {
 
 export async function connectionsOf(userId: string) {
   const rows = await db.select().from(platformLink).where(eq(platformLink.userId, userId)).orderBy(asc(platformLink.createdAt));
-  return rows.map((l) => ({ plugin: l.pluginId, name: l.name, host: new URL(l.server).host, lost: l.lost || !tokensIn(l), at: l.createdAt.toISOString() }));
+  return rows.map((l) => ({ plugin: l.pluginId, name: l.name, server: l.server, lost: l.lost || !tokensIn(l), at: l.createdAt.toISOString() }));
 }
 
 type Vars = { Variables: { user: Session["user"] | null } };
 
-const Where = z.object({ server: z.string().max(200).optional() });
+/** The servers the person set, by plugin. */
+export async function serversOf(userId: string) {
+  const rows = await db.select().from(pluginSetting).where(eq(pluginSetting.userId, userId));
+  return new Map(rows.map((r) => [r.pluginId, r.server]));
+}
+
+/** Where a plugin's platform is for this person: the server they set, while the package lets them, or the package's. */
+export const placeOf = (connect: Connect, id: string, servers: Map<string, string>) =>
+  (connect.own_server && servers.get(id)) || new URL(connect.server).origin;
+
+const Settings = z.object({ server: z.string().max(200) });
+
+/** The settings of a plugin. An empty address, or the package's own, goes back to the package's. Null when it is kept. */
+export async function setPlugin(c: Context<Vars>, about: Package) {
+  const body = Settings.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json(words("Confira o endereço."), 400);
+  if (!about.connect?.own_server) return c.json(words("Esse plugin não deixa trocar de servidor."), 400);
+  const typed = body.data.server.trim(), server = typed ? serverOf(typed) : new URL(about.connect.server).origin;
+  if (!server) return c.json(words("Confira o endereço. Fora da sua rede, ele precisa ser https."), 400);
+  const userId = c.get("user")!.id;
+  if (server === new URL(about.connect.server).origin)
+    await db.delete(pluginSetting).where(and(eq(pluginSetting.userId, userId), eq(pluginSetting.pluginId, about.id)));
+  else
+    await db.insert(pluginSetting).values({ userId, pluginId: about.id, server })
+      .onConflictDoUpdate({ target: [pluginSetting.userId, pluginSetting.pluginId], set: { server } });
+  return null;
+}
 
 /** Starts it: `about` is the package whose platform it is. */
 export async function connect(c: Context<Vars>, about: Package) {
-  const body = Where.safeParse(await c.req.json().catch(() => ({})));
-  const own = body.data?.server?.trim();
   if (!about.connect) return c.json(words("Esse plugin não se conecta a uma plataforma."), 404);
-  const server = own && about.connect.own_server ? serverOf(own) : about.connect.server;
-  if (!server) return c.json(words("Confira o endereço. Fora da sua rede, ele precisa ser https."), 400);
+  const server = placeOf(about.connect, about.id, await serversOf(c.get("user")!.id));
   try {
     return c.json({ url: await begin(c.get("user")!.id, about, server) });
   } catch (e) {

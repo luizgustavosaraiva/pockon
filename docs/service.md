@@ -112,6 +112,7 @@ the gadget says how it went, so a restart in the middle loses nothing.
 | `POST /api/plugins/link` `{"link"}` | Adds the plugins of a GitHub repository's release; `400 BAD_LINK` says why not |
 | `DELETE /api/plugins/:id` | Takes one's own package out of the dashboard; gadgets keep it |
 | `POST /api/plugins/:id/install` `{"gadgets": [ids]}` | Asks for it; `409 DOES_NOT_FIT` says why it can't go there |
+| `PUT /api/plugins/settings/:plugin` `{"server"}` | The person's own server of the plugin's platform, when the package allows it; empty goes back to the package's |
 | `DELETE /api/plugins/on/:gadget/:plugin` | Asks the gadget to remove it |
 | `DELETE /api/plugins/jobs/:gadget/:plugin` | Gives up a request, or dismisses one that failed |
 

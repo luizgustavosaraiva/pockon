@@ -458,6 +458,19 @@ export const platformLink = pgTable(
   (t) => [uniqueIndex("platform_link_one").on(t.userId, t.pluginId)],
 );
 
+// What the person set for a plugin, whatever gadget it is on. Nothing here: as the package says.
+export const pluginSetting = pgTable(
+  "plugin_setting",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    pluginId: text("plugin_id").notNull(),
+    server: text("server").notNull(), // the origin of the person's own server of that platform
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.pluginId] })],
+);
+
 // What a platform sent and the gadget did not take yet.
 export const platformEvent = pgTable(
   "platform_event",

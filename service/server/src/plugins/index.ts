@@ -14,7 +14,7 @@ import { BadLink, fromLink, readLink } from "./link";
 import { NotAPackage, type Package, PACKAGE_MAX, readPackage } from "./package";
 import { permission } from "./permissions";
 import { newer } from "../releases";
-import { connect, connected, connectionsOf, disconnect } from "./platform";
+import { connect, connected, connectionsOf, disconnect, placeOf, serversOf, setPlugin } from "./platform";
 import { store, storeFile } from "./store";
 
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
@@ -180,7 +180,7 @@ async function state(c: Context<Vars>) {
     ? await db.select().from(pluginJob).where(inArray(pluginJob.deviceId, gadgets.map((d) => d.id)))
     : [];
   const chips = new Set(gadgets.map((d) => d.plugins?.chip));
-  const packages = await packagesOf(me);
+  const packages = await packagesOf(me), servers = await serversOf(me);
   return {
     packages: packages
       // The simulator's packages only show next to a simulator.
@@ -197,7 +197,11 @@ async function state(c: Context<Vars>) {
         size: about.size,
         signed: about.signed,
         permissions: about.permissions.map(permission),
-        connect: about.connect ? { host: new URL(about.connect.server).host, own: about.connect.own_server } : null,
+        connect: about.connect && {
+          server: placeOf(about.connect, about.id, servers),
+          standard: new URL(about.connect.server).origin,
+          own: about.connect.own_server,
+        },
       })),
     connections: await connectionsOf(me),
     gadgets: gadgets.map((d) => ({
@@ -274,6 +278,12 @@ pluginsApi.post("/:id/connect", async (c) => {
   const p = (await packagesOf(c.get("user")!.id)).find((p) => p.id === c.req.param("id"));
   if (!p) return c.json(words("Esse plugin não está mais no painel."), 404);
   return connect(c, p.about);
+});
+
+pluginsApi.put("/settings/:plugin", async (c) => {
+  const p = (await packagesOf(c.get("user")!.id)).find((p) => p.about.id === c.req.param("plugin"));
+  if (!p) return c.json(words("Esse plugin não está mais no painel."), 404);
+  return (await setPlugin(c, p.about)) ?? c.json(await state(c));
 });
 
 pluginsApi.delete("/connections/:plugin", async (c) => {

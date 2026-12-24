@@ -33,12 +33,17 @@ Nothing of the platform goes into Pockon's service: it passes the bytes on and n
 | `server` | The platform's address, with nothing after it. Plain `http` only for one in the person's own network |
 | `path` | Where, on that server, it takes Pockon's requests |
 | `scopes` | What the login asks for. Add `offline_access` when the platform needs it to give a refresh token |
-| `own_server` | The person may type the address of a server of their own |
+| `own_server` | The person may choose a server of their own, in the plugin's settings |
 
 ## What the person does
 
 In the dashboard, under **Plugins**, the plugin shows **Conectar** (Connect). The platform's own page opens, the person signs in
 and permits, and comes back. **Desconectar** (Disconnect) ends it. One connection serves all the person's gadgets.
+
+**The settings** (the gear beside the plugin) have the server and the account. With `own_server`, the person types there the
+address of theirs, before or after connecting, and it stays through new versions of the plugin; **Usar o padrão** (Use the
+default) goes back to the package's `server`. Changing it does not break what works: the plugin goes on with the server it is
+connected to until the person connects to the new one, and the dashboard says so.
 
 ## The platform's address
 

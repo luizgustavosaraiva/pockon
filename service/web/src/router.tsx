@@ -19,6 +19,7 @@ import { DevicesPage } from "@/pages/devices";
 import { LoginPage } from "@/pages/login";
 import { McpPage } from "@/pages/mcp";
 import { PermitPage } from "@/pages/permit";
+import { PluginPage } from "@/pages/plugin";
 
 export function makeRouter(client: QueryClient) {
   // The page shows only once the person is in: before that, nothing of theirs is asked for.
@@ -60,6 +61,7 @@ export function makeRouter(client: QueryClient) {
           children: [
             screen("", DevicesPage, () => [devices()]),
             screen("plugins", PluginsPage, () => [plugins(), devices()]),
+            screen("plugins/:plugin", PluginPage, () => [plugins()]),
             screen("agentes", AgentsPage, () => [connections()]),
             screen("cerebro/:tab?", BrainPage, () => [brain(), ai()]),
             screen("ia", AiPage, () => [ai()]),

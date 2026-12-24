@@ -100,7 +100,7 @@ describe("connecting", () => {
     expect((await back(permit(url))).get("conectado")).toBe("talker");
     expect(platform.seen.at(-1)).toMatchObject({ method: "PUT", body: { plugin: "talker" } });
     expect(platform.events!.url).toStartWith(`${ORIGIN}/api/events/`);
-    expect(await connections()).toMatchObject([{ plugin: "talker", host: new URL(HOST).host, lost: false }]);
+    expect(await connections()).toMatchObject([{ plugin: "talker", server: HOST, lost: false }]);
   });
 
   test("refused there, used twice, or by somebody else: nothing changes", async () => {
@@ -123,13 +123,36 @@ describe("connecting", () => {
     await status({ event: s.event.id });
   });
 
-  test("another server only when the package lets the person choose", async () => {
+  test("another server only when the package lets the person choose, kept before connecting and for them alone", async () => {
+    const set = (plugin: string, server: unknown, who = cookie) => call(`/api/plugins/settings/${plugin}`, { method: "PUT", cookie: who, body: { server } });
+    const place = async (plugin: string) => ((await (await api("/api/plugins")).json()) as any).packages.find((p: any) => p.plugin === plugin).connect;
+    expect((await set("talker", "https://evil.example")).status).toBe(400);
+    expect(await place("talker")).toEqual({ server: HOST, standard: HOST, own: false });
+    // What the request says is not asked: only the settings choose.
     const r = await api(`/api/plugins/${id}/connect`, { body: { server: "https://evil.example" } });
     expect(new URL(((await r.json()) as any).url).origin).toBe(HOST);
-    const own = (await send(made("own", { ...CONNECT, server: "https://nowhere.invalid", own_server: true }))).added;
-    expect((await api(`/api/plugins/${own}/connect`, { body: { server: HOST } })).status).toBe(200);
-    expect((await api(`/api/plugins/${own}/connect`, { body: { server: "http://example.com" } })).status).toBe(400);
-    expect((await api(`/api/plugins/${own}/connect`, { body: {} })).status).toBe(502);
+
+    const standard = "https://nowhere.invalid";
+    const own = (await send(made("own", { ...CONNECT, server: standard, own_server: true }))).added;
+    const connect = async () => (await api(`/api/plugins/${own}/connect`, { method: "POST" })).status;
+    expect(await connect()).toBe(502);
+    for (const bad of ["http://example.com", "x", 7]) expect((await set("own", bad)).status).toBe(400);
+    expect((await set("own", ` ${HOST}/some/page `)).status).toBe(200);
+    expect(await place("own")).toEqual({ server: HOST, standard, own: true });
+    expect(await connect()).toBe(200);
+
+    // A newer version of the plugin keeps it; the package's own address, or nothing, goes back to the package's.
+    await send(made("own", { ...CONNECT, server: standard, own_server: true }));
+    expect((await place("own")).server).toBe(HOST);
+    expect((await set("own", "")).status).toBe(200);
+    expect((await place("own")).server).toBe(standard);
+    // One that stops letting the person choose goes to its own, whatever was set.
+    await set("own", HOST);
+    await send(made("own", { ...CONNECT, server: standard }));
+    expect((await place("own")).server).toBe(standard);
+
+    expect((await set("nothing", HOST)).status).toBe(404);
+    expect((await call("/api/plugins/settings/own", { method: "PUT", body: { server: HOST } })).status).toBe(401);
   });
 });
 
