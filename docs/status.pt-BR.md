@@ -36,6 +36,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   ninguém informa; OpenRouter 274 de 477, com 5. O pedido de cada provedor foi testado com substitutos, não com chaves de verdade. A
   documentação do Command Code não cita o campo do esforço: ele vai no formato da OpenAI, que ela diz seguir.
 - **OpenAI pela API Responses** (decisão 97): pela documentação dela, o `gpt-6-luna` recusava as ferramentas do cérebro no formato antigo.
+- **Corrigido: as abas do Cérebro derrubavam a tela.** Nos navegadores Chromium novos a rolagem devolve uma promessa, e o painel a entregava ao React
+  como limpeza. Conferido no Chromium 159: todas as abas abrem, no computador e no tamanho de celular. Uma regra nos checks recusa esse erro.
+- **A Groq ouve** (decisão 98), e o modelo de quem ouve sai de uma lista. Testado com substitutos, não com uma chave de verdade.
 - **O painel troca de tela na hora:** cada tela começava vazia e buscava tudo de novo a cada visita. Agora os dados ficam
   acima das telas (decisão 78). Conferido num navegador real: dez cliques, um quadro em cada, nenhuma busca nova.
 - **Corrigido (#7, no ar):** o painel ficava todo cinza ao clicar no menu. Agora um teste passa pelo menu inteiro, uma
