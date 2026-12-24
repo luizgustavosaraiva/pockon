@@ -80,15 +80,14 @@ down to 65.2 KB, for the network's buffers, and comes back.
    sent yet: talk, approvals, proposed agents, runs that stop, 👍 and 👎. Teams, settings and threads stay in the app, and the
    gadget says so. It ran for real on this computer, with the service and the simulator (`plugins/agentes-chat/tests/live.ts`).
 2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 1.0.0 and the store.
-3. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
+3. **[Everything Agentes Charm did](charm-parity.md)**, decoupled and as a module (decision 103): the list says what exists
+   and what is missing.
 4. **The pull request to agentes.chat**, after the owner tries it on the gadget.
 
 After that: development channel, signed images, AI limits, Bluetooth, Alarm, notices with a voice.
 
 ## Waiting for the owner
 
-- Where to try the agentes.chat plugin with their own account: their server does not have the module yet, and nobody touches it
-  without their word.
 - The plugin screens (21 to 21i), Memory (23), Working (24 to 24d) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision

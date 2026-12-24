@@ -83,6 +83,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | Document | What it covers |
 |---|---|
 | [Where we are](docs/status.md) | What is done, what is next and what waits for a decision. Read it first |
+| [What Agentes Charm did](docs/charm-parity.md) | Each thing it did, where it lives in Pockon, and what is still missing |
 | [The plugin model](docs/plugin-model.md) | What a plugin is for, permissions, who translates messages, and what never enters the core |
 | [Concepts](docs/concepts.md) | Every piece in depth, how they fit, and the lifecycle of a plugin from install to update |
 | [Plugins](docs/plugins.md) | What a plugin is on the gadget today, installing one, how it is loaded and what happens when it breaks |

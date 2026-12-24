@@ -109,6 +109,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 100 | Um plugin ouve e fala por meio do core | Segurar a tela dele entrega ao plugin as palavras, nunca o som, e só o core abre o microfone. O serviço só transforma voz em palavras e palavras em voz: nenhum cérebro roda. Duas permissões, `talk:answer` e `voice:play`. | 23/12/2026 |
 | 101 | A tela de um plugin pode abrir sozinha, quando a pessoa está livre | A resposta ou a pergunta de um agente não pode esperar ser achada. Ela nunca cobre um alarme, uma aprovação, uma conversa ou algo sendo configurado: aí vira aviso. Com `notices:show`. | 23/12/2026 |
 | 102 | As dezesseis telas do plugin do agentes.chat estão aprovadas, desenhadas ao vivo no gadget | Aprovadas pelo dono como primeira versão visual, com as mesmas animações do filme. Quem desenha é o plugin, 25 vezes por segundo: não é vídeo. | 23/12/2026 |
+| 103 | Tudo o que o Agentes Charm fazia, desacoplado e em módulo | Pedido do dono. O que é geral vai para o Pockon, o resto para o plugin, e o agentes.chat recebe só um módulo pequeno, para os pull requests poderem ser aceitos. É testado numa instância própria: o código oficial mais o módulo. [A lista](charm-parity.pt-BR.md). | 24/12/2026 |
 
 ## Para depois
 
