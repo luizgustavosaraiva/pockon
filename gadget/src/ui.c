@@ -675,13 +675,6 @@ static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk
   return lines;
 }
 
-// Centered words between the heights y - 14 and y + `lines` * step, as wide as the screen is there.
-static int wrapped_mid(pk_fb_t *fb, const char *s, int y, int lines, const pk_font_t *f, uint16_t color, int step) {
-  int x, w;
-  pk_span(&L, y - P(14), y + lines * step, 0, &x, &w);
-  return wrapped(fb, s, x, y, w, f, color, step, PK_CENTER);
-}
-
 // Centered text in at most `most` lines: the last one ends in "…" when more follows. Returns the lines drawn.
 static int wrapped_most(pk_fb_t *fb, const char *s, int x, int y, int width, const pk_font_t *f, uint16_t color, int step, int most) {
   int lines = 0;
@@ -695,6 +688,14 @@ static int wrapped_most(pk_fb_t *fb, const char *s, int x, int y, int width, con
     while (*s == ' ' || *s == '\n') s++;
   }
   return lines;
+}
+
+// Centered words between the heights y - 14 and y + `lines` * step, as wide as the screen is there. Never more than
+// `lines`: what is under them is another's.
+static int wrapped_mid(pk_fb_t *fb, const char *s, int y, int lines, const pk_font_t *f, uint16_t color, int step) {
+  int x, w;
+  pk_span(&L, y - P(14), y + lines * step, 0, &x, &w);
+  return wrapped_most(fb, s, x, y, w, f, color, step, lines);
 }
 
 // The part of a list on screen: a bar in the right margin, or a short arc on the edge.
@@ -1314,14 +1315,14 @@ static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
       pk_say(buf, sizeof buf, TX_ADD_TRYING, su->ssid);
       message(fb, NULL, pk_icon("wifi-searching"), 6, T(WIFI_CONNECTING), buf);
       break;
-    case PK_SETUP_DONE: {  // compact: the icon, the result, two lines of detail, the button
+    case PK_SETUP_DONE: {  // compact: the icon, the result, the detail (two lines above the button), the button
       char hb[64], detail[192];
       art_mid(fb, pk_icon(su->ok ? "check" : "wifi-off"), ALT(P(48), P(84)), ALT(D(4), D(6)),
               su->ok ? C(YELLOW) : C(RED));
       const pk_font_t *hf = ALT(FONT(18_650), FONT(22_650));
       pk_text(fb, fit(hb, sizeof hb, pk_t(su->message), hf, W - 2 * MARGIN), W / 2, ALT(P(112), P(172)), hf, C(PAPER),
               PK_CENTER);
-      wrapped_mid(fb, pk_note_words(&su->detail, detail, sizeof detail), ALT(P(136), P(200)), ALT(2, 4), FONT(15_500), C(SILVER), P(19));
+      wrapped_mid(fb, pk_note_words(&su->detail, detail, sizeof detail), ALT(P(136), P(200)), ALT(su->ok ? 2 : 4, 4), FONT(15_500), C(SILVER), P(19));
       // A failure is tried again from the page on the phone, which stays open: the detail says so.
       if (su->ok) one(fb, T(BUTTON_OK), B_PRIMARY, A_BACK, 0);
       break;

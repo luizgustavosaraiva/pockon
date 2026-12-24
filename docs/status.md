@@ -8,6 +8,8 @@ Read this first when coming back to the project, and update it in the same commi
 
 - **Released:** firmware 0.3.5, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
+- **Waiting for the next version (0.3.6):** a long question no longer runs over what is under it on the talk screen: it stops at its last
+  line with "…". Seen in the simulator of both boards, not yet on a real one.
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
 - **The store is live:** GitHub built, signed and published Dice and Level on the first merge, and production reads both.
