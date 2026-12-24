@@ -200,13 +200,17 @@ O que muda no círculo:
 
 ## O plugin do agentes.chat (esperando aprovação)
 
-Desenhado, ainda não construído. Os bots são do pacote do plugin; o core não tem nenhum. Cada um mantém a cor, os olhos e o acessório
-que tem na plataforma. Um pedido longo ou um agente proposto só pode ser aceito depois de lido até o fim; recusar é sempre possível.
-O que não cabe se decide no app.
+Segundo desenho, dezesseis telas, em **chat-square** e **chat-round** (Folhas). Ainda não está no gadget.
 
-![Na placa quadrada](/_blob/b652d258dc58716519aae961d90e6275)
+- Os agentes são os da própria plataforma: um porte em C (`plugins/agentes-chat/bot.c`) do desenho do agentes.chat, com o corpo, os
+  pontos, os olhos, as expressões, os acessórios, o giro e as figurinhas dele. As imagens são feitas por esse código.
+- A cor é a do agente: a faixa do cabeçalho, o botão principal, as barras e os pontos de página. O amarelo do core não aparece.
+- O agente está vivo em todas as telas: respira, olha em volta, escuta, pensa, fala, comemora e dorme.
+- Um pedido longo ou um agente proposto só pode ser aceito depois de lido até o fim; recusar é sempre possível.
 
-![Na placa redonda](/_blob/496c06f18a02f0a8cdaf8efd3b2a8273)
+![Na placa quadrada](/_blob/9be98190d3c058c9bfea9077c281ce85)
+
+![Na placa redonda](/_blob/a0c3e3ae46a43dab9d34f2875b10bfdf)
 
 ## O que o firmware desenha
 

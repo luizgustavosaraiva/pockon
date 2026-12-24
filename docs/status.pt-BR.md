@@ -83,7 +83,7 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 ## Esperando o dono
 
-- As doze telas do plugin do agentes.chat, [desenhadas para as duas placas](design-system.pt-BR.md#o-plugin-do-agenteschat-esperando-a-aprovação-do-dono): aprovar ou mudar antes de construir.
+- As dezesseis telas do plugin do agentes.chat, redesenhadas com os agentes da própria plataforma (`plugins/agentes-chat/bot.c`), [para as duas placas](design-system.pt-BR.md#o-plugin-do-agenteschat-esperando-a-aprovação-do-dono): aprovar ou mudar antes de construir. Esse código ainda não rodou numa placa: falta medir a velocidade nela, e a API de plugins ainda precisa de um jeito de desenhar uma imagem.
 - As telas de plugins (21 a 21i), a Memória (23), o Trabalhando (24 a 24d) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
