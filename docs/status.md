@@ -14,7 +14,8 @@ Read this first when coming back to the project, and update it in the same commi
 - **In 0.3.9:** swiping between the pages of a plugin moves only what is on them, and on the round board twice as many pictures a second;
   an agent at rest costs about half the work ([Benchmarks](benchmarks.md#a-plugin-that-moves-on-the-round-board), decisions 110 and 111). It
   comes with the agentes.chat plugin 0.3.1, which needs 0.3.9 (API 0.8). Measured on the owner's round board; not on the square one. The battery was not measured.
-- **Fixed, in the agentes.chat plugin 0.3.1:** opened before the Wi-Fi had joined, it stayed with only the last agent. It now asks for the list again.
+- **Fixed, in the agentes.chat plugin 0.3.1:** opened before the Wi-Fi had joined, it stayed with only the last agent. It now asks for the list again. And "Lodi answered" no longer
+  covers Lodi's own card and words.
 - **The dashboard says where a plugin already is** and offers only what is left to do (decision 112). Tested in a simulated browser.
 - **The owner's second test, 2026-12-24:** 0.3.8 with the plugin 0.3.0, on both boards: everything worked, the way out of "Thinking"
   included, which also stopped the agent in agentes.chat. What was wrong: the slow swipe and the store offering what was installed.

@@ -14,7 +14,8 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 - **Na 0.3.9:** passar entre as páginas de um plugin move só o que está nelas, e na placa redonda com o dobro de imagens por segundo; um agente
   parado custa cerca de metade do trabalho ([Benchmarks](benchmarks.pt-BR.md#um-plugin-que-se-mexe-na-placa-redonda), decisões 110 e 111). Vem com
   o plugin do agentes.chat 0.3.1, que precisa da 0.3.9 (API 0.8). Medido na placa redonda do dono; na quadrada não. A bateria não foi medida.
-- **Corrigido, no plugin do agentes.chat 0.3.1:** aberto antes de o Wi-Fi conectar, ele ficava só com o último agente. Agora ele pede a lista de novo.
+- **Corrigido, no plugin do agentes.chat 0.3.1:** aberto antes de o Wi-Fi conectar, ele ficava só com o último agente. Agora ele pede a lista de novo. E "Lodi respondeu"
+  não cobre mais o cartão e a fala do próprio Lodi.
 - **O painel diz onde um plugin já está** e só oferece o que falta fazer (decisão 112). Testado num navegador simulado.
 - **O segundo teste do dono, 24/12/2026:** a 0.3.8 com o plugin 0.3.0, nas duas placas: tudo funcionou, até a saída do "Pensando", que também
   parou o agente no agentes.chat. O que estava errado: a troca lenta de agentes e a loja oferecendo o que já estava instalado.

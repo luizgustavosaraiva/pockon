@@ -301,10 +301,18 @@ int main(int argc, char **argv) {
   CHECK(asked("\"op\":\"decide\"") && asked("a1") && asked("false")), answer("{\"ok\":true}", true), pass(2500);
   CHECK(!t_asked[0]);
   event("{\"type\":\"approval\",\"id\":\"a2\",\"agent\":\"" LODI "\",\"title\":\"Quer rodar na Mesa\",\"detail\":\"\",\"body\":\"set -euo pipefail\\ncd ~/projeto/loja\\ngit fetch origin main\\ngit checkout release\\nbun install\\nbun run build\\nbun run deploy\\necho 'Publicado'\\nrm -f /tmp/loja.tgz\",\"decide\":true}");
+  // What the same agent says meanwhile does not cover the card: it comes once the card is over.
+  static uint16_t card[466 * 466];
+  pass(600), pk_ui_draw(&fb, now_ms), memcpy(card, pixels, sizeof card), spoken[0] = 0;
+  event("{\"type\":\"reply\",\"id\":\"m8\",\"agent\":\"" LODI "\",\"text\":\"Está com você.\",\"more\":false}"), pass(300), pk_ui_draw(&fb, now_ms);
+  int covered = 0;
+  for (int i = fb.w * fb.h / 2; i < fb.w * fb.h; i++) covered += card[i] != pixels[i];
+  CHECK(!covered), CHECK(!spoken[0]);
   pass(600), shot("25i-script"), right_button(), CHECK(!t_asked[0]);
   for (int k = 0; k < 4; k++) drag(at(120, 233), at(150, 290), at(120, 233), at(75, 150));
   shot("25j-script-read"), played[0] = 0, right_button(), CHECK(sounds("approved.wav ") && asked("a2") && asked("true"));
   answer("{\"ok\":true}", true), pass(700), shot("mood-deal"), pass(2500);
+  CHECK(!strcmp(spoken, "Está com você.")), talk.state = PK_TALK_DONE, pass(12000);
   event("{\"type\":\"proposal\",\"id\":\"p1\",\"agent\":\"" LODI "\",\"name\":\"Vital\",\"handle\":\"vital\",\"role\":\"Responde as dúvidas dos clientes e avisa quando alguém reclama.\",\"look\":{\"color\":\"violet\",\"eyes\":\"happy\",\"accessory\":\"crown\"},\"why\":\"\",\"instructions\":\"\",\"gets\":[{\"kind\":\"channel\",\"name\":\"canal #vendas\"},{\"kind\":\"app\",\"name\":\"Gmail\",\"level\":\"read\"}],\"decide\":true}");
   pass(600), shot("25k-proposal"), right_button(), CHECK(!t_asked[0]);
   for (int k = 0; k < 3; k++) drag(at(120, 233), at(150, 300), at(120, 233), at(95, 210));

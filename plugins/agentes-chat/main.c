@@ -641,6 +641,7 @@ static void on_words(const char *data, bool progress) {
     return;
   }
   if (shows(S_MAIN) && a == me() && mode != LISTENING && mode != REPLY) return settle();
+  if (a == me() && (shows(S_CARD) || shows(S_OPTIONS))) return;  // its words come by themselves once the card is over
   if (nup) {  // the person is with another one, or reads something
     snprintf(toast, sizeof toast, T("new_answer"), a->name);
     api->toast(toast), api->play("reply.wav"), api->redraw();
