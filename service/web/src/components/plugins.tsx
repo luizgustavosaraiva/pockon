@@ -58,6 +58,40 @@ export const shown = (server: string) => server.replace(/^https:\/\//, "");
 const size = (bytes: number) =>
   bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB` : `${Math.ceil(bytes / 1000)} KB`;
 
+/** What there is to do with this package on a gadget that installs from here. */
+function standsOn(g: Gadget, pkg: Package) {
+  const has = g.plugins?.list.find((x) => x.id === pkg.plugin);
+  if (g.jobs.some((j) => j.plugin === pkg.plugin && j.what === "install" && j.state === "asked")) return { to: "wait", has } as const;
+  if (!has) return { to: "install", has } as const;
+  if (has.version === pkg.version) return { to: "none", has } as const;
+  return { to: has.update === pkg.id ? "update" : "change", has } as const;
+}
+const listed = (gadgets: Gadget[]) => new Intl.ListFormat("pt-BR").format(gadgets.map((g) => g.name));
+
+/** Where it already is, on its card in the store. */
+function Where({ pkg, gadgets }: { pkg: Package; gadgets: Gadget[] }) {
+  const has = gadgets.filter((g) => standsOn(g, pkg).to === "none");
+  return has.length ? <div className="text-xs break-words text-yellow">Instalado em {listed(has)}</div> : null;
+}
+
+/** The one thing left to do with it: nothing when every gadget has this version. */
+function StoreAction({ pkg, gadgets, onPick }: { pkg: Package; gadgets: Gadget[]; onPick: () => void }) {
+  const able = gadgets.filter((g) => g.plugins).map((g) => standsOn(g, pkg).to);
+  if (able.length && able.every((to) => to === "none"))
+    return (
+      <span className="flex shrink-0 items-center gap-1.5 text-sm text-silver">
+        <Check className="size-4 text-yellow" aria-hidden /> Já instalado
+      </span>
+    );
+  const left = able.filter((to) => to !== "none" && to !== "wait");
+  const waits = able.includes("wait") && !left.length;
+  return (
+    <Button size="sm" disabled={!gadgets.length || waits} onClick={onPick}>
+      {waits ? "Instalando…" : left.includes("update") ? "Atualizar" : "Instalar"}
+    </Button>
+  );
+}
+
 export function PluginsPage() {
   const { data: devices = [] } = useQuery(q.devices);
   const { data: state } = useQuery(q.plugins);
@@ -148,6 +182,7 @@ export function PluginsPage() {
                 {p.version} · {p.author} · {size(p.size)}
               </div>
               {!p.signed && <div className="text-xs break-words text-silver">{p.source ? `${p.source} · ` : ""}Não revisado</div>}
+              <Where pkg={p} gadgets={state.gadgets} />
             </div>
             {p.connect && <Gear plugin={p} />}
             {p.mine && (
@@ -160,9 +195,7 @@ export function PluginsPage() {
                 <X />
               </Button>
             )}
-            <Button size="sm" disabled={!state.gadgets.length} onClick={() => setPicked(p)}>
-              Instalar
-            </Button>
+            <StoreAction pkg={p} gadgets={state.gadgets} onPick={() => setPicked(p)} />
           </li>
         ))}
       </ul>
@@ -515,10 +548,15 @@ function InstallDialog({
   const able = gadgets.filter((g) => g.plugins);
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const only = able.length === 1 ? able[0]!.id : null;
+  const at = pkg ? able.map((g) => ({ g, ...standsOn(g, pkg) })) : [];
+  const left = at.filter((x) => x.to !== "none" && x.to !== "wait");
+  const updates = left.length > 0 && left.every((x) => x.to === "update");
+  // Chosen from the start: the only one there is to choose, and the ones with an older version.
+  const start = (left.length === 1 ? left : left.filter((x) => x.to === "update")).map((x) => x.g.id).join();
   useEffect(() => {
-    if (pkg) setChosen(only ? [only] : []);
-  }, [pkg, only]);
+    if (pkg) setChosen(start ? start.split(",") : []);
+  }, [pkg, start]);
+  const done = able.length > 0 && !left.length;
 
   return (
     <Dialog open={!!pkg} onOpenChange={(o) => !o && onClose()}>
@@ -529,7 +567,9 @@ function InstallDialog({
               <div className="flex items-center gap-4 text-left">
                 <PixelArt art={pkg.icon} dot={3} className="shrink-0" />
                 <div>
-                  <DialogTitle>Instalar {pkg.name}?</DialogTitle>
+                  <DialogTitle>
+                    {done ? (at.some((x) => x.to === "wait") ? `${pkg.name} já está a caminho` : `${pkg.name} já está instalado`) : `${updates ? "Atualizar" : "Instalar"} ${pkg.name}?`}
+                  </DialogTitle>
                   <DialogDescription>
                     Versão {pkg.version}, de {pkg.author}
                   </DialogDescription>
@@ -562,36 +602,47 @@ function InstallDialog({
             {!able.length ? (
               <p className="text-sm text-silver">Nenhum gadget instala plugins por aqui ainda: atualize o Pockon dele primeiro.</p>
             ) : (
-              able.length > 1 && (
+              (able.length > 1 || done) && (
                 <fieldset className="grid gap-2">
-                  <legend className="mb-2 text-sm font-semibold">Em quais gadgets?</legend>
-                  {able.map((g) => (
-                    <label key={g.id} className="flex items-center gap-3 text-sm">
-                      <Checkbox
-                        className="size-5"
-                        checked={chosen.includes(g.id)}
-                        onCheckedChange={(v) => setChosen((c) => (v === true ? [...c, g.id] : c.filter((x) => x !== g.id)))}
-                      />
-                      {g.name}
-                    </label>
-                  ))}
+                  <legend className="mb-2 text-sm font-semibold">{done ? "Nos seus gadgets" : "Em quais gadgets?"}</legend>
+                  {at.map(({ g, to, has }) =>
+                    to === "none" || to === "wait" ? (
+                      <div key={g.id} className="flex flex-wrap items-center gap-x-3 text-sm">
+                        <Check className={`size-5 shrink-0 p-0.5 ${to === "none" ? "text-yellow" : "invisible"}`} aria-hidden />
+                        {g.name}
+                        <span className="text-xs text-silver">{to === "none" ? `versão ${pkg.version} já instalada` : "instalando"}</span>
+                      </div>
+                    ) : (
+                      <label key={g.id} className="flex flex-wrap items-center gap-x-3 text-sm">
+                        <Checkbox
+                          className="size-5"
+                          checked={chosen.includes(g.id)}
+                          onCheckedChange={(v) => setChosen((c) => (v === true ? [...c, g.id] : c.filter((x) => x !== g.id)))}
+                        />
+                        {g.name}
+                        {has && <span className="text-xs text-silver">{to === "update" ? `atualiza da ${has.version}` : `tem a ${has.version}`}</span>}
+                      </label>
+                    ),
+                  )}
                 </fieldset>
               )
             )}
             <DialogFooter>
               <Button variant="secondary" onClick={onClose}>
-                Cancelar
+                {done ? "Fechar" : "Cancelar"}
               </Button>
-              <Button
-                disabled={busy || !chosen.length}
-                onClick={async () => {
-                  setBusy(true);
-                  await onInstall(chosen);
-                  setBusy(false);
-                }}
-              >
-                Permitir e instalar
-              </Button>
+              {!done && (
+                <Button
+                  disabled={busy || !chosen.length}
+                  onClick={async () => {
+                    setBusy(true);
+                    await onInstall(chosen);
+                    setBusy(false);
+                  }}
+                >
+                  {updates ? "Permitir e atualizar" : "Permitir e instalar"}
+                </Button>
+              )}
             </DialogFooter>
           </>
         )}
