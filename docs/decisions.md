@@ -109,6 +109,8 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 100 | A plugin hears and speaks through the core | Holding its screen gives the plugin the words, never the sound, and only the core opens the microphone. The service only turns voice into words and words into voice: no brain runs. Two permissions, `talk:answer` and `voice:play`. | 2026-12-23 |
 | 101 | A plugin's screen may open by itself, when the person is free | An agent's answer or question must not wait to be found. It never covers an alarm, an approval, a talk or something being set up: then it is a notice. With `notices:show`. | 2026-12-23 |
 | 102 | The sixteen screens of the agentes.chat plugin are approved, drawn live on the gadget | Approved by the owner as the first visual version, with the same animations as the film. They are drawn 25 times a second by the plugin, not played. | 2026-12-23 |
+| 103 | Everything Agentes Charm did, decoupled and as a module | Asked by the owner. What is general goes to Pockon, the rest to the plugin, and agentes.chat gets only a small module, so that its pull requests can be accepted. It is tried on an instance of its own: the official code plus the module. [The list](charm-parity.md). | 2026-12-24 |
+| 104 | A plugin's settings live in the dashboard, behind a gear | Asked by the owner: agentes.chat can be any server, and the plugin has to know which. The page is the same for every plugin and knows no platform; what there is to set comes from the package. The gadget needs none of it. | 2026-12-24 |
 
 ## Later
 

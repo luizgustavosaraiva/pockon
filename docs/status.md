@@ -2,7 +2,7 @@
 
 **English** · [Português](status.pt-BR.md)
 
-Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-23.
+Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-24.
 
 ## Now
 
@@ -11,6 +11,9 @@ Read this first when coming back to the project, and update it in the same commi
 - **In 0.3.7:** plugin API 0.6 (#24): a plugin draws its own pictures, takes what the person says, speaks, and opens its
   screen for an event. The agentes.chat plugin needs it. On the square board, with the plugin open and made-up agents, a
   picture takes 5 to 16 ms to make. Not on a real round board yet.
+- **Settings of a plugin:** a gear in the dashboard opens them, with the server it talks to and the account (decision 104). Tried
+  in a real browser with the agentes.chat plugin and a server on the internet, up to that server's login page. Not tried:
+  the login to the end.
 - **In 0.3.6:** a long question no longer runs over what is under it on the talk screen: it stops at its last
   line with "…". Seen in the simulator of both boards, not yet on a real one.
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
@@ -80,15 +83,14 @@ down to 65.2 KB, for the network's buffers, and comes back.
    sent yet: talk, approvals, proposed agents, runs that stop, 👍 and 👎. Teams, settings and threads stay in the app, and the
    gadget says so. It ran for real on this computer, with the service and the simulator (`plugins/agentes-chat/tests/live.ts`).
 2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 1.0.0 and the store.
-3. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
+3. **[Everything Agentes Charm did](charm-parity.md)**, decoupled and as a module (decision 103): the list says what exists
+   and what is missing.
 4. **The pull request to agentes.chat**, after the owner tries it on the gadget.
 
 After that: development channel, signed images, AI limits, Bluetooth, Alarm, notices with a voice.
 
 ## Waiting for the owner
 
-- Where to try the agentes.chat plugin with their own account: their server does not have the module yet, and nobody touches it
-  without their word.
 - The plugin screens (21 to 21i), Memory (23), Working (24 to 24d) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision

@@ -2,7 +2,7 @@
 
 [English](status.md) · **Português**
 
-Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 23/12/2026.
+Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 24/12/2026.
 
 ## Agora
 
@@ -11,6 +11,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 - **Na 0.3.7:** API de plugins 0.6 (#24): um plugin desenha as próprias imagens, recebe o que a pessoa fala, fala, e abre a
   tela dele quando algo acontece. O plugin do agentes.chat precisa dela. Na placa quadrada, com o plugin aberto e agentes
   inventados, cada imagem leva de 5 a 16 ms para ser feita. Ainda não numa placa redonda de verdade.
+- **Configurações de um plugin:** uma engrenagem no painel abre a tela, com o servidor com que ele fala e a conta (decisão 104).
+  Testado num navegador real com o plugin do agentes.chat e um servidor na internet, até a página de login dele. Não
+  testado: o login até o fim.
 - **Na 0.3.6:** uma pergunta longa não passa mais por cima do que está embaixo dela na tela da conversa: ela para
   na última linha com "…". Visto no simulador das duas placas, ainda não numa de verdade.
 - **No `main` desde 22/12/2026:** a voz e os plugins carregados pelo firmware (#1, com o #2), a base de plugins (#4), o painel
@@ -81,15 +84,14 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
    não enviado: conversa, aprovações, agentes propostos, execuções que param, 👍 e 👎. Equipes, configurações e threads ficam no app, e o
    gadget avisa. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
 2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 1.0.0 e a loja.
-3. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
+3. **[Tudo o que o Agentes Charm fazia](charm-parity.pt-BR.md)**, desacoplado e em módulo (decisão 103): a lista diz o que já
+   existe e o que falta.
 4. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
 
 Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Bluetooth, Alarme, avisos com voz.
 
 ## Esperando o dono
 
-- Onde testar o plugin do agentes.chat com a conta dele: o servidor dele ainda não tem o módulo, e ninguém mexe lá sem ele
-  mandar.
 - As telas de plugins (21 a 21i), a Memória (23), o Trabalhando (24 a 24d) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e

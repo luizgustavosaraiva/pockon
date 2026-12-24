@@ -857,7 +857,8 @@ await step("Conectar: sem a conexão o plugin diz o que fazer; permitido na plat
   await sim("/api/tap", SPOT.ok);
   await Bun.sleep(1500);
   await shot("platform-not-connected");
-  const login = await api(`/api/plugins/${id}/connect`, { body: { server: HOST } });
+  await api("/api/plugins/settings/talker", { method: "PUT", body: { server: HOST } });
+  const login = await api(`/api/plugins/${id}/connect`, { method: "POST" });
   expect(login.status === 200, JSON.stringify(login.body));
   const back = await fetch(permit(login.body.url), { headers: { cookie }, redirect: "manual" });
   expect(back.headers.get("location") === "/plugins?conectado=talker", `voltou para ${back.headers.get("location")}`);

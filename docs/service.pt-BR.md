@@ -113,6 +113,7 @@ até o gadget dizer como foi, então reiniciar no meio não perde nada.
 | `POST /api/plugins/link` `{"link"}` | Acrescenta os plugins da release de um repositório do GitHub; `400 BAD_LINK` diz por que não deu |
 | `DELETE /api/plugins/:id` | Tira um pacote seu do painel; os gadgets ficam com ele |
 | `POST /api/plugins/:id/install` `{"gadgets": [ids]}` | Pede a instalação; `409 DOES_NOT_FIT` diz por que não dá |
+| `PUT /api/plugins/settings/:plugin` `{"server"}` | O servidor da pessoa para a plataforma do plugin, quando o pacote permite; vazio volta ao do pacote |
 | `DELETE /api/plugins/on/:gadget/:plugin` | Pede ao gadget para remover |
 | `DELETE /api/plugins/jobs/:gadget/:plugin` | Desiste de um pedido, ou dispensa um que falhou |
 

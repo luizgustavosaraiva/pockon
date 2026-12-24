@@ -33,12 +33,17 @@ Nada da plataforma entra no serviço do Pockon: ele passa os bytes adiante e nun
 | `server` | O endereço da plataforma, sem nada depois. `http` simples só para uma na rede da própria pessoa |
 | `path` | Onde, nesse servidor, ela recebe os pedidos do Pockon |
 | `scopes` | O que o login pede. Inclua `offline_access` quando a plataforma precisar dele para dar um refresh token |
-| `own_server` | A pessoa pode digitar o endereço de um servidor dela |
+| `own_server` | A pessoa pode escolher um servidor dela, nas configurações do plugin |
 
 ## O que a pessoa faz
 
 No painel, em **Plugins**, o plugin mostra **Conectar**. A página da própria plataforma abre, a pessoa entra e permite, e
 volta. **Desconectar** encerra. Uma conexão serve a todos os gadgets da pessoa.
+
+**As configurações** (a engrenagem ao lado do plugin) têm o servidor e a conta. Com `own_server`, a pessoa digita ali o
+endereço do dela, antes ou depois de conectar, e ele continua valendo nas versões novas do plugin; **Usar o padrão** volta ao
+`server` do pacote. Trocar não quebra o que funciona: o plugin segue com o servidor em que está conectado até a pessoa conectar
+no novo, e o painel avisa.
 
 ## O endereço da plataforma
 
