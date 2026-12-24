@@ -61,5 +61,6 @@ extern uint32_t pk_missing_glyph;
 // Inter text; y is the baseline. Returns the width drawn.
 int pk_text(pk_fb_t *fb, const char *utf8, int x, int y, const pk_font_t *font, uint16_t color, pk_anchor_t anchor);
 int pk_text_width(const char *utf8, const pk_font_t *font);
+bool pk_has_glyph(const pk_font_t *font, uint32_t cp);  // whether it can write this character
 
 uint32_t pk_utf8_next(const char **s);  // the next code point, 0 at the end

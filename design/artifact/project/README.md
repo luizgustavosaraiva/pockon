@@ -142,7 +142,7 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
 - **Trabalhando** (24): um trabalho demorado do cérebro, no Início e no Assistente como um cartão com o logo, e numa tela própria com três
   blocos que acendem um por vez, o que ele está fazendo e Parar. Com mais de um, "1 de 2" e Próximo. O resultado é um aviso com OK e Ouvir, em
   amarelo.
-- **Agentes** (22) é um desenho para o futuro plugin do agentes.chat; não está no firmware.
+- **Agentes** (22) foi o primeiro desenho para o agentes.chat; vale o do plugin, no fim desta página.
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
 
@@ -198,9 +198,9 @@ O que muda no círculo:
 
 ![Telas redondas](/_blob/9e3ffc4213ca01d4d4c45cbf4817c029)
 
-## O plugin do agentes.chat (esperando aprovação)
+## O plugin do agentes.chat
 
-Segundo desenho, dezesseis telas, em **chat-square** e **chat-round** (Folhas). Ainda não está no gadget.
+Aprovado em 23/12/2026, dezesseis telas, em **chat-square** e **chat-round** (Folhas). O plugin as desenha ao vivo no gadget.
 
 - Os agentes são os da própria plataforma: um porte em C (`plugins/agentes-chat/bot.c`) do desenho do agentes.chat, com o corpo, os
   pontos, os olhos, as expressões, os acessórios, o giro e as figurinhas dele. As imagens são feitas por esse código.
@@ -226,7 +226,7 @@ e a de segurar para falar ainda existem só no design.
 A página que o gadget serve para o celular, feita com os mesmos tokens, ícones e fonte pixel. Um arquivo só, sem
 nada da internet.
 
-![Página de configuração](/_blob/bceb478ef5a2794f8376e634de501e5c)
+![Página de configuração](/_blob/48d9f9d8bca8089ad590c4c99f94c0a4)
 
 ## O logo
 

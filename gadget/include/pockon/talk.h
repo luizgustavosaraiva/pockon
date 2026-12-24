@@ -28,8 +28,9 @@ typedef struct {
   int left_s;                     // listening: seconds until it is sent by itself
   int at;                         // the reply's voice is on the sentence that starts at this byte
   int said;                       // how much of the voice was played, 0..100
+  int loud;                       // how loud its voice is now, 0..100
   bool voice;                     // the reply has a voice
-  char heard[308], reply[1536];
+  char heard[1504], reply[1536];
   char why[208];                  // failed: why. Else, when not empty, why the reply has no voice
 } pk_talk_t;
 
@@ -37,6 +38,10 @@ typedef struct {
 void pk_talk_begin(bool voice);
 // Reads the whole of a notice (pk_msg_t.whole): the same states from PK_TALK_THINKING on, with nobody speaking.
 void pk_talk_read(const char *id, bool voice);
+// For a plugin (docs/core-api.md). hear: only what the person says, which ends in PK_TALK_DONE with `heard`, whole. say: its
+// words in the owner's voice, from PK_TALK_THINKING on.
+void pk_talk_hear(void);
+void pk_talk_say(const char *text);
 // The person let go: what they said is sent, or forgotten.
 void pk_talk_end(bool send);
 // Ends it all, the answer's voice too.

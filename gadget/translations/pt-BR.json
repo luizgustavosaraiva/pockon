@@ -231,6 +231,7 @@
   "talk.again": "Segure para falar mais",
   "talk.setup": "Falta ligar a IA",
   "talk.setup_help": "No painel, abra IA e coloque uma conta de modelo e uma de voz.",
+  "talk.setup_hear": "No painel, abra IA e coloque uma conta de voz.",
   "talk.linking": "Ligando ao painel…",
   "talk.unlinked": "Falta a sua conta",
   "talk.unlinked_help": "Abra Painel, nos Ajustes, e digite o código lá.",
@@ -311,6 +312,8 @@
   "can.home_replace": "Ser a tela inicial",
   "can.settings_add": "Entrar nos Ajustes",
   "can.background_run": "Rodar fechado",
+  "can.talk_answer": "Ouvir quando você segura",
+  "can.voice_play": "Falar em voz alta",
   "settings.memory": "Memória",
   "memory.title": "MEMÓRIA",
   "memory.plugins": "Plugins",
@@ -348,5 +351,5 @@
   "page.unreachable": "Não consegui falar com o Pockon.",
   "page.unreachable_help": "Entre na rede Wi-Fi do Pockon (o nome está na tela dele) e abra esta página de novo.",
   "page.demo_server": "Endereço do servidor",
-  "page.demo_server_help": "O endereço que você abre no navegador para usar o agentes.chat."
+  "page.demo_server_help": "O endereço do serviço com que este plugin conversa."
 }

@@ -66,7 +66,7 @@ static const pk_ui_status_t *status_now(void) {
 static screen_t screen = S_PAGER, stack[8];
 static int stack_scroll[8];  // where each list under this screen was
 // The plugin that the S_PLUGIN... screens are about, and which of its own screens S_PLUGIN_APP shows.
-typedef struct { uint16_t i; uint16_t screen; } plug_t;
+typedef struct { uint16_t i, screen, page; } plug_t;
 static plug_t plug, stack_plug[8];
 static int plugins_had;     // how many there were at the last tick
 static int home_plug = -1;  // the plugin in the place of Home, loaded; -1: the core's own
@@ -79,7 +79,7 @@ static item_t stack_item[8];  // where the buttons were on each screen under thi
 static struct { bool down[2], done; uint32_t t0; int by; } key;  // `by`: the step of a level's button while held
 static int depth, page;  // pager page: 0 Home, 1 the apps
 static bool plugin_shows(void) { return screen == S_PLUGIN_APP || (screen == S_PAGER && !page && home_plug >= 0); }
-static plug_t showing(void) { return screen == S_PLUGIN_APP ? plug : (plug_t){(uint16_t)home_plug, PK_SCREEN_HOME}; }
+static plug_t showing(void) { return screen == S_PLUGIN_APP ? plug : (plug_t){(uint16_t)home_plug, PK_SCREEN_HOME, 0}; }
 // How the apps are shown (docs/design-system.md): the honeycomb without an end, two columns that scroll, or a list.
 // Saved by these numbers.
 typedef enum { APPS_ENDLESS, APPS_GRID, APPS_LIST, APP_STYLES } app_style_t;
@@ -155,6 +155,13 @@ static struct { char id[40]; int rings; uint32_t rang; } announced;
 // until the person scrolls it (`hands`).
 static PK_SLOW_RAM pk_talk_t tk;
 static struct { bool finger, boot, cancel, hands; int goal; } talk;
+// What a plugin's screen has of the core (pk_api_t). The part that scrolls: what is drawn in it goes up by `by` and shows
+// from `y0` to `y1`; `goal`: where scroll_to takes it, -1 when the person has it.
+static struct { bool on, shown; int by, y0, y1, goal; } part = {.goal = -1};
+static struct { uint16_t i, screen; int count; } pages;
+// Whose the voice is: the plugin that listens on its screens, and the one that hears or speaks now.
+static struct { bool on; int i; } listens;
+static struct { bool on, says; int i; } voice;
 static bool talk_busy(void) { return tk.state >= PK_TALK_LISTENING && tk.state <= PK_TALK_REPLY; }
 
 static const int POMO_MIN[] = {25, 5, 15};
@@ -186,14 +193,16 @@ static void entering(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(true);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(true);
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(true);
+  if (s == S_PLUGIN_APP) part.goal = -1;
   if (s == S_PLUGIN_APP) pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_OPEN, .screen = plug.screen});
 }
 
+static void voice_stop(void);
 static void leaving(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(false);
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(false);
-  if (s == S_PLUGIN_APP) pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_CLOSE, .screen = plug.screen});
+  if (s == S_PLUGIN_APP) pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_CLOSE, .screen = plug.screen}), voice_stop();
   if (s == S_TALK) {
     if (host && host->talk_stop) host->talk_stop();
     talk = (typeof(talk)){0};
@@ -2051,17 +2060,25 @@ static void order_step(uint32_t now) {
 // A finger that stays where it came down starts the talk; on an answer it may be about to scroll, so a little later.
 #define TALK_FINGER_MS 250
 #define TALK_AWAY P(56)
+static void glide(int goal) {
+  int by = (goal - scroll) / 6;
+  scroll += by ? by : goal > scroll ? 1 : goal < scroll ? -1 : 0;
+}
+static bool can_hear(void);
+static void hear_begin(void);
+static void voice_step(void);
 static void talk_step(uint32_t now) {
-  if (host && host->talk && (screen == S_TALK || tk.state != PK_TALK_IDLE)) host->talk(&tk);
+  if (host && host->talk && (screen == S_TALK || voice.on || tk.state != PK_TALK_IDLE)) host->talk(&tk);
+  voice_step();
+  bool rests = touch.down && !touch.moved && !touch.held && !slide.on && !talk.boot;
+  if (rests && pressed < 0 && now - touch.t0 >= TALK_FINGER_MS && can_hear()) talk.finger = touch.held = true, hear_begin();
+  if (part.goal >= 0 && screen == S_PLUGIN_APP && !touch.down) glide(part.goal > scroll_max ? scroll_max : part.goal);
   if (screen != S_TALK) return;
   bool reading = tk.state == PK_TALK_REPLY || tk.state == PK_TALK_DONE;
-  if (touch.down && !touch.moved && !touch.held && !slide.on && !talk.boot && (pressed < 0 || targets[pressed].act != A_BACK) &&
+  if (rests && (pressed < 0 || targets[pressed].act != A_BACK) &&
       now - touch.t0 >= TALK_FINGER_MS * (reading ? 2 : 1) && can_talk())
     talk.finger = touch.held = true, pressed = -1, talk_begin();
-  if (reading && !talk.hands && scroll != talk.goal) {
-    int by = (talk.goal - scroll) / 6;
-    scroll += by ? by : talk.goal > scroll ? 1 : -1;
-  }
+  if (reading && !talk.hands) glide(talk.goal);
 }
 
 static void talk_release(bool send) {
@@ -2238,18 +2255,31 @@ static uint32_t tick_now;  // of the last pk_ui_tick
 static pk_fb_t *canvas;    // while a plugin draws
 static int units(int px) { return (px * PK_REFERENCE_DENSITY + L.density / 2) / L.density; }
 
+static int part_y(int y) { return P(y) - part.by; }
+
 static void scr_plugin_app(pk_fb_t *fb) {
   plug_t p = showing();
-  canvas = fb;
-  pk_plugins_send(p.i, (pk_event_t){.kind = PK_EV_DRAW, .screen = p.screen});
-  canvas = NULL;
+  canvas = fb, part.shown = false, part.by = 0;
+  pk_plugins_send(p.i, (pk_event_t){.kind = PK_EV_DRAW, .screen = p.screen, .id = p.page});
+  if (part.on) pk_unclip(fb);
+  canvas = NULL, part.on = false, part.by = 0;
+  if (!part.shown) scroll_max = 0;
 }
 
 _Static_assert(PK_TONE_LEAD == (int)PK_LEAD && PK_TONE_PAPER == (int)PK_PAPER && PK_TONE_BLACK == (int)PK_BLACK, "the palette");
 _Static_assert(PK_ALIGN_LEFT == (int)PK_LEFT && PK_ALIGN_RIGHT == (int)PK_RIGHT, "the anchors");
 
 static const pk_font_t *plugin_font(pk_size_t s) {
-  return s == PK_SIZE_SMALL ? FONT(14_500) : s == PK_SIZE_TITLE ? ALT(FONT(18_650), FONT(22_650)) : ALT(FONT(15_500), FONT(16_500));
+  switch (s) {
+    case PK_SIZE_SMALL: return FONT(14_500);
+    case PK_SIZE_TITLE: return ALT(FONT(18_650), FONT(22_650));
+    case PK_SIZE_LABEL: return FONT(14_600);
+    case PK_SIZE_STRONG: return FONT(16_600);
+    case PK_SIZE_LEAD: return FONT(18_650);
+    case PK_SIZE_HEAD: return FONT(19_650);
+    case PK_SIZE_DISPLAY: return FONT(22_650);
+    default: return ALT(FONT(15_500), FONT(16_500));
+  }
 }
 static const pk_canvas_t *p_canvas(void) {
   static pk_canvas_t c;
@@ -2271,8 +2301,12 @@ static void p_button(pk_place_t place, pk_button_kind_t kind, const char *label,
 }
 static bool p_area(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t id) {
   if (!canvas) return false;
-  bool held = is_pressed(P(x), P(y));
-  target(P(x), P(y), P(w), P(h), A_PLUGIN_DO, id);
+  int y0 = part_y(y), y1 = y0 + P(h);
+  if (part.on && y0 < part.y0) y0 = part.y0;  // only what shows of it can be touched
+  if (part.on && y1 > part.y1) y1 = part.y1;
+  if (y1 <= y0) return false;
+  bool held = is_pressed(P(x), y0);
+  target(P(x), y0, P(w), y1 - y0, A_PLUGIN_DO, id);
   return held;
 }
 static void p_span(int16_t y0, int16_t y1, int16_t *x, int16_t *w) {
@@ -2282,36 +2316,97 @@ static void p_span(int16_t y0, int16_t y1, int16_t *x, int16_t *w) {
 }
 static void p_rect(int16_t x, int16_t y, int16_t w, int16_t h, bool corners, pk_color_t color) {
   if (!canvas || w <= 0 || h <= 0) return;
-  int x0 = P(x), y0 = P(y), x1 = P(x + w), y1 = P(y + h);  // both ends rounded: neighbors touch, without a gap
+  int x0 = P(x), y0 = part_y(y), x1 = P(x + w), y1 = part_y(y + h);  // both ends rounded: neighbors touch, without a gap
   if (corners && x1 - x0 > 4 * canvas->step && y1 - y0 > 4 * canvas->step) pk_notched(canvas, x0, y0, x1 - x0, y1 - y0, color, 6);
   else pk_rect(canvas, x0, y0, x1 - x0, y1 - y0, color);
 }
 static int16_t p_text(pk_size_t size, int16_t x, int16_t y, pk_align_t align, pk_color_t color, const char *utf8) {
   if (!canvas || !utf8) return 0;
-  return (int16_t)units(pk_text(canvas, utf8, P(x), P(y), plugin_font(size), color, (pk_anchor_t)align));
+  return (int16_t)units(pk_text(canvas, utf8, P(x), part_y(y), plugin_font(size), color, (pk_anchor_t)align));
 }
 static int16_t p_text_width(pk_size_t size, const char *utf8) {
   return utf8 ? (int16_t)units(pk_text_width(utf8, plugin_font(size))) : 0;
 }
 static int p_paragraph(pk_size_t size, int16_t y, int lines, pk_color_t color, const char *utf8) {
-  return canvas && utf8 ? wrapped_mid(canvas, utf8, P(y), lines, plugin_font(size), color, P(size == PK_SIZE_TITLE ? 26 : 20)) : 0;
+  return canvas && utf8 ? wrapped_mid(canvas, utf8, part_y(y), lines, plugin_font(size), color, P(size == PK_SIZE_SMALL || size == PK_SIZE_BODY ? 20 : 26)) : 0;
 }
 static int16_t p_pixel_text(int16_t x, int16_t y, uint8_t dot, pk_align_t align, pk_color_t color, const char *utf8) {
   if (!canvas || !utf8) return 0;
-  return (int16_t)units(pk_ptext(canvas, utf8, P(x), P(y), D(dot), color, (pk_anchor_t)align));
+  return (int16_t)units(pk_ptext(canvas, utf8, P(x), part_y(y), D(dot), color, (pk_anchor_t)align));
 }
 static int16_t p_pixel_width(uint8_t dot, const char *utf8) { return utf8 ? (int16_t)units(pk_ptext_width(utf8, D(dot))) : 0; }
 static void p_art(int16_t x, int16_t y, uint8_t dot, const char *const *rows, int count, pk_color_t color) {
   if (!canvas || !rows || count < 1 || count > 240) return;
   pk_art_t a = {"", (uint8_t)strlen(rows[0]), (uint8_t)count, rows};
-  pk_art(canvas, &a, P(x), P(y), D(dot), color);
+  pk_art(canvas, &a, P(x), part_y(y), D(dot), color);
 }
 static void p_icon(const char *name, int16_t x, int16_t y, uint8_t dot, pk_color_t color) {
-  if (canvas && name) pk_art(canvas, pk_icon(name), P(x), P(y), D(dot), color);
+  if (canvas && name) pk_art(canvas, pk_icon(name), P(x), part_y(y), D(dot), color);
 }
 static int p_pixels(int16_t n) { return P(n); }
 static void p_image(int16_t x, int16_t y, int w, int h, const pk_color_t *px) {
-  if (canvas && px && w > 0 && h > 0 && w <= 4 * W && h <= 4 * H) pk_image(canvas, P(x), P(y), w, h, px);
+  if (canvas && px && w > 0 && h > 0 && w <= 4 * W && h <= 4 * H) pk_image(canvas, P(x), part_y(y), w, h, px);
+}
+static void p_status(void) {
+  if (!canvas) return;
+  const pk_ui_status_t *st = status_now();
+  if (!L.round) return status_bar(canvas, st);
+  char t[8];  // in one row, in the middle: the circle has no corners
+  if (st->time_ok) snprintf(t, sizeof t, "%02d:%02d", st->hour, st->min);
+  else snprintf(t, sizeof t, "--:--");
+  const char *bat = battery_icon(st);
+  pk_ptext(canvas, t, W / 2 - P(61), P(33), D(2), C(PAPER), PK_LEFT);
+  pk_art(canvas, pk_icon(wifi_icon(st)), W / 2 + P(10), P(31), D(2), C(PAPER));
+  if (bat) pk_art(canvas, pk_icon(bat), W / 2 + P(38), P(31), D(2), C(PAPER));
+}
+static void p_ring(int count, int from, int to, int16_t start, int16_t sweep, pk_color_t color) {
+  if (canvas && count > 0 && count <= 120) ring(canvas, count, from, to, color, start, sweep, 3 * D(3), P(6));
+}
+static size_t p_readable(char *out, size_t room, const char *utf8) {
+  static const struct { uint16_t from; const char *to; } NEAR[] = {
+      {0x00A0, " "}, {0x2013, "-"}, {0x2014, "-"}, {0x2018, "'"}, {0x2019, "'"}, {0x201C, "\""}, {0x201D, "\""}, {0x2022, "\xC2\xB7"},
+      {0x2192, ">"}, {0x00A7, "S"}, {0x20AC, "EUR"}, {0x00F1, "n"}, {0x00D1, "N"}, {0x00FC, "u"}, {0x00DC, "U"}, {0x00F6, "o"}, {0x00E4, "a"}, {0x00E8, "e"}};
+  size_t n = 0;
+  if (!out || !room) return 0;
+  for (const char *c = utf8 ? utf8 : ""; *c;) {
+    const char *was = c;
+    uint32_t cp = pk_utf8_next(&c);
+    const char *add = was;
+    size_t len = (size_t)(c - was);
+    if (!cp || c == was) break;
+    if (cp == '\n') {
+    } else if (cp == '\t') {
+      add = " ", len = 1;
+    } else if (!pk_has_glyph(FONT(14_500), cp)) {
+      len = 0;
+      for (int i = 0; i < NOPTS(NEAR); i++)
+        if (NEAR[i].from == cp) add = NEAR[i].to, len = strlen(add);
+    }
+    if (len == 1 && *add == ' ' && (!n || out[n - 1] == ' ' || out[n - 1] == '\n')) continue;  // what was left out leaves no hole
+    if (n + len + 1 > room) break;
+    memcpy(out + n, add, len), n += len;
+  }
+  while (n && (out[n - 1] == ' ' || out[n - 1] == '\n')) n--;
+  out[n] = 0;
+  return n;
+}
+static int16_t p_scroll(int16_t y0, int16_t y1, int16_t content) {
+  if (!canvas || part.on || y1 <= y0) return 0;
+  int view = P(y1) - P(y0), whole = P(content);
+  scroll_max = whole > view ? whole - view : 0;
+  scroll = scroll > scroll_max ? scroll_max : scroll < 0 ? 0 : scroll;
+  part.on = part.shown = true, part.by = scroll, part.y0 = P(y0), part.y1 = P(y1);
+  pk_clip(canvas, 0, part.y0, W, view);
+  return (int16_t)units(scroll);
+}
+static void p_scroll_end(void) {
+  if (!canvas || !part.on) return;
+  pk_unclip(canvas), part.on = false, part.by = 0;
+  if (part.y1 >= H) scrollbar(canvas, part.y0, H - part.y0, scroll, scroll_max + H - part.y0);  // a list, as the core's
+}
+static int16_t p_scroll_rest(void) { return part.shown ? (int16_t)units(scroll_max - scroll) : -1; }
+static void p_scroll_to(int16_t offset, bool take) {
+  if (take || part.goal >= 0) part.goal = offset < 0 ? 0 : P(offset);
 }
 static bool p_clock(pk_clock_t *out) {
   const pk_ui_status_t *st = status_now();
@@ -2363,7 +2458,92 @@ static const pk_api_t PLUGIN_SCREEN = {
     .clock = p_clock, .toast = p_toast, .cue = p_cue, .canvas = p_canvas, .tone = p_tone, .title = p_title,
     .button = p_button, .area = p_area, .span = p_span, .rect = p_rect, .text = p_text, .text_width = p_text_width,
     .paragraph = p_paragraph, .pixel_text = p_pixel_text, .pixel_width = p_pixel_width, .art = p_art, .icon = p_icon,
-    .pixels = p_pixels, .image = p_image};
+    .pixels = p_pixels, .image = p_image, .status = p_status, .ring = p_ring, .readable = p_readable, .scroll = p_scroll,
+    .scroll_end = p_scroll_end, .scroll_rest = p_scroll_rest, .scroll_to = p_scroll_to};
+
+// ---- what the screen does for a plugin: its pages, coming up by itself, and the voice
+
+static void do_pages(int i, uint16_t s, int count, int at) {
+  plug_t *of = screen == S_PLUGIN_APP && plug.i == i && plug.screen == s ? &plug : NULL;
+  for (int d = depth; d-- && !of;)  // under the one that shows: a list that picks the page to go back to
+    if (stack[d] == S_PLUGIN_APP && stack_plug[d].i == i && stack_plug[d].screen == s) of = &stack_plug[d];
+  if (!of) return;
+  pages = (typeof(pages)){(uint16_t)i, s, count < 1 ? 1 : count > 1000 ? 1000 : count};
+  of->page = (uint16_t)(at < 0 ? 0 : at >= pages.count ? pages.count - 1 : at);
+}
+static int pages_here(void) { return screen == S_PLUGIN_APP && pages.i == plug.i && pages.screen == plug.screen ? pages.count : 1; }
+
+// The person is in the middle of something that a plugin must not cover.
+static bool occupied(void) {
+  return first_start || find.on || talk_busy() || screen == S_MESSAGE || screen == S_WIFI_ADD || screen == S_UPDATE ||
+         screen == S_POWER || screen == S_PLUGIN_ASK || screen == S_PLUGIN_REMOVE || (screen == S_TIMER && tm_.st == T_DONE) || depth > 5;
+}
+static bool do_show(int i) {
+  if (screen == S_PLUGIN_APP && plug.i == i) return true;
+  return !occupied() && !touch.down && screen != S_PLUGIN_APP && screen != S_TALK;
+}
+
+static bool can_hear(void) { return listens.on && screen == S_PLUGIN_APP && plug.i == listens.i && host && host->talk_hear; }
+
+static void do_listen(int i, bool on) {
+  if (on || listens.i == i) listens.on = on, listens.i = i;
+}
+static void voice_stop(void) {
+  if (!voice.on) return;
+  voice.on = talk.finger = talk.boot = talk.cancel = false;
+  if (host && host->talk_stop) host->talk_stop();
+}
+static void voice_tell(pk_event_kind_t kind, bool ok, const char *text) {
+  int i = voice.i;
+  voice_stop();
+  pk_plugins_send(i, (pk_event_t){.kind = kind, .id = !ok, .data = text, .len = strlen(text)});
+}
+// The person holds the plugin's screen, or BOOT on it.
+static void hear_begin(void) {
+  static PK_SLOW_RAM char why[200];
+  const pk_cloud_t *cl = &status_now()->cloud;
+  voice_stop();
+  voice.on = true, voice.says = false, voice.i = plug.i, talk.cancel = false, toast.until = 0;
+  if (cl->state == PK_CLOUD_PAIRED && cl->hears) {
+    host->talk_hear(), host->talk(&tk);
+    return;
+  }
+  const char *head;
+  char buf[160];
+  const char *body = cl->state == PK_CLOUD_PAIRED ? T(TALK_SETUP_HEAR) : talk_not(status_now(), &head, buf, sizeof buf);
+  snprintf(why, sizeof why, "%s", body && body[0] ? body : head);
+  talk.finger = talk.boot = false;
+  voice_tell(PK_EV_HEARD, false, why);
+}
+static bool do_say(int i, const char *text) {
+  if (!volume || quiet || screen != S_PLUGIN_APP || plug.i != i || !host || !host->talk_say) return false;
+  if (talk.finger || talk.boot) return false;  // the person speaks
+  voice.on = voice.says = true, voice.i = i;
+  host->talk_say(text), host->talk(&tk);
+  return true;
+}
+static void do_hush(int i) {
+  if (voice.on && voice.i == i && voice.says) voice_stop();
+}
+static void do_voice(int i, pk_voice_t *out) {
+  if (!voice.on || voice.i != i) return;
+  out->cancel = talk.cancel, out->left_s = (uint8_t)tk.left_s, out->said = (uint8_t)tk.said, out->loud = (uint8_t)tk.loud;
+  _Static_assert(PK_VOICE_LEVELS == PK_TALK_LEVELS, "the same bars");
+  memcpy(out->level, tk.level, sizeof out->level);
+  if (tk.state == PK_TALK_LISTENING) out->state = PK_VOICE_LISTENING, out->loud = tk.level[PK_TALK_LEVELS - 1];
+  else if (!voice.says) out->state = tk.state == PK_TALK_IDLE ? PK_VOICE_IDLE : PK_VOICE_HEARING;
+  else if (tk.state == PK_TALK_REPLY && tk.said) out->state = PK_VOICE_SPEAKING;
+  else out->state = PK_VOICE_WAITING;
+}
+// Every pass, after the talk's news: the end of it goes to the plugin.
+static void voice_step(void) {
+  if (!voice.on) return;
+  pk_event_kind_t kind = voice.says ? PK_EV_SAID : PK_EV_HEARD;
+  if (tk.state == PK_TALK_FAILED) voice_tell(kind, false, tk.why);
+  else if (tk.state == PK_TALK_DONE) voice_tell(kind, !voice.says || !tk.why[0], voice.says ? tk.why : tk.heard);
+  else if (tk.state == PK_TALK_IDLE) voice.on = false;  // too short, or thrown away: nothing was said
+}
+static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, do_show, do_pages, do_listen, do_say, do_hush, do_voice};
 
 static bool plugin_in_use(int i) {
   if (i == home_plug || (screen == S_PLUGIN_APP && plug.i == i)) return true;
@@ -2378,11 +2558,9 @@ static void plugins_step(uint32_t now) {
   int n = pk_plugins_count(), broke = pk_plugins_broke();
   if (n < plugins_had && depth) to_page(0);  // one left by itself: the numbers of the others changed
   plugins_had = n;
-  if (broke >= 0 && !first_start) to_page(0), go_plug(S_PLUGIN, (plug_t){(uint16_t)broke, 0});
-  bool busy = first_start || find.on || talk_busy() || screen == S_MESSAGE || screen == S_LOCK || screen == S_WIFI_ADD ||
-              screen == S_UPDATE || screen == S_POWER || screen == S_PLUGIN_ASK || depth > 5;
-  int asks = busy ? -1 : pk_plugins_asks();
-  if (asks >= 0) pk_ui_wake(now), toast.until = 0, go_plug(S_PLUGIN_ASK, (plug_t){(uint16_t)asks, 0});
+  if (broke >= 0 && !first_start) to_page(0), go_plug(S_PLUGIN, (plug_t){(uint16_t)broke, 0, 0});
+  int asks = occupied() || screen == S_LOCK ? -1 : pk_plugins_asks();
+  if (asks >= 0) pk_ui_wake(now), toast.until = 0, go_plug(S_PLUGIN_ASK, (plug_t){(uint16_t)asks, 0, 0});
   pk_plugin_info_t p;
   int h = pk_plugins_home();
   if (h >= 0) {
@@ -2396,11 +2574,14 @@ static void plugins_step(uint32_t now) {
   for (int i = 0; pk_plugins_get(i, &p); i++) {
     uint16_t to;
     pk_plugin_ask_t ask = pk_plugins_asked(i, &to);
-    if (screen == S_PLUGIN_APP && plug.i == i) {
+    if (ask == PK_ASK_SHOW && p.state == PK_PLUGIN_ON) {
+      pk_ui_wake(now), toast.until = 0;
+      if (screen != S_PLUGIN_APP || plug.i != i || plug.screen != to) go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)i, to, 0});
+    } else if (screen == S_PLUGIN_APP && plug.i == i) {
       if (p.state != PK_PLUGIN_ON || !p.loaded || ask == PK_ASK_POP) back();  // or turned off from the quick access
-      else if (ask == PK_ASK_PUSH && depth < (int)(sizeof stack / sizeof stack[0]) - 2) go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)i, to});
+      else if (ask == PK_ASK_PUSH && depth < (int)(sizeof stack / sizeof stack[0]) - 2) go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)i, to, 0});
     } else if (ask == PK_ASK_PUSH && i == home_plug && screen == S_PAGER && !page) {
-      go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)i, to});
+      go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)i, to, 0});
     }
     if (p.loaded && !slide.on && !plugin_in_use(i)) pk_plugins_close(i);
   }
@@ -2613,11 +2794,11 @@ static void act(const target_t *t, uint32_t now) {
       break;
     case A_PLUGIN: {
       pk_plugin_info_t p;
-      if (pk_plugins_get(t->arg, &p)) go_plug(p.state == PK_PLUGIN_ASKS ? S_PLUGIN_ASK : S_PLUGIN, (plug_t){(uint16_t)t->arg, 0});
+      if (pk_plugins_get(t->arg, &p)) go_plug(p.state == PK_PLUGIN_ASKS ? S_PLUGIN_ASK : S_PLUGIN, (plug_t){(uint16_t)t->arg, 0, 0});
       break;
     }
     case A_PLUGIN_CAN: go(S_PLUGIN_CAN); break;
-    case A_PLUGIN_SET: go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)t->arg, PK_SCREEN_SETTINGS}); break;
+    case A_PLUGIN_SET: go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)t->arg, PK_SCREEN_SETTINGS, 0}); break;
     case A_PLUGIN_HOME: pk_plugins_home_set(pk_plugins_home() == plug.i ? -1 : plug.i); break;
     case A_PLUGIN_ANSWER: {
       plug_t which = plug;
@@ -2631,7 +2812,7 @@ static void act(const target_t *t, uint32_t now) {
       }
       break;
     }
-    case A_PLUGIN_APP: go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)t->arg, 0}); break;
+    case A_PLUGIN_APP: go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)t->arg, 0, 0}); break;
     case A_PLUGIN_DO:
       pk_plugins_send(showing().i, (pk_event_t){.kind = PK_EV_ACTION, .id = (uint16_t)t->arg, .screen = showing().screen});
       break;
@@ -2723,6 +2904,9 @@ static bool slide_start(int dx, int dy) {
     if (dx < 0 && page < PAGES - 1) slide.kind = SL_NEXT, slide.moving = (view_t){S_PAGER, page + 1, 0, plug};
     else if (dx > 0 && page > 0) slide.kind = SL_PREV, slide.moving = (view_t){S_PAGER, page - 1, 0, plug};
     else return false;
+  } else if (screen == S_PLUGIN_APP && (dx < 0 ? plug.page < pages_here() - 1 : plug.page > 0)) {
+    slide.kind = dx < 0 ? SL_NEXT : SL_PREV, slide.moving = here;
+    slide.moving.plug.page = (uint16_t)(plug.page + (dx < 0 ? 1 : -1)), slide.moving.scroll = 0;
   } else if (dx > 0 && screen != S_POWER && screen != S_PLUGIN_REMOVE && screen != S_LOCK) {
     slide.kind = SL_BACK, slide.still = before, slide.moving = here;
   } else {
@@ -2740,8 +2924,16 @@ static void slide_end(uint32_t now) {
   if (done) switch (slide.kind) {
       case SL_QUICK: go(S_QUICK); break;
       case SL_APPS: to_page(slide.moving.page); break;
-      case SL_NEXT: page++, scroll = 0; break;
-      case SL_PREV: page--, scroll = 0; break;
+      case SL_NEXT:
+      case SL_PREV:
+        scroll = 0;
+        if (screen == S_PLUGIN_APP) {
+          plug.page = slide.moving.plug.page;
+          pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_PAGE, .screen = plug.screen, .id = plug.page});
+        } else {
+          page = slide.moving.page;
+        }
+        break;
       case SL_CLOSE:
       case SL_BACK: back(); break;
     }
@@ -2836,9 +3028,11 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
       touch.moved = true, pressed = -1;
       if (endless_page() && !touch.edge) apps_drag(touch.x0, touch.y0, now);
       else if (!slide_start(dx, dy))
-        touch.scrolling = (in_list() || screen == S_MESSAGE || screen == S_TALK || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN) &&
+        touch.scrolling = (in_list() || screen == S_MESSAGE || screen == S_TALK || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
+                           (screen == S_PLUGIN_APP && part.shown)) &&
                           (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
       if (touch.scrolling && screen == S_TALK) talk.hands = true;
+      if (touch.scrolling && screen == S_PLUGIN_APP) part.goal = -1;
     }
     if (touch.scrolling) scroll = touch.scroll0 - dy;
     if (apps.dragging) apps_drag(x, y, now);
@@ -2937,8 +3131,9 @@ static bool focus_from(int i) {
 static void focus_first(void) { focus.at.on = false, focus.first = true, focus.drawn = false, scroll = 0; }
 
 static void focus_next(uint32_t now) {
-  if ((screen == S_MESSAGE || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN) && scroll < scroll_max) {  // a long text is read before its buttons
-    scroll = scroll + P(60) > scroll_max ? scroll_max : scroll + P(60);
+  if ((screen == S_MESSAGE || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
+       (screen == S_PLUGIN_APP && part.shown)) && scroll < scroll_max) {  // a long text is read before its buttons
+    scroll = scroll + P(60) > scroll_max ? scroll_max : scroll + P(60), part.goal = -1;
     return;
   }
   if (endless_page() ? !focus.at.on || apps_next(now) : true)
@@ -3003,10 +3198,14 @@ void pk_ui_key(pk_key_t k, bool down, uint32_t now) {
 // and the lock. On the Assistant itself BOOT listens sooner: there it does nothing else.
 static void key_held(uint32_t now) {
   bool settings = key.down[PK_KEY_PLUS];
-  uint32_t after = !settings && screen == S_TALK ? TALK_FINGER_MS : 600;
+  uint32_t after = !settings && (screen == S_TALK || can_hear()) ? TALK_FINGER_MS : 600;
   if (key.done || !(key.down[0] || key.down[1]) || now - key.t0 < after) return;
   key.done = true;
   if (screen == S_LOCK || first_start || (screen == S_MESSAGE && shown.ask)) return;
+  if (!settings && can_hear()) {
+    talk.boot = true, hear_begin();
+    return;
+  }
   screen_t to = settings ? S_SETTINGS : S_TALK;
   if (screen != to) to_page(0), go(to);
   if (to == S_TALK && can_talk()) talk.boot = true, talk_begin();
@@ -3058,7 +3257,7 @@ void pk_ui_init(const pk_ui_host_t *h, const pk_panel_t *panel, int bright, int 
     }
   }
   home_plug = -1, local.id[0] = 0;
-  pk_plugins_start(&PLUGIN_SCREEN, notice_of_plugin);
+  pk_plugins_start(&PLUGIN_SCREEN, &PLUGIN_DOES);
 }
 
 static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
@@ -3131,7 +3330,7 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, sw_ms(now) / (screen == S_STOPWATCH ? 10 : 1000)), k = hash(k, sw.laps), k = hash(k, sw.running);
   k = hash(k, timer_left(now) / 1000), k = hash(k, tm_.st), k = hash(k, (uint32_t)tm_.minutes);
   k = hash(k, pomo_left(now) / 1000), k = hash(k, pomo.running), k = hash(k, pomo.phase), k = hash(k, pomo.round);
-  k = hash(k, plug.i), k = hash(k, plug.screen);
+  k = hash(k, plug.i), k = hash(k, plug.screen), k = hash(k, plug.page);
   if (plugin_shows()) k = hash(k, plugins_rev);
   k = hash(k, (uint32_t)home_plug);
   k = hash(k, st->cloud.works_rev), k = hash(k, (uint32_t)st->cloud.works), k = hash(k, (uint32_t)work_at);
@@ -3217,7 +3416,7 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
 static void draw_view(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now, const view_t *v, int far, int ox, int oy,
                       int x, int y, int w, int h) {
   bool here = v->screen == screen && (screen != S_PAGER || v->page == page) &&
-              (screen != S_PLUGIN_APP || v->plug.screen == plug.screen);
+              (screen != S_PLUGIN_APP || (v->plug.screen == plug.screen && v->plug.page == plug.page));
   pk_window(fb, ox, oy, x, y, w, h);
   pk_fill(fb, C(BLACK));
   pk_depth(fb, 256 - far * 80 / 256, 256 - far, P(24));
@@ -3321,7 +3520,7 @@ bool pk_ui_open(const char *name, uint32_t now) {
     if (SCREENS[i].opens && !strcmp(SCREENS[i].name, name)) return open_at(SCREENS[i].s, SCREENS[i].page, plug), true;
   pk_plugin_info_t p;
   for (int i = 0; pk_plugins_get(i, &p); i++)  // a plugin's, by its id
-    if (p.state == PK_PLUGIN_ON && !strcmp(p.id, name)) return open_at(S_PLUGIN_APP, 0, (plug_t){(uint16_t)i, 0}), true;
+    if (p.state == PK_PLUGIN_ON && !strcmp(p.id, name)) return open_at(S_PLUGIN_APP, 0, (plug_t){(uint16_t)i, 0, 0}), true;
   return false;
 }
 

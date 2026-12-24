@@ -18,9 +18,9 @@ OUT_H = ROOT / "gadget" / "include" / "pockon" / "ui_assets.h"
 # Inter as the screens use it: (size px on the reference screen, weight). The firmware names them by that size on
 # every board, f<size>_<weight> in a pk_fontset_t; each set holds them at its density's real size.
 STYLES = [(12, 500), (14, 500), (14, 600), (15, 500), (15, 600), (15, 650), (16, 600), (17, 600), (18, 650),
-          (19, 650)]
+          (19, 650), (22, 650)]
 # Only the round layouts use these: a density with no round board points them at a near style, for no extra flash.
-ROUND_STYLES = {(13, 600): (14, 600), (16, 500): (16, 600), (17, 500): (17, 600), (22, 650): (19, 650)}
+ROUND_STYLES = {(13, 600): (14, 600), (16, 500): (16, 600), (17, 500): (17, 600)}
 CHARS = [chr(c) for c in range(32, 127)] + list("ÁÀÂÃÉÊÍÓÔÕÚÇáàâãéêíóôõúçü…·×°–")
 PALETTE = list(COLOR)  # index order of the palette in C
 LETTER = {"#": None, "d": "dim", "s": "silver", "y": "yellow", "o": "orange", "r": "red", "k": "lead", "g": "graphite"}

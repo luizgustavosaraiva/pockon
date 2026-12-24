@@ -48,8 +48,8 @@ async function spoken(seconds = 1, pcm = tone(seconds, RATE)) {
   return Buffer.concat(packets.flatMap((p) => [Buffer.from([p.length >> 8, p.length & 255]), Buffer.from(p)]));
 }
 
-async function talk(body: BodyInit, token = gadget.token, query = "") {
-  const res = await app.fetch(new Request(`${ORIGIN}/api/device/talk${query}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body }));
+async function talk(body: BodyInit, token = gadget.token, query = "", path = "talk") {
+  const res = await app.fetch(new Request(`${ORIGIN}/api/device/${path}${query}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body }));
   if (!res.ok) return { status: res.status, kinds: "", text: {} as Record<string, string[]>, seconds: 0, bytes: 0 };
   const b = new Uint8Array(await res.arrayBuffer());
   const text: Record<string, string[]> = {}, voice: Uint8Array[] = [];
@@ -146,6 +146,38 @@ describe("a talk", () => {
     const r = await talk(await spoken(), gadget.token, "?voice=0");
     expect(r.kinds).toBe("htte");
     expect(fake.calls.some((c) => c.path.includes("tts"))).toBe(false);
+  });
+
+  test("for a plugin only the words come back, whole and as they are: the brain is not asked", async () => {
+    fake.heard = "Manda um 👍 — “já vou”";
+    const r = await talk(await spoken(), gadget.token, "", "hear");
+    expect(r.kinds).toBe("he");
+    expect(r.text.h).toEqual([fake.heard]);
+    expect(fake.calls.some((c) => c.path.includes("stream"))).toBe(false);
+    fake.heard = "é".repeat(800);
+    expect(Buffer.byteLength((await talk(await spoken(), gadget.token, "", "hear")).text.h![0]!)).toBe(1500);
+    expect((await talk(await spoken(), gadget.token, "", "hear")).text.h![0]).not.toContain("\ufffd");
+    expect((await talk(await spoken(0.1), gadget.token, "", "hear")).text.f![0]).toContain("Não ouvi nada");
+    expect((await talk(await spoken(), "nobody", "", "hear")).status).toBe(401);
+  });
+
+  test("a plugin's words are said by the owner's voice", async () => {
+    const r = await talk("São nove e meia. Quer que eu avise às dez, para você não perder a reunião?", gadget.token, "", "say");
+    expect(r.kinds.endsWith("e")).toBe(true);
+    expect(r.text.t).toHaveLength(2);
+    expect(r.seconds).toBeCloseTo(1, 1);
+    expect((await talk("", gadget.token, "", "say")).status).toBe(400);
+    expect((await talk("a".repeat(1501), gadget.token, "", "say")).status).toBe(400);
+    expect((await talk("Oi", "nobody", "", "say")).status).toBe(401);
+  });
+
+  test("who hears is enough for a plugin, without anyone who answers", async () => {
+    const { think, speak } = (await (await api("")).json()) as any;
+    await api("", "PATCH", { think: null, speak: null });
+    expect(await status()).toMatchObject({ voice: false, hears: true });
+    expect((await talk(await spoken(), gadget.token, "", "hear")).kinds).toBe("he");
+    expect((await talk("Oi", gadget.token, "", "say")).text.f![0]).toContain("Falta escolher a voz");
+    await api("", "PATCH", { think, speak });
   });
 
   test("ElevenLabs hears and speaks, OpenAI answers", async () => {

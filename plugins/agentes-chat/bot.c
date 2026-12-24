@@ -87,8 +87,13 @@ static void put(const bot_image_t *im, int x, int y, rgb_t c, int cover) {  // c
 }
 
 static void block(const bot_image_t *im, int x0, int y0, int x1, int y1, rgb_t c, int cover) {
+  x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > im->w ? im->w : x1, y1 = y1 > im->h ? im->h : y1;
+  const uint16_t ink = packed(c);
   for (int y = y0; y < y1; y++)
-    for (int x = x0; x < x1; x++) put(im, x, y, c, cover);
+    if (cover < 256)
+      for (int x = x0; x < x1; x++) put(im, x, y, c, cover);
+    else
+      for (int x = x0; x < x1; x++) im->px[y * im->w + x] = ink;
 }
 
 // What fills a shape: one color, or the body's cells.
@@ -98,6 +103,7 @@ typedef struct {
   const rgb_t *tones;
   int n;
   float side, x, y, kx, ky;  // from the picture's pixels to the body's own
+  bool hollow;               // a line may cross it more than twice
 } paint_t;
 
 // The cell at `v` pixels of a body with `side` in `n` cells, whose edges fall on whole pixels.
@@ -109,46 +115,120 @@ static int cell_at(float v, float side, int n) {
 }
 
 #define ROWS 4  // looks at each row of pixels this many times
-static void fill(const bot_image_t *im, const point_t *p, int n, const paint_t *paint) {
+#define PART (256 / ROWS)
+
+// For each row of the picture, where a shape is whole: what it will cover needs no drawing under it.
+typedef struct { int16_t from[MOST_W], to[MOST_W]; } hidden_t;
+
+// Where the line `at` crosses a shape, from left to right. In one with no hollows only two of its sides matter, and the
+// next line down meets the same ones or their neighbours: `edge` remembers them.
+static int crossings(const point_t *p, int n, float at, bool hollow, int edge[2], float cross[12]) {
+  int found = 0;
+  if (!hollow && edge[0] >= 0) {
+    for (int e = 0; e < 2; e++)
+      for (int tries = 0; tries < n; tries++) {
+        int i = edge[e], j = i ? i - 1 : n - 1;
+        if ((p[i].y > at) != (p[j].y > at)) {
+          cross[found++] = p[i].x + (at - p[i].y) / (p[j].y - p[i].y) * (p[j].x - p[i].x);
+          break;
+        }
+        edge[e] = e ? i ? i - 1 : n - 1 : i + 1 < n ? i + 1 : 0;
+      }
+  } else {
+    for (int i = 0, j = n - 1; i < n; j = i++) {
+      if ((p[i].y > at) == (p[j].y > at) || found == 12) continue;
+      if (p[i].y > at) edge[0] = i;  // it goes down as the numbers go up
+      else edge[1] = i;
+      float x = p[i].x + (at - p[i].y) / (p[j].y - p[i].y) * (p[j].x - p[i].x);
+      int m = found++;
+      for (; m > 0 && cross[m - 1] > x; m--) cross[m] = cross[m - 1];
+      cross[m] = x;
+    }
+    if (found != 2) edge[0] = edge[1] = -1;
+    return found;
+  }
+  if (found == 2 && cross[0] > cross[1]) {
+    float x = cross[0];
+    cross[0] = cross[1], cross[1] = x;
+  }
+  return found;
+}
+
+static void span(uint16_t *px, int count, uint16_t c) {
+  for (; count > 0; count--) *px++ = c;
+}
+
+// `look`: only finds out what the shape hides. `under`: what will hide it.
+static void fill_part(const bot_image_t *im, const point_t *p, int n, const paint_t *paint, hidden_t *look, const hidden_t *under) {
   float y0 = p[0].y, y1 = p[0].y, x0 = p[0].x, x1 = p[0].x;
   for (int i = 1; i < n; i++) y0 = least(y0, p[i].y), y1 = most(y1, p[i].y), x0 = least(x0, p[i].x), x1 = most(x1, p[i].x);
   int left = down(most(x0, 0)), right = up(least(x1, im->w)), wide = right - left;
   if (wide <= 0 || wide > MOST_W) return;
-  int16_t line[MOST_W + 1], *cover = line - left;
-  uint8_t columns[MOST_W], *column = columns - left;
-  if (paint->cells)
-    for (int x = left; x < right; x++) column[x] = (uint8_t)cell_at((x + 0.5f - paint->x) / paint->kx, paint->side, paint->n);
+  int16_t line[MOST_W + 1];  // from `left` on, as the columns
+  uint8_t columns[MOST_W];
+  uint16_t inks[5] = {0}, ink = packed(paint->color);
+  if (paint->cells && !look) {
+    for (int x = left; x < right; x++) columns[x - left] = (uint8_t)cell_at((x + 0.5f - paint->x) / paint->kx, paint->side, paint->n);
+    for (int i = 0; i < 5; i++) inks[i] = packed(paint->tones[i]);
+  }
+  int edge[2] = {-1, -1};
   for (int y = down(most(y0, 0)); y < up(y1) && y < im->h; y++) {
-    memset(line, 0, sizeof *line * (size_t)wide);
+    float cross[ROWS][12];
+    int found[ROWS], from = left, to = right;  // from..to: whole in every one of the looks
     for (int k = 0; k < ROWS; k++) {
-      float at = y + (k + 0.5f) / ROWS, cross[12];
-      int found = 0;
-      for (int i = 0, j = n - 1; i < n; j = i++) {
-        if ((p[i].y > at) == (p[j].y > at) || found == COUNT(cross)) continue;
-        float x = p[i].x + (at - p[i].y) / (p[j].y - p[i].y) * (p[j].x - p[i].x);
-        int m = found++;
-        for (; m > 0 && cross[m - 1] > x; m--) cross[m] = cross[m - 1];
-        cross[m] = x;
+      found[k] = crossings(p, n, y + (k + 0.5f) / ROWS, paint->hollow, edge, cross[k]);
+      if (found[k] != 2) {
+        to = from;
+        continue;
       }
-      for (int i = 0; i + 1 < found; i += 2) {
-        float a = most(cross[i], left), b = least(cross[i + 1], right);
+      from = up(most(cross[k][0], from)), to = down(least(cross[k][1], to));
+    }
+    if (from > right) from = right;
+    if (to < from || to > right) to = from;
+    if (look) {
+      if (y < MOST_W) look->from[y] = (int16_t)from, look->to[y] = (int16_t)to;
+      continue;
+    }
+    // Only the borders are measured, on the two sides of the whole part.
+    memset(line, 0, sizeof *line * (size_t)(from - left));
+    memset(line + (to - left), 0, sizeof *line * (size_t)(right - to));
+    for (int k = 0; k < ROWS; k++)
+      for (int i = 0; i + 1 < found[k]; i += 2) {
+        float a = most(cross[k][i], left), b = least(cross[k][i + 1], right);
         if (b <= a) continue;
         int first = down(a), last = down(b);
         if (first == last) {
-          cover[first] += (int16_t)((b - a) * (256 / ROWS));
+          if (first < from || first >= to) line[first - left] += (int16_t)((b - a) * PART);
           continue;
         }
-        cover[first] += (int16_t)((first + 1 - a) * (256 / ROWS));
-        for (int x = first + 1; x < last; x++) cover[x] += 256 / ROWS;
-        if (last < right) cover[last] += (int16_t)((b - last) * (256 / ROWS));
+        if (first < from || first >= to) line[first - left] += (int16_t)((first + 1 - a) * PART);
+        for (int x = first + 1; x < last; x++) {
+          if (x >= from && x < to) x = to;
+          if (x < last) line[x - left] += PART;
+        }
+        if (last < right && (last < from || last >= to)) line[last - left] += (int16_t)((b - last) * PART);
       }
-    }
     const uint8_t *row = NULL;
     if (paint->cells) row = paint->cells + cell_at((y + 0.5f - paint->y) / paint->ky, paint->side, paint->n) * paint->n;
-    for (int x = left; x < right; x++)
-      if (cover[x]) put(im, x, y, row ? paint->tones[row[column[x]]] : paint->color, cover[x] > 252 ? 256 : cover[x]);
+    int gone = right, back = right;  // what is under something else, not drawn
+    if (under && y < MOST_W && under->from[y] < under->to[y]) gone = under->from[y], back = under->to[y];
+    for (int x = left; x < right; x++) {
+      if (x == from && to > from) {
+        uint16_t *px = &im->px[y * im->w];
+        if (row)
+          for (; x < to; x++) px[x] = inks[row[columns[x - left]]];
+        else if (gone >= to || back <= from) span(px + from, to - from, ink);
+        else span(px + from, gone - from, ink), span(px + (back > from ? back : from), to - (back > from ? back : from), ink);
+        x = to;
+        if (x >= right) break;
+      }
+      if (line[x - left] && (x < gone || x >= back))
+        put(im, x, y, row ? paint->tones[row[columns[x - left]]] : paint->color, line[x - left] > 252 ? 256 : line[x - left]);
+    }
   }
 }
+
+static void fill(const bot_image_t *im, const point_t *p, int n, const paint_t *paint) { fill_part(im, p, n, paint, NULL, NULL); }
 
 // A line through the points, with round ends.
 static void stroke(const bot_image_t *im, const point_t *p, int n, float width, rgb_t c) {
@@ -231,7 +311,7 @@ static int bow(point_t *p, const space_t *m, float cx, float cy, float rx, float
 
 static void eye(const bot_image_t *im, const space_t *m, int s, eye_kind_t kind, int side, float ex, float ey, float w, float h) {
   point_t p[MOST_POINTS];
-  const paint_t white = {.color = WHITE};
+  const paint_t white = {.color = WHITE, .hollow = kind == EYE_HEART || kind == EYE_STAR || kind == EYE_SLANT};
   float line = most(1.4f, s * 0.055f), k = (m->kx + m->ky) / 2, cx = ex + w / 2, cy = ey + h / 2;
   int n = 0;
   switch (kind) {
@@ -407,28 +487,32 @@ void bot_draw(const bot_image_t *im, const bot_look_t *look, float x, float y, i
   const float sx = 1 + 0.035f * o->squash, sy = 1 - 0.045f * o->squash;  // breath, from the middle of the floor
   const float fx = (s - fw) / 2 - back_x / 2, fy = (s - fh) / 2 - back_y / 2;
   const space_t box = {x + s / 2.0f - sx * s / 2.0f, y + s - sy * s, sx, sy};
-  point_t p[MOST_POINTS];
+  const point_t corner = at(&box, fx, fy);
+  const space_t face = {corner.x, corner.y, sx * fw / s, sy * fh / s};
+  point_t p[MOST_POINTS], front[MOST_POINTS];
+  const float w = s * face.kx, h = s * face.ky;
+  const int points = formed ? outline(front, face.x, face.y, w, h, w * BODY_RADIUS, h * BODY_RADIUS, w * BODY_CUT, h * BODY_CUT) : 0;
   if (formed && (size_of(back_x) > 0.5f || size_of(back_y) > 0.5f)) {
     int slices = whole(sqrtf(back_x * back_x + back_y * back_y) / (s / 24.0f));
     if (slices < 2) slices = 2;
+    hidden_t under;
+    memset(&under, 0, sizeof under);
+    fill_part(im, front, points, &(paint_t){0}, &under, NULL);
     for (int k = slices; k >= 1; k--) {
       float f = (float)k / slices;
       paint_t side = {.color = k == 1 ? tones[1] : k % 2 && slices > 3 ? tones[0] : mix(tones[0], tones[1], 0.35f)};
       point_t c = at(&box, fx + back_x * f, fy + back_y * f);
       int n = outline(p, c.x, c.y, fw * sx, fh * sy, fw * BODY_RADIUS * sx, fw * BODY_RADIUS * sy, fw * BODY_CUT * sx, fw * BODY_CUT * sy);
-      fill(im, p, n, &side);
+      fill_part(im, p, n, &side, NULL, &under);
     }
   }
-  const point_t corner = at(&box, fx, fy);
-  const space_t face = {corner.x, corner.y, sx * fw / s, sy * fh / s};
   const int n = cells_for(s);
   if (formed) {
     uint8_t cells[MOST_CELLS * MOST_CELLS];
     for (int j = 0; j < n; j++)
       for (int i = 0; i < n; i++) cells[j * n + i] = tone_at(i, j, n, tx, ty);
     paint_t body = {.cells = cells, .tones = tones, .n = n, .side = s, .x = face.x, .y = face.y, .kx = face.kx, .ky = face.ky};
-    float w = s * face.kx, h = s * face.ky;
-    fill(im, p, outline(p, face.x, face.y, w, h, w * BODY_RADIUS, h * BODY_RADIUS, w * BODY_CUT, h * BODY_CUT), &body);
+    fill(im, front, points, &body);
   } else {
     for (int j = 0; j < n; j++)
       for (int i = 0; i < n; i++) {
@@ -442,8 +526,8 @@ void bot_draw(const bot_image_t *im, const bot_look_t *look, float x, float y, i
   }
   eyes(im, &face, s, look->eyes, o);
   float hx = 0.02f * tx * s, hy = (0.015f * ty - 0.03f * o->squash) * s;
-  const bot_worn_t *w = worn_by(look);
-  if (w) wear(im, &face, s, w, hx, hy, o);
+  const bot_worn_t *worn = worn_by(look);
+  if (worn) wear(im, &face, s, worn, hx, hy, o);
   if (o->asleep) zz(im, &face, s, hx, hy, o->t, top);
 }
 

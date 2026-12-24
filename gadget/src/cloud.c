@@ -296,7 +296,7 @@ static uint32_t send_status(void) {
   if (install && cloud.update == PK_UPDATE_AVAILABLE) snprintf(updating, sizeof updating, "%s", cloud.update_version);
   snprintf(failed, sizeof failed, "%s", report_failed);
   pk_note_words(&report_why, failed_why, sizeof failed_why);
-  bool talks = cloud.talks;
+  bool talks = cloud.talks, hears = cloud.hears;
   // Taken: the service forgets it. While one is still here no other is asked for.
   char taken[sizeof event.id] = "";
   bool wants_event = event_step != EVENT_HERE;
@@ -340,7 +340,7 @@ static uint32_t send_status(void) {
   cJSON_AddStringToObject(b, "ip", st.ip);
   cJSON_AddBoolToObject(b, "wantCode", need_code);
   if (ringing[0]) cJSON_AddStringToObject(b, "ringing", ringing);
-  cJSON_AddBoolToObject(b, "talks", talks);
+  cJSON_AddBoolToObject(b, "talks", talks), cJSON_AddBoolToObject(b, "hears", hears);
   if (wants_event) cJSON_AddStringToObject(b, "event", taken);
   cJSON_AddStringToObject(b, "works", tag);
   if (stopped) cJSON_AddNumberToObject(b, "stop", stopped);
@@ -446,7 +446,7 @@ static uint32_t send_status(void) {
     cJSON *find = cJSON_GetObjectItem(j, "find");
     snprintf(cloud.find_id, sizeof cloud.find_id, "%s", str(find, "id"));
     snprintf(cloud.find_by, sizeof cloud.find_by, "%s", str(find, "by"));
-    cloud.talks = cJSON_IsTrue(cJSON_GetObjectItem(j, "voice"));
+    cloud.talks = cJSON_IsTrue(cJSON_GetObjectItem(j, "voice")), cloud.hears = cJSON_IsTrue(cJSON_GetObjectItem(j, "hears"));
   } else {
     cloud.state = PK_CLOUD_UNPAIRED, cloud.owner[0] = cloud.name[0] = cloud.find_id[0] = 0;
     inbox_n = 0, cloud.messages = 0, cloud.message_head[0] = 0;

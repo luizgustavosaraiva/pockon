@@ -65,7 +65,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 | Um plugin pelo link do GitHub de quem fez, com as atualizações | feito e testado contra um substituto do GitHub |
 | Um plugin que ninguém revisou: um aviso simples, sem vermelho | feito, desenhado no design system; ainda não está nas placas |
 | Mensagens entre uma plataforma e o plugin dela | feito com um substituto da plataforma, na placa quadrada; um mapa para traduzir vem quando uma plataforma precisar |
-| Responder ao segurar para falar; trocar sons, acesso rápido, bloqueio | planejado, quando um plugin precisar |
+| Ouvir a pessoa e falar, para um plugin; a tela dele abrir sozinha; páginas e partes que rolam (API 0.6) | feito, testado no computador com um substituto da voz; não testado com voz de verdade |
+| O plugin do agentes.chat, no gadget | feito: as dezesseis telas ao vivo, 25 imagens por segundo, testado nos dois tamanhos de tela no computador, também com um agentes.chat de verdade (0.1.34 com o módulo abaixo, num banco só dele; só os modelos eram substitutos): conectar, conversar, um agente proposto e uma aprovação. Na placa quadrada, com agentes inventados, cada imagem leva de 6 a 18 ms para ser feita e uns 14 para ser mostrada. Não rodou na redonda, nem com voz e modelo de verdade |
+| Trocar sons, acesso rápido, bloqueio | planejado, quando um plugin precisar |
 
 Memória interna na placa quadrada, com isso: 81,7 KB livres em repouso (o piso é 76,4). Enquanto um plugin de 3 MB baixa, ela
 cai a 65,2 KB, pelos buffers da rede, e volta.
@@ -74,8 +76,8 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 1. **O módulo de eventos do lado do agentes.chat**: escrito, com os testes dele passando, fora deste repositório e ainda
    não enviado: conversa, aprovações, agentes propostos, execuções que param, 👍 e 👎. Equipes, configurações e threads ficam no app, e o
-   gadget avisa. Não testado com uma conta real.
-2. **O plugin do agentes.chat:** a interface do Charm, até fazer o que o Charm faz.
+   gadget avisa. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
+2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 0.3.7 e a loja.
 3. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
 4. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
 
@@ -83,7 +85,6 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 ## Esperando o dono
 
-- As dezesseis telas do plugin do agentes.chat, redesenhadas com os agentes da própria plataforma (`plugins/agentes-chat/bot.c`), [para as duas placas](design-system.pt-BR.md#o-plugin-do-agenteschat-esperando-a-aprovação-do-dono): aprovar ou mudar antes de construir. Esse código ainda não rodou numa placa: falta medir a velocidade nela. A API de plugins ganhou um jeito geral de desenhar uma imagem (0.6), testado no computador, para a próxima versão (0.3.7).
 - As telas de plugins (21 a 21i), a Memória (23), o Trabalhando (24 a 24d) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
@@ -93,5 +94,4 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 ## Ainda nunca testado
 
-Uma conta real do agentes.chat, e uma conversa com um agente na placa
-redonda.
+A conta do dono no agentes.chat, e uma conversa com um agente numa placa de verdade.

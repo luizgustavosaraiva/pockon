@@ -225,11 +225,11 @@
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "98f2d1565b36f34defcd8caf7b0a7b79b7732c95eed9fc729bc57499fbf17e62"
+  "sha256": "3fc8773e89eb8934b968b42da29e44750dc79762fc3822d9d6169c97969e2109"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "7fc11700bbc5d581348f7cab4927aad7a575befd426b33136fdc7d704d69ba5d"
+  "sha256": "45ddb3261c0cf6fcf97f91348e4dfc53a4078e37bd5a4040563282fa45265753"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
@@ -249,7 +249,7 @@
  },
  "Página de configuração/setup-page.png": {
   "from": "design/preview/setup-page.png",
-  "sha256": "222c830a9a6984c914cb9f310f5ff07c02efd589dfc9ce1f37810527fd2ff21b"
+  "sha256": "c6bf6bef1cc1baf2a10f43aeb444221e0c7c9aa05cd49694b4345e6b87b6ba79"
  },
  "Telas redondas/01-face.png": {
   "from": "design/export/round/01-face.svg",
@@ -441,7 +441,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "32316c1c5d2aa57f64e3816050813085ccdec0a95e5135bc349b97476c346669"
+  "sha256": "cfdf3d9a5e8b28561f6532fcbc6893e771fa146079fe41339b5beff8d5bd886e"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -449,7 +449,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "efb2854c90c5c90057afee8e77607dccae45055ec8a09c81246cded1ac3559a3"
+  "sha256": "581eb09b32607c417913af857e62032ebae1f9cb10dc1a33081bcc563b37a479"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -457,6 +457,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "d879f85b22d2c5a748096bf20daf0ddf4546afe4735524dc89d615ce10590600"
+  "sha256": "c19cf036c9deea0922a68e968f93d9f89a57ff83721d4a35d0010727fc723e38"
  }
 }

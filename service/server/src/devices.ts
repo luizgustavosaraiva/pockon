@@ -18,8 +18,8 @@ import { forgetGadgetInAgents } from "./oauth";
 import { answering, forgetGadgetInPlugins, nextJob, onPluginsChange } from "./plugins";
 import { nextEvent, onPlatformEvent } from "./plugins/platform";
 import { onReleaseChange, updateFor } from "./releases";
-import { canTalk, onVoiceChange } from "./voice/settings";
-import { read, talk } from "./voice/talk";
+import { canDo, onVoiceChange } from "./voice/settings";
+import { heard, read, said, talk } from "./voice/talk";
 
 // How often the gadget sends its status, and how long without it before the dashboard shows it offline.
 export const STATUS_EVERY_S = 60;
@@ -138,6 +138,7 @@ const Status = z.object({
   updating: z.string().max(40).optional(),
   updateFailed: z.object({ version: z.string().max(40), why: z.string().max(200) }).optional(),
   talks: z.boolean().optional(), // what it knows of `voice` below, so a change that it missed is told at once
+  hears: z.boolean().optional(), // and of `hears`
   // The last event of a plugin's platform that it took, or "": a gadget that does not say it takes none (platform.ts).
   event: z.string().max(64).optional(),
   // The brain on the gadget (brain/gadget.ts): what it did of what was asked, the works it shows (their tag; a gadget
@@ -228,7 +229,8 @@ gadgetApi.post("/status", async (c) => {
   // Nothing new for the gadget: wait for news (a find request, or its end) up to the time asked.
   const asked = (r: typeof fresh) => r.updateState === "requested" && !s.updating;
   const news = (r: typeof fresh) => (findOpen(r) ? r.findId : "") !== (s.ringing ?? "") || asked(r);
-  const told = !fresh.ownerId || s.talks === undefined || s.talks === (await canTalk(fresh.ownerId));
+  const can = fresh.ownerId ? await canDo(fresh.ownerId) : null;
+  const told = !can || ((s.talks ?? can.talk) === can.talk && (s.hears ?? can.hear) === can.hear);
   let job = await nextJob(fresh);
   let event = s.event === undefined ? undefined : await nextEvent(fresh, s.event);
   if (fresh.ownerId && s.wait && !code && told && !job && !event && !news(fresh) && !changed(messages) && !moved()) {
@@ -245,13 +247,14 @@ gadgetApi.post("/status", async (c) => {
     ? (await db.select({ name: user.name }).from(user).where(eq(user.id, fresh.ownerId)))[0]?.name
     : undefined;
   const order = fresh.ownerId ? orderFor(d.id) : undefined;
+  const able = fresh.ownerId ? await canDo(fresh.ownerId) : null;
   return c.json({
     paired: !!fresh.ownerId,
     ...(owner ? { owner, name: fresh.name } : {}),
     ...(code ? { code, codeExpiresIn } : {}),
     ...(fresh.ownerId && findOpen(fresh) ? { find: { id: fresh.findId, by: fresh.findBy } } : {}),
     ...offer(fresh, s.version, asked(fresh)),
-    ...(fresh.ownerId ? { messages: messages.slice(0, GADGET_MAX), voice: await canTalk(fresh.ownerId) } : {}),
+    ...(able ? { messages: messages.slice(0, GADGET_MAX), voice: able.talk, hears: able.hear } : {}),
     ...(job ? { plugin: job } : {}),
     ...(event ? { event } : {}),
     ...(order ? { order } : {}),
@@ -262,6 +265,8 @@ gadgetApi.post("/status", async (c) => {
 
 gadgetApi.post("/talk", talk);
 gadgetApi.post("/read", read);
+gadgetApi.post("/hear", heard);
+gadgetApi.post("/say", said);
 
 // The update for this gadget, if any; `install` when the dashboard asked for that very version.
 function offer(d: typeof device.$inferSelect, running: string, asked: boolean) {

@@ -41,11 +41,19 @@ typedef struct {
 } pk_plugin_info_t;
 
 // What a plugin asked for during an event, for the screens to do once it returned.
-typedef enum { PK_ASK_NOTHING, PK_ASK_PUSH, PK_ASK_POP } pk_plugin_ask_t;
+typedef enum { PK_ASK_NOTHING, PK_ASK_PUSH, PK_ASK_POP, PK_ASK_SHOW } pk_plugin_ask_t;
 
-// Finds them. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest.
-// `notice` puts one on the screen (false: there is no room now).
-void pk_plugins_start(const pk_api_t *screen, bool (*notice)(const char *from, const char *title, const char *text));
+// Finds them. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest. `does`: what the screen does for them.
+typedef struct {
+  bool (*notice)(const char *from, const char *title, const char *text);  // puts one there; false: there is no room now
+  bool (*show)(int i);                                                    // whether a screen of plugin `i` may open now
+  void (*pages)(int i, uint16_t screen, int count, int at);
+  void (*listen)(int i, bool on);
+  bool (*say)(int i, const char *text);
+  void (*hush)(int i);
+  void (*voice)(int i, pk_voice_t *out);
+} pk_plugins_screen_t;
+void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *does);
 int pk_plugins_broke(void);  // the plugin that made the gadget restart, to show the person once; else -1
 void pk_plugins_stop(void);  // the port calls it before the gadget turns off: they save what they keep
 // Starts again those that pk_plugins_stop() stopped, when no restart followed it: the simulator turned off and on.

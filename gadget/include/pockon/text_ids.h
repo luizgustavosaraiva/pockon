@@ -243,6 +243,7 @@ typedef enum {
   TX_TALK_AGAIN,  // Hold to say more
   TX_TALK_SETUP,  // The AI is not set up
   TX_TALK_SETUP_HELP,  // In the dashboard, open IA and add a model account and a voice account.
+  TX_TALK_SETUP_HEAR,  // In the dashboard, open IA and add a voice account.
   TX_TALK_LINKING,  // Reaching the dashboard…
   TX_TALK_UNLINKED,  // Link an account
   TX_TALK_UNLINKED_HELP,  // Open Dashboard, in Settings, and type the code there.
@@ -323,6 +324,8 @@ typedef enum {
   TX_CAN_HOME_REPLACE,  // Be the home screen
   TX_CAN_SETTINGS_ADD,  // Add to Settings
   TX_CAN_BACKGROUND_RUN,  // Run while closed
+  TX_CAN_TALK_ANSWER,  // Hear you while you hold
+  TX_CAN_VOICE_PLAY,  // Speak aloud
   TX_SETTINGS_MEMORY,  // Memory
   TX_MEMORY_TITLE,  // MEMORY
   TX_MEMORY_PLUGINS,  // Plugins

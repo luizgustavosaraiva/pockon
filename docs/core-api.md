@@ -26,6 +26,9 @@ PK_PLUGIN(init, on_event)
 | `PK_EV_LANGUAGE` | The gadget changed its language |
 | `PK_EV_ANSWER` | What the service answered to `ask`, or why it did not |
 | `PK_EV_MESSAGE` | Its platform sent something (`messages:receive`), also with the plugin closed |
+| `PK_EV_PAGE` | The person swiped to another page of its screen |
+| `PK_EV_HEARD` | What the person said to it, in words, or why not |
+| `PK_EV_SAID` | What it asked to say was said, or why it could not be |
 
 Two of its screens are opened by the core, when the person allowed it: `PK_SCREEN_HOME` in the place of Home, and
 `PK_SCREEN_SETTINGS` from its row in Settings. It draws them as any other.
@@ -44,7 +47,11 @@ Two of its screens are opened by the core, when the person allowed it: `PK_SCREE
 | Its texts and files | `t`, `language`, `asset` (read in the flash, with no copy) |
 | Its other half on the service | `ask` ([below](#talking-to-the-service)) |
 | The motion sensor | `motion`: gravity on the screen's axes (`motion:read`) |
-| Calling the person | `notice` (`notices:show`) |
+| Calling the person | `notice`, and `show`, which opens a screen of its own when the person is free (`notices:show`) |
+| Text that comes from outside | `readable` (leaves out the characters the gadget cannot draw), `text_width` |
+| More than fits | `scroll`, `scroll_end`, `scroll_rest`, `scroll_to`: a part that scrolls; `pages`: screens side by side |
+| The core's own look | `status` (time, Wi-Fi, battery), `ring` |
+| Hearing and speaking | `listen` (`talk:answer`), `say`, `hush` (`voice:play`), `voice`: [below](#hearing-and-speaking) |
 | Its permissions | `allowed` |
 | Other plugins | `provide`, `capability` |
 | Others | `random`, `log` (on the USB console) |
@@ -59,7 +66,7 @@ Without the [permission](plugin-package.md#permissions), a function that needs o
 
 ## Talking to the service
 
-`ask(data, len)` sends up to 1024 bytes to the plugin's other half on the Pockon service, and the answer, up to 4096,
+`ask(data, len)` sends up to 2048 bytes to the plugin's other half on the Pockon service, and the answer, up to 4096,
 comes in a `PK_EV_ANSWER`. With `id` 0 it is the answer. Otherwise it did not work, and `data` is why, already in the
 person's language and ready to show.
 
@@ -70,6 +77,15 @@ person's language and ready to show.
 
 It takes `messages:send`. The other half is the plugin's platform, which the person connects in the dashboard, and which
 may also send first: [Connecting a platform](connecting-a-platform.md).
+
+## Hearing and speaking
+
+After `listen(true)`, a finger held on the plugin's screen, or BOOT, opens the microphone. **Only the core opens and closes it**, and
+only while the person holds: the plugin says that it wants to hear and gets the words, never the sound. Sliding the finger away throws
+it out, as in the Assistant. `voice` tells how it goes, for the plugin to draw: the bars, the seconds left, what was said so far.
+
+`say` speaks a text in the person's voice of choice, up to 1500 characters. It answers false when the volume is at zero, in silence or
+while the person speaks: then the text on the screen is enough. Both use the voice account set in the dashboard.
 
 ## Rules for plugin code
 

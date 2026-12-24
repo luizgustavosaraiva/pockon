@@ -294,6 +294,7 @@ jobs:
           ASAN_OPTIONS=detect_leaks=0 ./test_plugins
           cc -std=c11 -Wall -Wextra -Werror -Igadget/include gadget/src/sha256.c gadget/tests/test_sha256.c -o test_sha256
           ./test_sha256
+          plugins/agentes-chat/tests/run.sh
 
   docs:
     name: Docs and schemas

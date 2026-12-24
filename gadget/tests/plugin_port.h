@@ -99,7 +99,7 @@ bool pk_port_ota_pending(void) { return trial; }
 
 // The service's half (src/ask.c): the test gives the answer.
 static pk_answer_t t_answer;
-static char t_asked[64];
+static char t_asked[2200];
 bool pk_ask_start(const char *id, const void *data, size_t len) {
   if (t_asked[0]) return false;
   return snprintf(t_asked, sizeof t_asked, "%s:%.*s", id, (int)len, (const char *)data), true;

@@ -21,6 +21,8 @@ import { say, whyWords } from "./words";
 const SPEECH_MAX_S = 62; // the gadget stops at 60
 const BYTES_MAX = 400_000;
 const ANSWER_MAX = 1200; // characters: about a minute and a half of voice
+const HEARD_MAX = 1500; // bytes of what was heard for a plugin: it passes on in one of its requests
+const SAY_MAX = 1500; // characters a plugin may have said at once
 // One talk at a time on each gadget: a new one ends the one before.
 const talking = new Map<string, AbortController>();
 
@@ -40,6 +42,16 @@ export function sentences() {
     if (end) out.push(left), (left = "");
     return out.map((s) => s.replace(/[*_`#]+/g, "").trim()).filter(Boolean);
   };
+}
+
+/** The start of a text in at most `most` bytes, whole characters only. */
+function cutBytes(text: string, most: number): string {
+  let out = "", n = 0;
+  for (const ch of text) {
+    if ((n += Buffer.byteLength(ch)) > most) break;
+    out += ch;
+  }
+  return out;
 }
 
 async function speech(body: ReadableStream<Uint8Array> | null): Promise<Uint8Array[] | "long"> {
@@ -137,9 +149,22 @@ async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterab
   return { text, more, mute: voiceWhy };
 }
 
+/** What the person said, once they let go: the words, or why there are none. */
+async function listening(d: Gadget, v: Voice, packets: Uint8Array[] | "long", signal: AbortSignal): Promise<{ words: string } | { why: string }> {
+  if (!v.hear) return { why: say(d.language, "missing") };
+  if (packets === "long") return { why: say(d.language, "long") };
+  const pcm = await decode(packets);
+  if (pcm.length > SPEECH_MAX_S * HEARD_RATE) return { why: say(d.language, "long") };
+  const loud = pcm.length < HEARD_RATE / 4 ? null : level(pcm);
+  const words = loud ? await hear(v.hear.access, v.hear.model, wav(loud, HEARD_RATE), d.language, signal) : "";
+  return words ? { words } : { why: say(d.language, "nothing") };
+}
+
+const unknown = (c: Context) => c.json({ error: "Gadget desconhecido: registre de novo.", code: "UNKNOWN_DEVICE" }, 401);
+
 export async function talk(c: Context): Promise<Response> {
   const d = await gadgetOf(c);
-  if (!d) return c.json({ error: "Gadget desconhecido: registre de novo.", code: "UNKNOWN_DEVICE" }, 401);
+  if (!d) return unknown(c);
   const lang = d.language, withVoice = c.req.query("voice") !== "0", hands = c.req.query("hands") === "1";
   let packets: Awaited<ReturnType<typeof speech>>;
   try {
@@ -151,16 +176,48 @@ export async function talk(c: Context): Promise<Response> {
     const failed = (why: string) => send("f", forGadget(why));
     if (!d.ownerId) return failed(say(lang, "unpaired"));
     const v = await voiceOf(d.ownerId);
-    if (!v.hear || !v.think) return failed(say(lang, "missing"));
-    if (packets === "long") return failed(say(lang, "long"));
-    const pcm = await decode(packets);
-    if (pcm.length > SPEECH_MAX_S * HEARD_RATE) return failed(say(lang, "long"));
-    const loud = pcm.length < HEARD_RATE / 4 ? null : level(pcm);
-    const heard = loud ? await hear(v.hear.access, v.hear.model, wav(loud, HEARD_RATE), lang, signal) : "";
-    if (!heard) return failed(say(lang, "nothing"));
-    await send("h", forGadget(heard).slice(0, 300));
-    const { text, mute } = await tell(d, v, withVoice, converse({ userId: d.ownerId, deviceId: d.id, language: lang, text: heard, via: "talk", hands }, v, signal), send, signal);
+    if (!v.think) return failed(say(lang, "missing"));
+    const heard = await listening(d, v, packets, signal);
+    if ("why" in heard) return failed(heard.why);
+    await send("h", forGadget(heard.words).slice(0, 300));
+    const { text, mute } = await tell(d, v, withVoice, converse({ userId: d.ownerId, deviceId: d.id, language: lang, text: heard.words, via: "talk", hands }, v, signal), send, signal);
     if (!text) return failed(say(lang, "empty"));
+    if (mute) await send("v", forGadget(mute));
+    await send("e", "");
+  });
+}
+
+/** POST /api/device/hear: a talk with a plugin. Only the words come back (`h`): the plugin answers, not the brain. */
+export async function heard(c: Context): Promise<Response> {
+  const d = await gadgetOf(c);
+  if (!d) return unknown(c);
+  let packets: Awaited<ReturnType<typeof speech>>;
+  try {
+    packets = await speech(c.req.raw.body);
+  } catch {
+    return c.json({ error: "Fala inválida." }, 400);
+  }
+  return answering(d, async (send, signal) => {
+    if (!d.ownerId) return send("f", forGadget(say(d.language, "unpaired")));
+    const got = await listening(d, await voiceOf(d.ownerId), packets, signal);
+    if ("why" in got) return send("f", forGadget(got.why));
+    await send("h", cutBytes(got.words.trim(), HEARD_MAX));
+    await send("e", "");
+  });
+}
+
+/** POST /api/device/say: a plugin's words, in the owner's voice, in the same pieces as an answer. */
+export async function said(c: Context): Promise<Response> {
+  const d = await gadgetOf(c);
+  if (!d) return unknown(c);
+  const text = (await c.req.text()).trim();
+  if (!text || text.length > SAY_MAX) return c.json({ error: "Nada para falar, ou é demais." }, 400);
+  return answering(d, async (send, signal) => {
+    if (!d.ownerId) return send("f", forGadget(say(d.language, "unpaired")));
+    const v = await voiceOf(d.ownerId);
+    if (!v.speak) return send("f", forGadget(say(d.language, "mute")));
+    const { text: shown, mute } = await tell(d, v, true, (async function* () { yield text; })(), send, signal);
+    if (!shown) return send("f", forGadget(say(d.language, "empty")));
     if (mute) await send("v", forGadget(mute));
     await send("e", "");
   });
@@ -169,7 +226,7 @@ export async function talk(c: Context): Promise<Response> {
 /** POST /api/device/read?id=: all of what a card told in short, in the same pieces as an answer; `h` is its title. */
 export async function read(c: Context): Promise<Response> {
   const d = await gadgetOf(c);
-  if (!d) return c.json({ error: "Gadget desconhecido: registre de novo.", code: "UNKNOWN_DEVICE" }, 401);
+  if (!d) return unknown(c);
   const [m] = await db.select({ userId: message.userId, title: message.title, whole: work.result }).from(message).innerJoin(work, eq(work.id, message.workId)).where(and(eq(message.id, c.req.query("id") ?? ""), eq(message.deviceId, d.id)));
   return answering(d, async (send, signal) => {
     if (!d.ownerId || m?.userId !== d.ownerId || !m.whole) return send("f", forGadget(say(d.language, "gone")));

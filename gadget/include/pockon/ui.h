@@ -97,6 +97,7 @@ typedef struct {
   int code_left_min;   // minutes the code still works
   char owner[33], name[41];
   bool talks;          // the owner chose who hears and answers: the Assistant works (docs/voice.md)
+  bool hears;          // and who hears, which is enough for a plugin
   char host[48];       // the service's address, as people type it
   pk_note_t why;
   bool known;          // it registered with a service before: not out of the box
@@ -206,6 +207,8 @@ typedef struct {
   void (*talk_stop)(void);
   void (*talk_read)(const char *id, bool voice);  // reads the whole of this notice, as an answer
   void (*talk)(pk_talk_t *out);
+  void (*talk_hear)(void);  // for a plugin: only what the person says
+  void (*talk_say)(const char *text);  // and its words, said
   // The brain: work number i (false when there is none), the one the person stopped, and what it asks for.
   bool (*work)(int i, pk_work_t *out);
   void (*work_stop)(int id);

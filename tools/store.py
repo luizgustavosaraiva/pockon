@@ -18,6 +18,9 @@ def build(out, plugins=ROOT / "plugins"):
         m = json.loads(f.read_text())
         if m.get("id") != f.parent.name:
             raise plugin.Refused(f"{f.parent.name}: the folder has the name of the plugin's id")
+        if m["version"].startswith("0."):
+            print(f"{m['id']} {m['version']}: still being made (0.x), not for the store")
+            continue
         plugin.build(f.parent, "esp32s3", out / f"{m['id']}-{m['version']}.pockon")
 
 
