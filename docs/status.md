@@ -6,14 +6,14 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.7, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.8, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
 - **In 0.3.7:** plugin API 0.6 (#24): a plugin draws its own pictures, takes what the person says, speaks, and opens its
   screen for an event. The agentes.chat plugin needs it. On the square board, with the plugin open and made-up agents, a
   picture takes 5 to 16 ms to make. Not on a real round board yet.
-- **For 0.3.8:** plugin API 0.7 (decisions 106 to 109): a plugin's icon is a picture, and it brings its own sounds. The agentes.chat
+- **In 0.3.8:** plugin API 0.7 (decisions 106 to 109): a plugin's icon is a picture, and it brings its own sounds. The agentes.chat
   plugin 0.3.0 uses both, has a way out of "Thinking", follows an agent's new look by itself and has no thumbs. Tested on the
-  computer, on both screen sizes; not on a real board yet.
+  computer, on both screen sizes, also with a real agentes.chat (only the models were stand-ins); not on a real board yet.
 - **The owner's first real test, 2026-12-24:** on both boards, with their account, a real voice and a real model on the test
   instance. Talking, the voices, the animations and approving a new agent worked. Cards did not come up: the gadget had the
   plugin 0.1.0, which has no cards.
@@ -35,9 +35,9 @@ Read this first when coming back to the project, and update it in the same commi
   real browser. Two real public servers connected and listed their actions. The card was tried on the real
   square board, with a service at home and stand-ins: it showed some 2 s after the request, a yes was carried out in 0.3 s, a no sent nothing, and
   stopping on the dashboard took the card away in 0.3 to 1.3 s. Not tried: a real login to the end, a real action, the card on the real round board.
-- **Fixed, in the agentes.chat plugin 0.2.0 and for the next firmware version:** picking from the list an agent that had already answered cut its
+- **Fixed, in the agentes.chat plugin 0.2.0 and firmware 0.3.8:** picking from the list an agent that had already answered cut its
   voice at once, and the screen stayed on "Answering".
-- **Fixed, for the next firmware version:** three short messages in Portuguese ran over their edge on the square board. A test now measures them all.
+- **Fixed, in 0.3.8:** three short messages in Portuguese ran over their edge on the square board. A test now measures them all.
 - **A platform and its plugin talk both ways** ([Connecting a platform](connecting-a-platform.md), decision 80): the person
   connects it in the dashboard, the plugin asks, and the platform sends events that wake the plugin. On the real square
   board, with a service at home and a stand-in for the platform, an event reached the plugin and came back in 106 to 183 ms, and

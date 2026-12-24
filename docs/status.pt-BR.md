@@ -6,14 +6,14 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.7, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.8, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
 - **Na 0.3.7:** API de plugins 0.6 (#24): um plugin desenha as próprias imagens, recebe o que a pessoa fala, fala, e abre a
   tela dele quando algo acontece. O plugin do agentes.chat precisa dela. Na placa quadrada, com o plugin aberto e agentes
   inventados, cada imagem leva de 5 a 16 ms para ser feita. Ainda não numa placa redonda de verdade.
-- **Para a 0.3.8:** API de plugins 0.7 (decisões 106 a 109): o ícone de um plugin é uma imagem, e ele traz os próprios sons. O plugin
+- **Na 0.3.8:** API de plugins 0.7 (decisões 106 a 109): o ícone de um plugin é uma imagem, e ele traz os próprios sons. O plugin
   do agentes.chat 0.3.0 usa os dois, tem saída do "Pensando", acompanha sozinho o visual novo de um agente e não tem joinhas.
-  Testado no computador, nos dois tamanhos de tela; ainda não numa placa de verdade.
+  Testado no computador, nos dois tamanhos de tela, também com um agentes.chat de verdade (só os modelos eram substitutos); ainda não numa placa.
 - **O primeiro teste de verdade do dono, 24/12/2026:** nas duas placas, com a conta dele, voz e modelo de verdade, na instância
   de teste. Conversar, as vozes, as animações e aprovar um agente novo funcionaram. Os cartões não apareceram: o gadget tinha
   o plugin 0.1.0, que não tem cartões.
@@ -35,9 +35,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   real. Dois servidores públicos de verdade conectaram e listaram as ações. O cartão foi testado na placa quadrada
   de verdade, com um serviço em casa e substitutos: apareceu uns 2 s depois do pedido, o sim foi cumprido em 0,3 s, o não não enviou nada, e
   parar no painel tirou o cartão em 0,3 a 1,3 s. Não testado: um login de verdade até o fim, uma ação de verdade, o cartão na redonda de verdade.
-- **Corrigido, no plugin do agentes.chat 0.2.0 e para a próxima versão do firmware:** escolher na lista um agente que já tinha respondido cortava a
+- **Corrigido, no plugin do agentes.chat 0.2.0 e no firmware 0.3.8:** escolher na lista um agente que já tinha respondido cortava a
   voz dele na hora, e a tela ficava em "Respondendo".
-- **Corrigido, vai na próxima versão do firmware:** três avisos curtos em português passavam da borda na placa quadrada. Um teste agora mede todos.
+- **Corrigido, na 0.3.8:** três avisos curtos em português passavam da borda na placa quadrada. Um teste agora mede todos.
 - **Uma plataforma e o plugin dela conversam nos dois sentidos** ([Conectar uma plataforma](connecting-a-platform.pt-BR.md),
   decisão 80): a pessoa conecta no painel, o plugin pede, e a plataforma manda eventos que acordam o plugin. Na placa quadrada
   de verdade, com um serviço em casa e um substituto da plataforma, um evento chegou ao plugin e voltou em 106 a 183 ms, e o
