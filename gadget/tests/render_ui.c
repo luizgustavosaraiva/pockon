@@ -28,6 +28,12 @@ static void other_event(const pk_event_t *ev) {
   if (ev->kind != PK_EV_DRAW) return;
   other_screen = ev->screen;
   other->title(ev->screen ? "MAIS" : "CLIMA");
+  if (ev->screen) {  // a picture of its own, in the panel's pixels
+    static pk_color_t own[48 * 48];
+    int side = other->pixels(20);
+    for (int i = 0; i < side * side; i++) own[i] = (pk_color_t)(i + 1);
+    other->image(110, 52, side, side, own);
+  }
   other->paragraph(PK_SIZE_BODY, 100, 2, other->tone(PK_TONE_SILVER), "Uma frase que ocupa mais de uma linha na tela.");
   other->button(PK_PLACE_LEFT, PK_BUTTON_PLAIN, ev->screen ? "Voltar" : "Mais", ev->screen ? 2 : 1);
   other->button(PK_PLACE_RIGHT, PK_BUTTON_MAIN, "Salvar", 3);
@@ -257,7 +263,44 @@ static void press(pk_key_t k, uint32_t ms, uint32_t t) {  // a button held for m
 static void slide(int y, uint32_t t) { pk_ui_touch(true, panel->w / 2, y * panel->h / 240, t); }
 
 
+// A picture lands pixel by pixel, the same in strips as whole, cut at the edges, and smaller on a screen on its way.
+static int check_image(void) {
+  enum { W = 60, H = 50, PW = 40, PH = 30 };
+  static uint16_t pic[PW * PH], whole[W * H], strips[W * H];
+  for (int i = 0; i < PW * PH; i++) pic[i] = (uint16_t)(i + 1);
+  static const int AT[][2] = {{7, 9}, {-13, -11}, {33, 35}, {200, 0}, {0, -200}};
+  for (size_t k = 0; k < sizeof AT / sizeof AT[0]; k++) {
+    pk_fb_t fb;
+    int x = AT[k][0], y = AT[k][1];
+    memset(whole, 0, sizeof whole), memset(strips, 0, sizeof strips);
+    pk_fb_init(&fb, whole, W, H), pk_image(&fb, x, y, PW, PH, pic);
+    for (int top = 0; top < H; top += 16) {
+      int rows = H - top < 16 ? H - top : 16;
+      pk_fb_strip(&fb, strips + top * W, top, rows), pk_image(&fb, x, y, PW, PH, pic);
+    }
+    EXPECT(!memcmp(whole, strips, sizeof whole), "a picture at %d, %d is not the same in strips", x, y);
+    for (int yy = 0; yy < H; yy++)
+      for (int xx = 0; xx < W; xx++) {
+        bool in = xx >= x && xx < x + PW && yy >= y && yy < y + PH;
+        EXPECT(whole[yy * W + xx] == (in ? pic[(yy - y) * PW + xx - x] : 0), "a picture at %d, %d is wrong at %d, %d", x, y, xx, yy);
+      }
+  }
+  pk_fb_t fb;
+  memset(whole, 0, sizeof whole), memset(pic, 0xFF, sizeof pic);
+  pk_fb_init(&fb, whole, W, H), pk_window(&fb, 0, 0, 0, 0, W, H), pk_depth(&fb, 128, 128, 0);
+  pk_image(&fb, 10, 10, PW, PH, pic);  // half its size about the middle: 20..40 x 17..32, at half the light
+  int seen = 0;
+  for (int i = 0; i < W * H; i++)
+    if (whole[i]) {
+      seen++;
+      EXPECT(whole[i] != 0xFFFF && i % W >= 20 && i % W < 40 && i / W >= 17 && i / W < 32, "a small picture is wrong at %d, %d", i % W, i / W);
+    }
+  EXPECT(seen == 20 * 15, "a small picture has %d px", seen);
+  return 0;
+}
+
 int main(int argc, char **argv) {
+  if (check_image()) return 1;
   const char *dir = argc > 1 ? argv[1] : ".";
   pk_fb_t fb;
   if (argc > 2 && !strcmp(argv[2], "round")) panel = &ROUND;
@@ -1202,6 +1245,9 @@ int main(int argc, char **argv) {
   press(PK_KEY_BOOT, 60, l), AT(100);
   tap(LEFT_BTN, l), AT(100), AT(20);
   EXPECT(other_screen == 1, "push did not open its screen");
+  int side = pk_px(panel, 20), px0 = pk_px(panel, 110), py0 = pk_px(panel, 52);
+  for (int i = 0; i < side * side; i++)
+    EXPECT(px[(py0 + i / side) * panel->w + px0 + i % side] == (uint16_t)(i + 1), "the plugin's picture is wrong at %d, %d", i % side, i / side);
   tap(LEFT_BTN, l), AT(100), AT(20);
   EXPECT(other_screen == 0, "pop did not go back");
   ON("plugin-app");

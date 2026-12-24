@@ -6,9 +6,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.5, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.6, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
-- **Esperando a próxima versão (0.3.6):** uma pergunta longa não passa mais por cima do que está embaixo dela na tela da conversa: ela para
+- **Na 0.3.6:** uma pergunta longa não passa mais por cima do que está embaixo dela na tela da conversa: ela para
   na última linha com "…". Visto no simulador das duas placas, ainda não numa de verdade.
 - **No `main` desde 22/12/2026:** a voz e os plugins carregados pelo firmware (#1, com o #2), a base de plugins (#4), o painel
   com menu (#5) e a loja com plugins por link (#6). O #3 foi fechado: punha o agentes.chat dentro do serviço.
@@ -83,13 +83,13 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 ## Esperando o dono
 
-- As dezesseis telas do plugin do agentes.chat, redesenhadas com os agentes da própria plataforma (`plugins/agentes-chat/bot.c`), [para as duas placas](design-system.pt-BR.md#o-plugin-do-agenteschat-esperando-a-aprovação-do-dono): aprovar ou mudar antes de construir. Esse código ainda não rodou numa placa: falta medir a velocidade nela, e a API de plugins ainda precisa de um jeito de desenhar uma imagem.
+- As dezesseis telas do plugin do agentes.chat, redesenhadas com os agentes da própria plataforma (`plugins/agentes-chat/bot.c`), [para as duas placas](design-system.pt-BR.md#o-plugin-do-agenteschat-esperando-a-aprovação-do-dono): aprovar ou mudar antes de construir. Esse código ainda não rodou numa placa: falta medir a velocidade nela. A API de plugins ganhou um jeito geral de desenhar uma imagem (0.6), testado no computador, para a próxima versão (0.3.7).
 - As telas de plugins (21 a 21i), a Memória (23), o Trabalhando (24 a 24d) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
   uma de decisão deixa a memória mais segura.
 - Conectar um serviço dele em **Cérebro › Serviços**: o primeiro login de verdade.
-- Atualizar os dois gadgets para a 0.3.5, e usar o redondo na bateria, para ler o registro dele.
+- Atualizar os dois gadgets para a 0.3.6, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado
 

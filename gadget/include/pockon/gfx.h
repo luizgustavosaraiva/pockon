@@ -49,6 +49,9 @@ const pk_art_t *pk_app(const char *name);   // a 16 x 16 app icon by name
 // Pixel art at `dot` px a dot; '#' takes `color`, letters take their palette color.
 void pk_art(pk_fb_t *fb, const pk_art_t *art, int x, int y, int dot, uint16_t color);
 
+// A picture of w x h colors, row by row, one for each px of the screen.
+void pk_image(pk_fb_t *fb, int x, int y, int w, int h, const uint16_t *px);
+
 // Pockon Pixel text with its cap top at y. Returns the width drawn.
 int pk_ptext(pk_fb_t *fb, const char *utf8, int x, int y, int dot, uint16_t color, pk_anchor_t anchor);
 int pk_ptext_width(const char *utf8, int dot);

@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 5  // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 6  // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
@@ -154,6 +154,12 @@ typedef struct {
   bool (*allowed)(const char *permission);           // "motion:read"
   bool (*motion)(pk_motion_t *out);                  // motion:read. False too when this gadget has no sensor
   bool (*notice)(const char *title, const char *text);  // notices:show: like the ones from the service, with its sound
+
+  // Since 0.6. A picture the plugin made, `w` x `h` of the panel's own pixels, row by row, with its corner at x, y in
+  // units: as sharp as the panel is. `pixels` tells how many pixels some units are here. Make the picture before
+  // PK_EV_DRAW (in a timer, say), in memory from `alloc`: a draw comes several times for one picture.
+  int (*pixels)(int16_t units);
+  void (*image)(int16_t x, int16_t y, int w, int h, const pk_color_t *px);
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

@@ -2309,6 +2309,10 @@ static void p_art(int16_t x, int16_t y, uint8_t dot, const char *const *rows, in
 static void p_icon(const char *name, int16_t x, int16_t y, uint8_t dot, pk_color_t color) {
   if (canvas && name) pk_art(canvas, pk_icon(name), P(x), P(y), D(dot), color);
 }
+static int p_pixels(int16_t n) { return P(n); }
+static void p_image(int16_t x, int16_t y, int w, int h, const pk_color_t *px) {
+  if (canvas && px && w > 0 && h > 0 && w <= 4 * W && h <= 4 * H) pk_image(canvas, P(x), P(y), w, h, px);
+}
 static bool p_clock(pk_clock_t *out) {
   const pk_ui_status_t *st = status_now();
   *out = (pk_clock_t){(uint8_t)st->hour, (uint8_t)st->min, (uint8_t)st->sec, (uint8_t)st->wday, (uint8_t)st->mday, (uint8_t)st->mon};
@@ -2358,7 +2362,8 @@ static void p_cue(pk_cue_t c) {
 static const pk_api_t PLUGIN_SCREEN = {
     .clock = p_clock, .toast = p_toast, .cue = p_cue, .canvas = p_canvas, .tone = p_tone, .title = p_title,
     .button = p_button, .area = p_area, .span = p_span, .rect = p_rect, .text = p_text, .text_width = p_text_width,
-    .paragraph = p_paragraph, .pixel_text = p_pixel_text, .pixel_width = p_pixel_width, .art = p_art, .icon = p_icon};
+    .paragraph = p_paragraph, .pixel_text = p_pixel_text, .pixel_width = p_pixel_width, .art = p_art, .icon = p_icon,
+    .pixels = p_pixels, .image = p_image};
 
 static bool plugin_in_use(int i) {
   if (i == home_plug || (screen == S_PLUGIN_APP && plug.i == i)) return true;
