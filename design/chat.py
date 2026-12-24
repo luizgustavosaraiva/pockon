@@ -384,9 +384,8 @@ F = functools.partial
 SCREENS = [("25-agent", home), ("25a-arriving", arriving), ("25b-listening", listening), ("25c-thinking", thinking), ("25d-reply", reply),
            ("25e-react", react), ("25f-sticker-love", F(mood, t=1.1)), ("25g-sticker-celebrate", F(mood, t=.22, kind="celebrate", words="Meta batida!")),
            ("25h-approval", approval), ("25i-script", script), ("25j-script-read", F(script, end=1)), ("25k-proposal", proposal),
-           ("25l-proposal-read", F(proposal, end=1)), ("25m-in-app", in_app), ("25n-asleep", asleep), ("25o-agents", agents)]
-# They wait for the owner's yes (--waiting draws them): after it they join the list above.
-WAITING = [("26-ask", ask_two), ("26a-ask-many", ask_many), ("26b-options", options), ("26c-options-end", F(options, end=1)),
+           ("25l-proposal-read", F(proposal, end=1)), ("25m-in-app", in_app), ("25n-asleep", asleep), ("25o-agents", agents),
+           ("26-ask", ask_two), ("26a-ask-many", ask_many), ("26b-options", options), ("26c-options-end", F(options, end=1)),
            ("26d-picked", F(options, picked=1)), ("26e-ask-open", ask_open), ("26f-ask-steps", ask_steps)]
 # The film: each scene, how long it lasts and what moves in it.
 FILM = [(arriving, 1.3), (home, 6), (F(home, who=VITAL, name="Vital", n=1), 3), (F(home, who=NINA, name="Nina", n=2), 3),
@@ -424,12 +423,12 @@ def film(out):
     shutil.rmtree(folder)
 
 
-def boards(out, screens, keep):
+def boards(out):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     for shape, L, zoom in (("square", REFERENCE, 200), ("round", ROUND, 100)):
         tiles = []
-        for name, draw in screens:
+        for name, draw in SCREENS:
             path = out / f"{shape}-{name}.png"
             render(L, draw(L).svg(), path)
             tiles.append(str(path))
@@ -437,14 +436,12 @@ def boards(out, screens, keep):
         subprocess.run(["magick", "montage", *tiles, "-tile", "4x", "-geometry", "+16+16", "-background", "#3A3D44", "-filter", "point", "-strip", str(sheet)], check=True)
         if zoom != 100:
             subprocess.run(["magick", str(sheet), "-filter", "point", "-resize", f"{zoom}%", str(sheet)], check=True)
-        if keep:
-            shutil.copy(sheet, OUT.parent / "preview" / f"chat-{shape}.png")
+        shutil.copy(sheet, OUT.parent / "preview" / f"chat-{shape}.png")
 
 
 def main():
-    waiting = "--waiting" in sys.argv
-    out = OUT / ("chat-waiting" if waiting else "chat")
-    boards(out, WAITING if waiting else SCREENS, not waiting)
+    out = OUT / "chat"
+    boards(out)
     if "--film" in sys.argv:
         film(out)
 

@@ -202,7 +202,7 @@ static void leaving(screen_t s) {
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(false);
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(false);
-  if (s == S_PLUGIN_APP) pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_CLOSE, .screen = plug.screen}), voice_stop();
+  if (s == S_PLUGIN_APP) voice_stop(), pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_CLOSE, .screen = plug.screen});  // what it says from there on is of the next screen
   if (s == S_TALK) {
     if (host && host->talk_stop) host->talk_stop();
     talk = (typeof(talk)){0};
