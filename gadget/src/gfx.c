@@ -161,6 +161,23 @@ void pk_art(pk_fb_t *fb, const pk_art_t *art, int x, int y, int dot, uint16_t co
   if (art) rows_at(fb, art->rows, art->h, x, y, dot, color);
 }
 
+void pk_image(pk_fb_t *fb, int x, int y, int w, int h, const uint16_t *px) {
+  int left = at_x(fb, x), top = at_y(fb, y), wide = at_x(fb, x + w) - left, high = at_y(fb, y + h) - top;
+  int x0 = left < fb->cx0 ? fb->cx0 : left, x1 = left + wide > fb->cx1 ? fb->cx1 : left + wide;
+  int y0 = top < fb->cy0 ? fb->cy0 : top, y1 = top + high > fb->cy1 ? fb->cy1 : top + high;
+  if (x0 >= x1) return;
+  for (int yy = y0; yy < y1; yy++) {
+    uint16_t *p = row_px(fb, yy);
+    const uint16_t *from = px + (size_t)((yy - top) * h / high) * (size_t)w;
+    if (wide == w && plain(fb)) {
+      memcpy(p + x0, from + (x0 - left), (size_t)(x1 - x0) * sizeof *p);
+      continue;
+    }
+    int light = light_y(fb, yy);
+    for (int xx = x0; xx < x1; xx++) p[xx] = dim(from[(xx - left) * w / wide], light * light_x(fb, xx) >> 8);
+  }
+}
+
 uint32_t pk_utf8_next(const char **s) {
   const unsigned char *p = (const unsigned char *)*s;
   uint32_t cp;

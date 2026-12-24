@@ -6,9 +6,9 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.5, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.6, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
-- **Waiting for the next version (0.3.6):** a long question no longer runs over what is under it on the talk screen: it stops at its last
+- **In 0.3.6:** a long question no longer runs over what is under it on the talk screen: it stops at its last
   line with "…". Seen in the simulator of both boards, not yet on a real one.
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
   with a menu (#5) and the store with plugins by a link (#6). #3 was closed: it put agentes.chat inside the service.
@@ -82,13 +82,13 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 
 ## Waiting for the owner
 
-- The agentes.chat plugin's twelve screens, [drawn for both boards](design-system.md#the-agenteschat-plugin-waiting-for-the-owners-approval): to be approved or changed before they are built.
+- The agentes.chat plugin's sixteen screens, drawn again with the platform's own agents (`plugins/agentes-chat/bot.c`), [for both boards](design-system.md#the-agenteschat-plugin-waiting-for-the-owners-approval): to be approved or changed before they are built. That code has not run on a board yet: its speed there is to be measured. The plugin API got a general way to draw a picture (0.6), tested on the computer, for the next version (0.3.7).
 - The plugin screens (21 to 21i), Memory (23), Working (24 to 24d) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision
   account makes the memory safer.
 - Connecting a service of theirs in **Cérebro › Serviços**: the first real login.
-- Updating the two gadgets to 0.3.5, and using the round one on the battery, to read its battery log.
+- Updating the two gadgets to 0.3.6, and using the round one on the battery, to read its battery log.
 
 ## Never tested yet
 

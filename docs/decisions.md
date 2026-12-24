@@ -105,6 +105,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 96 | Each model's effort | The owner picks how hard each model thinks, among the levels it has. The levels are never written in the code: they come from the provider's list or, when it does not tell, from the open catalogue models.dev. | 2026-12-23 |
 | 97 | OpenAI through its Responses API | OpenAI's newer models use tools and effort together only there. The GPTs of OpenCode and Command Code go the same way. Nothing is kept there. | 2026-12-23 |
 | 98 | Groq hears, and who hears is picked from a list | The owner has a key there. It only hears: its voices do not speak Portuguese. In the talk, Pockon's words are yellow and the person's stay in the grey plate. | 2026-12-23 |
+| 99 | A plugin may draw its own pixels: `image` and `pixels`, API 0.6 | Its art was limited to coloured squares and text. The function is general and the core knows nothing of what is drawn. The agents of agentes.chat are a port of the platform's own drawing, never drawn anew, and stay in its package under its licence (AGPL-3.0). | 2026-12-23 |
 
 ## Later
 

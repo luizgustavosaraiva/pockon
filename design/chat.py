@@ -1,233 +1,365 @@
 #!/usr/bin/env python3
-"""The agentes.chat plugin's screens, on both boards, from the same components as the rest. Run: python3 design/chat.py.
-Output in design/out/chat/, and the two boards in design/preview/. They wait for the owner's yes: after it they join build.py's and round.py's lists."""
+"""The agentes.chat plugin's screens, on both boards, with the agents drawn by the plugin's own code. Run: python3 design/chat.py;
+with --film, also the film of them moving (needs ffmpeg). Output in design/out/chat/, and the two boards in design/preview/.
+They wait for the owner's yes: after it they join build.py's and round.py's lists."""
+import functools
+import math
+import multiprocessing
+import pathlib
 import shutil
 import subprocess
+import sys
 
 import icons
-from bots import bot
-from build import C, OUT, W as SQUARE, button, page_dots, ring, scrollbar, segments, title_bar
+from bots import above, bot, dithered, gesture, idle, look, pose, sleeping, speak, sticker, tones
+from build import C, OUT, button, ring, scrollbar, segments, status_bar, title_bar
 from draw import Svg
 from layout import REFERENCE, board
 
 ROUND = board("waveshare/esp32-s3-touch-amoled-1.75c")
 THUMB = ["...##....", "...##....", "..###....", "..#######", "#.#######", "#.#######", "#.######.", "#.######.", "#..####.."]
-LODI, VITAL, NINA = ("teal", "headset"), ("violet", "crown"), ("rose", "antenna")
+LODI, VITAL, NINA, RUI = look("teal", "round", "headset"), look("violet", "happy", "crown"), look("rose", "round", "antenna"), look("amber", "wide", "beanie")
+hexed = lambda c: "#%02X%02X%02X" % c
 
 
 class Screen(Svg):
-    """One drawing for the two shapes: `at` takes the height on the square screen and on the round one."""
+    """One drawing for the two shapes: `at` takes a number for the square screen and one for the round, in pixels."""
 
-    def __init__(self, L, title, back=True):
+    def __init__(self, L, who=LODI):
         super().__init__(L.w, L.h, layout=L)
-        title_bar(self, title, back=back)
-        self.p, self.cx = L.px, L.w // 2
+        self.who, self.cx = who, L.w // 2
+        self.light, self.deep, self.action = tones(who)
 
     def at(self, square, round_):
-        return self.p(round_) if self.L.round else square
+        return round_ if self.L.round else square
 
-    def line(self, text, y, size, color="paper", weight=500, x=None):
-        """In the middle on a round screen; from the margin, or `x`, on a square one. `x=-1`: always in the middle."""
-        middle = self.L.round or x == -1
-        self.text(text, self.cx if middle else (x or self.L.m), y, self.L.font(size), C[color], weight, "middle" if middle else "start")
+    def line(self, text, x, y, size, color=C["paper"], weight=500, anchor="middle"):
+        self.text(text, x, y, self.L.font(size), color, weight, anchor)
 
-    def who(self, look, name, note, eyes="round"):
-        """The small bot that is speaking, and what it wants."""
-        if self.L.round:
-            bot(self, self.cx, self.p(82), self.L.dot(2), look[0], eyes, look[1])
-            self.line(note, self.p(143), 14, "silver")
-        else:
-            bot(self, 34, 50, 2, look[0], eyes, look[1])
-            self.line(name, 64, 16, weight=650, x=64)
-            self.line(note, 82, 14, "silver", x=64)
+    def middle(self, text, square, round_, size, color=C["paper"], weight=500):
+        self.line(text, self.cx, self.at(square, round_), size, color, weight)
 
-    def two(self, left, right, kind="primary", icon=False):
-        y = self.at(167, 256)
-        x, w = (self.L.span(y, y + self.L.touch, self.p(4)) if self.L.round else (self.L.m, SQUARE - 2 * self.L.m))
-        bw = (w - self.L.gap) // 2
+    def status(self):
+        if not self.L.round:
+            return status_bar(self, bt=None)
+        d = self.L.dot(2)  # one row in the middle: the corners are gone
+        self.ptext("09:41", self.cx - 74, 40, d)
+        self.pixels(icons.SYSTEM["wifi"], self.cx + 12, 38, d)
+        self.pixels(icons.SYSTEM["battery-full"], self.cx + 46, 38, d)
+
+    def dots(self, n, active, y):
+        """Who else is there, to the sides: the one here in its color."""
+        d = self.L.dot(3) * 2
+        for i in range(n):
+            self.rect(self.cx + (2 * i - n) * d + d // 2, y, d, d, hexed(self.light) if i == active else C["raised"])
+
+    def action_button(self, x, y, w, h, label):
+        dithered(self, self.who, x, y, w, h, self.L.dot(3))
+        self.line(label, x + w // 2, y + h // 2 + self.L.px(7), 18, C["paper"], 650)
+
+    def buttons(self, left, right, ready=True):
+        L, y = self.L, self.at(168, 318)
+        x, w = L.span(y, y + L.touch, 4) if L.round else (L.m, L.w - 2 * L.m)
+        bw = (w - L.gap) // 2
         button(self, x, y, bw, left, "secondary")
-        button(self, x + w - bw, y, bw, right, kind)
+        if ready:
+            self.action_button(x + w - bw, y, bw, L.touch, right)
+        else:
+            button(self, x + w - bw, y, bw, right, "disabled")
 
-    def one(self, label, kind="primary"):
-        y = self.at(167, 256)
-        w = self.p(170) if self.L.round else SQUARE - 2 * self.L.m
-        button(self, self.cx - w // 2, y, w, label, kind)
+    def header(self, name, note, p):
+        """Who is asking, standing on a plate of its own color, its head over the edge."""
+        L = self.L
+        if L.round:
+            w = 280
+            dithered(self, self.who, self.cx - w // 2, 62, w, 58, L.dot(3))
+            bot(self, self.who, self.cx - w // 2 + 16, 48, 64, p)
+            x, y = self.cx - w // 2 + 98, 62
+            self.line(name, x, y + 25, 16, weight=700, anchor="start")
+            self.line(note, x, y + 46, 14, anchor="start")
+        else:
+            dithered(self, self.who, L.m, 18, L.w - 2 * L.m, 44, 3)
+            bot(self, self.who, 22, 14, 44, p)
+            self.line(name, 78, 37, 16, weight=700, anchor="start")
+            self.line(note, 78, 54, 14, anchor="start")
 
-    def box(self, y, h, lines, mono=False):
-        """What has to be read whole, on a card that scrolls."""
-        x, w = self.L.span(y, y + h, self.p(10)) if self.L.round else (self.L.m, SQUARE - 2 * self.L.m)
+    def box(self, y, h, lines, part, size):
+        """What has to be read whole; the bar inside says how much of it was."""
+        L = self.L
+        x, w = L.span(y, y + h, 6) if L.round else (L.m, L.w - 2 * L.m)
         self.notched(x, y, w, h, C["graphite"], 6)
         for i, (t, color) in enumerate(lines):
-            self.text(t, x + self.p(12), y + self.p(20) + i * self.p(19), self.L.font(14), C[color], 500)
-        return x + w
-
-    def thumb_bar(self, right, y, h, part, size):
-        """How much of the card was read: the bar inside it."""
-        w = self.L.dot(3)
-        x = right - self.p(9)
-        self.rect(x, y + self.p(8), w, h - self.p(16), C["raised"])
-        free = h - self.p(16)
-        self.rect(x, y + self.p(8) + round(free * (1 - size) * part), w, round(free * size), C["yellow"])
+            self.line(t, x + L.px(12), y + L.px(20) + i * L.px(19), 14, C[color], anchor="start")
+        bar, free = L.dot(3), h - L.px(16)
+        self.rect(x + w - L.px(9), y + L.px(8), bar, free, C["raised"])
+        self.rect(x + w - L.px(9), y + L.px(8) + round(free * (1 - size) * part), bar, round(free * size), hexed(self.light))
 
 
-def big(L, title, eyes, name, note, note_color="silver", look=LODI, dots=0, blocks=False):
-    s = Screen(L, title)
-    bot(s, s.cx, s.at(58, 100), 8 if L.round else 5, look[0], eyes, look[1])
-    s.line(name, s.at(172, 240), 20, weight=650, x=-1)
-    if blocks:
-        b = L.dot(3) * 3
-        for i in range(3):  # three blocks, one lit at a time
-            s.rect(s.cx - b // 2 + (i - 1) * 2 * b, s.at(184, 254), b, b, C["yellow" if i == 1 else "raised"])
-    for i, t in enumerate(note if isinstance(note, list) else [note]):
-        s.line(t, s.at(214 if blocks else 196, 288 if blocks else 263) + i * s.p(19), 15, note_color, x=-1)
-    if dots:
-        page_dots(s, dots, 0, s.at(218, 284))
+def hero(s, p, who=None, square=(6, 154, 112), round_=(64, 306, 192)):
+    """The agent as big as fits between two heights with what it wears: a party hat makes it smaller, never cut."""
+    who = who or s.who
+    top, floor, most = s.at(square, round_)
+    side = min(most, int((floor - top) / (1.05 + above(who))))
+    bot(s, who, s.cx - side // 2, floor - side, side, p)
+
+
+def home(L, t=1.0, who=LODI, name="Lodi", n=0):
+    s = Screen(L, who)
+    s.status()
+    hero(s, idle(t, n * 1.7))
+    s.middle(name, 186, 354, 21, weight=700)
+    s.middle("Segure e fale", 206, 382, 15, C["silver"])
+    s.dots(4, n, s.at(222, 408))
     return s
 
 
-def home(L):
-    return big(L, "AGENTES", "round", "Lodi", "Segure a tela e fale", dots=3)
+def arriving(L, t=.62):
+    """It opens: the agent comes together, dot by dot."""
+    s = Screen(L)
+    s.status()
+    k = min(1, .15 + t * .75)
+    hero(s, pose(formed=k) if k < 1 else idle(0))
+    return s
 
 
-def thinking(L):
-    return big(L, "AGENTES", "wide", "Lodi", "Pensando…", blocks=True)
+def bars(s, y, t, h):
+    """The person's voice, in the color of who listens."""
+    n, b = 13, s.L.dot(3) * 2
+    for i in range(n):
+        k = abs(math.sin(t * 7 + i * 1.9) * math.sin(t * 3.1 + i * .7)) * math.cos((i - n // 2) / n * 2.4)
+        tall = max(b, round(k * h / b) * b)
+        s.rect(s.cx + round((i - n / 2) * b * 1.75), y - tall // 2, b, tall, hexed(s.light))
 
 
-def reply(L):
-    s = Screen(L, "LODI")
-    text = ["O relatório está pronto.", "As vendas subiram 12% e", "o melhor dia foi sábado."]
+def listening(L, t=.45):
+    s = Screen(L)
+    s.status()
+    p = pose(squash=math.sin(t * 2.4) * .3, lift=.02, shadow=True, look_y=-.01, turn_y=.12 * math.sin(t * 1.7), blink=t % 3.1 < .12)
+    wide = look("teal", "wide", "headset")
+    hero(s, p, wide)
+    bars(s, s.at(184, 350), t, s.at(26, 44))
+    s.middle("Solte para enviar", 222, 404, 15, C["silver"])
+    return s
+
+
+def thinking(L, t=.5):
+    s = Screen(L)
+    s.status()
+    side = s.at(168, 316)
+    sticker(s, LODI, "thinking", t, s.cx - side // 2 - s.at(4, 6), s.at(22, 48), side)
+    b = L.dot(3) * 3
+    for i in range(3):
+        s.rect(s.cx - b // 2 + (i - 1) * 2 * b, s.at(200, 378), b, b, hexed(s.light if int(t * 4) % 3 == i else (62, 65, 72)))
+    s.middle("Lendo #vendas", 230, 416, 15, C["silver"])
+    return s
+
+
+def reply(L, t=.5, done=.45):
+    s = Screen(L)
+    p = speak(idle(t, .4), .5 * abs(math.sin(t * 9) * math.sin(t * 2.3)))
+    p.expression = None
+    text = ["O relatório está pronto.", "As vendas subiram 12%", "e o melhor dia foi", "sábado."]
     if L.round:
-        ring(s, 40, [C["yellow"] if i < 18 else C["raised"] for i in range(40)], 135, 270)
-        bot(s, s.cx, s.p(90), L.dot(3), "teal", "happy", "headset")
-        for i, t in enumerate(text):
-            s.line(t, s.p(176) + i * s.p(25), 17)
-        s.pixels(icons.SYSTEM["speaker"], s.cx - 9 * L.dot(2) // 2, s.p(262), L.dot(2), C["yellow"])
+        ring(s, 40, [hexed(s.light) if i < 40 * done else C["raised"] for i in range(40)], 135, 270)
+        bot(s, LODI, s.cx - 60, 70, 120, p)
+        for i, x in enumerate(text):
+            s.line(x, s.cx, 242 + i * 32, 19, weight=600)
+        s.pixels(icons.SYSTEM["speaker"], s.cx - 9 * L.dot(2) // 2, 382, L.dot(2), hexed(s.light))
     else:
-        bot(s, SQUARE // 2, 48, 3, "teal", "happy", "headset")
-        for i, t in enumerate(text):
-            s.line(t, 128 + i * 24, 17)
-        s.pixels(icons.SYSTEM["speaker"], 12, 206, 2, C["yellow"])
-        segments(s, 40, 211, 188, 25, 11, C["yellow"], h=8, gap=2)
+        bot(s, LODI, 16, 20, 64, p)
+        s.line("Lodi", 98, 50, 19, weight=700, anchor="start")
+        s.line("Respondendo", 98, 70, 14, hexed(s.light), anchor="start")
+        for i, x in enumerate(text):
+            s.line(x, 12, 118 + i * 24, 18, weight=600, anchor="start")
+        s.pixels(icons.SYSTEM["speaker"], 12, 214, 2, hexed(s.light))
+        segments(s, 40, 219, 188, 25, round(25 * done), hexed(s.light), h=8, gap=2)
     return s
 
 
-def react(L):
+def mood(L, t=1.0, kind="love", words="Obrigado!"):
+    s = Screen(L)
+    side = s.at(190, 340)
+    sticker(s, LODI, kind, t, s.cx - side // 2, s.at(4, 44), side)
+    s.middle(words, 220, 422, 18, weight=650)
+    return s
+
+
+def react(L, t=.2, pressed=False):
     """After the answer, for as long as it stays: a thumb teaches the agent. Neither has to be touched."""
-    s = Screen(L, "LODI")
-    bot(s, s.cx, s.at(58, 88), L.dot(3), "teal", "round", "headset")
-    s.line("Ajudou?", s.at(142, 172), 19, weight=650, x=-1)
-    s.line("O Lodi aprende com isso.", s.at(158, 196), 14, "silver", x=-1) if L.round else None
-    y, side = s.at(167, 222), L.dot(3) * 9
-    x, w = L.span(y, y + L.touch, s.p(30)) if L.round else (L.m, SQUARE - 2 * L.m)
+    s = Screen(L)
+    p = idle(t, .4) if not pressed else gesture(idle(t, .4), "wave", t % 1.4)
+    p.expression = p.expression if pressed else None
+    bot(s, LODI, *s.at((80, 34, 80), (161, 74, 144)), p)
+    s.middle("Ajudou?", 146, 274, 21, weight=700)
+    y, d = s.at(168, 304), L.dot(3)
+    x, w = L.span(y, y + L.touch, 24) if L.round else (L.m, L.w - 2 * L.m)
     bw = (w - L.gap) // 2
+    s.notched(x, y, bw, L.touch, C["graphite"], 6)
+    dithered(s, LODI, x + w - bw, y, bw, L.touch, d)
     for i, rows in enumerate((THUMB[::-1], THUMB)):
-        bx = x + i * (w - bw)
-        s.notched(bx, y, bw, L.touch, C["graphite"], 6)
-        s.pixels(rows, bx + (bw - side) // 2, y + (L.touch - side) // 2, L.dot(3), C["yellow"] if i else C["paper"])
+        s.pixels(rows, x + i * (w - bw) + (bw - 9 * d) // 2, y + (L.touch - 9 * d) // 2, d)
     return s
 
 
-def approval(L):
-    s = Screen(L, "APROVAR?", back=False)
-    s.who(LODI, "Lodi", "Precisa de você" if not L.round else "Lodi precisa de você")
-    s.line("Enviar o relatório?", s.at(114, 175), 19, weight=650)
-    for i, t in enumerate(["Vai para a equipe de vendas,", "hoje, às 9h."]):
-        s.line(t, s.at(136, 200) + i * s.p(20), 15, "silver")
-    s.two("Negar", "Aprovar")
+def question(s, title, lines):
+    """What it asks: the title, and what happens."""
+    L = s.L
+    if L.round:
+        s.line(title, s.cx, 172, 21, weight=700)
+        for i, x in enumerate(lines):
+            s.line(x, s.cx, 208 + i * 26, 16, C["silver"])
+    else:
+        s.line(title, L.m, 90, 19, weight=700, anchor="start")
+        for i, x in enumerate(lines):
+            s.line(x, L.m, 114 + i * 20, 15, C["silver"], anchor="start")
+
+
+def facing(t, seed=.4):
+    p = idle(t, seed)
+    p.expression, p.shadow, p.lift = None, False, 0
+    return p
+
+
+def approval(L, t=.4):
+    s = Screen(L)
+    s.header("Lodi", "Precisa de você", facing(t))
+    question(s, "Enviar o relatório?", ["Vai para a equipe de", "vendas, hoje, às 9h."])
+    s.buttons("Agora não", "Enviar")
     return s
 
 
-def script(L, end):
-    s = Screen(L, "APROVAR?", back=False)
-    s.line("Lodi quer rodar na Mesa", s.at(52, 88), 15, weight=650)
-    y, h = s.at(62, 102), s.p(97 if not L.round else 136)
+def script(L, t=.4, end=0):
+    s = Screen(L)
+    s.header("Lodi", "Quer rodar na Mesa", facing(t))
+    y, h = s.at(68, 134), s.at(94, 172)
     lines = [["set -euo pipefail", "cd ~/projeto/loja", "git fetch origin main", "git checkout release", "bun install", "bun run build", "bun run deploy"],
              ["bun run deploy", "echo 'Publicado'", "rm -f /tmp/loja.tgz"]][end]
-    right = s.box(y, h, [(t, "paper") for t in lines[:4 if not L.round else 6]])
-    s.thumb_bar(right, y, h, end, .4)
-    s.two("Negar", "Aprovar" if end else "Leia tudo", "primary" if end else "disabled")
+    s.box(y, h, [(x, "paper") for x in lines[:s.at(4, 7)]], end, .4)
+    s.buttons("Recusar", "Rodar" if end else "Leia tudo", bool(end))
     return s
 
 
-def in_app(L):
-    s = Screen(L, "DECIDA NO APP")
-    s.who(LODI, "Lodi", "Precisa de você" if not L.round else "Lodi precisa de você")
-    s.line("Guardar a chave da API", s.at(114, 175), 18, weight=650)
-    for i, t in enumerate(["Este pedido não cabe aqui.", "Abra o agentes.chat."]):
-        s.line(t, s.at(136, 200) + i * s.p(20), 14 if not L.round else 15, "silver")
-    s.one("OK")
-    return s
-
-
-def proposal(L, end):
-    s = Screen(L, "CRIAR AGENTE?", back=False)
+def proposal(L, t=.4, end=0):
+    """A new agent, in its own color, that the person sees before it exists."""
+    s = Screen(L, VITAL)
+    p = idle(t, 2.2)
+    p.shadow, p.lift = False, 0
     if L.round:
-        bot(s, s.cx, s.p(84), L.dot(2), "violet", "happy", "crown")
-        s.line("Vital · Atendimento", s.p(145), 16, weight=650)
-        y, h = s.p(155), s.p(92)
+        bot(s, VITAL, s.cx - 48, 62, 96, p)
+        s.line("Criar o Vital?", s.cx, 192, 20, weight=700)
+        y, h = 204, 108
     else:
-        bot(s, 34, 50, 2, "violet", "happy", "crown")
-        s.line("Vital · Atendimento", 60, 16, weight=650, x=64)
-        s.line("Ideia do Lodi", 79, 14, "silver", x=64)
-        y, h = 91, 68
-    lines = [[("Responde as dúvidas dos", "paper"), ("clientes e avisa quando", "paper"), ("alguém reclama.", "paper"), ("Vai receber:", "silver"), ("canal #vendas", "paper")],
-             [("Vai receber:", "silver"), ("canal #vendas", "paper"), ("Gmail, só para ler", "paper")]][end]
-    right = s.box(y, h, lines[:3 if not L.round else 4])
-    s.thumb_bar(right, y, h, end, .5)
-    s.two("Recusar", "Criar" if end else "Leia tudo", "primary" if end else "disabled")
+        bot(s, VITAL, 18, 28, 56, p)
+        s.line("Criar o Vital?", 92, 48, 18, weight=700, anchor="start")
+        s.line("Ideia do Lodi", 92, 70, 14, C["silver"], anchor="start")
+        y, h = 92, 70
+    lines = [[("Responde as dúvidas dos", "paper"), ("clientes e avisa quando", "paper"), ("alguém reclama.", "paper"), ("Vai usar:", "silver")],
+             [("Vai usar:", "silver"), ("canal #vendas", "paper"), ("Gmail, só para ler", "paper")]][end]
+    s.box(y, h, lines[:s.at(3, 4)], end, .5)
+    s.buttons("Recusar", "Criar" if end else "Leia tudo", bool(end))
     return s
 
 
-def ended(L):
-    s = Screen(L, "LODI")
-    bot(s, s.cx, s.at(58, 88), L.dot(3), "teal", "sleepy", "headset")
-    s.line("Parou sem responder", s.at(134, 172), 18, weight=650, x=-1)
-    s.line("O computador dele desligou.", s.at(156, 198), 14, "silver", x=-1)
-    s.one("OK", "secondary")
+def in_app(L, t=.4):
+    s = Screen(L)
+    s.header("Lodi", "Precisa de você", facing(t))
+    question(s, "Guardar uma chave?", ["Isso só dá para decidir", "no agentes.chat."])
+    y, w = s.at(168, 318), s.at(L.w - 2 * L.m, 220)
+    s.action_button(s.cx - w // 2, y, w, L.touch, "Entendi")
     return s
 
 
-def agents(L):
-    s = Screen(L, "AGENTES")
-    people = [("Lodi", "Braço direito", LODI), ("Vital", "Atendimento", VITAL), ("Nina", "Finanças", NINA)]
-    for i, (name, role, look) in enumerate(people):
-        y, h = s.at(40, 80) + i * s.p(66 if not L.round else 68), s.p(62)
-        x, w = L.span(y, y + h, s.p(8)) if L.round else (L.m, SQUARE - 2 * L.m - 4)
+def asleep(L, t=1.0):
+    """It cannot answer: why, and what to do."""
+    s = Screen(L)
+    s.status()
+    bot(s, LODI, *s.at((78, 66, 84), (153, 134, 160)), sleeping(t))
+    s.middle("Lodi está dormindo", 178, 336, 19, weight=700)
+    s.middle("O computador dele desligou.", 200, 364, 14, C["silver"])
+    s.middle("Ligue-o para conversar.", 219, 388, 14, C["silver"])
+    return s
+
+
+def agents(L, t=.8):
+    s = Screen(L)
+    title_bar(s, "AGENTES")
+    people = [("Lodi", "Braço direito", LODI), ("Vital", "Pensando…", VITAL), ("Nina", "Te respondeu", NINA)]
+    for i, (name, note, who) in enumerate(people):
+        light = hexed(tones(who)[0])
+        y, h = s.at(40 + i * 66, 98 + i * 92), s.at(62, 86)
+        x, w = L.span(y, y + h, 8) if L.round else (L.m, L.w - 2 * L.m - 6)
+        if L.round:
+            x, w = max(x, 56), min(w, 354)
         s.notched(x, y, w, h, C["graphite"], 6)
-        bot(s, x + s.p(34), y + s.p(19), L.dot(2), look[0], "round", look[1])
-        s.text(name, x + s.p(66), y + s.p(27), L.font(17), C["paper"], 650)
-        s.text(role, x + s.p(66), y + s.p(47), L.font(14), C["silver"], 500)
-        if not i:
-            s.pixels(icons.SYSTEM["check"], x + w - s.p(32), y + s.p(22), L.dot(2), C["yellow"])
+        side = s.at(38, 52)
+        p = idle(t, i * 1.3, i == 1)
+        p.shadow, p.lift = False, 0
+        bot(s, who, x + s.at(14, 20), y + (h - side) // 2 + s.at(5, 7), side, p)
+        tx = x + s.at(66, 92)
+        s.line(name, tx, y + h // 2 - L.px(3), 18, weight=700, anchor="start")
+        s.line(note, tx, y + h // 2 + L.px(16), 14, light if i else C["silver"], anchor="start")
     scrollbar(s, 40, 194, 0, 3, 5)
     return s
 
 
-SCREENS = [("25-bot", "O agente", home), ("25a-bots", "Escolher", agents), ("25b-thinking", "Pensando", thinking),
-           ("25c-reply", "Respondendo", reply), ("25d-react", "Ajudou?", react), ("25e-approval", "Aprovar", approval),
-           ("25f-script", "Pedido longo", lambda L: script(L, 0)), ("25g-script-read", "Lido até o fim", lambda L: script(L, 1)),
-           ("25h-in-app", "Só no app", in_app), ("25i-proposal", "Agente proposto", lambda L: proposal(L, 0)),
-           ("25j-proposal-read", "Lido até o fim", lambda L: proposal(L, 1)), ("25k-ended", "Parou", ended)]
+F = functools.partial
+SCREENS = [("25-agent", home), ("25a-arriving", arriving), ("25b-listening", listening), ("25c-thinking", thinking), ("25d-reply", reply),
+           ("25e-react", react), ("25f-sticker-love", F(mood, t=1.1)), ("25g-sticker-celebrate", F(mood, t=.22, kind="celebrate", words="Meta batida!")),
+           ("25h-approval", approval), ("25i-script", script), ("25j-script-read", F(script, end=1)), ("25k-proposal", proposal),
+           ("25l-proposal-read", F(proposal, end=1)), ("25m-in-app", in_app), ("25n-asleep", asleep), ("25o-agents", agents)]
+# The film: each scene, how long it lasts and what moves in it.
+FILM = [(arriving, 1.3), (home, 6), (F(home, who=VITAL, name="Vital", n=1), 3), (F(home, who=NINA, name="Nina", n=2), 3),
+        (F(home, who=RUI, name="Rui", n=3), 3), (listening, 3), (thinking, 3), (lambda L, t: reply(L, t, min(1, t / 5)), 5), (react, 1.5), (F(react, pressed=True), 1.4),
+        (approval, 3), (script, 2), (F(script, end=1), 2), (proposal, 2.5), (F(proposal, end=1), 2)] + \
+       [(F(mood, kind=k, words=w), 2.6) for k, w in (("love", "Obrigado!"), ("celebrate", "Meta batida!"), ("wave", "Oi!"), ("dizzy", "Ufa…"), ("wow", "Uau!"), ("deal", "Fechado!"))] + [(asleep, 4)]
+FPS = 25
+
+
+def render(L, svg, path):
+    """The screen as a PNG; of a round one, as seen on the glass: only the circle."""
+    subprocess.run(["rsvg-convert", "-o", str(path)], input=svg.encode(), check=True)
+    if L.round:
+        subprocess.run(["magick", str(path), "(", "-size", f"{L.w}x{L.h}", "xc:black", "-fill", "white", "-draw",
+                        f"circle {L.cx - .5},{L.cy - .5} {L.cx - .5},0", ")", "-alpha", "off", "-compose", "CopyOpacity", "-composite", f"PNG32:{path}"], check=True)
+
+
+def frame(job):
+    n, scene, t, folder = job
+    for L in (REFERENCE, ROUND):
+        render(L, FILM[scene][0](L, t).svg(), folder / f"{'round' if L.round else 'square'}-{n:04d}.png")
+
+
+def film(out):
+    folder = out / "film"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    jobs = [(scene, i / FPS) for scene, (_, seconds) in enumerate(FILM) for i in range(round(seconds * FPS))]
+    with multiprocessing.Pool(max(2, multiprocessing.cpu_count() // 2)) as pool:
+        pool.map(frame, [(n, scene, t, folder) for n, (scene, t) in enumerate(jobs)], chunksize=8)
+    both = f"color=0x3A3D44:s=1080x560:r={FPS}[g];[0]scale=480:480:flags=neighbor[a];[1]scale=480:480:flags=lanczos[b];" \
+           "[g][a]overlay=40:40:shortest=1[h];[h][b]overlay=560:40:shortest=1,format=yuv420p"
+    subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(folder / "square-%04d.png"), "-framerate", str(FPS),
+                    "-i", str(folder / "round-%04d.png"), "-filter_complex", both, "-c:v", "libx264", "-crf", "16", "-movflags", "+faststart", str(out / "agents.mp4")], check=True)
+    shutil.rmtree(folder)
 
 
 def main():
     out = OUT / "chat"
-    out.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
     for shape, L, zoom in (("square", REFERENCE, 200), ("round", ROUND, 100)):
         tiles = []
-        for name, _, draw in SCREENS:
-            svg, png = out / f"{shape}-{name}.svg", out / f"{shape}-{name}.png"
-            svg.write_text(draw(L).svg())
-            subprocess.run(["rsvg-convert", str(svg), "-o", str(png)], check=True)
-            if L.round:  # as seen on the glass: only the circle
-                subprocess.run(["magick", str(png), "(", "-size", f"{L.w}x{L.h}", "xc:black", "-fill", "white", "-draw",
-                                f"circle {L.cx - .5},{L.cy - .5} {L.cx - .5},0", ")", "-alpha", "off", "-compose", "CopyOpacity",
-                                "-composite", str(png)], check=True)
-            tiles.append(str(png))
-        subprocess.run(["magick", "montage", *tiles, "-tile", "4x", "-geometry", "+16+16", "-background", "#3A3D44", "-filter", "point", str(out / f"board-{shape}.png")], check=True)
+        for name, draw in SCREENS:
+            path = out / f"{shape}-{name}.png"
+            render(L, draw(L).svg(), path)
+            tiles.append(str(path))
+        sheet = out / f"board-{shape}.png"
+        subprocess.run(["magick", "montage", *tiles, "-tile", "4x", "-geometry", "+16+16", "-background", "#3A3D44", "-filter", "point", "-strip", str(sheet)], check=True)
         if zoom != 100:
-            subprocess.run(["magick", str(out / f"board-{shape}.png"), "-filter", "point", "-resize", f"{zoom}%", str(out / f"board-{shape}.png")], check=True)
-        shutil.copy(out / f"board-{shape}.png", OUT.parent / "preview" / f"chat-{shape}.png")
+            subprocess.run(["magick", str(sheet), "-filter", "point", "-resize", f"{zoom}%", str(sheet)], check=True)
+        shutil.copy(sheet, OUT.parent / "preview" / f"chat-{shape}.png")
+    if "--film" in sys.argv:
+        film(out)
 
 
 if __name__ == "__main__":

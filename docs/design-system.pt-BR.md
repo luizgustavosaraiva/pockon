@@ -24,7 +24,7 @@ prévia é a tela do gadget, pixel por pixel.
 | [`build.py`](../design/build.py) | os componentes, as telas de referência e as folhas |
 | [`layout.py`](../design/layout.py) | como a tela se adapta à placa: densidade, toque, a largura livre dentro do círculo ([Responsivo](#responsivo)) |
 | [`round.py`](../design/round.py) | as telas de referência num painel redondo, com os mesmos componentes |
-| [`chat.py`](../design/chat.py), [`bots.py`](../design/bots.py) | as telas e os bots do plugin do agentes.chat, nas duas placas |
+| [`chat.py`](../design/chat.py), [`bots.py`](../design/bots.py) | as telas do plugin do agentes.chat nas duas placas, com os agentes desenhados pelo código do próprio plugin |
 | [`firmware.py`](../design/firmware.py) | todas as telas como o próprio firmware desenha, nos dois formatos ([abaixo](#o-que-o-firmware-desenha)) |
 | [`artifact.py`](../design/artifact.py) | mantém a página no claude.ai como cópia desta pasta: os textos dela ficam em `design/artifact/`, e o CI falha quando um desenho muda e a página fica para trás |
 | [`pages/round/`](../design/pages/round) | a página em que as telas redondas foram aprovadas |
@@ -261,12 +261,20 @@ mesmo título, os mesmos botões e as mesmas cores das telas do core.
 
 ### O plugin do agentes.chat (esperando a aprovação do dono)
 
-Desenhado, ainda não construído. Os bots são do pacote do plugin; o core não tem nenhum. Cada um mantém a cor, os olhos e o acessório que
-tem na plataforma. Um pedido longo ou um agente proposto só pode ser aceito depois de lido até o fim; recusar é sempre possível. O que não
-cabe se decide no app.
+Segundo desenho, ainda não construído no gadget. O primeiro foi recusado: tinha redesenhado os agentes. Agora são os da própria plataforma:
+um porte em C ([`bot.c`](../plugins/agentes-chat/bot.c)) do desenho que o agentes.chat usa, com o corpo, os pontos, os olhos, as
+expressões, os acessórios, o giro e as figurinhas dele. Estas imagens são feitas por esse código. Ao lado do original num navegador, a 112
+e 224 px, a diferença média fica abaixo de 0,4%, nas bordas das formas. De propósito, o chapéu, o boné e os fones são mais claros aqui,
+porque o fundo é preto puro.
+
+- A cor é a do agente: a faixa do cabeçalho, o botão principal, as barras e os pontos de página. O amarelo do core não aparece.
+- O agente está vivo em todas as telas: respira, olha em volta, escuta, pensa, fala, comemora e dorme.
+- O que ele veste nunca sai da tela nem cobre a barra de status: um chapéu alto deixa o corpo menor.
+- Um pedido longo ou um agente proposto só pode ser aceito depois de lido até o fim; recusar é sempre possível. O que não cabe se decide
+  no app.
 
 ![Na placa quadrada](../design/preview/chat-square.png)
 
 ![Na placa redonda](../design/preview/chat-round.png)
 
-Gerar: `python3 design/chat.py`.
+Gerar: `python3 design/chat.py`; com `--film`, também o filme deles se mexendo. Precisa de um compilador C.

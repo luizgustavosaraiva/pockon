@@ -5,7 +5,7 @@
 O que o core oferece ao código de um plugin, e as regras que esse código segue. A API inteira é um cabeçalho comentado,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); esta página é o mapa.
 
-Versão 0.5. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
+Versão 0.6. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
 
 ## A forma de um plugin
 
@@ -35,7 +35,7 @@ Duas das telas dele são abertas pelo core, quando a pessoa permitiu: `PK_SCREEN
 | Para | Funções |
 |---|---|
 | Telas com a cara do gadget | `title`, `button` (um, ou dois lado a lado), `paragraph`, `toast`, `cue` (os sons do core) |
-| Desenhar as próprias | `rect`, `text`, `pixel_text`, `art` (pixel art), `icon`, `area` (faz um desenho aceitar toque), `tone` (a paleta) |
+| Desenhar as próprias | `rect`, `text`, `pixel_text`, `art` (pixel art), `icon`, `image` (uma imagem própria, nos pixels do painel; `pixels` diz quantos), `area` (faz um desenho aceitar toque), `tone` (a paleta) |
 | Qualquer tela | `canvas` (tamanho, redonda ou não, menor toque), `span` (a largura livre numa altura da redonda) |
 | Mais de uma tela | `push`, `pop`; o gesto de voltar sempre funciona, e é do core |
 | Tempo | `now_ms`, `clock`, `timer`, `timer_stop` |
