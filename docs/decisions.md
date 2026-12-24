@@ -111,6 +111,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 102 | The sixteen screens of the agentes.chat plugin are approved, drawn live on the gadget | Approved by the owner as the first visual version, with the same animations as the film. They are drawn 25 times a second by the plugin, not played. | 2026-12-23 |
 | 103 | Everything Agentes Charm did, decoupled and as a module | Asked by the owner. What is general goes to Pockon, the rest to the plugin, and agentes.chat gets only a small module, so that its pull requests can be accepted. It is tried on an instance of its own: the official code plus the module. [The list](charm-parity.md). | 2026-12-24 |
 | 104 | A plugin's settings live in the dashboard, behind a gear | Asked by the owner: agentes.chat can be any server, and the plugin has to know which. The page is the same for every plugin and knows no platform; what there is to set comes from the package. The gadget needs none of it. | 2026-12-24 |
+| 105 | A question of an agent is answered on the gadget: two buttons, a list, or the voice | The seven screens (26 to 26f) were approved by the owner. Two short answers are two buttons of the same color, so that none is pushed; three or more, or long ones, open a list; and holding the screen always answers in the person's own words. Several questions of one card go one at a time and are sent together. | 2026-12-24 |
 
 ## Later
 

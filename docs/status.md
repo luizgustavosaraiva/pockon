@@ -29,6 +29,8 @@ Read this first when coming back to the project, and update it in the same commi
   real browser. Two real public servers connected and listed their actions. The card was tried on the real
   square board, with a service at home and stand-ins: it showed some 2 s after the request, a yes was carried out in 0.3 s, a no sent nothing, and
   stopping on the dashboard took the card away in 0.3 to 1.3 s. Not tried: a real login to the end, a real action, the card on the real round board.
+- **Fixed, in the agentes.chat plugin 0.2.0 and for the next firmware version:** picking from the list an agent that had already answered cut its
+  voice at once, and the screen stayed on "Answering".
 - **Fixed, for the next firmware version:** three short messages in Portuguese ran over their edge on the square board. A test now measures them all.
 - **A platform and its plugin talk both ways** ([Connecting a platform](connecting-a-platform.md), decision 80): the person
   connects it in the dashboard, the plugin asks, and the platform sends events that wake the plugin. On the real square
@@ -71,7 +73,7 @@ Read this first when coming back to the project, and update it in the same commi
 | A plugin nobody reviewed: a plain notice, no red | built, drawn in the design system; not on the boards yet |
 | Messages between a platform and its plugin | done with a stand-in for the platform, on the square board; a map to translate comes when a platform needs it |
 | Hearing the person and speaking, for a plugin; its screen opening by itself; pages and parts that scroll (API 0.6) | built, tested on the computer with a stand-in for the voice; not tried with a real voice |
-| The agentes.chat plugin, on the gadget | built: the sixteen screens live, 25 pictures a second, tested on both screen sizes on the computer, also with a real agentes.chat (0.1.34 with the module below, on a database of its own; only the models were stand-ins): connecting, talking, a proposed agent and an approval. On the square board, with made-up agents, each picture takes 6 to 18 ms to make and about 14 to show. Not run on the round board, nor with a real voice or a real model |
+| The agentes.chat plugin, on the gadget | built: the sixteen screens live, 25 pictures a second, tested on both screen sizes on the computer, also with a real agentes.chat (0.1.35 with the module below, on a database of its own; only the models were stand-ins): connecting, talking, a proposed agent, an approval, and questions answered by a button, from a list and by voice (0.2.0, decision 105). On the square board, with made-up agents, each picture takes 6 to 18 ms to make and about 14 to show. Not run on the round board, nor with a real voice or a real model |
 | Replacing sounds, quick access, lock | planned, when a plugin needs them |
 
 Internal memory on the square board, with this: 81.7 KB free at rest (the floor is 76.4). While a 3 MB plugin downloads it goes
@@ -80,7 +82,7 @@ down to 65.2 KB, for the network's buffers, and comes back.
 ## Next, in order
 
 1. **The event module on agentes.chat's side**: written, with its tests passing, apart from this repository and not
-   sent yet: talk, approvals, proposed agents, runs that stop, 👍 and 👎. Teams, settings and threads stay in the app, and the
+   sent yet: talk, approvals, proposed agents, questions and choice cards, runs that stop, 👍 and 👎. Teams, settings and threads stay in the app, and the
    gadget says so. It ran for real on this computer, with the service and the simulator (`plugins/agentes-chat/tests/live.ts`).
 2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 1.0.0 and the store.
 3. **[Everything Agentes Charm did](charm-parity.md)**, decoupled and as a module (decision 103): the list says what exists

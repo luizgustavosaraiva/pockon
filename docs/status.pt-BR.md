@@ -29,6 +29,8 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   real. Dois servidores públicos de verdade conectaram e listaram as ações. O cartão foi testado na placa quadrada
   de verdade, com um serviço em casa e substitutos: apareceu uns 2 s depois do pedido, o sim foi cumprido em 0,3 s, o não não enviou nada, e
   parar no painel tirou o cartão em 0,3 a 1,3 s. Não testado: um login de verdade até o fim, uma ação de verdade, o cartão na redonda de verdade.
+- **Corrigido, no plugin do agentes.chat 0.2.0 e para a próxima versão do firmware:** escolher na lista um agente que já tinha respondido cortava a
+  voz dele na hora, e a tela ficava em "Respondendo".
 - **Corrigido, vai na próxima versão do firmware:** três avisos curtos em português passavam da borda na placa quadrada. Um teste agora mede todos.
 - **Uma plataforma e o plugin dela conversam nos dois sentidos** ([Conectar uma plataforma](connecting-a-platform.pt-BR.md),
   decisão 80): a pessoa conecta no painel, o plugin pede, e a plataforma manda eventos que acordam o plugin. Na placa quadrada
@@ -72,7 +74,7 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 | Um plugin que ninguém revisou: um aviso simples, sem vermelho | feito, desenhado no design system; ainda não está nas placas |
 | Mensagens entre uma plataforma e o plugin dela | feito com um substituto da plataforma, na placa quadrada; um mapa para traduzir vem quando uma plataforma precisar |
 | Ouvir a pessoa e falar, para um plugin; a tela dele abrir sozinha; páginas e partes que rolam (API 0.6) | feito, testado no computador com um substituto da voz; não testado com voz de verdade |
-| O plugin do agentes.chat, no gadget | feito: as dezesseis telas ao vivo, 25 imagens por segundo, testado nos dois tamanhos de tela no computador, também com um agentes.chat de verdade (0.1.34 com o módulo abaixo, num banco só dele; só os modelos eram substitutos): conectar, conversar, um agente proposto e uma aprovação. Na placa quadrada, com agentes inventados, cada imagem leva de 6 a 18 ms para ser feita e uns 14 para ser mostrada. Não rodou na redonda, nem com voz e modelo de verdade |
+| O plugin do agentes.chat, no gadget | feito: as dezesseis telas ao vivo, 25 imagens por segundo, testado nos dois tamanhos de tela no computador, também com um agentes.chat de verdade (0.1.35 com o módulo abaixo, num banco só dele; só os modelos eram substitutos): conectar, conversar, um agente proposto, uma aprovação, e perguntas respondidas por botão, pela lista e por voz (0.2.0, decisão 105). Na placa quadrada, com agentes inventados, cada imagem leva de 6 a 18 ms para ser feita e uns 14 para ser mostrada. Não rodou na redonda, nem com voz e modelo de verdade |
 | Trocar sons, acesso rápido, bloqueio | planejado, quando um plugin precisar |
 
 Memória interna na placa quadrada, com isso: 81,7 KB livres em repouso (o piso é 76,4). Enquanto um plugin de 3 MB baixa, ela
@@ -81,7 +83,7 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 ## Próximos passos, em ordem
 
 1. **O módulo de eventos do lado do agentes.chat**: escrito, com os testes dele passando, fora deste repositório e ainda
-   não enviado: conversa, aprovações, agentes propostos, execuções que param, 👍 e 👎. Equipes, configurações e threads ficam no app, e o
+   não enviado: conversa, aprovações, agentes propostos, perguntas e cartões de escolha, execuções que param, 👍 e 👎. Equipes, configurações e threads ficam no app, e o
    gadget avisa. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
 2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 1.0.0 e a loja.
 3. **[Tudo o que o Agentes Charm fazia](charm-parity.pt-BR.md)**, desacoplado e em módulo (decisão 103): a lista diz o que já

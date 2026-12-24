@@ -24,7 +24,7 @@ small part inside agentes.chat).
 | A proposed agent, with its face | plugin and module | done, same |
 | 👍 and 👎 on an answer | plugin and module | done |
 | A voice for each agent | Pockon and plugin | missing |
-| Questions and choice cards, with one or several questions | plugin and module | missing |
+| Questions and choice cards, with one or several questions, by a touch or by voice | plugin and module | done, same |
 | Votes, teams, settings, missions, events and the other decisions | plugin and module | missing: today the gadget says that they wait in the app |
 | "Call me on the gadget" | module | missing |
 | The last conversation with each agent | plugin and module | missing |

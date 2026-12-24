@@ -118,17 +118,61 @@ static const char AGENTS[] =
     "{\"id\":\"3\",\"name\":\"Nina\",\"role\":\"Pesquisa\",\"look\":{\"color\":\"rose\",\"eyes\":\"round\",\"accessory\":\"antenna\"}},"
     "{\"id\":\"4\",\"name\":\"Rui\",\"role\":\"Programa\",\"look\":{\"color\":\"amber\",\"eyes\":\"wide\",\"accessory\":\"beanie\"}}]}";
 
-static void talk_to(const char *words) {
+// The person holds the screen and speaks; "" is nothing heard. The picture of it is `name`, when given.
+static void speak(const char *words, const char *name) {
   pk_ui_touch(true, at(120, 233), at(100, 200), now_ms), pass(300);
   CHECK(talk.state == PK_TALK_LISTENING);
   for (int k = 0; k < 40; k++) {
     memmove(talk.level, talk.level + 1, PK_TALK_LEVELS - 1), talk.level[PK_TALK_LEVELS - 1] = (uint8_t)(30 + k * 37 % 70);
     pass(40);
-    if (k == 20) shot("25b-listening");
+    if (k == 20 && name) shot(name);
   }
   pk_ui_touch(false, 0, 0, now_ms), pass(300);
   snprintf(talk.heard, sizeof talk.heard, "%s", words), talk.state = PK_TALK_DONE;
   pass(40);
+}
+static void talk_to(const char *words) { speak(words, "25b-listening"); }
+
+// What an agent asks, answered on the gadget: by its buttons, by its list, by voice, and by nobody.
+static void questions(void) {
+#define ASK(id, text, asks) "{\"type\":\"question\",\"id\":\"" id "\",\"agent\":\"" LODI "\",\"text\":\"" text "\",\"more\":false,\"questions\":[" asks "]}"
+#define ONE "{\"text\":\"Publico a versão nova hoje?\",\"choices\":[\"Sim\",\"Agora não\"]}"
+#define MANY "{\"text\":\"Qual versão vai para a loja?\",\"choices\":[\"A 2.4, que já está testada\",\"A 2.5, com o carrinho novo e o pagamento por Pix\",\"Nenhuma\",\"Espera a semana que vem\"],\"suggested\":0}"
+#define OPEN "{\"text\":\"Qual nome você quer dar para a campanha?\",\"choices\":[]}"
+  event(ASK("q1", "Os testes passaram.", ONE));
+  pass(600), shot("26-ask"), left_button(), CHECK(asked("\"op\":\"answer\"") && asked("\"q1\"") && asked("[{\"pick\":0}]"));
+  answer("{\"ok\":true}", true), pass(600), shot("26-answered");
+  event("{\"type\":\"decided\",\"id\":\"q1\",\"status\":\"closed\"}"), pass(200);  // what the platform says after it changes nothing
+  event(ASK("q2", "", ONE)), pass(600), right_button(), CHECK(asked("\"q2\"") && asked("[{\"pick\":1}]")), answer("{\"ok\":true}", true), pass(400);
+
+  event(ASK("q3", "", MANY)), pass(600), shot("26a-ask-many"), left_button(), pass(600), shot("26b-options"), CHECK(!t_asked[0]);
+  for (int k = 0; k < 3; k++) drag(at(120, 233), at(200, 380), at(120, 233), at(80, 150));
+  shot("26c-options-end");
+  for (int k = 0; k < 3; k++) drag(at(120, 233), at(90, 160), at(120, 233), at(220, 390));
+  tap(at(120, 233), at(74, 150)), pass(200), shot("26d-picked"), CHECK(!t_asked[0]);
+  pass(700), CHECK(asked("\"q3\"") && asked("[{\"pick\":0}]")), answer("{\"ok\":true}", true), pass(800), shot("26d-after");
+
+  event(ASK("q4", "", OPEN)), pass(600), shot("26e-ask-open"), tap(at(120, 233), at(197, 345)), pass(200), CHECK(!t_asked[0]);
+  speak("", NULL), pass(100), CHECK(!t_asked[0]), pass(600), shot("26e-not-heard");
+  speak("Volta às \"aulas\"", "26e-speaking"), CHECK(asked("\"q4\"") && asked("[{\"text\":\"Volta às \\\"aulas\\\"\"}]")), answer("{\"ok\":true}", true), pass(400);
+
+  // Three in one card: each in its way, and all of them go together.
+  event(ASK("q5", "Falta combinar o envio.", ONE "," MANY "," OPEN)), pass(600), shot("26f-ask-steps"), right_button(), CHECK(!t_asked[0]);
+  pass(500), shot("26f-step-2"), speak("A de ontem", NULL), CHECK(!t_asked[0]);
+  pass(500), shot("26f-step-3"), speak("Natal", NULL), CHECK(asked("[{\"pick\":1},{\"text\":\"A de ontem\"},{\"text\":\"Natal\"}]")), answer("{\"ok\":true}", true), pass(400);
+
+  // Closed in the app while its list is open, and one that is long.
+  event(ASK("q6", "", MANY)), pass(600), left_button(), pass(500), event("{\"type\":\"decided\",\"id\":\"q6\",\"status\":\"closed\"}"), pass(700), shot("26g-over"), CHECK(!t_asked[0]), pass(3500);
+  event(ASK("q7", "Achei três caminhos e cada um muda o preço, o prazo e quem precisa ajudar. O primeiro usa o que já temos e fica pronto antes; os outros dois pedem gente nova.",
+            "{\"text\":\"Qual dos três caminhos você prefere que eu siga para refazer a página de pagamento antes da campanha de Natal começar?\",\"choices\":[\"O primeiro\",\"O segundo\",\"O terceiro\"]}"));
+  pass(600), shot("26h-long"), left_button(), pass(500), shot("26h-long-options"), tap(at(120, 233), at(150, 260)), pass(900), CHECK(asked("\"q7\"") && asked("[{\"pick\":1}]"));
+  answer("{\"ok\":true}", true), pass(400);
+  // Two at once: the second waits for the first.
+  event(ASK("q8", "", ONE)), event(ASK("q9", "", MANY)), pass(600), left_button(), CHECK(asked("\"q8\"")), answer("{\"ok\":true}", true), pass(600), shot("26i-next");
+  left_button(), pass(500), tap(at(120, 233), at(74, 150)), pass(900), CHECK(asked("\"q9\"")), answer("{\"ok\":true}", true), pass(400);
+  // It did not arrive: the reason shows.
+  event(ASK("q10", "", ONE)), pass(600), left_button(), answer("O agentes.chat não respondeu.", false), pass(500), shot("26j-not-sent");
+  tap(at(120, 233), at(120, 233)), pass(400);
 }
 
 static size_t file(const char *path, char *out, size_t room) {
@@ -213,19 +257,22 @@ int main(int argc, char **argv) {
   tap(at(120, 233), at(203, 325)), pass(900), shot("nina-answers");
   CHECK(!strcmp(spoken, "Achei!"));
 
+  talk.state = PK_TALK_DONE, pass(12000), questions();
+
   // Every reason it may have not to answer fits.
   static const char *const WHY[][2] = {{"waiting", "run.plan_limit"}, {"waiting", "run.provider_unavailable"}, {"failed", "run.failed"}};
   talk.state = PK_TALK_DONE, pass(12000);
   for (int i = 0; i < 3; i++) {
     char json[200], name[24];
     talk_to("Oi"), answer("{\"ok\":true}", true);
-    snprintf(json, sizeof json, "{\"type\":\"ended\",\"agent\":\"3\",\"status\":\"%s\",\"code\":\"%s\"}", WHY[i][0], WHY[i][1]);
+    snprintf(json, sizeof json, "{\"type\":\"ended\",\"agent\":\"" LODI "\",\"status\":\"%s\",\"code\":\"%s\"}", WHY[i][0], WHY[i][1]);
     event(json), pass(700), snprintf(name, sizeof name, "asleep-%d", i), shot(name), tap(at(120, 233), at(120, 233)), pass(300);
   }
   talk_to(""), pass(500), shot("not-heard"), tap(at(120, 233), at(120, 233)), pass(300);
   talk_to("Oi"), answer("O agentes.chat não respondeu.", false), pass(500), shot("not-sent"), tap(at(120, 233), at(120, 233)), pass(300);
   // Broken data from the platform does nothing.
-  static const char *const ODD[] = {"", "{", "[]", "{\"type\":\"reply\"}", "{\"type\":\"approval\"}", "{\"type\":\"reply\",\"agent\":\"3\",\"text\":{}}", "{\"type\":7,\"agent\":[[["};
+  static const char *const ODD[] = {"", "{", "[]", "{\"type\":\"reply\"}", "{\"type\":\"approval\"}", "{\"type\":\"reply\",\"agent\":\"3\",\"text\":{}}", "{\"type\":7,\"agent\":[[[",
+                                    "{\"type\":\"question\",\"id\":\"x\",\"agent\":\"3\"}", "{\"type\":\"question\",\"id\":\"x\",\"agent\":\"3\",\"questions\":[7]}"};
   for (size_t i = 0; i < sizeof ODD / sizeof *ODD; i++) pk_plugins_message(0, ODD[i], strlen(ODD[i])), pass(60);
   CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && pk_plugins_get(0, &info) && info.state == PK_PLUGIN_ON);
   // Closed, an answer opens it by itself, on who answered.

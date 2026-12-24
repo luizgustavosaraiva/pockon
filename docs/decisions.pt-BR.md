@@ -111,6 +111,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 102 | As dezesseis telas do plugin do agentes.chat estão aprovadas, desenhadas ao vivo no gadget | Aprovadas pelo dono como primeira versão visual, com as mesmas animações do filme. Quem desenha é o plugin, 25 vezes por segundo: não é vídeo. | 23/12/2026 |
 | 103 | Tudo o que o Agentes Charm fazia, desacoplado e em módulo | Pedido do dono. O que é geral vai para o Pockon, o resto para o plugin, e o agentes.chat recebe só um módulo pequeno, para os pull requests poderem ser aceitos. É testado numa instância própria: o código oficial mais o módulo. [A lista](charm-parity.pt-BR.md). | 24/12/2026 |
 | 104 | As configurações de um plugin ficam no painel, atrás de uma engrenagem | Pedido do dono: o agentes.chat pode ser qualquer servidor, e o plugin precisa saber qual. A página é a mesma para todo plugin e não conhece plataforma nenhuma; o que há para configurar vem do pacote. O gadget não precisa dela. | 24/12/2026 |
+| 105 | A pergunta de um agente se responde no gadget: dois botões, uma lista ou a voz | As sete telas (26 a 26f) foram aprovadas pelo dono. Duas respostas curtas são dois botões da mesma cor, para não empurrar nenhuma; três ou mais, ou longas, abrem uma lista; e segurar a tela sempre responde com as palavras da pessoa. Várias perguntas de um cartão vão uma de cada vez e são enviadas juntas. | 24/12/2026 |
 
 ## Para depois
 

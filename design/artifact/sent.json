@@ -209,11 +209,11 @@
  },
  "Folhas/chat-square.png": {
   "from": "design/preview/chat-square.png",
-  "sha256": "0582d564cc6928c993e3f5659c876894c74294fb1f8b0147ef79e6379ba7cd22"
+  "sha256": "2caf2af6e5162bf57e74d2e2dc09380b45a474b16e60730b72e142f55f98ddf1"
  },
  "Folhas/chat-round.png": {
   "from": "design/preview/chat-round.png",
-  "sha256": "9736ce3f4f724e1bdf942e253e40096316a0232f6271e97ce56f66ba19f6c5b0"
+  "sha256": "6b866c97742dd74d8fe7fcc16e136cb3f4de3dc84eb88aecb6d9311354705129"
  },
  "Folhas/gestures.png": {
   "from": "design/preview/gestures.png",
@@ -441,7 +441,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "cfdf3d9a5e8b28561f6532fcbc6893e771fa146079fe41339b5beff8d5bd886e"
+  "sha256": "0a3829bc0a86913670a216a1427963f1c9b2d9d0b744403d14ff8109411aa5c9"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -449,7 +449,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "581eb09b32607c417913af857e62032ebae1f9cb10dc1a33081bcc563b37a479"
+  "sha256": "4445ec30bae000b0fc581e348098d0f1b4c36d1caafdd10d9c6ed50a13fc0fe6"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",

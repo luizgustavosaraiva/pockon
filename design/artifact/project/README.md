@@ -200,17 +200,18 @@ O que muda no círculo:
 
 ## O plugin do agentes.chat
 
-Aprovado em 23/12/2026, dezesseis telas, em **chat-square** e **chat-round** (Folhas). O plugin as desenha ao vivo no gadget.
+Aprovado em 23 e 24/12/2026, vinte e três telas, em **chat-square** e **chat-round** (Folhas). O plugin as desenha ao vivo no gadget.
 
 - Os agentes são os da própria plataforma: um porte em C (`plugins/agentes-chat/bot.c`) do desenho do agentes.chat, com o corpo, os
   pontos, os olhos, as expressões, os acessórios, o giro e as figurinhas dele. As imagens são feitas por esse código.
 - A cor é a do agente: a faixa do cabeçalho, o botão principal, as barras e os pontos de página. O amarelo do core não aparece.
 - O agente está vivo em todas as telas: respira, olha em volta, escuta, pensa, fala, comemora e dorme.
 - Um pedido longo ou um agente proposto só pode ser aceito depois de lido até o fim; recusar é sempre possível.
+- Uma pergunta do agente (26 a 26f) tem dois botões da mesma cor, ou uma lista quando são três ou mais respostas. Segurar a tela responde falando.
 
-![Na placa quadrada](/_blob/9be98190d3c058c9bfea9077c281ce85)
+![Na placa quadrada](/_blob/d1002190240ef1e739c62bbed7414a5e)
 
-![Na placa redonda](/_blob/79c6061f61ae60394347c5afbd71a582)
+![Na placa redonda](/_blob/7a18f358afbd6b732e01fe0e35da8a54)
 
 ## O que o firmware desenha
 

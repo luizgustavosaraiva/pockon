@@ -28,7 +28,7 @@ const SPOT = { middle: at([120, 100], [233, 200]), yes: at([176, 205], [306, 370
 
 // ---------------------------------------------------------------- the model: it says what the last words ask for
 
-const asked: { words: string; tools: string[] }[] = [];
+const asked: { words: string; tools: string[]; recent: string }[] = []; // `recent`: the last things it was told
 const model = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -38,17 +38,26 @@ const model = Bun.serve({
     const body = (await req.json()) as any;
     const last = body.messages.at(-1), words = JSON.stringify(last.content ?? "");
     const tools: string[] = (body.tools ?? []).map((t: any) => t.function.name);
-    asked.push({ words, tools });
+    asked.push({ words, tools, recent: JSON.stringify(body.messages.slice(-4)) });
     let say = "Certo.", use: null | { name: string; input: unknown } = null;
     if (words.includes("Your proposal of")) say = "Vital já está na equipe.";
     else if (/^"Decided by/.test(words)) say = "Enviei o relatório.";
     else if (last.role === "tool") say = "Está com você.";
     else if (words.includes("Como está o relatório")) await Bun.sleep(2500), (say = "O relatório está **pronto**. As vendas subiram 12% e o melhor dia foi sábado. 🎉");
-    else if (words.includes("Os clientes esperam muito"))  // few tools are at hand: the others go through this one
-      use = { name: "use_tool", input: { tool: "propose_agent", arguments: { name: "Vital", handle: `vital-${tag}`, role: "Atendimento", instructions: "Responde as dúvidas dos clientes e avisa quando alguém reclama.", channels: ["general"], also_new: true, first_task: "Responde as mensagens de hoje.", why: "Os clientes esperam muito." } } };
+    else if (words.includes("Os clientes esperam muito"))
+      use = { name: "propose_agent", input: { name: "Vital", handle: `vital-${tag}`, role: "Atendimento", instructions: "Responde as dúvidas dos clientes e avisa quando alguém reclama.", channels: ["general"], also_new: true, first_task: "Responde as mensagens de hoje.", why: "Os clientes esperam muito." } };
     else if (words.includes("O que falta para hoje"))
       use = { name: "request_approval", input: { summary: "Enviar o relatório?", details: `Vai para a equipe de vendas, hoje, às 9h. Pedido ${tag}.`, why: "A equipe de vendas espera o relatório de hoje e ele sai no nome da loja." } };
+    else if (words.includes("Publica a versão"))
+      use = { name: "ask_user", input: { question: "Publico a versão nova hoje?", choices: ["Sim", "Agora não"], why: "Os testes passaram e a loja fecha às 18h: depois disso só amanhã." } };
+    else if (words.includes("Prepara o envio"))
+      use = { name: "ask_choices", input: { title: "Envio", questions: [
+        { question: "Qual versão vai?", options: [{ label: "A 2.4, já testada", recommended: true }, { label: "A 2.5, com Pix" }, { label: "Nenhuma" }] },
+        { question: "Que nome dou à campanha?", options: [{ label: "Natal" }, { label: "Verão" }] },
+      ] } };
     else if (tools.length === 1 && !words.includes("Dev")) use = { name: tools[0]!, input: {} }; // the check of a new endpoint
+    // Few tools are at hand: the others go through one.
+    if (use && !tools.includes(use.name) && tools.includes("use_tool")) use = { name: "use_tool", input: { tool: use.name, arguments: use.input } };
     const id = `chatcmpl-${asked.length}`, usage = { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 };
     const calls = use && [{ index: 0, id: `call_${asked.length}`, type: "function", function: { name: use.name, arguments: JSON.stringify(use.input) } }];
     const message = use ? { role: "assistant", content: null, tool_calls: calls } : { role: "assistant", content: say };
@@ -108,7 +117,7 @@ async function step(name: string, run: () => Promise<void>) {
   } catch (e) {
     failed = true;
     console.log(`FAIL ${name}: ${(e as Error).message}`);
-    for (const a of asked.slice(-4)) console.log("     the model was told:", a.words.slice(0, 400));
+    for (const a of asked.slice(-4)) console.log("     the model was told:", a.recent.slice(-400));
     await shot("failed").catch(() => {});
     process.exit(1);
   }
@@ -288,6 +297,50 @@ await step("a request for approval is approved from the gadget, and the agent go
   await until("the agent to go on", () => asked.slice(before), (l) => l.some((a) => /^"Decided by/.test(a.words)));
   await Bun.sleep(800);
   await shot("approved");
+});
+
+/** What the agent was told after `from`, by the platform, once the person answered. */
+const told = (from: number, words: string) => until(`the agent to be told "${words}"`, () => asked.slice(from), (l) => l.some((a) => a.recent.includes(words)), 20000);
+
+await step("a question of an agent is answered on the gadget, with a button", async () => {
+  await Bun.sleep(4000);
+  await sim("/api/open", { screen: "home" });
+  await sim("/api/open", { screen: "agentes-chat" });
+  await Bun.sleep(1200);
+  await say("Publica a versão nova");
+  await until("the question", () => asked, (l) => l.some((a) => a.words.includes("Publica a versão")));
+  await Bun.sleep(3000);
+  await shot("question");
+  const before = asked.length;
+  await sim("/api/tap", SPOT.no); // the left one: the first of the two answers
+  await told(before, "Sim");
+  await Bun.sleep(800);
+  await shot("question-answered");
+});
+
+await step("a card with two questions: one from the list, the other by voice, and both arrive together", async () => {
+  await Bun.sleep(4000);
+  await sim("/api/open", { screen: "home" });
+  await sim("/api/open", { screen: "agentes-chat" });
+  await Bun.sleep(1200);
+  await say("Prepara o envio");
+  await until("the card", () => asked, (l) => l.some((a) => a.words.includes("Prepara o envio")));
+  await Bun.sleep(3000);
+  await shot("card-1");
+  const before = asked.length;
+  await sim("/api/tap", at([120, 205], [233, 350]));
+  await Bun.sleep(700);
+  await shot("card-options");
+  await sim("/api/tap", at([120, 145], [233, 240])); // the second one
+  await Bun.sleep(1500);
+  await shot("card-2");
+  if (asked.length > before) throw new Error("the first answer went alone");
+  await say("Volta às aulas");
+  await told(before, "Volta às aulas");
+  const both = asked.slice(before).find((a) => a.recent.includes("Volta às aulas"))!.recent;
+  if (!both.includes("A 2.5, com Pix")) throw new Error(`the first answer is not there: ${both.slice(-300)}`);
+  await Bun.sleep(800);
+  await shot("card-answered");
 });
 
 console.log(`screens in ${out}`);
