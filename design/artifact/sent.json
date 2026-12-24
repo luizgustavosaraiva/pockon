@@ -225,11 +225,11 @@
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "98f2d1565b36f34defcd8caf7b0a7b79b7732c95eed9fc729bc57499fbf17e62"
+  "sha256": "3fc8773e89eb8934b968b42da29e44750dc79762fc3822d9d6169c97969e2109"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "7fc11700bbc5d581348f7cab4927aad7a575befd426b33136fdc7d704d69ba5d"
+  "sha256": "45ddb3261c0cf6fcf97f91348e4dfc53a4078e37bd5a4040563282fa45265753"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
@@ -441,7 +441,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "32316c1c5d2aa57f64e3816050813085ccdec0a95e5135bc349b97476c346669"
+  "sha256": "a40b26efbe5ba93282ac85130cb6de44c3806e09f4f288d82754edcfbff101a4"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -449,7 +449,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "efb2854c90c5c90057afee8e77607dccae45055ec8a09c81246cded1ac3559a3"
+  "sha256": "b6ec0d9272e9bff7de2d31f86c2456ccc1dd895231911b3f6f06785ee19d7f42"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -457,6 +457,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "d879f85b22d2c5a748096bf20daf0ddf4546afe4735524dc89d615ce10590600"
+  "sha256": "c19cf036c9deea0922a68e968f93d9f89a57ff83721d4a35d0010727fc723e38"
  }
 }

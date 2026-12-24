@@ -142,7 +142,7 @@ Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Vers
 - **Trabalhando** (24): um trabalho demorado do cérebro, no Início e no Assistente como um cartão com o logo, e numa tela própria com três
   blocos que acendem um por vez, o que ele está fazendo e Parar. Com mais de um, "1 de 2" e Próximo. O resultado é um aviso com OK e Ouvir, em
   amarelo.
-- **Agentes** (22) é um desenho para o futuro plugin do agentes.chat; não está no firmware.
+- **Agentes** (22) foi o primeiro desenho para o agentes.chat; vale o do plugin, no fim desta página.
 - **Tudo funciona sem tocar no vidro** numa placa com PLUS, BOOT e PWR. O item em que os botões estão tem borda amarela
   (branca em volta de um botão amarelo ou vermelho); tocar na tela a esconde.
 

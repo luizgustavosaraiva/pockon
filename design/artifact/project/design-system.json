@@ -427,14 +427,14 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "6b5672faae3f0df09376bf677a3376cb",
-     "size": 605232,
+     "blob": "530041b1c5a45ac1f5cc897947101971",
+     "size": 836561,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "330b25051481be19afb4508858bd5c5d",
-     "size": 2684386,
+     "blob": "be980f1cd54353daed3ab08ecc591c3e",
+     "size": 2693805,
      "type": "image/png"
     },
     "icons.png": {
