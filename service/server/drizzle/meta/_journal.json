@@ -127,6 +127,13 @@
       "when": 1798039324521,
       "tag": "0017_services",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798122031059,
+      "tag": "0018_plugin_settings",
+      "breakpoints": true
     }
   ]
 }

@@ -1,9 +1,9 @@
 // Plugins (docs/plugins.md): the ones that come with Pockon and the files the person sent, what each asks for before it is
 // installed, and which ones each gadget has. The gadget downloads and checks it by itself; here is what it said.
-import { Check, FileUp, Info, Link2, ShieldCheck, Trash2, X } from "lucide-react";
+import { Check, FileUp, Info, Link2, Settings, ShieldCheck, Trash2, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
 import { PixelArt, PixelIcon } from "@/components/pixel";
@@ -25,7 +25,7 @@ import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import * as q from "@/lib/queries";
 
-type Package = {
+export type Package = {
   id: string;
   mine: boolean;
   source: string | null;
@@ -37,9 +37,9 @@ type Package = {
   size: number;
   signed: boolean;
   permissions: { id: string; words: string }[];
-  connect: { host: string; own: boolean } | null;
+  connect: { server: string; standard: string; own: boolean } | null; // standard: the package's own server
 };
-type Connection = { plugin: string; name: string; host: string; lost: boolean; at: string };
+export type Connection = { plugin: string; name: string; server: string; lost: boolean; at: string };
 type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number; update: string | null };
 type Job = { plugin: string; name: string; what: "install" | "remove"; state: "asked" | "done" | "failed"; why: string | null };
 type Gadget = { id: string; name: string; version: string; plugins: { free: number; list: Installed[] } | null; jobs: Job[] };
@@ -51,6 +51,9 @@ const STATE: Record<Installed["state"], string> = {
   failed: "falhou: veja a tela dele, em Ajustes › Plugins",
   asks: "esperando você permitir na tela do gadget",
 };
+
+/** An address as people say it: https goes without saying, plain http does not. */
+export const shown = (server: string) => server.replace(/^https:\/\//, "");
 
 const size = (bytes: number) =>
   bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB` : `${Math.ceil(bytes / 1000)} KB`;
@@ -146,6 +149,7 @@ export function PluginsPage() {
               </div>
               {!p.signed && <div className="text-xs break-words text-silver">{p.source ? `${p.source} · ` : ""}Não revisado</div>}
             </div>
+            {p.connect && <Gear plugin={p} />}
             {p.mine && (
               <Button
                 variant="ghost"
@@ -170,8 +174,8 @@ export function PluginsPage() {
             {platforms.map((p) => {
               const c = linked(p.plugin);
               return (
-                <AccountRow key={p.plugin} icon={p.icon} name={p.name} host={c?.host ?? p.connect!.host} connection={c} onDisconnect={setDisconnecting}>
-                  {(!c || c.lost) && (
+                <AccountRow key={p.plugin} icon={p.icon} name={p.name} server={p.connect!.server} connection={c} onDisconnect={setDisconnecting}>
+                  {(!c || c.lost || c.server !== p.connect!.server) && (
                     <Button size="sm" onClick={() => setConnecting(p)}>
                       Conectar
                     </Button>
@@ -180,7 +184,7 @@ export function PluginsPage() {
               );
             })}
             {orphans.map((c) => (
-              <AccountRow key={c.plugin} name={c.name} host={c.host} connection={c} onDisconnect={setDisconnecting} />
+              <AccountRow key={c.plugin} name={c.name} server={c.server} connection={c} onDisconnect={setDisconnecting} />
             ))}
           </ul>
         </section>
@@ -216,7 +220,9 @@ export function PluginsPage() {
                     <span className="font-semibold">{p.name}</span>
                     <span className="ml-2 text-xs text-silver">{p.version}</span>
                     <div className={`text-xs ${p.state === "failed" || p.state === "asks" ? "text-orange" : "text-silver"}`}>{STATE[p.state]}</div>
+                    {!pack(p.id) && <div className="text-xs text-silver">Veio pelo cabo. Envie o arquivo dele para ver as configurações.</div>}
                   </div>
+                  {pack(p.id)?.connect && <Gear plugin={pack(p.id)!} />}
                   {p.update && !g.jobs.some((j) => j.plugin === p.id && j.state === "asked") && (
                     <Button size="sm" variant="secondary" onClick={() => setPicked(state.packages.find((x) => x.id === p.update) ?? null)}>
                       Atualizar
@@ -255,27 +261,13 @@ export function PluginsPage() {
         }}
       />
 
-      <ConnectDialog pkg={connecting} host={connecting && linked(connecting.plugin)?.host} onClose={() => setConnecting(null)} />
+      <ConnectDialog pkg={connecting} onClose={() => setConnecting(null)} />
 
-      <AlertDialog open={!!disconnecting} onOpenChange={(o) => !o && setDisconnecting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Desconectar {disconnecting?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Ele deixa de falar com {disconnecting?.host}, em todos os gadgets. Você pode conectar de novo quando quiser.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-paper hover:bg-destructive/90"
-              onClick={() => disconnecting && change(`/api/plugins/connections/${disconnecting.plugin}`, { method: "DELETE" })}
-            >
-              Desconectar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DisconnectDialog
+        connection={disconnecting}
+        onClose={() => setDisconnecting(null)}
+        onDisconnect={(c) => void change(`/api/plugins/connections/${c.plugin}`, { method: "DELETE" })}
+      />
 
       <InstallDialog
         pkg={picked}
@@ -314,32 +306,66 @@ export function PluginsPage() {
   );
 }
 
+function Gear({ plugin }: { plugin: Package }) {
+  return (
+    <Button variant="ghost" size="icon" asChild>
+      <Link to={`/plugins/${plugin.plugin}`} aria-label={`Configurações de ${plugin.name}`}>
+        <Settings />
+      </Link>
+    </Button>
+  );
+}
+
+export function DisconnectDialog({ connection: c, onClose, onDisconnect }: { connection: Connection | null; onClose: () => void; onDisconnect: (c: Connection) => void }) {
+  return (
+    <AlertDialog open={!!c} onOpenChange={(o) => !o && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Desconectar {c?.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Ele deixa de falar com {c && shown(c.server)}, em todos os gadgets. Você pode conectar de novo quando quiser.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction className="bg-destructive text-paper hover:bg-destructive/90" onClick={() => c && onDisconnect(c)}>
+            Desconectar
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** How the person's account stands on the plugin's server. `server`: where it is to connect now. */
+export function standing(server: string, c?: Connection) {
+  if (!c) return `Conecte a sua conta em ${shown(server)} para ele funcionar.`;
+  if (c.lost) return `A conexão com ${shown(c.server)} terminou. Conecte de novo.`;
+  if (c.server !== server) return `Ainda conectado a ${shown(c.server)}. Conecte de novo para usar ${shown(server)}.`;
+  return `Conectado a ${shown(c.server)}`;
+}
+
 function AccountRow({
   icon,
   name,
-  host,
+  server,
   connection,
   onDisconnect,
   children,
 }: {
   icon?: string;
   name: string;
-  host: string;
+  server: string;
   connection?: Connection;
   onDisconnect: (c: Connection) => void;
   children?: React.ReactNode;
 }) {
-  const text = !connection
-    ? `Conecte a sua conta em ${host} para ele funcionar.`
-    : connection.lost
-      ? `A conexão com ${host} terminou. Conecte de novo.`
-      : `Conectado a ${host}`;
   return (
     <li className="notch-sm flex flex-wrap items-center gap-3 bg-card px-4 py-2.5">
       {icon ? <PixelArt art={icon} className="shrink-0" /> : <PixelIcon name="plugin" dot={2} className="shrink-0 text-yellow" />}
       <div className="min-w-40 flex-1">
         <span className="font-semibold">{name}</span>
-        <div className={`text-xs break-words ${connection?.lost ? "text-orange" : "text-silver"}`}>{text}</div>
+        <div className={`text-xs break-words ${connection && (connection.lost || connection.server !== server) ? "text-orange" : "text-silver"}`}>{standing(server, connection)}</div>
       </div>
       {children}
       {connection && (
@@ -352,14 +378,12 @@ function AccountRow({
 }
 
 // The person signs in and permits on the platform's own page, and comes back here.
-function ConnectDialog({ pkg, host, onClose }: { pkg: Package | null; host?: string | null; onClose: () => void }) {
-  const [address, setAddress] = useState("");
+export function ConnectDialog({ pkg, onClose }: { pkg: Package | null; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const own = !!pkg?.connect?.own;
   useEffect(() => {
-    if (pkg) setAddress(host ?? pkg.connect!.host), setError(""), setBusy(false);
-  }, [pkg, host]);
+    if (pkg) setError(""), setBusy(false);
+  }, [pkg]);
   return (
     <Dialog open={!!pkg} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -369,11 +393,7 @@ function ConnectDialog({ pkg, host, onClose }: { pkg: Package | null; host?: str
             e.preventDefault();
             setBusy(true), setError("");
             try {
-              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg!.id)}/connect`, {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify(own ? { server: address } : {}),
-              });
+              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg!.id)}/connect`, { method: "POST" });
               window.location.assign(url);
             } catch (x) {
               setError((x as Error).message), setBusy(false);
@@ -382,35 +402,24 @@ function ConnectDialog({ pkg, host, onClose }: { pkg: Package | null; host?: str
         >
           <DialogHeader>
             <DialogTitle>Conectar {pkg?.name}</DialogTitle>
-            <DialogDescription>
-              {own ? "A página desse endereço se abre" : `${pkg?.connect?.host} se abre`} para você entrar e permitir. Depois você volta para cá.
-            </DialogDescription>
+            <DialogDescription>{pkg && shown(pkg.connect!.server)} se abre para você entrar e permitir. Depois você volta para cá.</DialogDescription>
           </DialogHeader>
-          {own && (
-            <div className="grid gap-2">
-              <Label htmlFor="platform-address">Endereço</Label>
-              <Input
-                id="platform-address"
-                value={address}
-                maxLength={200}
-                placeholder={pkg?.connect?.host}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-invalid={!!error}
-                aria-describedby="platform-error"
-                onChange={(e) => setAddress(e.target.value)}
-              />
-            </div>
+          {pkg?.connect?.own && (
+            <p className="text-sm text-silver">
+              Usa outro servidor?{" "}
+              <Link to={`/plugins/${pkg.plugin}`} onClick={onClose} className="text-yellow underline underline-offset-4">
+                Troque nas configurações
+              </Link>
+            </p>
           )}
-          <p id="platform-error" role="alert" className="text-sm text-red empty:hidden">
+          <p role="alert" className="text-sm text-red empty:hidden">
             {error}
           </p>
           <DialogFooter>
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancelar
             </Button>
-            <Button disabled={busy || (own && !address.trim())}>{busy ? "Abrindo…" : "Continuar"}</Button>
+            <Button disabled={busy}>{busy ? "Abrindo…" : "Continuar"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -2,7 +2,7 @@
 
 [English](status.md) · **Português**
 
-Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 23/12/2026.
+Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 24/12/2026.
 
 ## Agora
 
@@ -11,6 +11,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 - **Na 0.3.7:** API de plugins 0.6 (#24): um plugin desenha as próprias imagens, recebe o que a pessoa fala, fala, e abre a
   tela dele quando algo acontece. O plugin do agentes.chat precisa dela. Na placa quadrada, com o plugin aberto e agentes
   inventados, cada imagem leva de 5 a 16 ms para ser feita. Ainda não numa placa redonda de verdade.
+- **Configurações de um plugin:** uma engrenagem no painel abre a tela, com o servidor com que ele fala e a conta (decisão 104).
+  Testado num navegador real com o plugin do agentes.chat e um servidor na internet, até a página de login dele. Não
+  testado: o login até o fim.
 - **Na 0.3.6:** uma pergunta longa não passa mais por cima do que está embaixo dela na tela da conversa: ela para
   na última linha com "…". Visto no simulador das duas placas, ainda não numa de verdade.
 - **No `main` desde 22/12/2026:** a voz e os plugins carregados pelo firmware (#1, com o #2), a base de plugins (#4), o painel

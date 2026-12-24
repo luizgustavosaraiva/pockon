@@ -2,7 +2,7 @@
 
 **English** · [Português](status.pt-BR.md)
 
-Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-23.
+Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-24.
 
 ## Now
 
@@ -11,6 +11,9 @@ Read this first when coming back to the project, and update it in the same commi
 - **In 0.3.7:** plugin API 0.6 (#24): a plugin draws its own pictures, takes what the person says, speaks, and opens its
   screen for an event. The agentes.chat plugin needs it. On the square board, with the plugin open and made-up agents, a
   picture takes 5 to 16 ms to make. Not on a real round board yet.
+- **Settings of a plugin:** a gear in the dashboard opens them, with the server it talks to and the account (decision 104). Tried
+  in a real browser with the agentes.chat plugin and a server on the internet, up to that server's login page. Not tried:
+  the login to the end.
 - **In 0.3.6:** a long question no longer runs over what is under it on the talk screen: it stops at its last
   line with "…". Seen in the simulator of both boards, not yet on a real one.
 - **On `main` since 2026-12-22:** the voice and plugins loaded by the firmware (#1, with #2), the plugin base (#4), the dashboard
