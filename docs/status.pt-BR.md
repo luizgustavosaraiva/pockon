@@ -81,15 +81,14 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
    não enviado: conversa, aprovações, agentes propostos, execuções que param, 👍 e 👎. Equipes, configurações e threads ficam no app, e o
    gadget avisa. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
 2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 1.0.0 e a loja.
-3. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
+3. **[Tudo o que o Agentes Charm fazia](charm-parity.pt-BR.md)**, desacoplado e em módulo (decisão 103): a lista diz o que já
+   existe e o que falta.
 4. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
 
 Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Bluetooth, Alarme, avisos com voz.
 
 ## Esperando o dono
 
-- Onde testar o plugin do agentes.chat com a conta dele: o servidor dele ainda não tem o módulo, e ninguém mexe lá sem ele
-  mandar.
 - As telas de plugins (21 a 21i), a Memória (23), o Trabalhando (24 a 24d) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
