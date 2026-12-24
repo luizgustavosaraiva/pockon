@@ -210,7 +210,7 @@ Segundo desenho, dezesseis telas, em **chat-square** e **chat-round** (Folhas). 
 
 ![Na placa quadrada](/_blob/9be98190d3c058c9bfea9077c281ce85)
 
-![Na placa redonda](/_blob/a0c3e3ae46a43dab9d34f2875b10bfdf)
+![Na placa redonda](/_blob/79c6061f61ae60394347c5afbd71a582)
 
 ## O que o firmware desenha
 

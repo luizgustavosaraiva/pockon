@@ -178,8 +178,8 @@ def reply(L, t=.5, done=.45):
 
 def mood(L, t=1.0, kind="love", words="Obrigado!"):
     s = Screen(L)
-    side = s.at(190, 380)
-    sticker(s, LODI, kind, t, s.cx - side // 2, s.at(4, 6), side)
+    side = s.at(190, 340)
+    sticker(s, LODI, kind, t, s.cx - side // 2, s.at(4, 44), side)
     s.middle(words, 220, 422, 18, weight=650)
     return s
 
@@ -320,7 +320,7 @@ def render(L, svg, path):
     subprocess.run(["rsvg-convert", "-o", str(path)], input=svg.encode(), check=True)
     if L.round:
         subprocess.run(["magick", str(path), "(", "-size", f"{L.w}x{L.h}", "xc:black", "-fill", "white", "-draw",
-                        f"circle {L.cx - .5},{L.cy - .5} {L.cx - .5},0", ")", "-alpha", "off", "-compose", "CopyOpacity", "-composite", str(path)], check=True)
+                        f"circle {L.cx - .5},{L.cy - .5} {L.cx - .5},0", ")", "-alpha", "off", "-compose", "CopyOpacity", "-composite", f"PNG32:{path}"], check=True)
 
 
 def frame(job):
@@ -336,8 +336,8 @@ def film(out):
     jobs = [(scene, i / FPS) for scene, (_, seconds) in enumerate(FILM) for i in range(round(seconds * FPS))]
     with multiprocessing.Pool(max(2, multiprocessing.cpu_count() // 2)) as pool:
         pool.map(frame, [(n, scene, t, folder) for n, (scene, t) in enumerate(jobs)], chunksize=8)
-    both = "[0]scale=480:480:flags=neighbor[a];[1]split[c][d];[c]drawbox=c=black:t=fill[e];[e][d]overlay,scale=480:480:flags=lanczos,format=rgb24[b];" \
-           "color=0x3A3D44:s=1080x560:r=%d[g];[g][a]overlay=40:40:shortest=1[h];[1]alphaextract,scale=480:480[m];[b][m]alphamerge[r];[h][r]overlay=560:40:shortest=1,format=yuv420p" % FPS
+    both = f"color=0x3A3D44:s=1080x560:r={FPS}[g];[0]scale=480:480:flags=neighbor[a];[1]scale=480:480:flags=lanczos[b];" \
+           "[g][a]overlay=40:40:shortest=1[h];[h][b]overlay=560:40:shortest=1,format=yuv420p"
     subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(folder / "square-%04d.png"), "-framerate", str(FPS),
                     "-i", str(folder / "round-%04d.png"), "-filter_complex", both, "-c:v", "libx264", "-crf", "16", "-movflags", "+faststart", str(out / "agents.mp4")], check=True)
     shutil.rmtree(folder)
@@ -354,7 +354,7 @@ def main():
             render(L, draw(L).svg(), path)
             tiles.append(str(path))
         sheet = out / f"board-{shape}.png"
-        subprocess.run(["magick", "montage", *tiles, "-tile", "4x", "-geometry", "+16+16", "-background", "#3A3D44", "-filter", "point", str(sheet)], check=True)
+        subprocess.run(["magick", "montage", *tiles, "-tile", "4x", "-geometry", "+16+16", "-background", "#3A3D44", "-filter", "point", "-strip", str(sheet)], check=True)
         if zoom != 100:
             subprocess.run(["magick", str(sheet), "-filter", "point", "-resize", f"{zoom}%", str(sheet)], check=True)
         shutil.copy(sheet, OUT.parent / "preview" / f"chat-{shape}.png")

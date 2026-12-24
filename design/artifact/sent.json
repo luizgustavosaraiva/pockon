@@ -213,7 +213,7 @@
  },
  "Folhas/chat-round.png": {
   "from": "design/preview/chat-round.png",
-  "sha256": "23151ebf2f75b4a75e51a6cbac1b8207cc7edd6a56275e0863bc5f6f05731753"
+  "sha256": "9736ce3f4f724e1bdf942e253e40096316a0232f6271e97ce56f66ba19f6c5b0"
  },
  "Folhas/gestures.png": {
   "from": "design/preview/gestures.png",
@@ -441,7 +441,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "a41914a239f62a5153a75b89e6a2859e585362943e63bf3a0dde7c86adfaf93b"
+  "sha256": "32316c1c5d2aa57f64e3816050813085ccdec0a95e5135bc349b97476c346669"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -449,7 +449,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "4b307f4a6694cd0fdb88746ffe5495230d9e7a44d0f95a023c9585f95b4aa424"
+  "sha256": "efb2854c90c5c90057afee8e77607dccae45055ec8a09c81246cded1ac3559a3"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
