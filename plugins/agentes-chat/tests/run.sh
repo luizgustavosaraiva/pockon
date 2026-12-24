@@ -11,8 +11,12 @@ for lang in ("en", "pt-BR"):
     open(f"{sys.argv[1]}/{lang}.bin", "wb").write(b"".join(k.encode() + b"\0" + v.encode() + b"\0" for k, v in texts.items()))
 P
 core=(gadget/src/{ui,gfx,ui_assets,text,text_table,wifi,drain,plugins,sha256}.c)
-cc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -Werror -Igadget/include \
-  "${core[@]}" plugins/agentes-chat/*.c plugins/agentes-chat/tests/film.c -lm -o "$out/film"
+flags=(-std=gnu11 -O1 -g -Wall -Wextra -Werror -Igadget/include)
+code=("${core[@]}" plugins/agentes-chat/*.c plugins/agentes-chat/tests/film.c -lm)
+cc "${flags[@]}" -fsanitize=address,undefined -fno-sanitize-recover=undefined "${code[@]}" -o "$out/film" & sanitized=$!
+# The C library's own checks see what the sanitizers do not, and do not work beside them.
+cc "${flags[@]}" -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 "${code[@]}" -o "$out/film-fortified"
+wait $sanitized
 export ASAN_OPTIONS=detect_leaks=0
 jobs=()
 for shape in square round; do
@@ -21,6 +25,8 @@ for shape in square round; do
     "$out/film" "$out/$shape-$language" "$shape" "$language" "$out/en.bin" "$out/pt-BR.bin" ${2:+"$2"} & jobs+=($!)
   done
 done
+mkdir -p "$out/fortified"
+"$out/film-fortified" "$out/fortified" round pt-BR "$out/en.bin" "$out/pt-BR.bin" & jobs+=($!)
 failed=0
 for job in "${jobs[@]}"; do wait "$job" || failed=1; done
 exit $failed

@@ -164,11 +164,11 @@ static void fill_part(const bot_image_t *im, const point_t *p, int n, const pain
   for (int i = 1; i < n; i++) y0 = least(y0, p[i].y), y1 = most(y1, p[i].y), x0 = least(x0, p[i].x), x1 = most(x1, p[i].x);
   int left = down(most(x0, 0)), right = up(least(x1, im->w)), wide = right - left;
   if (wide <= 0 || wide > MOST_W) return;
-  int16_t line[MOST_W + 1], *cover = line - left;
-  uint8_t columns[MOST_W], *column = columns - left;
+  int16_t line[MOST_W + 1];  // from `left` on, as the columns
+  uint8_t columns[MOST_W];
   uint16_t inks[5] = {0}, ink = packed(paint->color);
   if (paint->cells && !look) {
-    for (int x = left; x < right; x++) column[x] = (uint8_t)cell_at((x + 0.5f - paint->x) / paint->kx, paint->side, paint->n);
+    for (int x = left; x < right; x++) columns[x - left] = (uint8_t)cell_at((x + 0.5f - paint->x) / paint->kx, paint->side, paint->n);
     for (int i = 0; i < 5; i++) inks[i] = packed(paint->tones[i]);
   }
   int edge[2] = {-1, -1};
@@ -191,22 +191,22 @@ static void fill_part(const bot_image_t *im, const point_t *p, int n, const pain
     }
     // Only the borders are measured, on the two sides of the whole part.
     memset(line, 0, sizeof *line * (size_t)(from - left));
-    memset(cover + to, 0, sizeof *line * (size_t)(right - to));
+    memset(line + (to - left), 0, sizeof *line * (size_t)(right - to));
     for (int k = 0; k < ROWS; k++)
       for (int i = 0; i + 1 < found[k]; i += 2) {
         float a = most(cross[k][i], left), b = least(cross[k][i + 1], right);
         if (b <= a) continue;
         int first = down(a), last = down(b);
         if (first == last) {
-          if (first < from || first >= to) cover[first] += (int16_t)((b - a) * PART);
+          if (first < from || first >= to) line[first - left] += (int16_t)((b - a) * PART);
           continue;
         }
-        if (first < from || first >= to) cover[first] += (int16_t)((first + 1 - a) * PART);
+        if (first < from || first >= to) line[first - left] += (int16_t)((first + 1 - a) * PART);
         for (int x = first + 1; x < last; x++) {
           if (x >= from && x < to) x = to;
-          if (x < last) cover[x] += PART;
+          if (x < last) line[x - left] += PART;
         }
-        if (last < right && (last < from || last >= to)) cover[last] += (int16_t)((b - last) * PART);
+        if (last < right && (last < from || last >= to)) line[last - left] += (int16_t)((b - last) * PART);
       }
     const uint8_t *row = NULL;
     if (paint->cells) row = paint->cells + cell_at((y + 0.5f - paint->y) / paint->ky, paint->side, paint->n) * paint->n;
@@ -216,14 +216,14 @@ static void fill_part(const bot_image_t *im, const point_t *p, int n, const pain
       if (x == from && to > from) {
         uint16_t *px = &im->px[y * im->w];
         if (row)
-          for (; x < to; x++) px[x] = inks[row[column[x]]];
+          for (; x < to; x++) px[x] = inks[row[columns[x - left]]];
         else if (gone >= to || back <= from) span(px + from, to - from, ink);
         else span(px + from, gone - from, ink), span(px + (back > from ? back : from), to - (back > from ? back : from), ink);
         x = to;
         if (x >= right) break;
       }
-      if (cover[x] && (x < gone || x >= back))
-        put(im, x, y, row ? paint->tones[row[column[x]]] : paint->color, cover[x] > 252 ? 256 : cover[x]);
+      if (line[x - left] && (x < gone || x >= back))
+        put(im, x, y, row ? paint->tones[row[columns[x - left]]] : paint->color, line[x - left] > 252 ? 256 : line[x - left]);
     }
   }
 }
