@@ -17,6 +17,7 @@ from draw import Svg
 from layout import REFERENCE, board
 
 ROUND = board("waveshare/esp32-s3-touch-amoled-1.75c")
+CHECK = ["......##", ".....##.", "#...##..", "##.##...", ".###....", "..#....."]
 THUMB = ["...##....", "...##....", "..###....", "..#######", "#.#######", "#.#######", "#.######.", "#.######.", "#..####.."]
 LODI, VITAL, NINA, RUI = look("teal", "round", "headset"), look("violet", "happy", "crown"), look("rose", "round", "antenna"), look("amber", "wide", "beanie")
 hexed = lambda c: "#%02X%02X%02X" % c
@@ -66,6 +67,14 @@ class Screen(Svg):
             self.action_button(x + w - bw, y, bw, L.touch, right)
         else:
             button(self, x + w - bw, y, bw, right, "disabled")
+
+    def answers(self, left, right):
+        """Two answers of the same weight: the color must not push the person to one of them."""
+        L, y = self.L, self.at(168, 318)
+        x, w = L.span(y, y + L.touch, 4) if L.round else (L.m, L.w - 2 * L.m)
+        bw = (w - L.gap) // 2
+        self.action_button(x, y, bw, L.touch, left)
+        self.action_button(x + w - bw, y, bw, L.touch, right)
 
     def header(self, name, note, p):
         """Who is asking, standing on a plate of its own color, its head over the edge."""
@@ -301,12 +310,84 @@ def agents(L, t=.8):
     scrollbar(s, 40, 194, 0, 3, 5)
     return s
 
+def ask_two(L, t=.4):
+    """Two short answers: both under the question. Holding the screen answers in the person's own words."""
+    s = Screen(L)
+    s.header("Lodi", "Pergunta", facing(t))
+    question(s, "Marco a reunião?", ["Amanhã às 15h, com", "a equipe toda."])
+    s.middle("Ou segure e fale", 157, 300, 14, C["silver"])
+    s.answers("Não", "Sim")
+    return s
+
+
+def ask_many(L, t=.4):
+    """Three or four answers, or long ones: the question first, whole, then the list."""
+    s = Screen(L)
+    s.header("Lodi", "Pergunta", facing(t))
+    question(s, "Qual versão?", ["Achei quatro prontas", "para publicar."])
+    s.middle("Ou segure e fale", 157, 300, 14, C["silver"])
+    y, w = s.at(168, 318), s.at(L.w - 2 * L.m, 220)
+    s.action_button(s.cx - w // 2, y, w, L.touch, "Ver 4 opções")
+    return s
+
+
+def options(L, t=.4, end=0, picked=None):
+    """The answers, as tall as their words. A touch answers: its row takes the agent's color, with a mark."""
+    s = Screen(L)
+    rows = [["A 2.4, estável"], ["A 2.5, com o login", "novo"], ["A 3.0, ainda em teste"], ["Nenhuma", "por enquanto"]]
+    gap, h = L.gap, s.at(61, 86)
+    top = s.at(221 - 3 * h - 2 * gap if end else 40, 98)  # the end of the list: its last row whole, over the bar below
+    for i, words in enumerate(rows[end:end + 3]):
+        y = top + i * (h + gap)
+        x, w = L.span(y, y + h, 8) if L.round else (L.m, L.w - 2 * L.m - 6)
+        if L.round:
+            x, w = max(x, 56), min(w, 354)
+        mine = picked == i + end
+        if mine:
+            dithered(s, s.who, x, y, w, h, L.dot(3))
+        else:
+            s.notched(x, y, w, h, C["graphite"], 6)
+        for j, line in enumerate(words):
+            s.line(line, x + s.at(14, 24), y + h // 2 + L.px(6) + round((j - (len(words) - 1) / 2) * L.px(20)), 17, weight=650, anchor="start")
+        if mine:
+            d = L.dot(3)
+            s.pixels(CHECK, x + w - s.at(14, 24) - 8 * d, y + (h - 6 * d) // 2, d)
+    if not L.round:
+        s.rect(0, 0, L.w, 38, C["black"])  # rows go under the title
+    title_bar(s, "ESCOLHA")
+    scrollbar(s, 40, 194, end, 3, 4)
+    return s
+
+
+def ask_open(L, t=.4):
+    """No answers to pick from: the person says it."""
+    s = Screen(L)
+    s.header("Lodi", "Pergunta", facing(t))
+    question(s, "Que nome dou a ele?", ["É o agente que vai", "cuidar das compras."])
+    y, w = s.at(168, 318), s.at(L.w - 2 * L.m, 220)
+    s.action_button(s.cx - w // 2, y, w, L.touch, "Segure e fale")
+    return s
+
+
+def ask_steps(L, t=.4):
+    """Several questions in one card: one at a time, and all go together at the end."""
+    s = Screen(L)
+    s.header("Lodi", "Pergunta 2 de 3", facing(t))
+    question(s, "Para quem?", ["Posso mandar só ao", "time ou à empresa."])
+    s.middle("Ou segure e fale", 157, 300, 14, C["silver"])
+    s.answers("Time", "Empresa")
+    return s
+
+
 
 F = functools.partial
 SCREENS = [("25-agent", home), ("25a-arriving", arriving), ("25b-listening", listening), ("25c-thinking", thinking), ("25d-reply", reply),
            ("25e-react", react), ("25f-sticker-love", F(mood, t=1.1)), ("25g-sticker-celebrate", F(mood, t=.22, kind="celebrate", words="Meta batida!")),
            ("25h-approval", approval), ("25i-script", script), ("25j-script-read", F(script, end=1)), ("25k-proposal", proposal),
            ("25l-proposal-read", F(proposal, end=1)), ("25m-in-app", in_app), ("25n-asleep", asleep), ("25o-agents", agents)]
+# They wait for the owner's yes (--waiting draws them): after it they join the list above.
+WAITING = [("26-ask", ask_two), ("26a-ask-many", ask_many), ("26b-options", options), ("26c-options-end", F(options, end=1)),
+           ("26d-picked", F(options, picked=1)), ("26e-ask-open", ask_open), ("26f-ask-steps", ask_steps)]
 # The film: each scene, how long it lasts and what moves in it.
 FILM = [(arriving, 1.3), (home, 6), (F(home, who=VITAL, name="Vital", n=1), 3), (F(home, who=NINA, name="Nina", n=2), 3),
         (F(home, who=RUI, name="Rui", n=3), 3), (listening, 3), (thinking, 3), (lambda L, t: reply(L, t, min(1, t / 5)), 5), (react, 1.5), (F(react, pressed=True), 1.4),
@@ -343,13 +424,12 @@ def film(out):
     shutil.rmtree(folder)
 
 
-def main():
-    out = OUT / "chat"
+def boards(out, screens, keep):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     for shape, L, zoom in (("square", REFERENCE, 200), ("round", ROUND, 100)):
         tiles = []
-        for name, draw in SCREENS:
+        for name, draw in screens:
             path = out / f"{shape}-{name}.png"
             render(L, draw(L).svg(), path)
             tiles.append(str(path))
@@ -357,7 +437,14 @@ def main():
         subprocess.run(["magick", "montage", *tiles, "-tile", "4x", "-geometry", "+16+16", "-background", "#3A3D44", "-filter", "point", "-strip", str(sheet)], check=True)
         if zoom != 100:
             subprocess.run(["magick", str(sheet), "-filter", "point", "-resize", f"{zoom}%", str(sheet)], check=True)
-        shutil.copy(sheet, OUT.parent / "preview" / f"chat-{shape}.png")
+        if keep:
+            shutil.copy(sheet, OUT.parent / "preview" / f"chat-{shape}.png")
+
+
+def main():
+    waiting = "--waiting" in sys.argv
+    out = OUT / ("chat-waiting" if waiting else "chat")
+    boards(out, WAITING if waiting else SCREENS, not waiting)
     if "--film" in sys.argv:
         film(out)
 
