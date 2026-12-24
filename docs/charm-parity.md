@@ -22,7 +22,9 @@ small part inside agentes.chat).
 | What the agent is doing, and a run that stops | plugin and module | done |
 | Approving or refusing, seeing all that will run | plugin and module | done, same |
 | A proposed agent, with its face | plugin and module | done, same |
-| 👍 and 👎 on an answer | plugin and module | done |
+| 👍 and 👎 on an answer | | left out by the owner (decision 109) |
+| The sounds of agentes.chat | plugin, played by Pockon | done |
+| Letting go when the conversation moves to the app | plugin and module | done |
 | A voice for each agent | Pockon and plugin | missing |
 | Questions and choice cards, with one or several questions, by a touch or by voice | plugin and module | done, same |
 | Votes, teams, settings, missions, events and the other decisions | plugin and module | missing: today the gadget says that they wait in the app |

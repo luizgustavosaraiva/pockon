@@ -11,14 +11,13 @@ import subprocess
 import sys
 
 import icons
-from bots import above, bot, dithered, gesture, idle, look, pose, sleeping, speak, sticker, tones
+from bots import above, bot, dithered, idle, look, pose, sleeping, speak, sticker, tones
 from build import C, OUT, button, ring, scrollbar, segments, status_bar, title_bar
 from draw import Svg
 from layout import REFERENCE, board
 
 ROUND = board("waveshare/esp32-s3-touch-amoled-1.75c")
 CHECK = ["......##", ".....##.", "#...##..", "##.##...", ".###....", "..#....."]
-THUMB = ["...##....", "...##....", "..###....", "..#######", "#.#######", "#.#######", "#.######.", "#.######.", "#..####.."]
 LODI, VITAL, NINA, RUI = look("teal", "round", "headset"), look("violet", "happy", "crown"), look("rose", "round", "antenna"), look("amber", "wide", "beanie")
 hexed = lambda c: "#%02X%02X%02X" % c
 
@@ -154,12 +153,13 @@ def listening(L, t=.45):
 def thinking(L, t=.5):
     s = Screen(L)
     s.status()
-    side = s.at(168, 316)
+    side = s.at(152, 290)
     sticker(s, LODI, "thinking", t, s.cx - side // 2 - s.at(4, 6), s.at(22, 48), side)
     b = L.dot(3) * 3
     for i in range(3):
-        s.rect(s.cx - b // 2 + (i - 1) * 2 * b, s.at(200, 378), b, b, hexed(s.light if int(t * 4) % 3 == i else (62, 65, 72)))
-    s.middle("Lendo #vendas", 230, 416, 15, C["silver"])
+        s.rect(s.cx - b // 2 + (i - 1) * 2 * b, s.at(182, 350), b, b, hexed(s.light if int(t * 4) % 3 == i else (62, 65, 72)))
+    s.middle("Lendo #vendas", 209, 386, 15, C["silver"])
+    s.middle("Toque para parar", 228, 412, 14, C["dim"])
     return s
 
 
@@ -193,20 +193,18 @@ def mood(L, t=1.0, kind="love", words="Obrigado!"):
     return s
 
 
-def react(L, t=.2, pressed=False):
-    """After the answer, for as long as it stays: a thumb teaches the agent. Neither has to be touched."""
+def stopping(L, t=.2):
+    """A touch while it thinks: wait, or stop it. An answer that comes meanwhile takes the screen."""
     s = Screen(L)
-    p = idle(t, .4) if not pressed else gesture(idle(t, .4), "wave", t % 1.4)
-    p.expression = p.expression if pressed else None
+    p = idle(t, .4)
+    p.expression = None
     bot(s, LODI, *s.at((80, 34, 80), (161, 74, 144)), p)
-    s.middle("Ajudou?", 146, 274, 21, weight=700)
-    y, d = s.at(168, 304), L.dot(3)
+    s.middle("Parar Lodi?", 146, 274, 19, weight=700)
+    y = s.at(168, 304)
     x, w = L.span(y, y + L.touch, 24) if L.round else (L.m, L.w - 2 * L.m)
     bw = (w - L.gap) // 2
-    s.notched(x, y, bw, L.touch, C["graphite"], 6)
-    dithered(s, LODI, x + w - bw, y, bw, L.touch, d)
-    for i, rows in enumerate((THUMB[::-1], THUMB)):
-        s.pixels(rows, x + i * (w - bw) + (bw - 9 * d) // 2, y + (L.touch - 9 * d) // 2, d)
+    button(s, x, y, bw, "Esperar", "secondary")
+    s.action_button(x + w - bw, y, bw, L.touch, "Parar")
     return s
 
 
@@ -382,14 +380,14 @@ def ask_steps(L, t=.4):
 
 F = functools.partial
 SCREENS = [("25-agent", home), ("25a-arriving", arriving), ("25b-listening", listening), ("25c-thinking", thinking), ("25d-reply", reply),
-           ("25e-react", react), ("25f-sticker-love", F(mood, t=1.1)), ("25g-sticker-celebrate", F(mood, t=.22, kind="celebrate", words="Meta batida!")),
+           ("25e-stop", stopping), ("25f-sticker-love", F(mood, t=1.1)), ("25g-sticker-celebrate", F(mood, t=.22, kind="celebrate", words="Meta batida!")),
            ("25h-approval", approval), ("25i-script", script), ("25j-script-read", F(script, end=1)), ("25k-proposal", proposal),
            ("25l-proposal-read", F(proposal, end=1)), ("25m-in-app", in_app), ("25n-asleep", asleep), ("25o-agents", agents),
            ("26-ask", ask_two), ("26a-ask-many", ask_many), ("26b-options", options), ("26c-options-end", F(options, end=1)),
            ("26d-picked", F(options, picked=1)), ("26e-ask-open", ask_open), ("26f-ask-steps", ask_steps)]
 # The film: each scene, how long it lasts and what moves in it.
 FILM = [(arriving, 1.3), (home, 6), (F(home, who=VITAL, name="Vital", n=1), 3), (F(home, who=NINA, name="Nina", n=2), 3),
-        (F(home, who=RUI, name="Rui", n=3), 3), (listening, 3), (thinking, 3), (lambda L, t: reply(L, t, min(1, t / 5)), 5), (react, 1.5), (F(react, pressed=True), 1.4),
+        (F(home, who=RUI, name="Rui", n=3), 3), (listening, 3), (thinking, 3), (lambda L, t: reply(L, t, min(1, t / 5)), 5), (stopping, 1.5),
         (approval, 3), (script, 2), (F(script, end=1), 2), (proposal, 2.5), (F(proposal, end=1), 2)] + \
        [(F(mood, kind=k, words=w), 2.6) for k, w in (("love", "Obrigado!"), ("celebrate", "Meta batida!"), ("wave", "Oi!"), ("dizzy", "Ufa…"), ("wow", "Uau!"), ("deal", "Fechado!"))] + [(asleep, 4)]
 FPS = 25

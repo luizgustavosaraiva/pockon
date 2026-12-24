@@ -68,8 +68,12 @@ só em `PK_EV_DRAW` e nunca escrever uma frase no código.
 
 ## 5. O ícone
 
-`icon.txt`, 16 linhas de 16 letras, na pixel art do [design system](design-system.pt-BR.md). `#` recebe a cor do texto; as
+Para uma plataforma ou app que já tem um, `icon.png`: o ícone dela mesma, quadrado, de 128 a 1024 px. Não desenhe outro.
+
+Para algo novo, `icon.txt`, 16 linhas de 16 letras, na pixel art do [design system](design-system.pt-BR.md). `#` recebe a cor do texto; as
 outras estão em [Pacote do plugin](plugin-package.pt-BR.md#o-arquivo).
+
+Para dar sons próprios a ele, veja [Sons](plugin-package.pt-BR.md#sons).
 
 ## 6. Compilar e testar no simulador
 

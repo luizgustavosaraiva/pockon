@@ -29,6 +29,7 @@ const SPOT = { middle: at([120, 100], [233, 200]), yes: at([176, 205], [306, 370
 // ---------------------------------------------------------------- the model: it says what the last words ask for
 
 const asked: { words: string; tools: string[]; recent: string }[] = []; // `recent`: the last things it was told
+let thinking: AbortSignal | undefined;
 const model = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -44,7 +45,10 @@ const model = Bun.serve({
     else if (/^"Decided by/.test(words)) say = "Enviei o relatório.";
     else if (last.role === "tool") say = "Está com você.";
     else if (words.includes("Como está o relatório")) await Bun.sleep(2500), (say = "O relatório está **pronto**. As vendas subiram 12% e o melhor dia foi sábado. 🎉");
-    else if (words.includes("Os clientes esperam muito"))
+    else if (words.includes("Pensa com calma")) {
+      thinking = req.signal; // it never comes to an end by itself
+      await new Promise((done) => (req.signal.addEventListener("abort", done), setTimeout(done, 40_000)));
+    } else if (words.includes("Os clientes esperam muito"))
       use = { name: "propose_agent", input: { name: "Vital", handle: `vital-${tag}`, role: "Atendimento", instructions: "Responde as dúvidas dos clientes e avisa quando alguém reclama.", channels: ["general"], also_new: true, first_task: "Responde as mensagens de hoje.", why: "Os clientes esperam muito." } };
     else if (words.includes("O que falta para hoje"))
       use = { name: "request_approval", input: { summary: "Enviar o relatório?", details: `Vai para a equipe de vendas, hoje, às 9h. Pedido ${tag}.`, why: "A equipe de vendas espera o relatório de hoje e ele sai no nome da loja." } };
@@ -165,7 +169,7 @@ const shot = async (name: string) =>
 const person = browser(platform), owner = browser(service);
 const tag = Date.now().toString(36); // handles are one per server
 let notConnected = "";
-let org = "", pack = "";
+let org = "", pack = "", lodiId = "";
 const mine = async () => (await owner("/api/plugins")).data.gadgets[0];
 const onGadget = (s: string) => (g: any) => g.plugins?.list.some((p: any) => p.id === "agentes-chat" && p.state === s);
 
@@ -203,6 +207,7 @@ await step("agentes.chat has a person, a workspace and an agent", async () => {
   must("agent", await person(agents, { name: "Dev", handle: `dev-${tag}`, role: "Programa", ...think, monthlyBudgetUsd: 50 }));
   // The first one is the workspace's own, which comes with it: it thinks with the same stand-in.
   const all = must("agents", await person(agents)).data, lodi = ((all.agents ?? all) as any[]).find((a) => a.name === "Lodi");
+  lodiId = lodi.id;
   must("Lodi's model", await person(`${agents}/${lodi.id}`, { ...think, approvalsLevel: "always" }, "PATCH"));
 });
 
@@ -341,6 +346,51 @@ await step("a card with two questions: one from the list, the other by voice, an
   if (!both.includes("A 2.5, com Pix")) throw new Error(`the first answer is not there: ${both.slice(-300)}`);
   await Bun.sleep(800);
   await shot("card-answered");
+});
+
+await step("a question answered in the app lets the gadget go", async () => {
+  await Bun.sleep(4000);
+  await say("Publica a versão nova");
+  const id = await until("the question in the app", async () => JSON.stringify((await person(`/api/app/organizations/${org}/notifications`)).data).match(/"questionId":"([\w-]+)"/g)?.map((m) => m.slice(14, -1)) ?? [], (l) => l.length > 0);
+  let open = "";
+  for (const q of id) if ((await person(`/api/app/organizations/${org}/questions/${q}`)).data.status === "open") open = q;
+  if (!open) throw new Error("no open question in the app");
+  await Bun.sleep(2000);
+  await shot("answer-in-the-app");
+  const asking = await screen();
+  must("answer in the app", await person(`/api/app/organizations/${org}/questions/${open}/answer`, { choice: "Agora não" }));
+  await Bun.sleep(1500);
+  await shot("answered-in-the-app");
+  await Bun.sleep(4000);
+  await shot("let-go");
+  if ((await screen()) === asking) throw new Error("the gadget still asks");
+});
+
+await step("an agent that thinks is stopped from the gadget, and agentes.chat stops it too", async () => {
+  await Bun.sleep(2000);
+  await say("Pensa com calma nisso");
+  await until("the agent to think", () => thinking, Boolean);
+  await Bun.sleep(1200);
+  await shot("thinking-long");
+  await sim("/api/tap", SPOT.middle);
+  await Bun.sleep(700);
+  await shot("stop");
+  await sim("/api/tap", SPOT.yes);
+  const spoken = voices.calls.length;
+  await until("the model's call to be cut", () => thinking!.aborted, Boolean, 15000);
+  await Bun.sleep(2500);
+  await shot("stopped");
+  if (voices.calls.slice(spoken).some((c) => c.path.endsWith("/audio/speech"))) throw new Error("the note of the stop was read aloud");
+});
+
+await step("a new look of an agent shows on the gadget by itself", async () => {
+  await Bun.sleep(4000);
+  await shot("old-look");
+  must("look", await person(`/api/app/organizations/${org}/agents/${lodiId}`, { appearance: { color: "#ff5a1f", eyes: "round", accessory: "crown" } }, "PATCH"));
+  await Bun.sleep(2500);
+  await shot("new-look-1");
+  await Bun.sleep(3000);
+  await shot("new-look-2");
 });
 
 console.log(`screens in ${out}`);

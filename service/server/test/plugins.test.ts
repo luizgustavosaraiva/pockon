@@ -60,7 +60,7 @@ describe("the package", () => {
       const m = JSON.parse(readFileSync(`${here}/../../../plugins/${p.id}/manifest.json`, "utf8"));
       expect(f).toBe(`${m.id}-${m.version}.pockon`);
       expect(p).toMatchObject({ signed: true, version: m.version, author: m.author, permissions: m.permissions ?? [], chip: 9 });
-      expect(p.icon).toHaveLength(256);
+      expect(p.icon).toMatch(/^(data:image\/png;base64,.+|[^:]{256})$/);
       expect(p.names["pt-BR"]).toBeTruthy();
     }
   });

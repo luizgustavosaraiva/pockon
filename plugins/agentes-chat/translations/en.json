@@ -14,9 +14,6 @@
   "answered": "Answered you",
   "new_answer": "%s answered",
   "the_rest": "The rest is in agentes.chat.",
-  "helped": "Did it help?",
-  "thanks": "Thank you!",
-  "noted": "Noted!",
   "mood_celebrate": "Yay!",
   "mood_love": "With love",
   "mood_wave": "Hi!",
@@ -58,5 +55,10 @@
   "try_again": "Tap to try again",
   "level_read": "read only",
   "level_read_write": "read and change",
-  "slow_help": "It shows up here when it comes."
+  "slow_help": "It shows up here when it comes.",
+  "wait": "Wait",
+  "stop": "Stop",
+  "stop_ask": "Stop %s?",
+  "tap_stop": "Tap to stop",
+  "moved": "Now in the app"
 }

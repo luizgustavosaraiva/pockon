@@ -43,6 +43,39 @@ class Build(unittest.TestCase):
             self.assertEqual((at % 16, zlib.crc32(data[at:at + size])), (0, part_crc))
         self.assertEqual(data[parts[4][2]:][:5], b"12345")
 
+    def test_the_icon_is_a_picture(self):
+        shutil.copy(self.folder / "icon.txt", self.tmp)
+        (self.folder / "icon.txt").unlink()
+        red, blue = [(255, 0, 0, 255)], [(0, 0, 255, 255)]
+        png = self.folder / "icon.png"
+        png.write_bytes(plugin.write_png(256, (red * 128 + blue * 128) * 256))
+        data = plugin.build(self.folder, "host").read_bytes()
+        count = struct.unpack_from(plugin.HEAD, data)[2]
+        rows = [struct.unpack_from(plugin.PART, data, 128 + i * 44) for i in range(count)]
+        parts = {p[1].rstrip(b"\0"): data[p[2]:p[2] + p[3]] for p in rows if p[0] == plugin.PICTURE}
+        gadget = parts[b"gadget"]
+        self.assertEqual(struct.unpack_from("<4H", gadget), (128, 128, 0xF800, 0xF800))
+        self.assertEqual((len(gadget), struct.unpack_from("<H", gadget, 4 + 2 * 127)), (4 + 2 * 128 * 128, (0x001F,)))
+        self.assertEqual(plugin.read_png(parts[b"png"])[0], 128)
+        for bad in (b"not a picture", plugin.write_png(64, red * 64 * 64)):
+            png.write_bytes(bad)
+            self.refused("icon")
+
+    def test_sounds(self):
+        (self.folder / "assets").mkdir()
+
+        def wav(rate, samples, channels=1):
+            body = bytes(2 * channels * samples)
+            (self.folder / "assets/a.wav").write_bytes(
+                b"RIFF" + struct.pack("<I", 36 + len(body)) + b"WAVEfmt "
+                + struct.pack("<IHHIIHH", 16, 1, channels, rate, rate * 2 * channels, 2 * channels, 16)
+                + b"data" + struct.pack("<I", len(body)) + body)
+        wav(24000, 2400)
+        plugin.build(self.folder, "host")
+        for rate, samples, channels, says in ((44100, 2400, 1, "24000"), (24000, 2400, 2, "mono"), (24000, 6 * 24000, 1, "5 seconds")):
+            wav(rate, samples, channels)
+            self.refused(says)
+
     def test_permissions(self):
         self.change("manifest.json", permissions=["motion:read", "home:replace"])
         data = plugin.build(self.folder, "host").read_bytes()

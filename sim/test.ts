@@ -888,7 +888,7 @@ await step("com o plugin fechado, a mensagem acorda ele, que chama a pessoa", as
   await Bun.sleep(1500);
   await fromPlatform({ data: "Pedido 4813 pago" });
   await until("o aviso na tela", view, (v) => v === "message", 8000);
-  await Bun.sleep(300);
+  await until("o som dele", async () => (await state()).played["call.wav"] ?? 0, (n) => n > 0, 3000);
   await shot("platform-notice");
   await sim("/api/tap", SPOT.ok);
   const gone = await api("/api/plugins/connections/talker", { method: "DELETE" });

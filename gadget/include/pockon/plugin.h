@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 6  // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 7  // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
@@ -76,6 +76,14 @@ typedef enum { PK_BUTTON_MAIN, PK_BUTTON_PLAIN, PK_BUTTON_DANGER, PK_BUTTON_OFF 
 typedef enum { PK_PLACE_ONE, PK_PLACE_LEFT, PK_PLACE_RIGHT } pk_place_t;  // at the bottom: alone, or two side by side
 
 typedef enum { PK_CUE_CLICK, PK_CUE_DONE, PK_CUE_NOTICE } pk_cue_t;
+
+// When the core makes a sound by itself on this plugin's behalf.
+typedef enum {
+  PK_WHEN_TOUCH,   // a button of its screens is pressed
+  PK_WHEN_LISTEN,  // the gadget is about to listen: it ends before the microphone opens, so it is not recorded
+  PK_WHEN_NOTICE,  // a notice of this plugin comes up
+  PK_WHENS
+} pk_when_t;  // since 0.7
 
 // The voice, for a plugin that listens (talk:answer) or speaks (voice:play).
 typedef enum {
@@ -217,6 +225,13 @@ typedef struct {
   bool (*say)(const char *utf8);
   void (*hush)(void);
   void (*voice)(pk_voice_t *out);  // what is going on now, for this plugin
+
+  // Since 0.7. Sounds of its own: .wav files of the package's assets/ (docs/plugin-package.md, Sounds), at the person's
+  // volume, never over a voice. play: while a screen of this plugin is up, or right after `show`; false when it can't, or
+  // the sound is off. sound_for changes one the core makes for this plugin, until the plugin leaves the memory: set them
+  // in PK_EV_START. "" is silence there, and NULL the core's own again.
+  bool (*play)(const char *asset);
+  void (*sound_for)(pk_when_t when, const char *asset);
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

@@ -135,7 +135,8 @@ static struct {
   uint32_t t0, ms;
 } slide;
 
-static struct { pk_tx_t text; const char *icon; uint32_t until; char words[48]; } toast;  // `words`: a plugin's, not in `text`
+static struct { pk_tx_t text; const char *icon; uint32_t until; char words[48]; int by; } toast;
+// `words`: a plugin's, not in `text`; `by`: that plugin, counted from 1
 
 static struct { bool running; uint32_t start, acc, lap_start, last_lap; int laps; } sw;
 typedef enum { T_IDLE, T_RUNNING, T_PAUSED, T_DONE } tstate_t;
@@ -177,6 +178,11 @@ static struct { char app[24]; uint32_t at; } wish;
 static void play(pk_sound_t s) {
   if (quiet && (s == PK_SOUND_CLICK || s == PK_SOUND_NOTICE || s == PK_SOUND_ASK)) return;
   if (host && host->sound) host->sound(s);
+}
+
+// A plugin's own, in the place of one of the core's.
+static void play_clip(const pk_clip_t *c) {
+  if (!quiet && c->pcm && host && host->clip) host->clip(c);
 }
 
 static void set_wifi(bool on) {
@@ -241,6 +247,7 @@ static void leave_all(void) {
 // A notice of a plugin never went through the service: nobody is told that it was seen.
 #define FROM_PLUGIN "plugin:"
 static PK_SLOW_RAM pk_msg_t local;  // the one waiting to be shown; no id: none
+static struct { bool own; pk_clip_t clip; } local_sound, shown_sound;  // the plugin's, for its notice
 static bool from_plugin(void) { return !strncmp(shown.id, FROM_PLUGIN, sizeof FROM_PLUGIN - 1); }
 static void message_done(int option) {
   if (!from_plugin() && host && host->message_done) host->message_done(shown.id, option);
@@ -281,7 +288,7 @@ static void to_page(int p) {
 static void home(void) { to_page(0); }
 
 static void show_toast(pk_tx_t text, const char *icon, uint32_t now) {
-  toast.words[0] = 0, toast.text = text, toast.icon = icon, toast.until = now + 2500;
+  toast.words[0] = 0, toast.by = 0, toast.text = text, toast.icon = icon, toast.until = now + 2500;
 }
 
 // ---------------------------------------------------------------- time keeping of the apps
@@ -563,6 +570,15 @@ static void row(pk_fb_t *fb, int y, const char *label, const char *icon, const c
   row_in(fb, y, label, C(PAPER), icon, C(PAPER), value, value_color, chevron, act, arg);
 }
 
+// The row of plugin `i`, with its own icon when that is a picture.
+static void row_of_plugin(pk_fb_t *fb, int y, int i, const char *name, const char *value, uint16_t value_color, action_t act) {
+  int x, w, side = ICON * D(3);
+  row(fb, y, name, "plugin", value, value_color, true, act, i);
+  if (!row_place(y, &x, &w)) return;
+  const uint16_t *picture = pk_plugins_picture(i, side, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE));
+  if (picture) pk_image(fb, x + P(12), y + (ROW_H - side) / 2, side, side, picture);
+}
+
 static void row_toggle(pk_fb_t *fb, int y, const char *label, const char *icon, bool on, action_t act) {
   int x0, w;
   if (!row_place(y, &x0, &w)) return;
@@ -835,6 +851,16 @@ static int plugins_on(void) {
 static int napps(void) {
   return NTILES + plugins_on();
 }
+// Its icon, 16 dots wide: a plugin's with a picture shows the picture there, over `under`.
+static void plugin_art(pk_fb_t *fb, int i, const pk_art_t *art, int x, int y, int dot, uint16_t under) {
+  const uint16_t *px = pk_plugins_picture(i, 16 * dot, under);
+  if (px) pk_image(fb, x, y, 16 * dot, 16 * dot, px);
+  else pk_art(fb, art, x, y, dot, C(PAPER));
+}
+static void app_art(pk_fb_t *fb, const app_t *t, int x, int y, int dot, uint16_t under) {
+  if (t->act == A_PLUGIN_APP) plugin_art(fb, t->arg, t->art, x, y, dot, under);
+  else pk_art(fb, t->art, x, y, dot, C(PAPER));
+}
 static app_t app_at(int i) {
   if (i >= NTILES - 1) {
     int left = i - (NTILES - 1);
@@ -949,7 +975,7 @@ static void scr_apps_endless(pk_fb_t *fb, uint32_t now) {
       if (is_pressed(x - half, y - half)) fade = fade * 5 / 8;
       pk_fb_t one = *fb;
       pk_lens(&one, x, y, scale, fade);
-      pk_art(&one, art, W / 2 - art->w * dot / 2, H / 2 - art->h * dot / 2, dot, C(PAPER));
+      app_art(&one, &t, W / 2 - art->w * dot / 2, H / 2 - art->h * dot / 2, dot, C(BLACK));
       target(x - half, y - half, 2 * half, 2 * half, t.act, t.arg);
       if (far < P(5)) middle = t;
     }
@@ -986,9 +1012,10 @@ static void scr_apps_grid(pk_fb_t *fb) {
       tx = W / 2 + (i % 2 ? gap / 2 * scale / 256 : -gap / 2 * scale / 256 - w), ty = cy - h / 2;
       if (scale < 256) pk_lens(&one, W / 2, cy, scale, scale), y = (H - TILE_H) / 2;  // drawn in the middle, seen there
     }
-    pk_notched(&one, x, y, tw, TILE_H, is_pressed(tx, ty) ? C(RAISED) : C(GRAPHITE), 6);
+    uint16_t under = is_pressed(tx, ty) ? C(RAISED) : C(GRAPHITE);
+    pk_notched(&one, x, y, tw, TILE_H, under, 6);
     int dot = art == &pk_logo ? D(4) : D(3);
-    pk_art(&one, art, x + (tw - art->w * dot) / 2, y + (art == &pk_logo ? P(8) : P(10)), dot, C(PAPER));
+    app_art(&one, &t, x + (tw - art->w * dot) / 2, y + (art == &pk_logo ? P(8) : P(10)), dot, under);
     char lb[40];
     pk_text(&one, fit(lb, sizeof lb, t.label, FONT(14_600), tw - P(8)), x + tw / 2, y + TILE_H - P(10), FONT(14_600), C(PAPER), PK_CENTER);
     target(tx, ty, w, h, t.act, t.arg);
@@ -1006,8 +1033,9 @@ static void scr_apps_list(pk_fb_t *fb) {
     if (y > H || y + ROW_H < LIST_Y) continue;
     pk_span(&L, y, y + ROW_H, ALT(0, P(8)), &x, &w);
     if (w < P(120)) continue;  // the circle is too narrow there for a name
-    pk_notched(fb, x, y, w, ROW_H, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
-    pk_art(fb, art, x + ALT(P(34), P(30)) - art->w * dot / 2, y + (ROW_H - art->h * dot) / 2, dot, C(PAPER));
+    uint16_t under = is_pressed(x, y) ? C(RAISED) : C(GRAPHITE);
+    pk_notched(fb, x, y, w, ROW_H, under, 6);
+    app_art(fb, &t, x + ALT(P(34), P(30)) - art->w * dot / 2, y + (ROW_H - art->h * dot) / 2, dot, under);
     const pk_font_t *f = ALT(FONT(17_600), FONT(15_600));
     char lb[40];
     pk_text(fb, fit(lb, sizeof lb, t.label, f, w - ALT(P(68), P(58)) - P(12)), x + ALT(P(68), P(58)), y + ROW_H / 2 + P(6), f, C(PAPER), PK_LEFT);
@@ -1126,7 +1154,7 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
       int k = at - (NSETTINGS - NLAST);
       if (k < added) {
         int which = plugin_rows(k, &p);
-        row(fb, y, p.name, "plugin", NULL, 0, true, A_PLUGIN_SET, which);
+        row_of_plugin(fb, y, which, p.name, NULL, 0, A_PLUGIN_SET);
         continue;
       }
       i = at - added;
@@ -1591,7 +1619,7 @@ static void message_check(const pk_cloud_t *cl, uint32_t now) {
     return;
   }
   if (cl->messages && host && host->message && host->message(&shown)) (void)0;  // the service's go first
-  else if (local.id[0]) shown = local, local.id[0] = 0;
+  else if (local.id[0]) shown = local, shown_sound = local_sound, local.id[0] = 0;
   else return;
   if (screen != S_MESSAGE) go(S_MESSAGE);
   scroll = 0, toast.until = 0;  // a toast would cover its buttons
@@ -1601,7 +1629,8 @@ static void message_check(const pk_cloud_t *cl, uint32_t now) {
   if (strcmp(announced.id, shown.id)) {
     snprintf(announced.id, sizeof announced.id, "%s", shown.id);
     announced.rings = 1, announced.rang = now;
-    play(shown.ask ? PK_SOUND_ASK : PK_SOUND_NOTICE);
+    if (from_plugin() && shown_sound.own) play_clip(&shown_sound.clip);
+    else play(shown.ask ? PK_SOUND_ASK : PK_SOUND_NOTICE);
   }
 }
 
@@ -1966,7 +1995,7 @@ static void scr_work(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
 }
 
 static void tell(const char *icon, uint32_t now) {  // what is in toast.words
-  toast.text = TX_NONE, toast.icon = icon, toast.until = now + 2500;
+  toast.by = 0, toast.text = TX_NONE, toast.icon = icon, toast.until = now + 2500;
 }
 
 static const char *plug_named(const char *id) {  // on, by its id
@@ -2091,7 +2120,9 @@ static void draw_toast(pk_fb_t *fb, uint32_t now) {
   int x, w, y = ALT(P(176), P(212)), h = P(52), side = ICON * D(3);
   pk_span(&L, y, y + h, 0, &x, &w);
   pk_notched(fb, x, y, w, h, C(RAISED), 6);
-  pk_art(fb, pk_icon(toast.icon ? toast.icon : "check"), x + P(12), y + (h - side) / 2, D(3), C(YELLOW));
+  const uint16_t *picture = pk_plugins_picture(toast.by - 1, side, C(RAISED));
+  if (picture) pk_image(fb, x + P(12), y + (h - side) / 2, side, side, picture);
+  else pk_art(fb, pk_icon(toast.icon ? toast.icon : "check"), x + P(12), y + (h - side) / 2, D(3), C(YELLOW));
   char buf[52];
   const char *words = toast.words[0] ? fit(buf, sizeof buf, toast.words, FONT(16_600), w - P(36) - side) : pk_t(toast.text);
   pk_text(fb, words, x + P(24) + side, y + P(32), FONT(16_600), C(PAPER), PK_LEFT);
@@ -2109,8 +2140,8 @@ static void scr_plugins(pk_fb_t *fb) {
     static const pk_tx_t SAYS[] = {TX_PLUGINS_OFF, TX_PLUGINS_ON, TX_PLUGINS_FAILED, TX_PLUGINS_ASKS};
     int y = LIST_Y + i * ROW_STEP - scroll;
     if (y > H || y + ROW_H < LIST_Y) continue;
-    row(fb, y, p.name, "plugin", pk_t(SAYS[p.state]), p.state == PK_PLUGIN_FAILED ? C(ORANGE)
-        : p.state == PK_PLUGIN_ASKS ? C(YELLOW) : C(SILVER), true, A_PLUGIN, i);
+    row_of_plugin(fb, y, i, p.name, pk_t(SAYS[p.state]), p.state == PK_PLUGIN_FAILED ? C(ORANGE)
+        : p.state == PK_PLUGIN_ASKS ? C(YELLOW) : C(SILVER), A_PLUGIN);
   }
   list_end(fb, content, T(PLUGINS_TITLE));
 }
@@ -2138,11 +2169,11 @@ static void scr_plugin(pk_fb_t *fb) {
   size_words(size, sizeof size, (int)p.size), snprintf(about, sizeof about, "%s · %s", p.version, size);
   int top = LIST_Y - scroll;
   if (L.round) {
-    art_mid(fb, p.icon, top, D(3), C(PAPER));
+    plugin_art(fb, plug.i, p.icon, W / 2 - 8 * D(3), top, D(3), C(BLACK));
     pk_text(fb, fit(buf, sizeof buf, p.name, FONT(19_650), P(200)), W / 2, top + P(68), FONT(19_650), C(PAPER), PK_CENTER);
     pk_text(fb, about, W / 2, top + P(87), FONT(14_500), C(SILVER), PK_CENTER);
   } else {
-    pk_art(fb, p.icon, MARGIN, top + P(6), D(3), C(PAPER));
+    plugin_art(fb, plug.i, p.icon, MARGIN, top + P(6), D(3), C(BLACK));
     pk_text(fb, fit(buf, sizeof buf, p.name, FONT(19_650), W - 2 * MARGIN - P(66)), MARGIN + P(60), top + P(26), FONT(19_650), C(PAPER), PK_LEFT);
     pk_text(fb, about, MARGIN + P(60), top + P(47), FONT(15_500), C(SILVER), PK_LEFT);
   }
@@ -2170,11 +2201,11 @@ static void scr_permissions(pk_fb_t *fb, bool ask) {
     sign = fit(who, sizeof who, by, FONT(14_500), ALT(W - 2 * MARGIN - P(42), P(200)));
   }
   if (L.round) {
-    art_mid(fb, p.icon, P(70), D(3), C(PAPER));
+    plugin_art(fb, plug.i, p.icon, W / 2 - 8 * D(3), P(70), D(3), C(BLACK));
     pk_text(fb, fit(buf, sizeof buf, p.name, FONT(19_650), P(200)), W / 2, P(138), FONT(19_650), C(PAPER), PK_CENTER);
     pk_text(fb, sign, W / 2, P(157), FONT(14_500), C(SILVER), PK_CENTER);
   } else {
-    pk_art(fb, p.icon, MARGIN, P(38), D(2), C(PAPER));
+    plugin_art(fb, plug.i, p.icon, MARGIN, P(38), D(2), C(BLACK));
     pk_text(fb, fit(buf, sizeof buf, p.name, FONT(18_650), W - 2 * MARGIN - P(42)), MARGIN + P(42), P(53), FONT(18_650), C(PAPER), PK_LEFT);
     pk_text(fb, sign, MARGIN + P(42), P(70), FONT(14_500), C(SILVER), PK_LEFT);
   }
@@ -2415,17 +2446,18 @@ static bool p_clock(pk_clock_t *out) {
 }
 static void p_toast(const char *text) {
   if (!text) return;
-  show_toast(TX_NONE, "plugin", tick_now);
+  show_toast(TX_NONE, "plugin", tick_now), toast.by = pk_plugins_now() + 1;
   size_t n = 0;  // whole characters
   for (const char *c = text; pk_utf8_next(&c) && (size_t)(c - text) < sizeof toast.words;) n = (size_t)(c - text);
   memcpy(toast.words, text, n), toast.words[n] = 0;
 }
-static bool notice_of_plugin(const char *from, const char *title, const char *text) {
+static bool notice_of_plugin(int i, const char *from, const char *title, const char *text) {
   if (local.id[0]) return false;  // one at a time
   static uint32_t n;
   local = (pk_msg_t){.noptions = 0};
   snprintf(local.from, sizeof local.from, "%s", from), snprintf(local.title, sizeof local.title, "%s", title);
   snprintf(local.text, sizeof local.text, "%s", text), snprintf(local.id, sizeof local.id, FROM_PLUGIN "%lu", (unsigned long)++n);
+  local_sound.own = pk_plugins_sound(i, PK_WHEN_NOTICE, &local_sound.clip);
   return true;
 }
 // What the dashboard asked to install or remove, in the core's own words: a toast, or a notice when it did not work.
@@ -2439,7 +2471,7 @@ static void job_step(const pk_cloud_t *c, uint32_t now) {
   char words[sizeof local.title], why[sizeof local.text];
   if (c->job == PK_JOB_FAILED) {
     pk_say(words, sizeof words, TX_PLUGIN_NOT_INSTALLED, c->job_name), pk_note_words(&c->job_why, why, sizeof why);
-    if (!notice_of_plugin(pk_t(TX_SETTINGS_DASHBOARD), words, why)) return;  // one is on its way: after it
+    if (!notice_of_plugin(-1, pk_t(TX_SETTINGS_DASHBOARD), words, why)) return;  // one is on its way: after it
   } else if (screen != S_PLUGIN_ASK) {  // the question says it, and a toast would cover its buttons
     if (c->job == PK_JOB_INSTALLING) pk_say(words, sizeof words, TX_PLUGIN_INSTALLING, c->job_name);
     else if (c->job == PK_JOB_REMOVED) pk_say(words, sizeof words, TX_PLUGIN_REMOVED, c->job_name);
@@ -2505,6 +2537,8 @@ static void hear_begin(void) {
   voice_stop();
   voice.on = true, voice.says = false, voice.i = plug.i, talk.cancel = false, toast.until = 0;
   if (cl->state == PK_CLOUD_PAIRED && cl->hears) {
+    pk_clip_t c;
+    if (volume && pk_plugins_sound(plug.i, PK_WHEN_LISTEN, &c)) play_clip(&c);
     host->talk_hear(), host->talk(&tk);
     return;
   }
@@ -2520,6 +2554,11 @@ static bool do_say(int i, const char *text) {
   if (talk.finger || talk.boot) return false;  // the person speaks
   voice.on = voice.says = true, voice.i = i;
   host->talk_say(text), host->talk(&tk);
+  return true;
+}
+static bool do_play(int i, const pk_clip_t *c, bool coming) {
+  if (!volume || quiet || !(coming || i == home_plug || (screen == S_PLUGIN_APP && plug.i == i))) return false;
+  play_clip(c);
   return true;
 }
 static void do_hush(int i) {
@@ -2543,7 +2582,7 @@ static void voice_step(void) {
   else if (tk.state == PK_TALK_DONE) voice_tell(kind, !voice.says || !tk.why[0], voice.says ? tk.why : tk.heard);
   else if (tk.state == PK_TALK_IDLE) voice.on = false;  // too short, or thrown away: nothing was said
 }
-static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, do_show, do_pages, do_listen, do_say, do_hush, do_voice};
+static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play};
 
 static bool plugin_in_use(int i) {
   if (i == home_plug || (screen == S_PLUGIN_APP && plug.i == i)) return true;
@@ -3059,8 +3098,10 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
       target_t t = targets[i];
       // A click for every tap that does something; Volume's steps play their own tone at the new volume instead.
       bool own_tone = t.act == A_STEP && screen == S_VOLUME;
+      pk_clip_t c;
+      bool own = plugin_shows() && pk_plugins_sound(showing().i, PK_WHEN_TOUCH, &c);
       act(&t, now);
-      if (sounds_on && !own_tone && t.act != A_NONE) play(PK_SOUND_CLICK);
+      if (sounds_on && !own_tone && t.act != A_NONE) own ? play_clip(&c) : play(PK_SOUND_CLICK);
     } else if (plugin_shows()) {
       pk_plugins_send(showing().i, (pk_event_t){.kind = PK_EV_TAP, .screen = showing().screen, .x = (int16_t)units(touch.x0),
                                            .y = (int16_t)units(touch.y0)});
@@ -3154,8 +3195,10 @@ static void focus_act(uint32_t now) {
     return;
   }
   target_t t = targets[i];
+  pk_clip_t c;
+  bool own = plugin_shows() && pk_plugins_sound(showing().i, PK_WHEN_TOUCH, &c);
   act(&t, now);
-  if (sounds_on && screen != S_VOLUME) play(PK_SOUND_CLICK);
+  if (sounds_on && screen != S_VOLUME) own ? play_clip(&c) : play(PK_SOUND_CLICK);
 }
 
 void pk_ui_key(pk_key_t k, bool down, uint32_t now) {

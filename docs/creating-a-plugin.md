@@ -67,8 +67,12 @@ size and, on a round one, `span` for the free width.
 
 ## 5. The icon
 
-`icon.txt`, 16 rows of 16 letters, in the [design system](design-system.md)'s pixel art. `#` takes the text's color;
+For a platform or an app that already has one, `icon.png`: its own icon, square, 128 to 1024 px. Don't draw another.
+
+For something new, `icon.txt`, 16 rows of 16 letters, in the [design system](design-system.md)'s pixel art. `#` takes the text's color;
 the others are in [Plugin package](plugin-package.md#the-file).
+
+To give it sounds of its own, see [Sounds](plugin-package.md#sounds).
 
 ## 6. Building and trying it in the simulator
 

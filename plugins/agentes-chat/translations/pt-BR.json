@@ -14,9 +14,6 @@
   "answered": "Te respondeu",
   "new_answer": "%s respondeu",
   "the_rest": "O resto está no agentes.chat.",
-  "helped": "Ajudou?",
-  "thanks": "Obrigado!",
-  "noted": "Anotado!",
   "mood_celebrate": "Eba!",
   "mood_love": "Com carinho",
   "mood_wave": "Oi!",
@@ -58,5 +55,10 @@
   "try_again": "Toque para tentar de novo",
   "level_read": "só para ler",
   "level_read_write": "ler e mudar",
-  "slow_help": "Ela aparece aqui quando chegar."
+  "slow_help": "Ela aparece aqui quando chegar.",
+  "wait": "Esperar",
+  "stop": "Parar",
+  "stop_ask": "Parar %s?",
+  "tap_stop": "Toque para parar",
+  "moved": "Foi para o app"
 }

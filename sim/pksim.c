@@ -710,6 +710,14 @@ static void ui_sound(pk_sound_t s) {
   if (sounds_n < SOUNDS) sounds[sounds_n++] = s;
 }
 
+// A plugin's: as a sound of its own number, from CLIPS on.
+#define CLIPS 100
+static pk_clip_t clips[SOUNDS];
+static void ui_clip(const pk_clip_t *c) {
+  static int next;
+  if (sounds_n < SOUNDS) clips[next] = *c, sounds[sounds_n++] = CLIPS + next, next = (next + 1) % SOUNDS;
+}
+
 static void set_brightness(int pct) { brightness_pct = pct; }
 
 // What the core allows now (docs/power.md): the page shows the backlight, black with the screen off, and reports the
@@ -746,7 +754,7 @@ static void ui_wifi_forget(const char *ssid) {
 static void ui_wifi_connect(const char *ssid) { (void)ssid; }  // its one network is the computer's: always joined
 
 static const pk_ui_host_t HOST = {
-    .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound,
+    .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound, .clip = ui_clip,
     .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_power = ui_wifi_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget, .wifi_connect = ui_wifi_connect,
     .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
     .message = pk_cloud_message, .message_done = pk_cloud_message_done,
@@ -889,10 +897,14 @@ int pksim_sound(void) {
 
 int pksim_sound_loud(int s) { return pk_sound_loud((pk_sound_t)s); }
 
+// A plugin's sound: its file in the package; else "".
+const char *pksim_sound_file(int s) { return s >= CLIPS ? clips[s - CLIPS].name : ""; }
+
 // The whole sound `s` as mono samples at `rate`; returns how many (at most `max`).
 int pksim_sound_pcm(int s, int16_t *out, int max, int rate) {
   int n = 0;
-  for (bool more = true; more && n + 160 <= max; n += 160) more = pk_sound_audio((pk_sound_t)s, out + n, 160, rate, n);
+  for (bool more = true; more && n + 160 <= max; n += 160)
+    more = s >= CLIPS ? pk_clip_audio(&clips[s - CLIPS], out + n, 160, rate, n) : pk_sound_audio((pk_sound_t)s, out + n, 160, rate, n);
   return n;
 }
 

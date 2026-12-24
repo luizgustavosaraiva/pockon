@@ -22,7 +22,9 @@ pequena dentro do agentes.chat).
 | O que o agente está fazendo, e uma execução que para | plugin e módulo | feito |
 | Aprovar ou recusar, vendo tudo o que vai rodar | plugin e módulo | feito, idem |
 | Um agente proposto, com o rosto dele | plugin e módulo | feito, idem |
-| 👍 e 👎 numa resposta | plugin e módulo | feito |
+| 👍 e 👎 numa resposta | | tirado pelo dono (decisão 109) |
+| Os sons do agentes.chat | plugin, tocados pelo Pockon | feito |
+| Soltar a tela quando a conversa passa para o app | plugin e módulo | feito |
 | Uma voz para cada agente | Pockon e plugin | falta |
 | Perguntas e cartões de escolha, com uma ou várias perguntas, por toque ou por voz | plugin e módulo | feito, idem |
 | Votos, equipes, configurações, missões, eventos e as outras decisões | plugin e módulo | falta: hoje o gadget diz que esperam no app |

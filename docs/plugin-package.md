@@ -13,11 +13,11 @@ loads it is in [Plugins](plugins.md); how to write one, in [Creating a plugin](c
 dice/
 ├── manifest.json
 ├── main.c              and any other .c next to it
-├── icon.txt            16 rows of 16 letters
+├── icon.png            the platform's or the app's own icon; or icon.txt, 16 rows of 16 letters
 ├── translations/
 │   ├── en.json
 │   └── pt-BR.json
-└── assets/             optional: any file, read by the code with `asset`
+└── assets/             optional: any file, read by the code with `asset`; the .wav ones are its sounds
 ```
 
 ## Manifest
@@ -69,7 +69,7 @@ a newer Pockon".
 
 The list is one file, [`permissions.h`](../gadget/include/pockon/permissions.h), read by the core and by the tool.
 
-**Planned**, each when the first plugin needs it: `sounds:replace`, `quick:replace`, `lock:replace`, `settings:replace`. The core's own Settings always stay within
+**Planned**, each when the first plugin needs it: `sounds:replace` (the whole gadget's; a plugin's [own sounds](#sounds) need none), `quick:replace`, `lock:replace`, `settings:replace`. The core's own Settings always stay within
 reach.
 
 ## Signature
@@ -103,8 +103,20 @@ Little-endian; the C structs are in [`package.h`](../gadget/include/pockon/packa
 
 - **Code**: compiled position-independent and stripped. The sample die has 1.9 KB.
 - **Texts**: key, text, key, text, each ended by a zero byte.
-- **Icon**: the 256 letters of `icon.txt`: `.` nothing, `#` the text's color, `y` yellow, `o` orange, `r` red, `s`
+- **Icon**, as a picture: the tool turns `icon.png` (a square of 128 to 1024 px, 8 bits a channel) into two parts of
+  128 × 128, one ready for the screen and a PNG for the dashboard, 40 KB or so in all. Pockon draws it at each size, over
+  black, with its corners cut. Nothing to draw again: it is the icon that people already know.
+- **Icon**, as pixel art: the 256 letters of `icon.txt`: `.` nothing, `#` the text's color, `y` yellow, `o` orange, `r` red, `s`
   silver, and `d`, `g` and `k` greys, from light to dark.
+
+## Sounds
+
+A `.wav` in `assets/` is a sound of the plugin's: 24 kHz, mono, 16 bits, up to 5 seconds, 48 KB a second. The tool refuses
+any other and says how to convert it. They play straight from the flash, at the person's volume, never over a voice.
+
+- `play` plays one while a screen of the plugin is up.
+- `sound_for` gives one to a moment of which the core takes care: a touch, the start of listening, a notice of the plugin.
+- Outside the plugin's own screens and notices the gadget sounds as always.
 
 ## In the flash
 

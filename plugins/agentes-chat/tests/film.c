@@ -30,7 +30,15 @@ static void status(pk_ui_status_t *st) {
 }
 static int load(const char *key, int fallback) { return !strcmp(key, "lang") ? saved_lang : fallback; }
 static void save_(const char *key, int v) { (void)key, (void)v; }
-static void sound(pk_sound_t s) { (void)s; }
+static char played[200];  // every sound since the last look at it: the plugin's by its file, the core's as "core"
+static void heard(const char *name) { size_t n = strlen(played); snprintf(played + n, sizeof played - n, "%s ", name); }
+static void sound(pk_sound_t s) { (void)s, heard("core"); }
+static void clip(const pk_clip_t *c) { heard(c->name); }
+static bool sounds(const char *these) {
+  bool same = !strcmp(played, these);
+  if (!same) fprintf(stderr, "played \"%s\", not \"%s\"\n", played, these);
+  return played[0] = 0, same;
+}
 static bool no_message(pk_msg_t *out) { return (void)out, false; }
 static void nothing(void) {}
 static void on(bool b) { (void)b; }
@@ -46,7 +54,7 @@ static void talk_stop(void) { talk.state = PK_TALK_IDLE; }
 static void talk_begin(bool v) { (void)v; }
 static void talk_read(const char *id, bool v) { (void)id, (void)v; }
 static void talk_now(pk_talk_t *out) { *out = talk; }
-static const pk_ui_host_t HOST = {.save = save_, .load = load, .wifi_power = on, .status = status, .sound = sound, .power = power, .power_off = nothing,
+static const pk_ui_host_t HOST = {.save = save_, .load = load, .wifi_power = on, .status = status, .sound = sound, .clip = clip, .power = power, .power_off = nothing,
                                   .message = no_message, .talk_begin = talk_begin, .talk_end = talk_end, .talk_stop = talk_stop, .talk = talk_now,
                                   .talk_read = talk_read, .talk_hear = hear, .talk_say = say};
 
@@ -139,8 +147,8 @@ static void questions(void) {
 #define ONE "{\"text\":\"Publico a versão nova hoje?\",\"choices\":[\"Sim\",\"Agora não\"]}"
 #define MANY "{\"text\":\"Qual versão vai para a loja?\",\"choices\":[\"A 2.4, que já está testada\",\"A 2.5, com o carrinho novo e o pagamento por Pix\",\"Nenhuma\",\"Espera a semana que vem\"],\"suggested\":0}"
 #define OPEN "{\"text\":\"Qual nome você quer dar para a campanha?\",\"choices\":[]}"
-  event(ASK("q1", "Os testes passaram.", ONE));
-  pass(600), shot("26-ask"), left_button(), CHECK(asked("\"op\":\"answer\"") && asked("\"q1\"") && asked("[{\"pick\":0}]"));
+  played[0] = 0, event(ASK("q1", "Os testes passaram.", ONE));
+  pass(600), shot("26-ask"), left_button(), CHECK(asked("\"op\":\"answer\"") && asked("\"q1\"") && asked("[{\"pick\":0}]") && sounds("attention.wav send.wav "));
   answer("{\"ok\":true}", true), pass(600), shot("26-answered");
   event("{\"type\":\"decided\",\"id\":\"q1\",\"status\":\"closed\"}"), pass(200);  // what the platform says after it changes nothing
   event(ASK("q2", "", ONE)), pass(600), right_button(), CHECK(asked("\"q2\"") && asked("[{\"pick\":1}]")), answer("{\"ok\":true}", true), pass(400);
@@ -170,6 +178,10 @@ static void questions(void) {
   // Two at once: the second waits for the first.
   event(ASK("q8", "", ONE)), event(ASK("q9", "", MANY)), pass(600), left_button(), CHECK(asked("\"q8\"")), answer("{\"ok\":true}", true), pass(600), shot("26i-next");
   left_button(), pass(500), tap(at(120, 233), at(74, 150)), pass(900), CHECK(asked("\"q9\"")), answer("{\"ok\":true}", true), pass(400);
+  // Two cards in one message: the first answered in the app, the next takes its place, also with its list open.
+  event(ASK("q11", "", MANY)), pass(600), left_button(), pass(500), event(ASK("q11", "", ONE)), pass(600), shot("26k-next-card");
+  CHECK(!t_asked[0]), left_button(), CHECK(asked("\"q11\"") && asked("[{\"pick\":0}]")), answer("{\"ok\":true}", true), pass(300);
+  event(ASK("q11", "", MANY)), pass(600), left_button(), pass(500), tap(at(120, 233), at(74, 150)), pass(900), CHECK(asked("\"q11\"")), answer("{\"ok\":true}", true), pass(400);
   // It did not arrive: the reason shows.
   event(ASK("q10", "", ONE)), pass(600), left_button(), answer("O agentes.chat não respondeu.", false), pass(500), shot("26j-not-sent");
   tap(at(120, 233), at(120, 233)), pass(400);
@@ -189,13 +201,21 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[3], pk_language_codes[i])) saved_lang = i;
   static char en[8192], pt[8192];
   size_t en_n = file(argv[4], en, sizeof en), pt_n = file(argv[5], pt, sizeof pt);
-  const t_part_t parts[] = {{PK_PART_CODE, "", "agentes", 7}, {PK_PART_TEXT, "en", en, en_n}, {PK_PART_TEXT, "pt-BR", pt, pt_n},
+  static const char *const SOUNDS[] = {"send", "reply", "done", "attention", "approved", "error", "stop", "discard", "record"};
+  static char wav[9][40000], name[9][20];
+  t_part_t parts[18] = {{PK_PART_CODE, "", "agentes", 7}, {PK_PART_TEXT, "en", en, en_n}, {PK_PART_TEXT, "pt-BR", pt, pt_n},
                             {PK_PART_PERMISSION, "messages:send", "", 0}, {PK_PART_PERMISSION, "messages:receive", "", 0},
                             {PK_PART_PERMISSION, "talk:answer", "", 0}, {PK_PART_PERMISSION, "voice:play", "", 0},
                             {PK_PART_PERMISSION, "notices:show", "", 0}, {PK_PART_PERMISSION, "background:run", "", 0}};
+  for (int i = 0; i < 9; i++) {
+    char path[80];
+    snprintf(path, sizeof path, "plugins/agentes-chat/assets/%s.wav", SOUNDS[i]), snprintf(name[i], sizeof name[i], "%s.wav", SOUNDS[i]);
+    size_t n = file(path, wav[i], sizeof wav[i]);
+    parts[9 + i] = (t_part_t){PK_PART_ASSET, name[i], wav[i], n};
+  }
   t_code = CODE;
   memset(area, 0xFF, sizeof area);
-  pk_package_t *h = t_put(0, "agentes-chat", "agentes.chat", parts, 9);
+  pk_package_t *h = t_put(0, "agentes-chat", "agentes.chat", parts, 18);
   h->ram_kb = 1536, t_sign(h);
   pk_fb_init(&fb, pixels, panel->w, panel->h);
   pk_ui_init(&HOST, panel, 70, volume_on ? 60 : 0, true), pass(100);
@@ -210,12 +230,13 @@ int main(int argc, char **argv) {
   CHECK(asked("\"op\":\"agents\""));
   answer("sem rede", false), pass(60), shot("0-no-link");
   tap(at(120, 233), at(120, 233)), pass(100), CHECK(asked("\"op\":\"agents\""));
-  answer(AGENTS, true), pass(500), shot("25a-arriving"), pass(900), shot("25-agent");
+  answer(AGENTS, true), pass(500), shot("25a-arriving"), pass(900), shot("25-agent"), CHECK(strstr(played, "done.wav"));
 
   drag(at(200, 400), at(100, 200), at(40, 66), at(100, 200)), pass(400), shot("25-agent-2");
   drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000);
 
-  talk_to("Como foram as vendas? \"Tudo\"");
+  played[0] = 0, talk_to("Como foram as vendas? \"Tudo\"");
+  CHECK(sounds("record.wav send.wav "));
   CHECK(asked("\"op\":\"say\"") && asked(LODI) && asked("Tudo\\\""));
   answer("{\"ok\":true,\"message\":\"m1\"}", true);
   event("{\"type\":\"progress\",\"id\":\"m1\",\"agent\":\"" LODI "\",\"text\":\"Lendo #vendas\"}");
@@ -226,19 +247,37 @@ int main(int argc, char **argv) {
     talk.said = k, talk.loud = 20 + k * 31 % 70, pass(50);
     if (k == 45) shot("25d-reply");
   }
-  talk.state = PK_TALK_DONE, pass(2000), shot("25e-react"), pass(1000);
-  tap(at(180, 306), at(197, 340)), CHECK(asked("\"op\":\"react\"") && asked("\"m2\"") && asked("true"));
-  answer("{\"ok\":true}", true), pass(400), shot("25e-react-pressed"), pass(1900), shot("25f-sticker-love"), pass(3000), shot("home-again");
+  talk.state = PK_TALK_DONE, pass(2500), shot("home-again"), CHECK(sounds("") && !t_asked[0]);  // no sound over the voice, and nothing asked after it
+
+  // It thinks for long: the person waits, or stops it; and the platform says when it went on elsewhere.
+  talk_to("Demora"), answer("{\"ok\":true}", true), pass(300), tap(at(120, 233), at(100, 200)), pass(400), shot("25e-stop"), CHECK(!t_asked[0]);
+  left_button(), pass(400), shot("25e-waits"), CHECK(!t_asked[0]), played[0] = 0;
+  tap(at(120, 233), at(100, 200)), pass(400), tap(at(180, 306), at(197, 340)), CHECK(asked("\"op\":\"stop\"") && asked(LODI) && sounds("stop.wav "));
+  answer("{\"ok\":true}", true), pass(500), shot("25e-stopped");
+  event("{\"type\":\"ended\",\"agent\":\"" LODI "\",\"status\":\"canceled\",\"code\":null}"), pass(100);
+  talk_to("Oi"), answer("{\"ok\":true}", true), pass(300);
+  event("{\"type\":\"ended\",\"agent\":\"" LODI "\",\"status\":\"moved\",\"code\":null}"), pass(500), shot("25e-moved"), pass(3500);
+  tap(at(120, 233), at(100, 200)), pass(400), shot("25e-free"), CHECK(!t_asked[0]);  // the list of agents, as from home
+  tap(at(120, 233), at(70, 150)), pass(900);
+
+  // Its look changes in the app: it comes together again in the new one, and is told only once.
+  event("{\"type\":\"agents\"}"), CHECK(asked("\"op\":\"agents\""));
+  static char other[2000];
+  snprintf(other, sizeof other, "%s", AGENTS);
+  char *look = strstr(other, "\"teal\"");
+  memmove(look + 38, look + 6, strlen(look + 6) + 1), memcpy(look, "\"#ff8800\",\"ends\":[\"#ffc080\",\"#c25f00\"]", 38);
+  answer(other, true), pass(400), shot("25p-new-look-comes"), pass(1200), shot("25p-new-look");
+  event("{\"type\":\"agents\"}"), answer(AGENTS, true), pass(1500), played[0] = 0;
 
   // A question that fits, refused; a script, only after it was read; a proposal, accepted.
   event("{\"type\":\"approval\",\"id\":\"a1\",\"agent\":\"" LODI "\",\"title\":\"Enviar o relatório?\",\"detail\":\"Vai para a equipe de vendas, hoje, às 9h.\",\"body\":\"\",\"decide\":true}");
-  pass(600), shot("25h-approval"), left_button();
+  pass(600), shot("25h-approval"), left_button(), CHECK(sounds("attention.wav discard.wav "));
   CHECK(asked("\"op\":\"decide\"") && asked("a1") && asked("false")), answer("{\"ok\":true}", true), pass(2500);
   CHECK(!t_asked[0]);
   event("{\"type\":\"approval\",\"id\":\"a2\",\"agent\":\"" LODI "\",\"title\":\"Quer rodar na Mesa\",\"detail\":\"\",\"body\":\"set -euo pipefail\\ncd ~/projeto/loja\\ngit fetch origin main\\ngit checkout release\\nbun install\\nbun run build\\nbun run deploy\\necho 'Publicado'\\nrm -f /tmp/loja.tgz\",\"decide\":true}");
   pass(600), shot("25i-script"), right_button(), CHECK(!t_asked[0]);
   for (int k = 0; k < 4; k++) drag(at(120, 233), at(150, 290), at(120, 233), at(75, 150));
-  shot("25j-script-read"), right_button(), CHECK(asked("a2") && asked("true"));
+  shot("25j-script-read"), played[0] = 0, right_button(), CHECK(sounds("approved.wav ") && asked("a2") && asked("true"));
   answer("{\"ok\":true}", true), pass(700), shot("mood-deal"), pass(2500);
   event("{\"type\":\"proposal\",\"id\":\"p1\",\"agent\":\"" LODI "\",\"name\":\"Vital\",\"handle\":\"vital\",\"role\":\"Responde as dúvidas dos clientes e avisa quando alguém reclama.\",\"look\":{\"color\":\"violet\",\"eyes\":\"happy\",\"accessory\":\"crown\"},\"why\":\"\",\"instructions\":\"\",\"gets\":[{\"kind\":\"channel\",\"name\":\"canal #vendas\"},{\"kind\":\"app\",\"name\":\"Gmail\",\"level\":\"read\"}],\"decide\":true}");
   pass(600), shot("25k-proposal"), right_button(), CHECK(!t_asked[0]);

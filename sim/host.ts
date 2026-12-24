@@ -130,6 +130,7 @@ const { symbols: sim } = dlopen(libPath, {
   pksim_ready: { args: [], returns: FFIType.i32 },
   pksim_sound: { args: [], returns: FFIType.i32 },
   pksim_sound_loud: { args: [FFIType.i32], returns: FFIType.i32 },
+  pksim_sound_file: { args: [FFIType.i32], returns: FFIType.cstring },
   pksim_sound_pcm: { args: [FFIType.i32, FFIType.ptr, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
   pksim_mic_on: { args: [], returns: FFIType.i32 },
   pksim_mic: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.void },
@@ -148,7 +149,7 @@ if (sim.pksim_start(cstr(stateDir), cstr(server), cstr(board.title), cstr(board.
 
 const frame = new Uint16Array(W * H);
 const cloudBuf = Buffer.alloc(16384);
-const RATE = 16000;
+const RATE = 24000;
 const pcm = new Int16Array(RATE * 2);
 const SOUND_NAMES = ["click", "tick", "done", "alarm", "find", "notice", "ask"];
 const played: Record<string, number> = {};
@@ -360,7 +361,7 @@ setInterval(() => {
   }
   if (sim.pksim_frame(frame)) broadcast(new Uint8Array(frame.buffer.slice(0)));
   for (let s = sim.pksim_sound(); s >= 0; s = sim.pksim_sound()) {
-    const name = SOUND_NAMES[s] ?? String(s);
+    const name = String(sim.pksim_sound_file(s)) || (SOUND_NAMES[s] ?? String(s));
     played[name] = (played[name] ?? 0) + 1;
     const n = sim.pksim_sound_pcm(s, pcm, pcm.length, RATE);
     const loud = !!sim.pksim_sound_loud(s);

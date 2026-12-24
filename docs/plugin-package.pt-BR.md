@@ -14,11 +14,11 @@ o core o carrega está em [Plugins](plugins.pt-BR.md); como escrever um, em
 dice/
 ├── manifest.json
 ├── main.c              e qualquer outro .c ao lado
-├── icon.txt            16 linhas de 16 letras
+├── icon.png            o ícone da própria plataforma ou do app; ou icon.txt, 16 linhas de 16 letras
 ├── translations/
 │   ├── en.json
 │   └── pt-BR.json
-└── assets/             opcional: qualquer arquivo, lido pelo código com `asset`
+└── assets/             opcional: qualquer arquivo, lido pelo código com `asset`; os .wav são os sons dele
 ```
 
 ## Manifesto
@@ -70,7 +70,7 @@ novo".
 
 A lista é um arquivo só, o [`permissions.h`](../gadget/include/pockon/permissions.h), lido pelo core e pela ferramenta.
 
-**Planejadas**, cada uma quando o primeiro plugin precisar: `sounds:replace`, `quick:replace`, `lock:replace`, `settings:replace`. Os Ajustes do próprio core ficam
+**Planejadas**, cada uma quando o primeiro plugin precisar: `sounds:replace` (os do gadget inteiro; os [sons próprios](#sons) não precisam de nenhuma), `quick:replace`, `lock:replace`, `settings:replace`. Os Ajustes do próprio core ficam
 sempre ao alcance.
 
 ## Assinatura
@@ -105,8 +105,20 @@ Little-endian; as structs em C estão em [`package.h`](../gadget/include/pockon/
 
 - **Código**: compilado para rodar em qualquer endereço, e sem símbolos. O dado de exemplo tem 1,9 KB.
 - **Textos**: chave, texto, chave, texto, cada um terminado por um byte zero.
-- **Ícone**: as 256 letras do `icon.txt`: `.` nada, `#` a cor do texto, `y` amarelo, `o` laranja, `r` vermelho, `s`
+- **Ícone**, como imagem: a ferramenta transforma o `icon.png` (um quadrado de 128 a 1024 px, 8 bits por canal) em duas partes de
+  128 × 128, uma pronta para a tela e um PNG para o painel, uns 40 KB ao todo. O Pockon desenha em cada tamanho, sobre
+  preto, com os cantos cortados. Nada para redesenhar: é o ícone que as pessoas já conhecem.
+- **Ícone**, como pixel art: as 256 letras do `icon.txt`: `.` nada, `#` a cor do texto, `y` amarelo, `o` laranja, `r` vermelho, `s`
   prata, e `d`, `g` e `k` cinzas, do claro ao escuro.
+
+## Sons
+
+Um `.wav` em `assets/` é um som do plugin: 24 kHz, mono, 16 bits, até 5 segundos, 48 KB por segundo. A ferramenta recusa
+qualquer outro e diz como converter. Tocam direto da flash, no volume da pessoa, nunca por cima de uma voz.
+
+- `play` toca um enquanto uma tela do plugin está aberta.
+- `sound_for` dá um a um momento de que o core cuida: um toque, o começo da escuta, um aviso do plugin.
+- Fora das telas e dos avisos do plugin, o gadget soa como sempre.
 
 ## Na flash
 
