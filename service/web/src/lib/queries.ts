@@ -64,7 +64,7 @@ export const keys = queryOptions({
 export const ai = queryOptions({ queryKey: ["ai"], queryFn: () => api<Ai>("/api/ai") });
 
 // What an account has to pick from, asked of the provider through the service.
-const list = (what: "models" | "voices" | "deciders", provider: string) =>
+const list = (what: "models" | "voices" | "deciders" | "hearers", provider: string) =>
   queryOptions({
     queryKey: ["ai-list", what, provider],
     queryFn: async () => (await api<Record<typeof what, Choice[]>>(`/api/ai/${what}/${provider}`))[what],
@@ -75,6 +75,7 @@ const list = (what: "models" | "voices" | "deciders", provider: string) =>
   });
 export const models = (provider: string) => list("models", provider);
 export const voices = (provider: string) => list("voices", provider);
+export const hearers = (provider: string) => list("hearers", provider);
 export const deciders = (provider: string) => list("deciders", provider);
 
 // ---------------------------------------------------------------- the brain (docs/brain.md)

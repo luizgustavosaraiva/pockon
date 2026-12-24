@@ -19,6 +19,14 @@ export default [
       // Advice on extra renders, not defects: shown, to be worked off a little at a time, as React's guide says.
       "react-hooks/set-state-in-effect": "warn",
       "react-hooks/purity": "warn",
+      // What an effect answers is its clean-up: `() => element.scrollIntoView()` hands React a promise to call.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.name=/^use(Layout|Insertion)?Effect$/] > ArrowFunctionExpression[expression=true]:not([body.type='ArrowFunctionExpression'])",
+          message: "Put the effect's body in braces: what it returns is called by React as its clean-up.",
+        },
+      ],
     },
   },
 ];

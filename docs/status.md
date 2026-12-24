@@ -35,6 +35,9 @@ Read this first when coming back to the project, and update it in the same commi
   nobody tells; OpenRouter 274 of 477, with 5. Each provider's request was tested against stand-ins, not with real keys. Command Code's
   documentation does not name the effort field: it goes in OpenAI's format, which it says it follows.
 - **OpenAI through its Responses API** (decision 97): by its documentation, `gpt-6-luna` refused the brain's tools in the old format.
+- **Fixed: the brain's tabs took the screen down.** In new Chromium browsers scrolling answers with a promise, and the dashboard handed it to React as a
+  clean-up. Checked on Chromium 159: every tab opens, at desktop and phone sizes. A rule in the checks refuses that mistake.
+- **Groq hears** (decision 98), and the model that hears comes from a list. Tested with stand-ins, not with a real key.
 - **The dashboard changes screens at once:** each screen used to start empty and ask for its data again on every visit. The
   data now stays above the screens (decision 78). Checked in a real browser: ten clicks, one picture each, no new request.
 - **Fixed (#7, live):** the dashboard went all grey on a click in the menu. A test now goes through the whole menu, a

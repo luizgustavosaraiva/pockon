@@ -69,7 +69,7 @@ const KINDS: { id: Kind; title: string; text: string; add: string; none: string;
     title: "Voz",
     text: "São os ouvidos e a fala: transforma o que você diz em texto, e a resposta em som.",
     add: "Adicionar conta de voz",
-    none: "Nenhuma conta de voz. Use a sua chave da ElevenLabs, do Gemini, da OpenAI ou de um servidor seu.",
+    none: "Nenhuma conta de voz. Use a sua chave da ElevenLabs, do Gemini, da OpenAI, da Groq (só ouve) ou de um servidor seu.",
     dialog: "Conta de voz",
     of: "de voz",
     parts: [
@@ -304,7 +304,7 @@ function AccountRow({ account: a, kind, onEdit, onRemove }: { account: Account; 
 
 const NOBODY = "nobody";
 // These have a list of models to pick from.
-const PICKED: Partial<Record<Part, typeof q.models>> = { think: q.models, small: q.models, work: q.models, decide: q.deciders };
+const PICKED: Partial<Record<Part, typeof q.models>> = { think: q.models, small: q.models, work: q.models, decide: q.deciders, hear: q.hearers };
 
 function PartRow({
   part,
@@ -365,7 +365,7 @@ function PartRow({
           </SelectContent>
         </Select>
         {draft && PICKED[part.id] && <ModelPicker key={draft.provider} list={PICKED[part.id]!(draft.provider)} chosen={draft} onDone={(model, efforts) => keep({ ...draft, model, effort: draft.effort && efforts?.includes(draft.effort) ? draft.effort : undefined })} />}
-        {draft && (part.id === "hear" || part.id === "speak") && <Text key={`${draft.provider} ${draft.model}`} label="Modelo" value={draft.model} onDone={(model) => keep({ ...draft, model })} />}
+        {draft && part.id === "speak" && <Text key={`${draft.provider} ${draft.model}`} label="Modelo" value={draft.model} onDone={(model) => keep({ ...draft, model })} />}
         {draft && part.id === "speak" && <VoicePicker key={`${draft.provider}-voice`} chosen={draft} onDone={(voice) => keep({ ...draft, voice })} />}
       </div>
       {draft?.model && EFFORT.has(part.id) && <EffortPicker part={part} chosen={draft} onDone={(effort) => keep({ ...draft, effort })} />}

@@ -27,7 +27,7 @@ beforeAll(async () => {
   await migrateDb();
   LEVELS.url = `${at}/catalogue.json`;
   forget();
-  Object.assign(BASES, { gemini: `${at}/gemini`, openai: `${at}/openai`, elevenlabs: `${at}/eleven` });
+  Object.assign(BASES, { gemini: `${at}/gemini`, openai: `${at}/openai`, elevenlabs: `${at}/eleven`, groq: `${at}/groq` });
   for (const [id, m] of Object.entries(MODELS)) if (m.base) m.base = id === "commandcode" ? `${at}/commandcode/v1` : `${at}/${id}`;
   cookie = await ownerCookie();
   gadget = await makeGadget();
@@ -161,6 +161,20 @@ describe("a talk", () => {
     expect(r.text.t).toHaveLength(2);
     expect(r.seconds).toBeCloseTo(1, 1);
     expect(fake.calls.map((c) => c.path)).toContain("/eleven/v1/speech-to-text");
+  });
+
+  test("Groq hears, told how to spell the name, and another speaks", async () => {
+    const v = (await (await api("/accounts/voice/groq", "PUT", { key: KEY })).json()) as any;
+    expect(v.hear.provider).toBe("elevenlabs"); // adding one more changes nobody's place
+    expect(await (await api("/hearers/groq")).json()).toEqual({ hearers: [{ id: "whisper-large-v3", name: "whisper-large-v3" }, { id: "whisper-large-v3-turbo", name: "whisper-large-v3-turbo" }] });
+    expect((await api("", "PATCH", { speak: { provider: "groq", model: "x", voice: "troy" } })).status).toBe(400);
+    expect((await api("", "PATCH", { hear: { provider: "groq", model: "whisper-large-v3-turbo" } })).status).toBe(200);
+    const r = await talk(await spoken());
+    expect(r.text.h).toEqual([fake.heard]);
+    expect(r.seconds).toBeCloseTo(1, 1);
+    expect(fake.calls.find((c) => c.path === "/groq/audio/transcriptions")!.body).toMatchObject({ model: "whisper-large-v3-turbo", prompt: "Pockon" });
+    expect((await (await api("/hearers/gemini")).json() as any).hearers.map((m: any) => m.id)).toEqual(["gemini-3.5-flash-lite"]);
+    await api("", "PATCH", { hear: { provider: "elevenlabs", model: "scribe_v3" } });
   });
 
   test("a voice that fails leaves the answer in text, with why", async () => {

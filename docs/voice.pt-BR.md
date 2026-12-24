@@ -13,12 +13,17 @@ são do mesmo provedor:
 | Conta | O que faz | Provedores |
 |---|---|---|
 | **Modelo** | pensa a resposta | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, OpenCode Go, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, um servidor seu |
-| **Voz** | ouve você e fala a resposta | Gemini, OpenAI, ElevenLabs, um servidor seu |
+| **Voz** | ouve você e fala a resposta | Gemini, OpenAI, ElevenLabs, Groq (só ouve), um servidor seu |
 
 Dá para guardar várias contas e escolher qual responde, qual ouve e qual fala. Os modelos vêm da lista do próprio
 provedor, com busca; um nome que não está nela pode ser escrito. Groq, Mistral, xAI, Kimi, Z.ai e um servidor seu não têm
 um modelo de costume: escolha um depois de colocar a chave. A Anthropic começa com o Claude Haiku 5.5, para responder
 rápido. Mais dois tipos de conta, decisão e busca, são opcionais: veja [o cérebro](brain.pt-BR.md#configurar).
+
+**Quem ouve você.** Em **IA › Voz**, o modelo que transcreve é escolhido numa lista, como o que pensa. De costume: Gemini
+`gemini-3.5-flash-lite`, OpenAI `gpt-transcribe`, ElevenLabs `scribe_v3`, Groq `whisper-large-v3-turbo`. A Groq também tem o
+`whisper-large-v3`, que erra menos e custa mais. Ela cobra no mínimo 10 segundos por fala, e as vozes dela só falam inglês e árabe: outra
+conta fala a resposta. Gemini, OpenAI, Groq e um servidor seu recebem o nome "Pockon", que sem isso virava "Pokémon".
 
 **Esforço.** Cada modelo escolhido (quem responde, quem faz as tarefas rápidas e quem faz os trabalhos demorados) tem o seu
 esforço: Desligado, Mínimo, Baixo, Médio, Alto, Extra alto ou Máximo. O painel mostra **só os níveis que aquele modelo tem**, lidos na

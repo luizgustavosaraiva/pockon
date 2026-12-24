@@ -104,6 +104,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 95 | Procurar serviços pelo nome | A busca usa o registro público de MCP e mostra quem publicou cada um. O selo é só do site que tem o nome procurado, porque qualquer um publica com qualquer nome. | 23/12/2026 |
 | 96 | Esforço de cada modelo | O dono escolhe quanto cada modelo pensa, entre os níveis que ele tem. Os níveis nunca ficam escritos no código: vêm da lista do provedor ou, quando ela não diz, do catálogo aberto models.dev. | 23/12/2026 |
 | 97 | OpenAI pela API Responses | Os modelos novos da OpenAI só usam ferramentas e esforço juntos nela. Os GPT do OpenCode e do Command Code vão pelo mesmo caminho. Nada fica guardado lá. | 23/12/2026 |
+| 98 | A Groq ouve, e quem ouve é escolhido numa lista | O dono tem uma chave lá. Ela só ouve: as vozes dela não falam português. Na conversa, as palavras do Pockon ficam em amarelo e as da pessoa continuam no quadro cinza. | 23/12/2026 |
 
 ## Para depois
 
