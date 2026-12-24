@@ -6,8 +6,11 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.6, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.7, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
+- **Na 0.3.7:** API de plugins 0.6 (#24): um plugin desenha as próprias imagens, recebe o que a pessoa fala, fala, e abre a
+  tela dele quando algo acontece. O plugin do agentes.chat precisa dela. Na placa quadrada, com o plugin aberto e agentes
+  inventados, cada imagem leva de 5 a 16 ms para ser feita. Ainda não numa placa redonda de verdade.
 - **Na 0.3.6:** uma pergunta longa não passa mais por cima do que está embaixo dela na tela da conversa: ela para
   na última linha com "…". Visto no simulador das duas placas, ainda não numa de verdade.
 - **No `main` desde 22/12/2026:** a voz e os plugins carregados pelo firmware (#1, com o #2), a base de plugins (#4), o painel
@@ -77,7 +80,7 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 1. **O módulo de eventos do lado do agentes.chat**: escrito, com os testes dele passando, fora deste repositório e ainda
    não enviado: conversa, aprovações, agentes propostos, execuções que param, 👍 e 👎. Equipes, configurações e threads ficam no app, e o
    gadget avisa. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
-2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 0.3.7 e a loja.
+2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 1.0.0 e a loja.
 3. **Funções gerais que o Charm tinha:** lembretes, ligação sem segurar, gravação com ata.
 4. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
 
@@ -85,12 +88,14 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 ## Esperando o dono
 
+- Onde testar o plugin do agentes.chat com a conta dele: o servidor dele ainda não tem o módulo, e ninguém mexe lá sem ele
+  mandar.
 - As telas de plugins (21 a 21i), a Memória (23), o Trabalhando (24 a 24d) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
   uma de decisão deixa a memória mais segura.
 - Conectar um serviço dele em **Cérebro › Serviços**: o primeiro login de verdade.
-- Atualizar os dois gadgets para a 0.3.6, e usar o redondo na bateria, para ler o registro dele.
+- Atualizar os dois gadgets para a 0.3.7, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado
 
