@@ -154,6 +154,25 @@ magic, core API version, size, CRC and name, followed by the ELF). Switching cli
   reads the ELF through mapped flash, which is slower than firmware code already in cache. It happens once, at boot.
 - Internal RAM is the same as with the built-in plugin: the plugin stays in PSRAM only.
 
+## A plugin that moves, on the round board
+
+The agentes.chat plugin with four agents, on the owner's round board over USB, with the console's `perf`
+([Debug](debug.md)). The main loop's time counts its waits too, so it is not the processor's load alone.
+
+| | 0.3.8, plugin 0.3.0 | 0.3.9, plugin 0.3.1 |
+|---|---|---|
+| Swiping from one agent to another | 12 to 15 pictures a second, 38 to 41 ms each | 25 a second, 35 ms each |
+| An agent at rest, the first 5 seconds | 16 pictures a second, loop at work 81 to 98% | 12, 62% |
+| At rest after that | the same | 8, 46% |
+| Free internal RAM, connected | 97,479 bytes | 97,299 bytes |
+
+- Painting an agent takes 21 ms there: 4 to clear its picture, 9 for its side, 5 for the body, 3 for the eyes and what it wears. A picture
+  is now painted only when it changes.
+- Each look at the touch chip takes 3.4 ms, mostly the pause its driver makes. The chip's own line told of all 84 touches of the owner,
+  never silent for more than 9 ms once it had told of the finger, so with the screen lit the chip is read when the line tells, and ten times
+  a second in any case.
+- The gadget has no sensor for the current: what this saves in battery is not measured.
+
 ## Safe mode
 
 A plugin made to never return: the core's watchdog caught it in 3.7 s, the gadget restarted on its own and, on the

@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 7  // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 8  // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
@@ -232,6 +232,11 @@ typedef struct {
   // in PK_EV_START. "" is silence there, and NULL the core's own again.
   bool (*play)(const char *asset);
   void (*sound_for)(pk_when_t when, const char *asset);
+
+  // Since 0.8. Drawing: between fixed(true) and fixed(false), what is drawn keeps its place while the person swipes from
+  // one page to another (`pages`), as the bar of `status` always does. For what is the same on every page: the row of
+  // dots that tells them apart, a title.
+  void (*fixed)(bool on);
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

@@ -11,6 +11,8 @@
 #include "board.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
+#include "esp_attr.h"
+#include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_co5300.h"
 #include "esp_lcd_panel_io.h"
@@ -199,7 +201,10 @@ static void clear_panel(void) {
   drawn();
 }
 
+static bool asleep;  // the panel
+
 bool board_panel_sleep(bool sleep) {
+  asleep = sleep;
   esp_lcd_panel_io_tx_param(io, 0x02 << 24 | (sleep ? 0x10 : 0x11) << 8, NULL, 0);  // SLPIN, SLPOUT
   vTaskDelay(pdMS_TO_TICKS(120));  // the chip's settle time after either
   if (sleep) return false;
@@ -209,10 +214,16 @@ bool board_panel_sleep(bool sleep) {
 
 // ---------------------------------------------------------------- touch (CST9217)
 
+// The chip pulls its line about every 9 ms while a finger is there, still or not, and once more when it leaves (84
+// touches on the real board). Without a finger there is nothing to read, and each reading takes 3.4 ms.
+static volatile bool touch_told;
+static void IRAM_ATTR on_touch(esp_lcd_touch_handle_t t) { touch_told = true; }
+
 void board_touch_init(void) {
   esp_lcd_touch_config_t tc = {.x_max = PANEL, .y_max = PANEL, .rst_gpio_num = TOUCH_RST, .int_gpio_num = TOUCH_INT,
                                .levels = {.reset = 0, .interrupt = 0},
-                               .flags = {.swap_xy = 0, .mirror_x = 1, .mirror_y = 1}};
+                               .flags = {.swap_xy = 0, .mirror_x = 1, .mirror_y = 1},
+                               .interrupt_callback = on_touch};
   esp_lcd_panel_io_handle_t tio;
   esp_lcd_panel_io_i2c_config_t ic = ESP_LCD_TOUCH_IO_I2C_CST9217_CONFIG();
   ic.scl_speed_hz = 400000;
@@ -222,7 +233,7 @@ void board_touch_init(void) {
   printf("UI touch %s\n", ok ? "ready" : "did not answer");
 }
 
-bool board_touch(int *x, int *y) {
+static bool read_touch(int *x, int *y) {
   if (!touch || esp_lcd_touch_read_data(touch) != ESP_OK) return false;
   esp_lcd_touch_point_data_t p[1];
   uint8_t n = 0;
@@ -230,6 +241,19 @@ bool board_touch(int *x, int *y) {
   *x = p[0].x < PANEL ? p[0].x : PANEL - 1;
   *y = p[0].y < PANEL ? p[0].y : PANEL - 1;
   return true;
+}
+
+bool board_touch(int *x, int *y) {
+  static bool down;
+  static int lx, ly;
+  static uint32_t last;
+  uint32_t now = esp_log_timestamp();
+  // Asleep the chip dozes and may miss the line, so it is read as it comes; awake, ten times a second in any case, so
+  // that a line that fails never leaves a finger stuck.
+  if (!touch_told && !asleep && now - last < 100) return *x = lx, *y = ly, down;
+  touch_told = false, last = now;
+  down = read_touch(&lx, &ly);
+  return *x = lx, *y = ly, down;
 }
 
 // Dark, touch is still read (the CST9217 keeps answering), so a tap lights the screen as a button does: on a round

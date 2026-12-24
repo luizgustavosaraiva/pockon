@@ -104,6 +104,27 @@ static void drag(int x0, int y0, int x1, int y1) {
   for (int k = 0; k <= 10; k++) pk_ui_touch(true, x0 + (x1 - x0) * k / 10, y0 + (y1 - y0) * k / 10, now_ms), pass(10);
   pk_ui_touch(false, 0, 0, now_ms), pass(400);
 }
+// Half way between two agents, the agent has moved, and the time, the battery, the dots and the mark at the foot are where they were.
+static void stays_while_swiping(void) {
+  static uint16_t still[466 * 466];
+  pk_ui_draw(&fb, now_ms), memcpy(still, pixels, sizeof still);
+  for (int k = 0; k <= 5; k++) pk_ui_touch(true, at(200, 400) - k * at(16, 33), at(100, 200), now_ms), pass(10);
+  pk_ui_draw(&fb, now_ms);
+  int bar = 0, dots = 0, agent = 0;
+  for (int y = 0; y < fb.h; y++) {
+    for (int x = 0; x < fb.w; x++) {
+      uint16_t was = still[y * fb.w + x], is = pixels[y * fb.w + x];
+      if (y < at(16, 64)) bar += was != is;  // above the tallest hat
+      else if (y >= at(234, 440)) bar += was != is;  // the mark at the foot
+      else if (y >= at(221, 407) && y < at(229, 417)) dots += !was != !is;  // which one is lit may change, where they are may not
+      else agent += was != is;
+    }
+  }
+  CHECK(!bar), CHECK(!dots), CHECK(agent > fb.w * fb.h / 20);
+  shot("25-agent-swiping");
+  for (int k = 5; k >= 0; k--) pk_ui_touch(true, at(200, 400) - k * at(16, 33), at(100, 200), now_ms), pass(10);
+  pk_ui_touch(false, 0, 0, now_ms), pass(400);
+}
 static void left_button(void) { tap(at(60, 160), at(197, 345)); }
 static void right_button(void) { tap(at(180, 306), at(197, 345)); }
 
@@ -232,6 +253,7 @@ int main(int argc, char **argv) {
   tap(at(120, 233), at(120, 233)), pass(100), CHECK(asked("\"op\":\"agents\""));
   answer(AGENTS, true), pass(500), shot("25a-arriving"), pass(900), shot("25-agent"), CHECK(strstr(played, "done.wav"));
 
+  stays_while_swiping();
   drag(at(200, 400), at(100, 200), at(40, 66), at(100, 200)), pass(400), shot("25-agent-2");
   drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000);
 
@@ -268,6 +290,10 @@ int main(int argc, char **argv) {
   memmove(look + 38, look + 6, strlen(look + 6) + 1), memcpy(look, "\"#ff8800\",\"ends\":[\"#ffc080\",\"#c25f00\"]", 38);
   answer(other, true), pass(400), shot("25p-new-look-comes"), pass(1200), shot("25p-new-look");
   event("{\"type\":\"agents\"}"), answer(AGENTS, true), pass(1500), played[0] = 0;
+  // The list that did not come is asked for again by itself, later each time.
+  event("{\"type\":\"agents\"}"), answer("sem rede", false), pass(4000), CHECK(!t_asked[0]), pass(1500), CHECK(asked("\"op\":\"agents\""));
+  answer("sem rede", false), pass(9000), CHECK(!t_asked[0]), pass(1500), CHECK(asked("\"op\":\"agents\"")), answer(AGENTS, true), pass(12000), CHECK(!t_asked[0]);
+  played[0] = 0;
 
   // A question that fits, refused; a script, only after it was read; a proposal, accepted.
   event("{\"type\":\"approval\",\"id\":\"a1\",\"agent\":\"" LODI "\",\"title\":\"Enviar o relatório?\",\"detail\":\"Vai para a equipe de vendas, hoje, às 9h.\",\"body\":\"\",\"decide\":true}");

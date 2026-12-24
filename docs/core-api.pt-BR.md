@@ -5,7 +5,7 @@
 O que o core oferece ao código de um plugin, e as regras que esse código segue. A API inteira é um cabeçalho comentado,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); esta página é o mapa.
 
-Versão 0.7. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
+Versão 0.8. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
 
 ## A forma de um plugin
 
@@ -52,6 +52,7 @@ Duas das telas dele são abertas pelo core, quando a pessoa permitiu: `PK_SCREEN
 | Mais do que cabe | `scroll`, `scroll_end`, `scroll_rest`, `scroll_to`: uma parte que rola; `pages`: telas lado a lado |
 | A cara do próprio core | `status` (hora, Wi-Fi, bateria), `ring` |
 | Ouvir e falar | `listen` (`talk:answer`), `say`, `hush` (`voice:play`), `voice`: [abaixo](#ouvir-e-falar) |
+| O que fica parado enquanto as páginas deslizam | `fixed`; a barra de `status` já fica |
 | Sons próprios | `play`, `sound_for`: [Sons](plugin-package.pt-BR.md#sons) |
 | As permissões dele | `allowed` |
 | Outros plugins | `provide`, `capability` |

@@ -1,7 +1,7 @@
 {
   "$schema": "../../schemas/manifest.schema.json",
   "id": "agentes-chat",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "Pockon",
   "license": "AGPL-3.0-only",
   "permissions": ["messages:send", "messages:receive", "talk:answer", "voice:play", "notices:show", "background:run"],

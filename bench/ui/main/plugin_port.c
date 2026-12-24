@@ -11,6 +11,7 @@
 #include "esp_elf.h"
 #include "esp_heap_caps.h"
 #include "esp_partition.h"
+#include "esp_pm.h"
 #include "esp_random.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -134,7 +135,10 @@ static void run(void *arg) {
   }
 }
 
+// At full speed: a picture that takes a third of the time leaves the processor resting for the rest of it.
 bool pk_port_plugin_run(void (*fn)(void *), void *arg, uint32_t ms, const char *id) {
+  static esp_pm_lock_handle_t fast;
+  if (!fast) esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "plugin", &fast);
   waiter = xTaskGetCurrentTaskHandle();
   // On the screen's core and with its priority: one that hangs shares the core with the wait, which still ends in time.
   if (!runner && xTaskCreatePinnedToCoreWithCaps(run, "plugin", STACK, NULL, uxTaskPriorityGet(NULL), &runner,
@@ -145,8 +149,10 @@ bool pk_port_plugin_run(void (*fn)(void *), void *arg, uint32_t ms, const char *
   job.fn = fn, job.arg = arg;
   snprintf(inside.id, sizeof inside.id, "%s", id);
   inside.mark = INSIDE;
+  if (fast) esp_pm_lock_acquire(fast);
   xTaskNotifyGive(runner);
   bool ok = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ms)) != 0;
+  if (fast) esp_pm_lock_release(fast);
   inside.mark = 0;
   if (!ok) printf("UI plugins: %s did not return in %lu ms\n", id, (unsigned long)ms);
   return ok;

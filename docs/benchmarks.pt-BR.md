@@ -154,6 +154,25 @@ marca, versão da API do core, tamanho, CRC e nome, seguido do ELF). Trocar de c
   flash mapeada, que é mais lenta que o código do firmware já em cache. Acontece uma vez, ao ligar.
 - A RAM interna fica igual à do plugin dentro do firmware: o plugin continua só na PSRAM.
 
+## Um plugin que se mexe, na placa redonda
+
+O plugin do agentes.chat com quatro agentes, na placa redonda do dono pelo USB, com o `perf` do console
+([Debug](debug.pt-BR.md)). O tempo do laço principal conta também as esperas, então não é só a carga do processador.
+
+| | 0.3.8, plugin 0.3.0 | 0.3.9, plugin 0.3.1 |
+|---|---|---|
+| Passar de um agente para outro | 12 a 15 imagens por segundo, 38 a 41 ms cada | 25 por segundo, 35 ms cada |
+| Um agente parado, nos primeiros 5 segundos | 16 imagens por segundo, laço trabalhando 81 a 98% | 12, 62% |
+| Parado depois disso | igual | 8, 46% |
+| RAM interna livre, conectado | 97.479 bytes | 97.299 bytes |
+
+- Pintar um agente leva 21 ms ali: 4 para limpar a imagem, 9 para a lateral, 5 para o corpo, 3 para os olhos e o que ele veste. Agora
+  uma imagem só é pintada quando muda.
+- Cada consulta ao chip de toque leva 3,4 ms, quase tudo a pausa que o driver dele faz. O fio do próprio chip avisou de todos os 84 toques do
+  dono, sem nunca calar por mais de 9 ms depois de avisar do dedo; então, com a tela acesa, o chip é lido quando o fio avisa, e dez vezes por
+  segundo de qualquer jeito.
+- O gadget não tem sensor de corrente: quanto isso poupa de bateria não foi medido.
+
 ## Modo seguro
 
 Um plugin feito para nunca voltar: o watchdog do core pegou a trava em 3,7 s, o gadget reiniciou sozinho e, no boot
