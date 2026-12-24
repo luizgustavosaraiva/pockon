@@ -39,16 +39,16 @@ duas chamadas:
   "language": "pt-BR",
   "device": {"name": "Pockon-4F2A", "version": "1.0.0", "board": "Waveshare ESP32-S3-Touch-LCD-1.54"},
   "networks": [{"ssid": "Casa", "rssi": -48, "secure": true}],
-  "sections": [{"id": "agentes", "title": "agentes.chat", "fields": [
-    {"id": "base_url", "label": "Endereço do servidor", "type": "url", "placeholder": "https://agentes.chat",
-     "required": true, "hint": "O endereço que você abre no navegador para usar o agentes.chat."}]}]
+  "sections": [{"id": "example", "title": "Service", "fields": [
+    {"id": "base_url", "label": "Endereço do servidor", "type": "url", "placeholder": "https://service.example.com",
+     "required": true, "hint": "O endereço do serviço com que este plugin conversa."}]}]
 }
 ```
 
 `POST /api/setup`
 
 ```json
-{"wifi": {"ssid": "Casa", "password": "…"}, "values": {"agentes.base_url": "https://agentes.chat"}}
+{"wifi": {"ssid": "Casa", "password": "…"}, "values": {"example.base_url": "https://service.example.com"}}
 ```
 
 A resposta é `{"ok": true|false, "message": "…", "detail": "…"}`: uma frase do que houve e uma de como resolver.

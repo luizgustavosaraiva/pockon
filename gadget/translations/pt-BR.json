@@ -351,5 +351,5 @@
   "page.unreachable": "Não consegui falar com o Pockon.",
   "page.unreachable_help": "Entre na rede Wi-Fi do Pockon (o nome está na tela dele) e abra esta página de novo.",
   "page.demo_server": "Endereço do servidor",
-  "page.demo_server_help": "O endereço que você abre no navegador para usar o agentes.chat."
+  "page.demo_server_help": "O endereço do serviço com que este plugin conversa."
 }

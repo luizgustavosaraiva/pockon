@@ -84,8 +84,8 @@ const DEMO_DATA = {
   device: {name: "Pockon-4F2A", version: "1.0.0", board: "Waveshare ESP32-S3-Touch-LCD-1.54"},
   networks: [{ssid: "Casa", rssi: -48, secure: true}, {ssid: "Casa_Visitas", rssi: -61, secure: true},
              {ssid: "Escritório", rssi: -79, secure: true}, {ssid: "Café Aberto", rssi: -83, secure: false}],
-  sections: [{id: "agentes", title: "agentes.chat", fields: [
-    {id: "base_url", label: t("demo_server"), type: "url", placeholder: "https://agentes.chat", required: true,
+  sections: [{id: "example", title: "Service", fields: [
+    {id: "base_url", label: t("demo_server"), type: "url", placeholder: "https://service.example.com", required: true,
      hint: t("demo_server_help")}]}]
 };
 let chosen = null, data = null;

@@ -39,16 +39,16 @@ through two calls:
   "language": "en",
   "device": {"name": "Pockon-4F2A", "version": "1.0.0", "board": "Waveshare ESP32-S3-Touch-LCD-1.54"},
   "networks": [{"ssid": "Home", "rssi": -48, "secure": true}],
-  "sections": [{"id": "agentes", "title": "agentes.chat", "fields": [
-    {"id": "base_url", "label": "Server address", "type": "url", "placeholder": "https://agentes.chat",
-     "required": true, "hint": "The address you open in the browser to use agentes.chat."}]}]
+  "sections": [{"id": "example", "title": "Service", "fields": [
+    {"id": "base_url", "label": "Server address", "type": "url", "placeholder": "https://service.example.com",
+     "required": true, "hint": "The address of the service this plugin talks to."}]}]
 }
 ```
 
 `POST /api/setup`
 
 ```json
-{"wifi": {"ssid": "Home", "password": "…"}, "values": {"agentes.base_url": "https://agentes.chat"}}
+{"wifi": {"ssid": "Home", "password": "…"}, "values": {"example.base_url": "https://service.example.com"}}
 ```
 
 The answer is `{"ok": true|false, "message": "…", "detail": "…"}`: one sentence of what happened, one of how to fix

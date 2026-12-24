@@ -505,7 +505,7 @@ static void on_words(const char *data, bool progress) {
   if (!a) return;
   json_text(json_get(data, "text"), scratch, sizeof scratch);
   const char *shown_mood = words_mood(scratch);
-  api->readable(scratch, sizeof scratch, scratch), words_plain(scratch);
+  words_plain(scratch), api->readable(scratch, sizeof scratch, scratch);
   if (progress) {
     a->does = WORKING, a->since = now();
     snprintf(a->note, sizeof a->note, "%.70s", scratch);
@@ -524,7 +524,10 @@ static void on_words(const char *data, bool progress) {
   char toast[80];
   if (!a->text[0]) {  // only a picture: its mood is the answer
     a->does = CALM;
-    if (shown_mood && a == me() && shows(S_MAIN)) mood_said(shown_mood);
+    if (!shown_mood) snprintf(toast, sizeof toast, T("new_answer"), a->name), api->toast(toast);
+    if (a != me() || !shows(S_MAIN)) return;
+    if (shown_mood) mood_said(shown_mood);
+    else settle();
     return;
   }
   if (shows(S_MAIN) && a == me() && mode != LISTENING && mode != REPLY) return settle();
@@ -544,7 +547,7 @@ static void on_card(kind_t kind, const char *data) {
   else if (kind == APPROVAL) make_approval(c, data);
   else {
     snprintf(c->title, sizeof c->title, "%s", T("open_app"));
-    if (take_text(json_get(data, "text"), scratch, sizeof scratch)) words_plain(scratch);
+    json_text(json_get(data, "text"), scratch, sizeof scratch), words_plain(scratch), api->readable(scratch, sizeof scratch, scratch);
     add(c, true, scratch[0] ? scratch : T("open_app_help"));
   }
   int i = find(c->agent);
@@ -746,6 +749,7 @@ static void frame_main(void) {
   api->voice(&v);
   if (v.state == PK_VOICE_LISTENING && mode != LISTENING) set_mode(LISTENING), t = 0;
   if (mode == LISTENING && v.state == PK_VOICE_IDLE) settle();  // too short, or thrown away
+  if (mode == TROUBLE && t > 5 && !nrequests) mode_at = now(), ask_agents();  // the person is putting it right elsewhere
   if (a && (mode == HOME || mode == REACT || mode == THINKING || mode == ASLEEP) && ncards && !cards[0].seen) {
     api->cue(PK_CUE_NOTICE), open_card(), api->push(S_CARD);
     return;
@@ -1030,7 +1034,7 @@ static void draw_main(int page) {
   if (!a) {
     api->status();
     if (mode == TROUBLE) {
-      api->icon("alert", (int16_t)(un(CX) - 22), (int16_t)un(sc(52, 110)), 5, SILVER);
+      api->icon("warning", (int16_t)(un(CX) - 22), (int16_t)un(sc(52, 110)), 5, SILVER);
       draw_trouble(130, 250), middle(PK_SIZE_SMALL, 212, 380, api->tone(PK_TONE_DIM), T("try_again"));
     } else {
       pic_show(&strip), middle(PK_SIZE_BODY, 190, 350, SILVER, T("looking"));

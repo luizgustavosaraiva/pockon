@@ -5,10 +5,32 @@
 
 #include "scene.h"
 
+// How many bytes of `s` are a picture: an emoji, or what joins and colours them. No font of the gadget has them, and a
+// voice would read out their names.
+static size_t picture(const char *s) {
+  const unsigned char *c = (const unsigned char *)s;
+  if (c[0] == 0xF0 && c[1] == 0x9F && c[2] && c[3]) return 4;                             // U+1F000 to U+1FFFF
+  if (c[0] == 0xF3 && c[1] == 0xA0 && c[2] && c[3]) return 4;                             // the tags of a flag
+  if (c[0] == 0xE2 && c[1] >= 0x98 && c[1] <= 0x9E && c[2]) return 3;                     // U+2600 to U+27BF
+  if (c[0] == 0xE2 && c[1] == 0xAC && c[2]) return 3;                                     // the squares and stars
+  if (c[0] == 0xE2 && c[1] == 0x80 && c[2] == 0x8D) return 3;                             // the joiner
+  if (c[0] == 0xE2 && c[1] == 0x83 && c[2] == 0xA3) return 3;                             // the key around a number
+  if (c[0] == 0xEF && c[1] == 0xB8 && c[2] == 0x8F) return 3;                             // "in colours"
+  return 0;
+}
+
 void words_plain(char *t) {
   char *o = t;
   bool start = true;
   for (const char *c = t; *c;) {
+    size_t gone = picture(c);
+    if (gone) {
+      c += gone;
+      if (!picture(c) && (o == t || o[-1] == ' ' || o[-1] == '\n'))  // nor its space
+        while (*c == ' ') c++;
+      if (o > t && o[-1] == ' ' && *c && strchr(".,!?:;)", *c)) o--;
+      continue;
+    }
     if (start) {
       const char *l = c;
       while (*l == ' ') l++;

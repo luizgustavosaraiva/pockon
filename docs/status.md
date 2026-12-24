@@ -65,7 +65,7 @@ Read this first when coming back to the project, and update it in the same commi
 | A plugin nobody reviewed: a plain notice, no red | built, drawn in the design system; not on the boards yet |
 | Messages between a platform and its plugin | done with a stand-in for the platform, on the square board; a map to translate comes when a platform needs it |
 | Hearing the person and speaking, for a plugin; its screen opening by itself; pages and parts that scroll (API 0.6) | built, tested on the computer with a stand-in for the voice; not tried with a real voice |
-| The agentes.chat plugin, on the gadget | built: the sixteen screens live, 25 pictures a second, tested on both screen sizes on the computer against a stand-in for the platform. On the square board, with made-up agents, each picture takes 6 to 18 ms to make and about 14 to show. Not run on the round board, nor with a real account |
+| The agentes.chat plugin, on the gadget | built: the sixteen screens live, 25 pictures a second, tested on both screen sizes on the computer, also with a real agentes.chat (0.1.34 with the module below, on a database of its own; only the models were stand-ins): connecting, talking, a proposed agent and an approval. On the square board, with made-up agents, each picture takes 6 to 18 ms to make and about 14 to show. Not run on the round board, nor with a real voice or a real model |
 | Replacing sounds, quick access, lock | planned, when a plugin needs them |
 
 Internal memory on the square board, with this: 81.7 KB free at rest (the floor is 76.4). While a 3 MB plugin downloads it goes
@@ -75,8 +75,8 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 1. **The event module on agentes.chat's side**: written, with its tests passing, apart from this repository and not
    sent yet: talk, approvals, proposed agents, runs that stop, 👍 and 👎. Teams, settings and threads stay in the app, and the
-   gadget says so. Not tried with a real account.
-2. **The agentes.chat plugin with real agents:** its two halves together, on both boards, then version 0.3.7 and the store.
+   gadget says so. It ran for real on this computer, with the service and the simulator (`plugins/agentes-chat/tests/live.ts`).
+2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 0.3.7 and the store.
 3. **General functions the Charm had:** reminders, hands-free call, recording with minutes.
 4. **The pull request to agentes.chat**, after the owner tries it on the gadget.
 
@@ -93,4 +93,4 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 
 ## Never tested yet
 
-A real agentes.chat account, and a talk with an agent on the round board.
+The owner's own agentes.chat account, and a talk with an agent on a real board.
