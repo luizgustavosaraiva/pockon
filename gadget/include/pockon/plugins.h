@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "pockon/clip.h"
 #include "pockon/plugin.h"
 #include "pockon/text.h"
 #include "pockon/ui_assets.h"
@@ -45,13 +46,15 @@ typedef enum { PK_ASK_NOTHING, PK_ASK_PUSH, PK_ASK_POP, PK_ASK_SHOW } pk_plugin_
 
 // Finds them. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest. `does`: what the screen does for them.
 typedef struct {
-  bool (*notice)(const char *from, const char *title, const char *text);  // puts one there; false: there is no room now
+  // Puts one there, of plugin `i`; false: there is no room now.
+  bool (*notice)(int i, const char *from, const char *title, const char *text);
   bool (*show)(int i);                                                    // whether a screen of plugin `i` may open now
   void (*pages)(int i, uint16_t screen, int count, int at);
   void (*listen)(int i, bool on);
   bool (*say)(int i, const char *text);
   void (*hush)(int i);
   void (*voice)(int i, pk_voice_t *out);
+  bool (*play)(int i, const pk_clip_t *c, bool coming);  // `coming`: it asked to show and is not up yet
 } pk_plugins_screen_t;
 void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *does);
 int pk_plugins_broke(void);  // the plugin that made the gadget restart, to show the person once; else -1
@@ -67,6 +70,15 @@ void pk_plugins_remove(int i);  // the ones after it move one place back
 // The person's answer to one that asks: it stays, or it goes away.
 void pk_plugins_answer(int i, bool allow);
 int pk_plugins_asks(void);   // one that asks and the person was not shown yet, once; or -1
+
+// The icon as a picture of `side` pixels, its corners cut over `under`; NULL when its package has none (then it is
+// pk_plugin_info_t.icon). Made once for each size and kept.
+const uint16_t *pk_plugins_picture(int i, int side, uint16_t under);
+
+int pk_plugins_now(void);  // the one whose code runs now, or -1
+
+// The plugin's own sound for `when`. False: the core's.
+bool pk_plugins_sound(int i, pk_when_t when, pk_clip_t *out);
 
 // The plugin in the place of Home, or -1 for the core's own.
 int pk_plugins_home(void);

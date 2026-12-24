@@ -16,7 +16,7 @@ static bool init(const pk_api_t *a) {
 
 static void on_event(const pk_event_t *ev) {
   char out[160];
-  if (ev->kind == PK_EV_START) api->get("said", said, sizeof said - 1);
+  if (ev->kind == PK_EV_START) api->get("said", said, sizeof said - 1), api->sound_for(PK_WHEN_NOTICE, "call.wav");
   if (ev->kind == PK_EV_OPEN) open_ = true;
   if (ev->kind == PK_EV_CLOSE) open_ = false;
   if (ev->kind == PK_EV_MESSAGE) {

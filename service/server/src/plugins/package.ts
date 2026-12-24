@@ -13,6 +13,7 @@ const Connect = z.strictObject({
 });
 export type Connect = z.infer<typeof Connect>;
 
+const PICTURE_MAX = 64 * 1024, PNG = "\x89PNG\r\n\x1a\n"; // tools/plugin.py makes them of 128 x 128
 const HEAD = 128, PART = 44, SIGN = 80, STEP = 4096;
 export const PACKAGE_MAX = 0x6e0000; // the gadget's whole area for plugins
 
@@ -26,7 +27,7 @@ export type Package = {
   version: string;
   author: string;
   names: Record<string, string>; // by language; "en" is always there
-  icon: string; // 16 rows of 16 letters
+  icon: string; // 16 rows of 16 letters, or a picture as a data: address
   permissions: string[];
   connect?: Connect;
   chip: number;
@@ -75,7 +76,10 @@ export function readPackage(bytes: Uint8Array): Package {
       const k = words.findIndex((w, n) => n % 2 === 0 && w === "name");
       if (k >= 0 && words[k + 1]) names[name] = words[k + 1]!;
     } else if (kind === 3 && len === 256) icon = body.toString("latin1").replace(/[^.#dsyorkg]/g, ".");
-    else if (kind === 5) permissions.push(name);
+    else if (kind === 7 && name === "png") {
+      if (len > PICTURE_MAX || body.toString("latin1", 0, 8) !== PNG) throw new NotAPackage();
+      icon = `data:image/png;base64,${body.toString("base64")}`;
+    } else if (kind === 5) permissions.push(name);
     else if (kind === 6) {
       try {
         connect = Connect.parse(JSON.parse(body.toString("utf8")));

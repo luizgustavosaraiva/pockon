@@ -8,6 +8,7 @@
 #include <math.h>
 
 #include "pockon/boot.h"
+#include "pockon/clip.h"
 
 static void tone(int16_t *out, size_t frames, uint32_t rate, uint64_t first, float hz, float len, float attack,
                  float amp) {
@@ -96,6 +97,14 @@ bool pk_sound_audio(pk_sound_t s, int16_t *out, size_t frames, uint32_t rate, ui
       return notes(out, frames, rate, first, (const float[]){1568, 2093, 2637}, 3, 0.11f);
     default: return pk_boot_audio(PK_BOOT_ON, out, frames, rate, first);
   }
+}
+
+bool pk_clip_audio(const pk_clip_t *c, int16_t *out, size_t frames, uint32_t rate, uint64_t first) {
+  for (size_t i = 0; i < frames; i++) {
+    uint64_t at = (first + i) * PK_CLIP_RATE / rate;
+    out[i] = c->pcm && at < c->frames ? c->pcm[at] : 0;
+  }
+  return c->pcm && (first + frames) * PK_CLIP_RATE / rate < c->frames;
 }
 
 bool pk_sound_loud(pk_sound_t s) { return s == PK_SOUND_FIND; }

@@ -1,6 +1,7 @@
 // The gadget's pixel art on the web: Pockon Pixel text, the system icons and the logo, drawn from the design
 // system's own dots (src/design/pixel.json, made by design/dashboard.py). Each dot is a square of `dot` px.
 import pixel from "@/design/pixel.json";
+import { cn } from "cn";
 
 type Glyph = { w: number; rows: Record<string, string> };
 const GLYPHS = pixel.glyphs as Record<string, Glyph>;
@@ -71,8 +72,10 @@ export function PixelIcon({ name, dot = 3, className, label }: { name: string; d
   );
 }
 
-// A plugin's own icon, as its package has it: 16 rows of 16 letters in one line.
+// A plugin's own icon, as its package has it: a picture, or 16 rows of 16 letters in one line.
 export function PixelArt({ art, dot = 2, className }: { art: string; dot?: number; className?: string }) {
+  if (art.startsWith("data:image/png;base64,"))
+    return <img src={art} alt="" width={16 * dot} height={16 * dot} className={cn("rounded-[22%]", className)} />;
   const rows = Array.from({ length: 16 }, (_, r) => art.slice(r * 16, r * 16 + 16));
   return (
     <svg aria-hidden className={className} width={16 * dot} height={16 * dot} viewBox={`0 0 ${16 * dot} ${16 * dot}`} shapeRendering="crispEdges">

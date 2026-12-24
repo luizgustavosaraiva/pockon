@@ -20,6 +20,7 @@
 #define KEEP_MAX 512   // what a plugin remembers, whole
 #define KEEP_AFTER_MS 1000  // saved this long after a change, all the changes together
 #define ART 16
+#define PICTURES 6
 #define SECTOR 4096
 #define HOME_KEY "plugin_home"  // the setting with the id of the one in the place of Home
 _Static_assert(PK_CANS <= 32, "a bit each");
@@ -46,6 +47,8 @@ typedef struct {
   pk_art_t icon;
   char icon_rows[ART][ART + 1];
   const char *icon_row[ART];
+  struct { uint16_t *px, under; int side; } picture[PICTURES];  // the icon's, for the sizes on the screens
+  int picture_next;
   uint32_t can;              // what it wants to use
   bool newer;                // it wants something this core does not know
   bool sign;                 // the project's signature, checked
@@ -59,6 +62,7 @@ typedef struct {
   struct { bool on, repeat; uint16_t id; uint32_t ms; int64_t at; } timer[TIMERS];
   pk_plugin_ask_t ask;
   uint16_t ask_screen;
+  struct { bool own; pk_clip_t clip; } sound[PK_WHENS];
   int late;                  // events in a row over their time
   bool slow;
   uint8_t keep[KEEP_MAX];    // name, zero, size (2 bytes), value, again and again
@@ -157,6 +161,80 @@ static void take_icon(slot_t *s) {
     s->icon_row[r] = s->icon_rows[r];
   }
   s->icon = (pk_art_t){"", ART, ART, s->icon_row};
+}
+
+// A square one, whole; its side, or 0.
+static int picture_of(const slot_t *s, const uint16_t **px) {
+  const pk_part_t *p = part(s, PK_PART_PICTURE, "gadget");
+  if (!p || p->size < 4) return 0;
+  const uint16_t *at = (const uint16_t *)body(s, p);
+  if (at[0] != at[1] || at[0] < 16 || at[0] > 256 || p->size != 4 + 2u * at[0] * at[0]) return 0;
+  *px = at + 2;
+  return at[0];
+}
+
+// How much of the pixel at `x`, `y` is inside a square of `side` with round corners, 0..16.
+static int inside(int x, int y, int side) {
+  int r = side * 22 / 100, n = 0;
+  if ((x >= r && x < side - r) || (y >= r && y < side - r)) return 16;
+  for (int k = 0; k < 16; k++) {  // in eighths of a pixel, from the corner's center
+    int dx = 8 * x + 2 * (k & 3) + 1, dy = 8 * y + 2 * (k >> 2) + 1, far = 8 * (side - r), near = 8 * r;
+    dx = dx < near ? near - dx : dx > far ? dx - far : 0, dy = dy < near ? near - dy : dy > far ? dy - far : 0;
+    n += dx * dx + dy * dy <= near * near;
+  }
+  return n;
+}
+
+const uint16_t *pk_plugins_picture(int i, int side, uint16_t under) {
+  if (i < 0 || i >= all.count || side < 8 || side > 256) return NULL;
+  slot_t *s = all.slot[i];
+  for (int k = 0; k < PICTURES; k++)
+    if (s->picture[k].px && s->picture[k].side == side && s->picture[k].under == under) return s->picture[k].px;
+  const uint16_t *from;
+  int n = picture_of(s, &from);
+  uint16_t *px = n ? pk_port_big((size_t)side * side * sizeof *px) : NULL;
+  if (!px) return NULL;
+  for (int y = 0; y < side; y++)
+    for (int x = 0; x < side; x++) {  // the mean of what it covers, by how much
+      uint32_t r = 0, g = 0, b = 0, sum = 0;
+      for (int v = y * n, vn; v < (y + 1) * n; v = vn) {
+        vn = (v / side + 1) * side, vn = vn < (y + 1) * n ? vn : (y + 1) * n;
+        for (int u = x * n, un; u < (x + 1) * n; u = un) {
+          un = (u / side + 1) * side, un = un < (x + 1) * n ? un : (x + 1) * n;
+          uint16_t c = from[v / side * n + u / side];
+          uint32_t part = (uint32_t)((vn - v) * (un - u));
+          r += (c >> 11) * part, g += (c >> 5 & 63) * part, b += (c & 31) * part, sum += part;
+        }
+      }
+      int in = inside(x, y, side), out = 16 - in;
+      r = (r + sum / 2) / sum, g = (g + sum / 2) / sum, b = (b + sum / 2) / sum;
+      r = (r * in + (under >> 11) * out + 8) / 16, g = (g * in + (under >> 5 & 63) * out + 8) / 16, b = (b * in + (under & 31) * out + 8) / 16;
+      px[y * side + x] = (uint16_t)(r << 11 | g << 5 | b);
+    }
+  int k = s->picture_next++ % PICTURES;
+  if (s->picture[k].px) pk_port_big_free(s->picture[k].px);
+  s->picture[k].px = px, s->picture[k].side = side, s->picture[k].under = under;
+  return px;
+}
+static void slot_free(slot_t *s) {
+  for (int k = 0; k < PICTURES; k++)
+    if (s->picture[k].px) pk_port_big_free(s->picture[k].px);
+  pk_port_big_free(s);
+}
+
+// A .wav as tools/plugin.py lets in: the plain 44 bytes of head, 16-bit mono at PK_CLIP_RATE.
+static bool clip_of(const slot_t *s, const char *name, pk_clip_t *out) {
+  const pk_part_t *p = part(s, PK_PART_ASSET, name);
+  if (!p || p->size < 44) return false;
+  const uint8_t *b = body(s, p);
+  uint32_t rate, len;
+  uint16_t kind[2];
+  memcpy(kind, b + 20, 4), memcpy(&rate, b + 24, 4), memcpy(&len, b + 40, 4);
+  if (memcmp(b, "RIFF", 4) || memcmp(b + 8, "WAVEfmt ", 8) || memcmp(b + 36, "data", 4) || kind[0] != 1 || kind[1] != 1 ||
+      b[34] != 16 || rate != PK_CLIP_RATE || len > p->size - 44)
+    return false;
+  *out = (pk_clip_t){(const int16_t *)(b + 44), len / 2, p->name};
+  return true;
 }
 
 static size_t taken(const pk_package_t *h) {  // in the area, whole steps
@@ -343,6 +421,7 @@ static void unload(slot_t *s) {
   memset(s->timer, 0, sizeof s->timer);
   s->code = NULL, s->plugin = NULL, s->blocks = NULL, s->used = 0, s->late = 0, s->slow = false;
   s->ask = PK_ASK_NOTHING;
+  memset(s->sound, 0, sizeof s->sound);
 }
 
 static void save(slot_t *s) {
@@ -530,17 +609,19 @@ static bool a_motion(pk_motion_t *out) {
 }
 
 static const pk_plugins_screen_t *does;  // the screen's half (ui.c)
-static bool a_notice(const char *title, const char *text) {
-  if (!title || !title[0] || !may(PK_CAN_NOTICES_SHOW)) return false;
-  const char *name = say(cur, "name");
-  return does->notice(name ? name : cur->head->name, title, text ? text : "");
-}
-
 static int number(const slot_t *s) {
   int i = 0;
   while (i < all.count && all.slot[i] != s) i++;
   return i;
 }
+int pk_plugins_now(void) { return cur ? number(cur) : -1; }
+
+static bool a_notice(const char *title, const char *text) {
+  if (!title || !title[0] || !may(PK_CAN_NOTICES_SHOW)) return false;
+  const char *name = say(cur, "name");
+  return does->notice(number(cur), name ? name : cur->head->name, title, text ? text : "");
+}
+
 static bool a_show(uint16_t screen) {
   if (!may(PK_CAN_NOTICES_SHOW) || !does->show(number(cur))) return false;
   cur->ask = PK_ASK_SHOW, cur->ask_screen = screen;
@@ -568,6 +649,17 @@ static void a_push(uint16_t screen) {
 }
 static void a_pop(void) {
   if (cur) cur->ask = PK_ASK_POP;
+}
+
+static bool a_play(const char *asset) {
+  pk_clip_t c;
+  return cur && asset && clip_of(cur, asset, &c) && does->play(number(cur), &c, cur->ask == PK_ASK_SHOW);
+}
+static void a_sound_for(pk_when_t when, const char *asset) {
+  if (!cur || (unsigned)when >= PK_WHENS) return;
+  pk_clip_t c = {0};
+  bool own = asset && (!asset[0] || clip_of(cur, asset, &c));
+  cur->sound[when].own = own, cur->sound[when].clip = c;
 }
 
 static bool a_provide(const char *name, uint16_t version, const void *functions) {
@@ -629,6 +721,7 @@ void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *screen_
   api.provide = a_provide, api.capability = a_capability, api.ask = a_ask;
   api.allowed = a_allowed, api.motion = a_motion, api.notice = a_notice;
   api.show = a_show, api.pages = a_pages, api.listen = a_listen, api.say = a_say, api.hush = a_hush, api.voice = a_voice;
+  api.play = a_play, api.sound_for = a_sound_for;
   all.area = pk_port_plugin_area(&all.area_size);
   all.broke = -1;
   if (!all.area) return;
@@ -699,7 +792,7 @@ void pk_plugins_remove(int i) {
   state_key(s, 's', key), pk_port_kv_set(key, "");
   remember(s, "");
   erase(s);
-  pk_port_big_free(s);
+  slot_free(s);
   all.count--;
   for (int k = i; k < all.count; k++) all.slot[k] = all.slot[k + 1];
 }
@@ -732,6 +825,12 @@ int pk_plugins_home(void) {
 void pk_plugins_home_set(int i) {
   snprintf(all.home, sizeof all.home, "%s", i >= 0 && i < all.count ? all.slot[i]->head->id : "");
   pk_port_kv_set(HOME_KEY, all.home);
+}
+
+bool pk_plugins_sound(int i, pk_when_t when, pk_clip_t *out) {
+  if (i < 0 || i >= all.count || !all.slot[i]->sound[when].own) return false;
+  *out = all.slot[i]->sound[when].clip;
+  return true;
 }
 
 bool pk_plugins_can(int i, pk_can_t what) { return i >= 0 && i < all.count && can(all.slot[i], what); }

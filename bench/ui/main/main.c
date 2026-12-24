@@ -4,6 +4,7 @@
 // your own) also takes commands on the USB serial port: screenshots, opening screens, taps, drags and the buttons
 // (docs/debug.md, bench/tools/pockon.py). A release leaves the console out.
 #include <math.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/time.h>
@@ -238,7 +239,10 @@ static void codec_off(void) {
   if (codec_open) esp_codec_dev_close(speaker), codec_open = false;
 }
 
-static void play_sound(pk_sound_t s, int vol) {
+typedef struct { pk_sound_t s; pk_clip_t clip; } play_t;  // NONE with samples: a plugin's
+static atomic_int to_play;  // sent and not over yet: the microphone waits for them
+
+static void play_sound(const play_t *p, int vol) {
   EXT_RAM_BSS_ATTR static int16_t mono[CHUNK];
   if (!vol) return;
   xSemaphoreTake(audio_lock, portMAX_DELAY);
@@ -246,7 +250,7 @@ static void play_sound(pk_sound_t s, int vol) {
   if (codec_on(vol)) {
     uint64_t f = 0;
     for (bool more = true; more; f += CHUNK) {
-      more = pk_sound_audio(s, mono, CHUNK, RATE, f);
+      more = p->clip.pcm ? pk_clip_audio(&p->clip, mono, CHUNK, RATE, f) : pk_sound_audio(p->s, mono, CHUNK, RATE, f);
       write_mono(mono);
     }
   }
@@ -254,11 +258,17 @@ static void play_sound(pk_sound_t s, int vol) {
   xSemaphoreGive(audio_lock);
 }
 
+static void send_sound(play_t p) {
+  atomic_fetch_add(&to_play, 1);
+  if (!xQueueSend(sounds, &p, 0)) atomic_fetch_sub(&to_play, 1);
+}
+
 static void sound_task(void *arg) {
-  pk_sound_t s;
+  play_t p;
   for (;;) {
-    if (xQueueReceive(sounds, &s, codec_open ? pdMS_TO_TICKS(3000) : portMAX_DELAY)) {
-      if (s != PK_SOUND_NONE) play_sound(s, pk_sound_loud(s) ? 100 : volume);
+    if (xQueueReceive(sounds, &p, codec_open ? pdMS_TO_TICKS(3000) : portMAX_DELAY)) {
+      if (p.clip.pcm || p.s != PK_SOUND_NONE) play_sound(&p, pk_sound_loud(p.s) ? 100 : volume);
+      atomic_fetch_sub(&to_play, 1);
     } else {
       xSemaphoreTake(audio_lock, portMAX_DELAY);
       codec_off();
@@ -275,6 +285,7 @@ static void sound_task(void *arg) {
 
 bool pk_port_mic_open(void) {
   esp_codec_dev_sample_info_t fmt = {.bits_per_sample = 16, .channel = 2, .sample_rate = RATE, .mclk_multiple = MCLK};
+  for (int i = 0; atomic_load(&to_play) > 0 && i < 100; i++) vTaskDelay(pdMS_TO_TICKS(10));  // or it would hear them
   if (!mic || esp_codec_dev_open(mic, &fmt) != ESP_CODEC_DEV_OK) return false;
   esp_codec_dev_set_in_gain(mic, MIC_GAIN_DB);
   fast(true);
@@ -330,11 +341,11 @@ void pk_port_voice_close(bool now) {
   }
   fast(false);
   xSemaphoreGive(audio_lock);
-  pk_sound_t none = PK_SOUND_NONE;
-  xQueueSend(sounds, &none, 0);  // sound_task turns the amplifier off after its usual time
+  send_sound((play_t){.s = PK_SOUND_NONE});  // sound_task turns the amplifier off after its usual time
 }
 
-static void ui_sound(pk_sound_t s) { xQueueSend(sounds, &s, 0); }
+static void ui_sound(pk_sound_t s) { send_sound((play_t){.s = s}); }
+static void ui_clip(const pk_clip_t *c) { send_sound((play_t){.s = PK_SOUND_NONE, .clip = *c}); }
 
 static void set_volume(int pct) { volume = pct; }
 
@@ -644,8 +655,7 @@ static int ui_qr(const char *text, uint8_t *modules, int max_side) {
 
 static void play_boot(pk_boot_mode_t mode) {
   pk_boot_layout_t l = pk_boot_layout(LCD_W, LCD_H);
-  pk_sound_t s = PK_SOUND_DONE;
-  if (mode == PK_BOOT_ON) xQueueSend(sounds, &s, 0);  // the boot sound is boot-on's
+  if (mode == PK_BOOT_ON) ui_sound(PK_SOUND_DONE);  // the boot sound is boot-on's
   uint32_t start = now_ms();
   for (uint32_t at = 0; at != UINT32_MAX; at = pk_boot_next_change(mode, at)) {
     while (now_ms() - start < at) vTaskDelay(1);
@@ -665,7 +675,7 @@ static void power_off(void) {
   backlight(brightness);
   pk_boot_layout_t l = pk_boot_layout(LCD_W, LCD_H);
   show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, 0}, false);  // the whole logo first
-  xQueueReset(sounds);
+  xQueueReset(sounds), atomic_store(&to_play, 0);
   xSemaphoreTake(audio_lock, portMAX_DELAY);  // the off tones, played here in step with the picture
   if (volume && codec_on(volume)) {
     static int16_t mono[CHUNK];
@@ -687,7 +697,7 @@ static void power_off(void) {
 }
 
 static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume,
-                                  .sound = ui_sound, .power_off = power_off, .save = save_setting,
+                                  .sound = ui_sound, .clip = ui_clip, .power_off = power_off, .save = save_setting,
                                   .load = setting, .power = ui_power,
                                   .wifi_power = net_power, .wifi_setup = net_setup, .wifi_forget = net_forget, .wifi_connect = net_connect, .qr = ui_qr,
                                   .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found,
@@ -729,7 +739,7 @@ void app_main(void) {
   drawn = heap_caps_calloc(LCD_H, sizeof *drawn, MALLOC_CAP_INTERNAL);
   assert(strip && shown && drawn);
   audio_init();
-  sounds = xQueueCreate(4, sizeof(pk_sound_t));
+  sounds = xQueueCreate(4, sizeof(play_t));
   audio_lock = xSemaphoreCreateMutex();
   console_init();
   pm_init();

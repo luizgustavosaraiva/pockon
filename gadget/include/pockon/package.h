@@ -28,11 +28,12 @@ typedef struct {
 } pk_package_t;
 
 typedef enum { PK_PART_CODE = 1, PK_PART_TEXT, PK_PART_ICON, PK_PART_ASSET, PK_PART_PERMISSION,
-               PK_PART_CONNECT } pk_part_kind_t;
+               PK_PART_CONNECT, PK_PART_PICTURE } pk_part_kind_t;
 
 typedef struct {
   uint32_t kind;
-  char name[28];  // TEXT: the language; ASSET: the file; PERMISSION: which (pockon/permissions.h)
+  char name[28];  // TEXT: the language; ASSET: the file; PERMISSION: which (pockon/permissions.h);
+                  // PICTURE: "gadget" or "png"
   uint32_t offset, size, crc;
 } pk_part_t;
 
@@ -48,3 +49,5 @@ _Static_assert(sizeof(pk_signature_t) == 80, "as tools/plugin.py writes it");
 _Static_assert(sizeof(pk_package_t) == 128 && sizeof(pk_part_t) == 44, "as tools/plugin.py writes them");
 // CODE: the ELF. TEXT: key, zero, text, zero, again and again. ICON: 16 rows of 16 letters, as design/icons.py. PERMISSION: empty, its name says it.
 // CONNECT: where its platform is, in JSON, for the service only (docs/connecting-a-platform.md).
+// PICTURE: the icon as a picture, square: "gadget", its width and height (2 bytes each) and its RGB565 pixels; "png", the
+// same for the service and the dashboard.

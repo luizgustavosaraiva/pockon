@@ -11,6 +11,12 @@ Read this first when coming back to the project, and update it in the same commi
 - **In 0.3.7:** plugin API 0.6 (#24): a plugin draws its own pictures, takes what the person says, speaks, and opens its
   screen for an event. The agentes.chat plugin needs it. On the square board, with the plugin open and made-up agents, a
   picture takes 5 to 16 ms to make. Not on a real round board yet.
+- **For 0.3.8:** plugin API 0.7 (decisions 106 to 109): a plugin's icon is a picture, and it brings its own sounds. The agentes.chat
+  plugin 0.3.0 uses both, has a way out of "Thinking", follows an agent's new look by itself and has no thumbs. Tested on the
+  computer, on both screen sizes; not on a real board yet.
+- **The owner's first real test, 2026-12-24:** on both boards, with their account, a real voice and a real model on the test
+  instance. Talking, the voices, the animations and approving a new agent worked. Cards did not come up: the gadget had the
+  plugin 0.1.0, which has no cards.
 - **Settings of a plugin:** a gear in the dashboard opens them, with the server it talks to and the account (decision 104). Tried
   in a real browser with the agentes.chat plugin and a server on the internet, up to that server's login page. Not tried:
   the login to the end.
@@ -73,8 +79,8 @@ Read this first when coming back to the project, and update it in the same commi
 | A plugin nobody reviewed: a plain notice, no red | built, drawn in the design system; not on the boards yet |
 | Messages between a platform and its plugin | done with a stand-in for the platform, on the square board; a map to translate comes when a platform needs it |
 | Hearing the person and speaking, for a plugin; its screen opening by itself; pages and parts that scroll (API 0.6) | built, tested on the computer with a stand-in for the voice; not tried with a real voice |
-| The agentes.chat plugin, on the gadget | built: the sixteen screens live, 25 pictures a second, tested on both screen sizes on the computer, also with a real agentes.chat (0.1.35 with the module below, on a database of its own; only the models were stand-ins): connecting, talking, a proposed agent, an approval, and questions answered by a button, from a list and by voice (0.2.0, decision 105). On the square board, with made-up agents, each picture takes 6 to 18 ms to make and about 14 to show. Not run on the round board, nor with a real voice or a real model |
-| Replacing sounds, quick access, lock | planned, when a plugin needs them |
+| The agentes.chat plugin, on the gadget | built: the sixteen screens live, 25 pictures a second, tested on both screen sizes on the computer, also with a real agentes.chat (0.1.35 with the module below, on a database of its own; only the models were stand-ins): connecting, talking, a proposed agent, an approval, and questions answered by a button, from a list and by voice (0.2.0, decision 105). On the square board, with made-up agents, each picture takes 6 to 18 ms to make and about 14 to show. The owner ran 0.1.0 on both boards with a real voice and a real model |
+| Replacing the whole gadget's sounds, quick access, lock | planned, when a plugin needs them |
 
 Internal memory on the square board, with this: 81.7 KB free at rest (the floor is 76.4). While a 3 MB plugin downloads it goes
 down to 65.2 KB, for the network's buffers, and comes back.
@@ -82,7 +88,7 @@ down to 65.2 KB, for the network's buffers, and comes back.
 ## Next, in order
 
 1. **The event module on agentes.chat's side**: written, with its tests passing, apart from this repository and not
-   sent yet: talk, approvals, proposed agents, questions and choice cards, runs that stop, 👍 and 👎. Teams, settings and threads stay in the app, and the
+   sent yet: talk, approvals, proposed agents, questions and choice cards, runs that stop, stopping one, and a new look. Teams, settings and threads stay in the app, and the
    gadget says so. It ran for real on this computer, with the service and the simulator (`plugins/agentes-chat/tests/live.ts`).
 2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 1.0.0 and the store.
 3. **[Everything Agentes Charm did](charm-parity.md)**, decoupled and as a module (decision 103): the list says what exists
@@ -98,8 +104,8 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision
   account makes the memory safer.
 - Connecting a service of theirs in **Cérebro › Serviços**: the first real login.
-- Updating the two gadgets to 0.3.7, and using the round one on the battery, to read its battery log.
+- Updating the two gadgets to 0.3.8, then the agentes.chat plugin to 0.3.0 on both, and using the round one on the battery, to read its battery log.
 
 ## Never tested yet
 
-The owner's own agentes.chat account, and a talk with an agent on a real board.
+A card, a sound of a plugin and the picture icon on a real board; the owner's production agentes.chat.

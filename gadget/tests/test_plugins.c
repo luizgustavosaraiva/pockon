@@ -34,7 +34,7 @@ static void clean(void) {
   crashed[0] = 0, restarted = hangs = trial = false, event_us = 0, clock_us = 1000000;
 }
 // A restart: the runtime forgets, the flash and the settings stay.
-static bool noticed(const char *from, const char *title, const char *text);
+static bool noticed(int i, const char *from, const char *title, const char *text);
 // The screen's half: what a plugin asked of it.
 static bool may_show, listening;
 static int shown, pages_n, pages_at, hushed;
@@ -45,7 +45,10 @@ static void do_listen(int i, bool on) { (void)i, listening = on; }
 static bool do_say(int i, const char *text) { return (void)i, snprintf(say_text, sizeof say_text, "%s", text), true; }
 static void do_hush(int i) { (void)i, hushed++; }
 static void do_voice(int i, pk_voice_t *out) { (void)i, out->state = PK_VOICE_SPEAKING, out->said = 40; }
-static const pk_plugins_screen_t DOES = {noticed, do_show, do_pages, do_listen, do_say, do_hush, do_voice};
+static pk_clip_t clip;
+static bool clip_coming, may_play = true;
+static bool do_play(int i, const pk_clip_t *c, bool coming) { return (void)i, clip = *c, clip_coming = coming, may_play; }
+static const pk_plugins_screen_t DOES = {noticed, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play};
 static void boot(void) {
   memset(got, 0, sizeof got), in_event = NULL, restarted = false;
   static const pk_api_t none;
@@ -228,6 +231,65 @@ static pk_package_t *wants(size_t at, const char *id, const char *version, bool 
   return h;
 }
 
+// A sound file as tools/plugin.py lets in, with `rate` as told.
+static size_t wav(uint8_t *b, uint32_t rate, uint32_t says, int samples) {
+  static const uint8_t HEAD[44] = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
+                                   0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 16, 0, 'd', 'a', 't', 'a'};
+  memcpy(b, HEAD, 44), memcpy(b + 24, &rate, 4), memcpy(b + 40, &says, 4);
+  for (int i = 0; i < samples; i++) b[44 + 2 * i] = (uint8_t)(i + 1), b[45 + 2 * i] = 0;
+  return 44 + (size_t)samples * 2;
+}
+static bool played_, played_bad[4];
+static void plays(const pk_event_t *ev) {
+  (void)ev, played_ = api->play("ok.wav");
+  static const char *const BAD[] = {"slow.wav", "short.wav", "a.bin", "none.wav"};
+  for (int i = 0; i < 4; i++) played_bad[i] = api->play(BAD[i]);
+}
+static void own_sounds(const pk_event_t *ev) {
+  (void)ev, api->sound_for(PK_WHEN_TOUCH, ""), api->sound_for(PK_WHEN_LISTEN, "ok.wav"), api->sound_for(PK_WHEN_NOTICE, "none.wav");
+  api->sound_for((pk_when_t)77, "ok.wav");
+}
+static void core_sounds(const pk_event_t *ev) { (void)ev, api->sound_for(PK_WHEN_TOUCH, NULL); }
+
+// Its sounds and its icon, out of its package.
+static void sounds_and_picture(void) {
+  uint8_t ok[64], slow[64], brief[64];
+  static uint16_t gadget[2 + 128 * 128] = {128, 128};
+  for (int i = 0; i < 128 * 128; i++) gadget[2 + i] = i % 128 < 64 ? 0xF800 : 0x001F;
+  t_part_t parts[8] = PARTS("note");
+  parts[4] = (t_part_t){PK_PART_ASSET, "ok.wav", ok, wav(ok, PK_CLIP_RATE, 20, 10)};
+  parts[5] = (t_part_t){PK_PART_ASSET, "slow.wav", slow, wav(slow, 16000, 20, 10)};
+  parts[6] = (t_part_t){PK_PART_ASSET, "short.wav", brief, wav(brief, PK_CLIP_RATE, 4000, 10)};  // says more than there is
+  parts[7] = (t_part_t){PK_PART_PICTURE, "gadget", gadget, sizeof gadget};
+  clean();
+  pk_package_t *h = t_put(0, "x", "Plain", parts, 8);
+  t_seal(h), start();
+  in_event = plays, pk_plugins_send(0, (pk_event_t){.kind = PK_EV_ACTION});
+  CHECK(played_ && clip.frames == 10 && clip.pcm[3] == 4 && !strcmp(clip.name, "ok.wav") && !clip_coming);
+  for (int i = 0; i < 4; i++) CHECK(!played_bad[i]);
+  may_play = false, in_event = plays, pk_plugins_send(0, (pk_event_t){.kind = PK_EV_ACTION}), may_play = true;
+  CHECK(!played_);
+  pk_clip_t c;
+  CHECK(!pk_plugins_sound(0, PK_WHEN_TOUCH, &c) && !pk_plugins_sound(5, PK_WHEN_TOUCH, &c));
+  in_event = own_sounds, pk_plugins_send(0, (pk_event_t){.kind = PK_EV_ACTION});
+  CHECK(pk_plugins_sound(0, PK_WHEN_TOUCH, &c) && !c.frames);
+  CHECK(pk_plugins_sound(0, PK_WHEN_LISTEN, &c) && c.frames == 10 && !pk_plugins_sound(0, PK_WHEN_NOTICE, &c));
+  in_event = core_sounds, pk_plugins_send(0, (pk_event_t){.kind = PK_EV_ACTION});
+  CHECK(!pk_plugins_sound(0, PK_WHEN_TOUCH, &c));
+  pk_plugins_close(0);  // out of the memory: the core's again
+  CHECK(!info(0).loaded && !pk_plugins_sound(0, PK_WHEN_LISTEN, &c));
+
+  const uint16_t *p = pk_plugins_picture(0, 48, 0x1234);
+  CHECK(p && p[0] == 0x1234 && p[47] == 0x1234 && p[47 * 48] == 0x1234 && p[24 * 48 + 4] == 0xF800 && p[24 * 48 + 43] == 0x001F);
+  CHECK(pk_plugins_picture(0, 48, 0x1234) == p && !pk_plugins_picture(1, 48, 0) && !pk_plugins_picture(-1, 48, 0));
+  for (int side = 8; side < 40; side++) CHECK(pk_plugins_picture(0, side, 0));  // more sizes than it keeps
+  gadget[0] = 200;  // more than it brings
+  clean(), t_seal(t_put(0, "x", "Plain", parts, 8)), start();
+  CHECK(!pk_plugins_picture(0, 48, 0));
+  put(16 * PK_PACKAGE_STEP, "y", "note"), boot();
+  CHECK(!pk_plugins_picture(1, 48, 0));
+}
+
 static void asks(void) {
   // New: it does nothing until the person answers, and asks once each start.
   clean();
@@ -280,7 +342,8 @@ static void asks(void) {
 }
 
 static char told[80];
-static bool noticed(const char *from, const char *title, const char *text) {
+static bool noticed(int i, const char *from, const char *title, const char *text) {
+  (void)i;
   return snprintf(told, sizeof told, "%s|%s|%s", from, title, text), true;
 }
 static void with(const pk_event_t *ev) {
@@ -557,7 +620,7 @@ static void voices(void) {
 int main(void) {
   t_code = CODE;
   good(), refused(), values(), timers(), offers(), service(), trouble(), removed(), asks(), allowed(), closed(), installing(),
-  from_dashboard(), voices();
+  from_dashboard(), voices(), sounds_and_picture();
   printf("test_plugins: %s\n", bad ? "FAILED" : "ok");
   return bad != 0;
 }

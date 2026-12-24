@@ -10,7 +10,7 @@
   tools/plugin.py install -s <state folder> x.pockon  the same on the simulator's gadget (start it again after)
 
 A plugin's folder: manifest.json, the code (main.c and any other .c), translations/en.json and pt-BR.json, icon.txt
-(16 rows of 16 letters, as in design/icons.py) and assets/, when it has any. Building for the gadget needs ESP-IDF's
+(16 rows of 16 letters, as in design/icons.py) or icon.png (a square picture), and assets/, when it has any. Building for the gadget needs ESP-IDF's
 compiler and installing its esptool: run `. $IDF_PATH/export.sh` first. The package's layout is in
 gadget/include/pockon/package.h."""
 import argparse, hashlib, json, re, struct, subprocess, sys, tempfile, zlib
@@ -21,7 +21,8 @@ INCLUDE = ROOT / "gadget/include"
 MAGIC, FORMAT, STEP = 0x4E4F4B50, 2, 4096
 HEAD, PART = "<IHHIIHHHH24s16s32s28sI", "<I28sIII"  # pk_package_t, pk_part_t
 SIGN, SIGN_MAGIC = "<II8s64s", 0x47534B50  # pk_signature_t
-CODE, TEXT, ICON, ASSET, PERMISSION, CONNECT = 1, 2, 3, 4, 5, 6
+CODE, TEXT, ICON, ASSET, PERMISSION, CONNECT, PICTURE = 1, 2, 3, 4, 5, 6, 7
+PICTURE_SIDE = 128  # as the gadget keeps it: more than any screen shows
 CHIPS = {"esp32s3": 9, "host": 0xFFFF}
 AREA, AREA_SIZE = 0x820000, 0x6E0000  # "storage" in bench/ui/partitions.csv
 LANGUAGES = ["en", "pt-BR"]
@@ -125,7 +126,111 @@ def check_connect(c, asked):
         raise Refused('manifest.json: "connect" needs the permission messages:send or messages:receive')
 
 
+def read_png(data):
+    """(side, rows of RGBA bytes) of a square PNG, 8 bits a channel, as drawing programs save them."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise Refused("icon.png is not a PNG")
+    at, head, body, colors, clear = 8, None, b"", b"", b""
+    while at + 12 <= len(data):
+        n, kind = struct.unpack_from(">I4s", data, at)
+        part, at = data[at + 8:at + 8 + n], at + 12 + n
+        if kind == b"IHDR":
+            head = struct.unpack(">IIBBBBB", part)
+        elif kind == b"IDAT":
+            body += part
+        elif kind == b"PLTE":
+            colors = part
+        elif kind == b"tRNS":
+            clear = part
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+    if not head or head[2] != 8 or head[3] not in channels or head[6]:
+        raise Refused("icon.png takes 8 bits a channel and no interlacing")
+    side, high, kind, k = head[0], head[1], head[3], channels[head[3]]
+    if side != high or not PICTURE_SIDE <= side <= 1024:
+        raise Refused(f"icon.png is a square of {PICTURE_SIDE} to 1024 pixels a side")
+    step = side * k
+    inflate = zlib.decompressobj()
+    raw = inflate.decompress(body, (step + 1) * side)
+    if len(raw) != (step + 1) * side:
+        raise Refused("icon.png is not whole")
+    before, rows = bytes(step), []
+    for y in range(side):
+        how, line = raw[y * (step + 1)], bytearray(raw[y * (step + 1) + 1:(y + 1) * (step + 1)])
+        for i in range(step):
+            a, b, c = line[i - k] if i >= k else 0, before[i], before[i - k] if i >= k else 0
+            if how == 1:
+                line[i] = line[i] + a & 255
+            elif how == 2:
+                line[i] = line[i] + b & 255
+            elif how == 3:
+                line[i] = line[i] + (a + b) // 2 & 255
+            elif how == 4:
+                p, q, r = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = line[i] + (a if p <= q and p <= r else b if q <= r else c) & 255
+        before = bytes(line)
+        if kind == 6:
+            rows.append(before)
+        elif kind == 2:
+            rows.append(b"".join(before[i:i + 3] + b"\xff" for i in range(0, step, 3)))
+        elif kind == 3:
+            table = [colors[3 * i:3 * i + 3].ljust(3, b"\0") + (clear[i:i + 1] or b"\xff") for i in range(256)]
+            rows.append(b"".join(table[v] for v in before))
+        else:
+            rows.append(b"".join(before[i:i + 1] * 3 + (before[i + 1:i + 2] if k == 2 else b"\xff") for i in range(0, step, k)))
+    return side, rows
+
+
+def shrink(side, rows, to):
+    """[(r, g, b, a)] of `to` x `to`, each the mean of what it covers, the clear parts counting for nothing."""
+    spans = []
+    for i in range(to):
+        a, b, one = i * side, (i + 1) * side, []
+        for u in range(a // to, -(-b // to)):
+            one.append((u, min(b, (u + 1) * to) - max(a, u * to)))
+        spans.append(one)
+    out = []
+    for ys in spans:
+        for xs in spans:
+            sums = [0, 0, 0, 0]
+            for v, vw in ys:
+                for u, uw in xs:
+                    r, g, b, a = rows[v][4 * u:4 * u + 4]
+                    w = vw * uw * a
+                    sums = [sums[0] + r * w, sums[1] + g * w, sums[2] + b * w, sums[3] + w]
+            whole = sums[3] or 1
+            out.append((*(round(s / whole) for s in sums[:3]), round(sums[3] / side / side)))
+    return out
+
+
+def write_png(side, pixels):
+    rows = b"".join(b"\0" + b"".join(bytes(p) for p in pixels[y * side:(y + 1) * side]) for y in range(side))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+def picture(folder):
+    """icon.png as the gadget draws it, over black, and as the dashboard shows it."""
+    pixels = shrink(*read_png((folder / "icon.png").read_bytes()), PICTURE_SIDE)
+    short = [(r * a // 255 >> 3) << 11 | (g * a // 255 >> 2) << 5 | b * a // 255 >> 3 for r, g, b, a in pixels]
+    return [(PICTURE, "gadget", struct.pack(f"<HH{len(short)}H", PICTURE_SIDE, PICTURE_SIDE, *short)),
+            (PICTURE, "png", write_png(PICTURE_SIDE, pixels))]
+
+
+def check_sound(name, data):
+    """The core plays it as it is (gadget/include/pockon/clip.h)."""
+    plain = len(data) >= 44 and data[:4] == b"RIFF" and data[8:16] == b"WAVEfmt " and data[36:40] == b"data"
+    kind = struct.unpack_from("<HHIIHH", data, 20) if plain else ()
+    if not plain or kind[:3] != (1, 1, 24000) or kind[5] != 16 or struct.unpack_from("<I", data, 40)[0] != len(data) - 44:
+        raise Refused(f"assets/{name}: a sound is 16-bit mono at 24000 Hz with nothing more in the file. "
+                      f"ffmpeg -i in.wav -ac 1 -ar 24000 -c:a pcm_s16le -map_metadata -1 -fflags +bitexact -flags:a +bitexact {name}")
+    if len(data) > 44 + 5 * 48000:
+        raise Refused(f"assets/{name}: a sound lasts up to 5 seconds")
+
+
 def icon(folder):
+    if not (folder / "icon.txt").exists():
+        raise Refused("it has no icon: icon.png, a square picture, or icon.txt, 16 rows of 16 letters")
     rows = (folder / "icon.txt").read_text().split()
     if len(rows) != 16 or any(len(r) != 16 or set(r) - set(".#dsyorkg") for r in rows):
         raise Refused("icon.txt is 16 rows of 16 letters: . # d s y o r k g")
@@ -219,12 +324,15 @@ def build(folder, chip, out=None, key=None):
         compile_code(folder, chip, code)
         parts = [(CODE, "", code.read_bytes())]
     parts += [(TEXT, lang, b"".join(f"{k}\0{v}\0".encode() for k, v in t.items())) for lang, t in words.items()]
-    parts.append((ICON, "", icon(folder)))
+    parts += picture(folder) if (folder / "icon.png").exists() else [(ICON, "", icon(folder))]
     parts += [(PERMISSION, one, b"") for one in m.get("permissions", [])]
     if "connect" in m:
         parts.append((CONNECT, "", json.dumps(m["connect"], ensure_ascii=False).encode()))
     assets = folder / "assets"
     parts += [(ASSET, f.relative_to(assets).as_posix(), f.read_bytes()) for f in sorted(assets.rglob("*")) if f.is_file()]
+    for kind, name, data in parts:
+        if kind == ASSET and name.lower().endswith(".wav"):
+            check_sound(name, data)
     if len(parts) > 64:
         raise Refused("it has more than 60 assets")
     data = pack(m, chip, parts)

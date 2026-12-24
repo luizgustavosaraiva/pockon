@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "pockon/clip.h"
 #include "pockon/gfx.h"
 #include "pockon/layout.h"
 #include "pockon/talk.h"
@@ -185,6 +186,7 @@ typedef struct {
   void (*set_brightness)(int pct);
   void (*set_volume)(int pct);
   void (*sound)(pk_sound_t s);
+  void (*clip)(const pk_clip_t *c);  // one of a plugin's, after the ones before it; `c` is copied
   void (*power_off)(void);
   void (*save)(const char *key, int value);  // remembers a setting across restarts
   int (*load)(const char *key, int fallback);  // a setting saved with `save`, or `fallback`

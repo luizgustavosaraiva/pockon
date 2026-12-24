@@ -463,14 +463,14 @@
     },
     "chat-square.png": {
      "name": "chat-square.png",
-     "blob": "d1002190240ef1e739c62bbed7414a5e",
-     "size": 336481,
+     "blob": "4ebee41d3649fa4d700bf6c622ad50c6",
+     "size": 342195,
      "type": "image/png"
     },
     "chat-round.png": {
      "name": "chat-round.png",
-     "blob": "7a18f358afbd6b732e01fe0e35da8a54",
-     "size": 721822,
+     "blob": "0096bbccb373a04ff192c6d139bf23c0",
+     "size": 730091,
      "type": "image/png"
     }
    }

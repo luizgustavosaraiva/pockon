@@ -5,7 +5,7 @@
 What the core offers to a plugin's code, and the rules that code follows. The whole API is one commented header,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); this page is the map.
 
-Version 0.6. Until version 1 it may change without notice, and a plugin made for another major version is refused.
+Version 0.7. Until version 1 it may change without notice, and a plugin made for another major version is refused.
 
 ## The shape of a plugin
 
@@ -52,6 +52,7 @@ Two of its screens are opened by the core, when the person allowed it: `PK_SCREE
 | More than fits | `scroll`, `scroll_end`, `scroll_rest`, `scroll_to`: a part that scrolls; `pages`: screens side by side |
 | The core's own look | `status` (time, Wi-Fi, battery), `ring` |
 | Hearing and speaking | `listen` (`talk:answer`), `say`, `hush` (`voice:play`), `voice`: [below](#hearing-and-speaking) |
+| Sounds of its own | `play`, `sound_for`: [Sounds](plugin-package.md#sounds) |
 | Its permissions | `allowed` |
 | Other plugins | `provide`, `capability` |
 | Others | `random`, `log` (on the USB console) |
