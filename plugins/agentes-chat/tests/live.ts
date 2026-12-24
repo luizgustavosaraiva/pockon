@@ -208,7 +208,7 @@ await step("agentes.chat has a person, a workspace and an agent", async () => {
   // The first one is the workspace's own, which comes with it: it thinks with the same stand-in.
   const all = must("agents", await person(agents)).data, lodi = ((all.agents ?? all) as any[]).find((a) => a.name === "Lodi");
   lodiId = lodi.id;
-  must("Lodi's model", await person(`${agents}/${lodi.id}`, { ...think, approvalsLevel: "always" }, "PATCH"));
+  must("Lodi's model", await person(`${agents}/${lodi.id}`, { ...think, approvalsLevel: "always", appearance: null }, "PATCH"));
 });
 
 await step("the gadget is in the person's Pockon account, with a voice", async () => {
@@ -384,6 +384,8 @@ await step("an agent that thinks is stopped from the gadget, and agentes.chat st
 });
 
 await step("a new look of an agent shows on the gadget by itself", async () => {
+  const lodi = (await person(`/api/app/organizations/${org}/agents`)).data;
+  if (JSON.stringify(((lodi.agents ?? lodi) as any[]).find((a) => a.id === lodiId).appearance ?? null).includes("#ff5a1f")) throw new Error("Lodi has the new look already");
   await Bun.sleep(4000);
   await shot("old-look");
   must("look", await person(`/api/app/organizations/${org}/agents/${lodiId}`, { appearance: { color: "#ff5a1f", eyes: "round", accessory: "crown" } }, "PATCH"));
