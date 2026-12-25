@@ -386,20 +386,26 @@
    "w": 48,
    "h": 48
   },
-  "notices": {
+  "recorder": {
    "x": 0,
    "y": 183,
    "w": 48,
    "h": 48
   },
-  "settings": {
+  "notices": {
    "x": 48,
    "y": 183,
    "w": 48,
    "h": 48
   },
-  "flashlight": {
+  "settings": {
    "x": 96,
+   "y": 183,
+   "w": 48,
+   "h": 48
+  },
+  "flashlight": {
+   "x": 144,
    "y": 183,
    "w": 48,
    "h": 48

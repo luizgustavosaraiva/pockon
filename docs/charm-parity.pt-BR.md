@@ -33,7 +33,7 @@ pequena dentro do agentes.chat).
 | Preparar o agente enquanto a pessoa ainda fala | plugin e módulo | falta |
 | Lembretes que tocam no gadget | Pockon | parcial: o cérebro do Pockon tem os dele; um agente ainda não cria um |
 | Ligação sem segurar, que o agente encerra | Pockon, plugin e módulo | falta |
-| Gravação com ata | Pockon, plugin e módulo | falta |
+| Gravação com ata | Pockon | pronta, no core ([Gravador](recorder.pt-BR.md)); ainda não numa placa de verdade |
 | Uma lista, escolha ou cartão que o agente põe na tela | plugin e módulo | falta |
 | Avisos de uma rotina | plugin e módulo | falta |
 | Foco, lugares e o resumo da manhã | Pockon | falta |

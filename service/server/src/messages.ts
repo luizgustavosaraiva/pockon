@@ -6,11 +6,11 @@
 // answers as soon as that set changes, and it reports what the person did (`seen`, `answers`). The first answer on
 // any gadget closes the group everywhere.
 import { logged } from "./calls";
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "./db";
-import { apiToken, device, message } from "./db/schema";
+import { apiToken, device, message, recording } from "./db/schema";
 
 // How long a notice waits for a gadget that is off, and the limits of an approval.
 const NOTICE_FOR_MS = 24 * 60 * 60 * 1000;
@@ -108,13 +108,15 @@ export type GadgetMessage = {
   urgent?: boolean;
   quiet?: boolean; // it shows without a sound
   whole?: boolean; // there is more to hear (POST /api/device/read)
+  minutes?: boolean; // it tells of a recording made here: its button opens the minutes
 };
 
 // The messages open on this gadget, oldest first, at most GADGET_MAX.
 export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
   const rows = await db
-    .select()
+    .select({ ...getTableColumns(message), minutes: recording.id })
     .from(message)
+    .leftJoin(recording, and(eq(recording.id, message.recordingId), eq(recording.deviceId, message.deviceId)))
     .where(and(eq(message.deviceId, deviceId), eq(message.state, "open"), gt(message.expiresAt, new Date())))
     .orderBy(asc(message.createdAt))
     .limit(GADGET_MAX);
@@ -128,6 +130,7 @@ export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
     ...(m.urgent ? { urgent: true } : {}),
     ...(m.quiet ? { quiet: true } : {}),
     ...(m.workId ? { whole: true } : {}),
+    ...(m.minutes ? { minutes: true } : {}),
   }));
 }
 
@@ -224,8 +227,9 @@ export const AskInput = z.object({
   options: z.array(Text(12).pipe(z.string().min(1))).min(1).max(2).optional(),
   timeoutSec: z.number().int().min(10).max(ASK_MAX_S).optional(),
 });
-// The brain's own: `quiet` makes no sound, and `workId` is the work whose result it tells in short.
-export type Notice = z.infer<typeof NoticeInput> & { quiet?: boolean; workId?: number };
+// Pockon's own: `quiet` makes no sound, and it may tell in short of a work's result or of a recording's minutes.
+export type About = { workId?: number; recordingId?: string };
+export type Notice = z.infer<typeof NoticeInput> & { quiet?: boolean } & About;
 export type Ask = z.infer<typeof AskInput>;
 
 export class SendError extends Error {
@@ -309,6 +313,7 @@ async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partia
       urgent: !!input.urgent,
       quiet: !!input.quiet,
       workId: input.workId ?? null,
+      recordingId: input.recordingId ?? null,
       expiresAt,
     })),
   );

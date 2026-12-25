@@ -50,6 +50,10 @@ void pk_talk_stop(void);
 // Keep `out` between calls: its texts are copied only when they changed.
 void pk_talk_status(pk_talk_t *out);
 
+// The same, with a recording's minutes (pockon/rec.h).
+void pk_talk_minutes(const char *id, bool voice);
+int pk_loudness(const int16_t *pcm, int samples);  // 0..100, for the bars
+
 // The two tasks; they never return.
 void pk_talk_audio(void);
 void pk_talk_net(void);

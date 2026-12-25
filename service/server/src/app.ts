@@ -14,6 +14,7 @@ import { connectionsApi, forgetUnusedClients } from "./oauth";
 import { gadgetPlugins, pluginsApi } from "./plugins";
 import { eventsApi, gadgetPlatform } from "./plugins/platform";
 import { storeStatus } from "./plugins/store";
+import { gadgetRecordings, recordingsApi } from "./recordings";
 import { releasesStatus } from "./releases";
 import { aiApi } from "./voice/settings";
 
@@ -25,6 +26,7 @@ export const app = new Hono<Vars>();
 app.route("/api/device", gadgetApi);
 app.route("/api/device", gadgetPlugins);
 app.route("/api/device", gadgetPlatform);
+app.route("/api/device", gadgetRecordings);
 // A platform's events: each one signed, with no login session.
 app.route("/api/events", eventsApi);
 // The public API (docs/api.md) has no login session either: an API key.
@@ -103,6 +105,7 @@ app.route("/api/calls", callsApi);
 app.route("/api/ai", aiApi);
 app.route("/api/brain", brainApi);
 app.route("/api/plugins", pluginsApi);
+app.route("/api/recordings", recordingsApi);
 
 // Who Pockon is, for a service that asks for this in the place of a registration (docs/brain.md, "Services").
 app.get(CLIENT_PATH, (c) => c.json({ client_id: env.publicUrl + CLIENT_PATH, ...clientMetadata() }));

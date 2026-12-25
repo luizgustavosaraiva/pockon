@@ -23,7 +23,7 @@ afterEach(() => {
   server.wait = 0;
 });
 
-const SCREENS = ["/", "/plugins", "/agentes", "/ia", "/desenvolvedor/mcp", "/desenvolvedor/api", "/desenvolvedor/registros"];
+const SCREENS = ["/", "/plugins", "/agentes", "/gravacoes", "/ia", "/desenvolvedor/mcp", "/desenvolvedor/api", "/desenvolvedor/registros"];
 const settle = (ms = 30) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
 const click = (path: string) => act(async () => void fireEvent.click(document.querySelector<HTMLAnchorElement>(`a[href="${path}"]`)!));
 const page = () => document.querySelector("main main")?.textContent ?? "";
@@ -72,7 +72,7 @@ test("the other screens' data comes as soon as the person is in, once each", asy
   render(<App {...makeDashboard()} />);
   await screen.findByRole("heading", { level: 1 });
   await settle();
-  for (const path of ["/api/devices", "/api/plugins", "/api/connections", "/api/ai", "/api/keys", "/api/calls"])
+  for (const path of ["/api/devices", "/api/plugins", "/api/connections", "/api/ai", "/api/keys", "/api/calls", "/api/recordings"])
     expect(asked.filter((a) => a === path)).toEqual([path]);
 });
 

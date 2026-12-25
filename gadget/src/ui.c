@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "pockon/drain.h"
 #include "pockon/plugins.h"
@@ -40,12 +41,13 @@ typedef enum {
   S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF, S_MESSAGE,
   S_QUICK, S_LOCK, S_LANGUAGE, S_APP_STYLE, S_TALK,
   S_PLUGINS, S_PLUGIN, S_PLUGIN_REMOVE, S_PLUGIN_ASK, S_PLUGIN_CAN, S_PLUGIN_APP, S_MEMORY, S_WORK,
-  S_NETS, S_NET_NAME, S_NET_PASS, S_JOIN,
+  S_NETS, S_NET_NAME, S_NET_PASS, S_JOIN, S_REC, S_REC_STOP,
 } screen_t;
 
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE,
                A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO, A_PLUGIN_HOME, A_PLUGIN_CAN, A_PLUGIN_SET, A_PLUGIN_ANSWER,
-               A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE } action_t;
+               A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE,
+               A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -166,6 +168,23 @@ static struct { bool on; int i; } listens;
 static struct { bool on, says; int i; } voice;
 static bool talk_busy(void) { return tk.state >= PK_TALK_LISTENING && tk.state <= PK_TALK_REPLY; }
 
+// The recorder (docs/recorder.md): what the host said last, and the newest minutes, `had` at that number of theirs.
+static PK_SLOW_RAM pk_rec_t rec;
+static PK_SLOW_RAM pk_minutes_t mins;
+static uint32_t mins_had;
+// What S_REC shows with nothing being recorded: why the last one stopped, or was not started (`not_begun`); that its
+// minutes are being made (`wait`, until some come after number `after`); whether its sound stays.
+static struct { pk_tx_t stopped; bool not_begun, wait, keep; uint32_t after, ended; } reco;
+typedef enum { R_START, R_LIVE, R_STOPPED, R_WAIT, R_MINUTES, R_KEEP, R_FAILED } rec_view_t;
+static bool recording(void) { return rec.state != PK_REC_IDLE; }
+static rec_view_t rec_view(void) {
+  if (recording()) return R_LIVE;
+  if (reco.stopped) return R_STOPPED;
+  if (reco.wait && (!mins.id[0] || mins_had == reco.after)) return R_WAIT;
+  if (!mins.id[0]) return R_START;
+  return !mins.ok ? R_FAILED : reco.keep ? R_KEEP : R_MINUTES;
+}
+
 static const int POMO_MIN[] = {25, 5, 15};
 
 // The brain (docs/brain.md): the work S_WORK shows, and the app to open when the answer ends.
@@ -176,14 +195,15 @@ static struct { char app[24]; uint32_t at; } wish;
 
 // With Som off nothing calls: no clicks, notices or approvals. What the person set to ring still does: the timer, the
 // pomodoro, the volume while changing it, and finding the gadget.
+static bool hushed(void) { return quiet || rec.state == PK_REC_LIVE; }  // a recording would hear them too
 static void play(pk_sound_t s) {
-  if (quiet && (s == PK_SOUND_CLICK || s == PK_SOUND_NOTICE || s == PK_SOUND_ASK)) return;
+  if (hushed() && (s == PK_SOUND_CLICK || s == PK_SOUND_NOTICE || s == PK_SOUND_ASK)) return;
   if (host && host->sound) host->sound(s);
 }
 
 // A plugin's own, in the place of one of the core's.
 static void play_clip(const pk_clip_t *c) {
-  if (!quiet && c->pcm && host && host->clip) host->clip(c);
+  if (!hushed() && c->pcm && host && host->clip) host->clip(c);
 }
 
 static void set_wifi(bool on) {
@@ -233,6 +253,7 @@ static void leaving(screen_t s) {
   keys.down = false;
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(false);
+  if (s == S_REC) reco.stopped = TX_NONE, reco.wait = reco.keep = false;
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(false);
   if (s == S_PLUGIN_APP) voice_stop(), pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_CLOSE, .screen = plug.screen});  // what it says from there on is of the next screen
   if (s == S_TALK) {
@@ -288,10 +309,22 @@ static bool message_holds(void) {
   return false;
 }
 
+// Leaving the minutes: seen, but for the sound, which the person is asked about first.
+static void minutes_done(pk_minutes_do_t what) {
+  if (host && host->minutes_done) host->minutes_done(mins.id, what);
+  mins.id[0] = 0;
+}
+static bool minutes_ask(void) { return screen == S_REC && rec_view() == R_MINUTES && mins.ask; }
+static bool minutes_hold(void) {
+  if (minutes_ask()) return reco.keep = true, scroll = 0, true;
+  if (screen == S_REC && (rec_view() == R_MINUTES || rec_view() == R_KEEP || rec_view() == R_FAILED)) minutes_done(PK_MINUTES_SEEN);
+  return false;
+}
+
 static void back(void) {
   hold_save();
   pressed = -1, slide.on = false;
-  if (message_holds()) return;
+  if (message_holds() || minutes_hold()) return;
   focus.first = false;
   if (depth) {
     leaving(screen);
@@ -783,7 +816,31 @@ static void work_card(pk_fb_t *fb, int y) {
   pk_text(fb, fit(buf, sizeof buf, job.title, FONT(16_600), w - tx - P(10)), x + tx, y + ALT(P(47), P(50)), FONT(16_600), C(PAPER), PK_LEFT);
 }
 
+static const char *const MARK_ROWS[] = {".rrr.", "rrrrr", "rrrrr", "rrrrr", ".rrr."}, *const HOLLOW_ROWS[] = {".rrr.", "r...r", "r...r", "r...r", ".rrr."};
+static const pk_art_t REC_MARK = {"mark", 5, 5, MARK_ROWS}, REC_HOLLOW = {"hollow", 5, 5, HOLLOW_ROWS};
+static const pk_art_t *rec_mark(void) { return rec.state == PK_REC_PAUSED ? &REC_HOLLOW : &REC_MARK; }
+
+static const char *rec_time(char *out, size_t n) {
+  unsigned s = (unsigned)rec.seconds;
+  if (s < 3600) snprintf(out, n, "%02u:%02u", s / 60 % 60, s % 60);
+  else snprintf(out, n, "%u:%02u:%02u", s / 3600 % 10, s / 60 % 60, s % 60);
+  return out;
+}
+
+// It records, for everybody in the room to see; a tap opens it.
+static void rec_card(pk_fb_t *fb, int y) {
+  int x, w, h = ALT(P(62), P(66)), dot = D(6), tx = ALT(P(66), P(78));
+  char t[12];
+  pk_span(&L, y, y + h, ALT(0, P(22)), &x, &w);
+  pk_notched(fb, x, y, w, h, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
+  target(x, y, w, h, A_OPEN, S_REC);
+  pk_art(fb, rec_mark(), x + P(18), y + (h - 5 * dot) / 2, dot, C(RED));
+  pk_text(fb, rec.state == PK_REC_PAUSED ? T(REC_PAUSED) : T(REC_LIVE), x + tx, y + ALT(P(26), P(28)), FONT(15_500), C(SILVER), PK_LEFT);
+  pk_text(fb, rec_time(t, sizeof t), x + tx, y + ALT(P(48), P(51)), FONT(18_650), C(PAPER), PK_LEFT);
+}
+
 static void running_card(pk_fb_t *fb, uint32_t now) {
+  if (recording()) return rec_card(fb, ALT(P(150), P(214)));
   const char *art, *label;
   char t[8];
   uint16_t color = C(ORANGE);
@@ -860,7 +917,8 @@ static void scr_lock(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
 
 typedef struct { const char *art; pk_tx_t label; screen_t opens; info_t info; } tile_t;
 static const tile_t TILES[] = {
-    {"assistant", TX_APP_ASSISTANT, S_TALK, 0}, {"notices", TX_APP_NOTICES, S_NOTICES, 0},
+    {"assistant", TX_APP_ASSISTANT, S_TALK, 0}, {"recorder", TX_APP_RECORDER, S_REC, 0},
+    {"notices", TX_APP_NOTICES, S_NOTICES, 0},
     {"pomodoro", TX_APP_POMODORO, S_POMODORO, 0},            {"stopwatch", TX_APP_STOPWATCH, S_STOPWATCH, 0},
     {"timer", TX_APP_TIMER, S_TIMER, 0},                     {"alarm", TX_APP_ALARM, S_INFO, INFO_ALARM},
     {"reminders", TX_APP_REMINDERS, S_INFO, INFO_REMINDERS}, {"settings", TX_APP_SETTINGS, S_SETTINGS, 0}};
@@ -1933,7 +1991,9 @@ static void scr_message(pk_fb_t *fb) {
   wrap_in(fb, shown.title, x, y0 + title, width, tf, C(PAPER), tstep, at, top, bottom);
   if (bl) wrap_in(fb, shown.text, x, ty, width, bf, C(SILVER), bstep, at, top, bottom);
   scrollbar(fb, top, view, scroll, content);
-  if (shown.whole && host->talk_read) {
+  if (shown.minutes && host->minutes && !recording()) {
+    pair(fb, (btn_t){T(BUTTON_OK), B_SECONDARY, A_MSG, -1}, (btn_t){T(BUTTON_SEE), B_PRIMARY, A_MINUTES, 0});
+  } else if (shown.whole && host->talk_read) {
     pair(fb, (btn_t){T(BUTTON_OK), B_SECONDARY, A_MSG, -1}, (btn_t){T(BUTTON_LISTEN), B_PRIMARY, A_READ, 0});
   } else if (!shown.ask) {
     one(fb, T(BUTTON_OK), B_PRIMARY, A_MSG, -1);
@@ -2083,6 +2143,7 @@ static void scr_info(pk_fb_t *fb) {
 // Why nobody can talk now, or NULL: its head in `head` and what to do in the answer.
 static const char *talk_not(const pk_ui_status_t *st, const char **head, char *buf, size_t n) {
   const pk_cloud_t *cl = &st->cloud;
+  if (recording()) return *head = T(TALK_RECORDING), T(TALK_RECORDING_HELP);
   switch (cl->state) {
     case PK_CLOUD_OFFLINE: return *head = T(CLOUD_OFFLINE), T(CLOUD_OFFLINE_HELP);
     case PK_CLOUD_CONNECTING: return *head = T(TALK_LINKING), "";
@@ -2106,11 +2167,11 @@ static void talk_begin(void) {
 }
 
 // How loud it is, now and a moment ago: blocks about a middle line, the newest at the right.
-static void bars(pk_fb_t *fb, int y, uint16_t color) {
+static void bars(pk_fb_t *fb, const uint8_t *level, int y, uint16_t color) {
   int n = ALT(13, 23), b = 2 * D(3), step = b * 3 / 2, most = ALT(P(36), P(60));
   int x = (W - (n * step - b / 2)) / 2;
   for (int i = 0; i < n; i++) {
-    int h = tk.level[PK_TALK_LEVELS - n + i] * most / 100;
+    int h = level[PK_TALK_LEVELS - n + i] * most / 100;
     if (h < b) h = b;
     pk_rect(fb, x + i * step, y - h / 2, b, h, color);
   }
@@ -2121,7 +2182,7 @@ static void talk_listening(pk_fb_t *fb) {
   bool off = talk.cancel;
   title_bar(fb, T(ASSISTANT_TITLE), false, NULL);
   art_mid(fb, pk_icon(off ? "trash" : "mic"), ALT(P(48), P(84)), D(6), off ? C(RED) : C(YELLOW));
-  bars(fb, ALT(P(134), P(196)), off ? C(RAISED) : C(ORANGE));
+  bars(fb, tk.level, ALT(P(134), P(196)), off ? C(RAISED) : C(ORANGE));
   pk_text(fb, off ? T(TALK_CANCEL) : T(TALK_LISTENING), W / 2, ALT(P(184), P(256)), ALT(FONT(18_650), FONT(19_650)), C(PAPER), PK_CENTER);
   const char *help = off ? T(TALK_CANCEL_BACK) : T(TALK_LET_GO);
   if (!off && tk.left_s <= 10) help = pk_say(buf, sizeof buf, TX_TALK_LEFT, PK_NUM(tk.left_s));
@@ -2235,6 +2296,195 @@ static void scr_talk(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   art_mid(fb, &pk_logo, ALT(P(46), P(96)), ALT(8, D(9)), C(PAPER));
   pk_text(fb, T(TALK_HOLD), W / 2, ALT(P(164), P(222)), FONT(19_650), C(PAPER), PK_CENTER);
   wrapped_mid(fb, T(TALK_HOLD_HELP), ALT(P(192), P(250)), 2, FONT(15_500), C(SILVER), P(20));
+}
+
+// ---------------------------------------------------------------- the recorder (docs/recorder.md)
+
+static void line_mid(pk_fb_t *fb, const char *s, int y, const pk_font_t *f, uint16_t color) { pk_text(fb, s, W / 2, y, f, color, PK_CENTER); }
+
+static void rec_title(pk_fb_t *fb) {
+  const char *t = rec.state == PK_REC_PAUSED ? T(REC_PAUSED_TITLE) : T(REC_LIVE_TITLE);
+  title_bar(fb, t, false, NULL);
+  int dot = D(3);
+  pk_art(fb, rec_mark(), W / 2 - pk_ptext_width(t, D(2)) / 2 - 5 * dot - P(8), ALT(P(13), P(50)) - (5 * dot - 7 * D(2)) / 2, dot, C(RED));
+}
+
+static void rec_live(pk_fb_t *fb, const pk_ui_status_t *st) {
+  static const uint8_t FLAT[PK_TALK_LEVELS];
+  bool paused = rec.state == PK_REC_PAUSED;
+  char t[12], buf[64];
+  rec_title(fb);
+  rec_time(t, sizeof t);
+  int dot = ALT(P(6), D(6));
+  while (dot > 2 && pk_ptext_width(t, dot) > W - 4 * MARGIN) dot--;
+  big_time(fb, t, ALT(P(46), P(86)), dot, paused ? C(SILVER) : C(PAPER), NULL);
+  bars(fb, paused ? FLAT : rec.level, ALT(P(117), P(172)), paused ? C(RAISED) : C(ORANGE));
+  int y = ALT(P(155), P(224));
+  if (rec.away) {
+    if (st->wifi == PK_WIFI_CONNECTED) pk_say(buf, sizeof buf, TX_REC_AWAY, PK_NUM(rec.room_min));
+    else pk_say(buf, sizeof buf, TX_REC_OFFLINE, PK_NUM(rec.room_min));
+    line_mid(fb, buf, y, FONT(14_500), C(ORANGE));
+  }
+  else line_mid(fb, paused ? T(REC_NOTHING_NOW) : T(REC_LEAVE), y, FONT(14_500), C(DIM));
+  pair(fb, (btn_t){T(BUTTON_STOP), B_SECONDARY, A_OPEN, S_REC_STOP},
+       (btn_t){paused ? T(BUTTON_RESUME) : T(BUTTON_PAUSE), B_PRIMARY, A_TOGGLE, 0});
+}
+
+static void scr_rec_stop(pk_fb_t *fb) {
+  char buf[48];
+  int n = rec.seconds / 60;
+  rec_title(fb);
+  line_mid(fb, T(REC_STOP), ALT(P(84), P(130)), FONT(19_650), C(PAPER));
+  line_mid(fb, n > 1 ? pk_say(buf, sizeof buf, TX_REC_LENGTH, PK_NUM(n)) : n ? T(REC_LENGTH_ONE) : T(REC_LENGTH_SHORT), ALT(P(112), P(160)), FONT(16_500), C(SILVER));
+  line_mid(fb, T(REC_NEXT), ALT(P(134), P(182)), FONT(16_500), C(SILVER));
+  pair(fb, (btn_t){T(BUTTON_BACK), B_SECONDARY, A_REC_OK, 0}, (btn_t){T(BUTTON_FINISH), B_PRIMARY, A_REC_STOP, 0});
+}
+
+// Something went wrong: what, why, and one button.
+static void rec_wrong(pk_fb_t *fb, const char *head, const char *why, btn_t b) {
+  title_bar(fb, T(REC_TITLE), true, NULL);
+  art_mid(fb, pk_icon("warning"), ALT(P(42), P(84)), D(4), C(PAPER));
+  line_mid(fb, head, ALT(P(100), P(146)), FONT(19_650), C(PAPER));
+  wrapped_mid(fb, why, ALT(P(122), P(172)), ALT(3, 4), FONT(15_500), C(SILVER), ALT(P(18), P(20)));
+  one(fb, b.label, b.kind, b.act, b.arg);
+}
+
+static void rec_wait(pk_fb_t *fb) {
+  bool here = rec.away && rec.pending;  // it did not leave the gadget yet
+  title_bar(fb, T(REC_TITLE), true, NULL);
+  art_mid(fb, pk_app("recorder"), ALT(P(42), P(78)), D(4), C(PAPER));
+  line_mid(fb, here ? T(REC_WAITING) : T(REC_WRITING), ALT(P(132), P(176)), FONT(19_650), C(PAPER));
+  if (here) {
+    wrapped_mid(fb, T(REC_WAITING_HELP), ALT(P(158), P(204)), 4, FONT(16_500), C(SILVER), P(20));
+    return;
+  }
+  line_mid(fb, T(REC_WRITING_HELP), ALT(P(158), P(204)), FONT(16_500), C(SILVER));
+  wrapped_mid(fb, T(REC_WRITING_NOTICE), ALT(P(184), P(230)), 2, FONT(16_500), C(SILVER), P(20));
+}
+
+// Recording needs an account to send to; the internet can come later. Why not now, or NULL.
+static const char *rec_not(const pk_ui_status_t *st, const char **head) {
+  const pk_cloud_t *cl = &st->cloud;
+  if (!cl->linked) return *head = T(TALK_UNLINKED), T(TALK_UNLINKED_HELP);
+  return cl->state == PK_CLOUD_PAIRED && !cl->records ? (*head = T(REC_NOT_STARTED), T(REC_OLD)) : NULL;
+}
+
+static void rec_start(pk_fb_t *fb, const pk_ui_status_t *st) {
+  const char *head, *why = rec_not(st, &head);
+  if (why) return message(fb, T(REC_TITLE), pk_app("recorder"), 3, head, why);
+  title_bar(fb, T(REC_TITLE), true, NULL);
+  art_mid(fb, pk_app("recorder"), ALT(P(42), P(78)), D(4), C(PAPER));
+  line_mid(fb, T(REC_HEAD), ALT(P(128), P(172)), FONT(18_650), C(PAPER));
+  line_mid(fb, T(REC_HELP), ALT(P(150), P(196)), FONT(14_500), C(SILVER));
+  one(fb, T(BUTTON_BEGIN), B_PRIMARY, A_REC, 0);
+}
+
+static const char *minutes_when(char *out, size_t n, const pk_ui_status_t *st) {
+  time_t at = (time_t)mins.at;
+  struct tm lt;
+  localtime_r(&at, &lt);
+  char m[4], d[4], mo[4];
+  snprintf(m, sizeof m, "%02d", lt.tm_min % 60), snprintf(d, sizeof d, "%d", lt.tm_mday % 32), snprintf(mo, sizeof mo, "%d", (lt.tm_mon + 1) % 13);
+  int long_ = (mins.seconds + 30) / 60;
+  if (!long_) long_ = 1;
+  if (st->time_ok && st->mday == lt.tm_mday && st->mon == lt.tm_mon) return pk_say(out, n, TX_REC_TODAY, PK_NUM(lt.tm_hour), m, PK_NUM(long_));
+  bool day_first = pk_language() == PK_LANG_PT_BR;  // as each text has them
+  return pk_say(out, n, TX_REC_DAY, day_first ? d : mo, day_first ? mo : d, PK_NUM(lt.tm_hour), m, PK_NUM(long_));
+}
+
+// Where each line starts is worked out once for a text, as in talk_reply.
+#define MINUTES_LINES 180
+static void rec_minutes(pk_fb_t *fb, const pk_ui_status_t *st) {
+  static PK_SLOW_RAM struct { uint32_t rev; int n, titles; uint16_t from[MINUTES_LINES]; uint8_t len[MINUTES_LINES]; bool head[MINUTES_LINES]; } l;
+  const pk_font_t *f = FONT(14_500), *hf = FONT(15_600);
+  const int top = ALT(P(40), P(78)), h = ALT(P(121), P(164)), step = P(19), in = P(10);
+  int x, w;
+  pk_span(&L, top, top + h, ALT(0, P(6)), &x, &w);
+  pk_notched(fb, x, top, w, h, C(GRAPHITE), 6);
+  int tw = w - 2 * in - P(6);
+  if (l.rev != mins_had) {
+    l.rev = mins_had, l.n = 0;
+    l.titles = wrap_in(NULL, mins.title, 0, 0, tw, hf, 0, step, PK_LEFT, 0, 0);
+    for (const char *s = mins.text; *s && l.n < MINUTES_LINES;) {
+      bool head = s[0] == '#' && s[1] == ' ';
+      if (head) s += 2;
+      while (*s && *s != '\n' && l.n < MINUTES_LINES) {
+        int len = line_len(s, tw, head ? hf : f);
+        l.from[l.n] = (uint16_t)(s - mins.text), l.len[l.n] = (uint8_t)len, l.head[l.n++] = head;
+        for (s += len; *s == ' '; s++) {}
+      }
+      while (*s == '\n') s++;
+    }
+  }
+  const int y0 = top + P(6), y1 = top + h - P(6), base = P(14);
+  int heads = 0;
+  for (int i = 0; i < l.n; i++) heads += l.head[i] && (!i || !l.head[i - 1]);
+  int content = (l.titles + 1 + l.n) * step + heads * step / 2 + P(4), view = y1 - y0;
+  scroll_max = content > view ? content - view : 0;
+  if (scroll > scroll_max) scroll = scroll_max;
+  if (scroll < 0) scroll = 0;
+  char line[96];
+  int y = y0 + base - scroll;
+  pk_clip(fb, x, y0, w, view);
+  wrap_in(fb, mins.title, x + in, y, tw, hf, C(PAPER), step, PK_LEFT, -32768, 32767);
+  y += l.titles * step;
+  pk_text(fb, minutes_when(line, sizeof line, st), x + in, y, f, C(DIM), PK_LEFT);
+  y += step;
+  for (int i = 0; i < l.n; i++, y += step) {
+    if (l.head[i] && (!i || !l.head[i - 1])) y += step / 2;
+    if (y < y0 - P(6) || y - step > y1) continue;
+    snprintf(line, sizeof line, "%.*s", l.len[i], mins.text + l.from[i]);
+    pk_text(fb, line, x + in, y, l.head[i] ? hf : f, l.head[i] ? C(YELLOW) : C(PAPER), PK_LEFT);
+  }
+  pk_unclip(fb);
+  if (scroll_max) {
+    int bx = x + w - P(6), th = view * view / content;
+    if (th < P(12)) th = P(12);
+    pk_rect(fb, bx, y0, P(3), view, C(RAISED));
+    pk_rect(fb, bx, y0 + (view - th) * scroll / scroll_max, P(3), th, C(SILVER));
+  }
+  title_bar(fb, T(REC_MINUTES_TITLE), true, NULL);
+  one(fb, T(BUTTON_LISTEN), B_PRIMARY, A_REC_LISTEN, 0);
+}
+
+static void rec_keep(pk_fb_t *fb) {
+  title_bar(fb, T(REC_MINUTES_TITLE), true, NULL);
+  line_mid(fb, T(REC_KEEP), ALT(P(78), P(120)), FONT(19_650), C(PAPER));
+  line_mid(fb, T(REC_KEEP_TEXT), ALT(P(108), P(150)), FONT(15_500), C(SILVER));
+  int x, w;
+  pk_span(&L, ALT(P(114), P(158)), ALT(P(150), P(196)), P(18), &x, &w);
+  wrapped_most(fb, T(REC_KEEP_HELP), x, ALT(P(128), P(172)), w, FONT(15_500), C(SILVER), P(19), 2);
+  pair(fb, (btn_t){T(BUTTON_TEXT_ONLY), B_SECONDARY, A_REC_KEEP, PK_MINUTES_DROP}, (btn_t){T(BUTTON_KEEP), B_PRIMARY, A_REC_KEEP, PK_MINUTES_KEEP});
+}
+
+static void scr_rec(pk_fb_t *fb, const pk_ui_status_t *st) {
+  switch (rec_view()) {
+    case R_START: rec_start(fb, st); break;
+    case R_LIVE: rec_live(fb, st); break;
+    case R_STOPPED: rec_wrong(fb, reco.not_begun ? T(REC_NOT_STARTED) : T(REC_STOPPED), pk_t(reco.stopped), (btn_t){T(BUTTON_OK), B_PRIMARY, A_REC_OK, 0}); break;
+    case R_WAIT: rec_wait(fb); break;
+    case R_MINUTES: rec_minutes(fb, st); break;
+    case R_KEEP: rec_keep(fb); break;
+    case R_FAILED: rec_wrong(fb, T(REC_FAILED), mins.text, (btn_t){T(BUTTON_AGAIN), B_PRIMARY, A_REC_AGAIN, 0}); break;
+  }
+}
+
+static bool occupied(void);
+// Every pass: the recorder's news and the minutes'. One that ended by itself takes the screen, with the reason.
+static void rec_step(const pk_cloud_t *cl, uint32_t now) {
+  if (!host || !host->rec) return;
+  host->rec(&rec);
+  if (cl->minutes_rev != mins_had) {
+    mins_had = cl->minutes_rev;
+    if (!host->minutes || !host->minutes(&mins)) mins.id[0] = 0;
+    if (screen == S_REC) scroll = 0, reco.keep = false;
+  }
+  if (screen == S_REC_STOP && !recording()) back();
+  if (rec.ended == reco.ended || (screen != S_REC && occupied())) return;
+  reco.ended = rec.ended;
+  pk_ui_wake(now), toast.until = 0;
+  if (screen != S_REC) go(S_REC);
+  reco.stopped = rec.why, reco.not_begun = false, scroll = 0;
 }
 
 // ---------------------------------------------------------------- the brain on the gadget (docs/brain.md)
@@ -2794,7 +3044,7 @@ static int pages_here(void) { return screen == S_PLUGIN_APP && pages.i == plug.i
 // The person is in the middle of something that a plugin must not cover.
 static bool occupied(void) {
   return first_start || find.on || talk_busy() || screen == S_MESSAGE || screen == S_WIFI_ADD || typing() || screen == S_JOIN || screen == S_UPDATE ||
-         screen == S_POWER || screen == S_PLUGIN_ASK || screen == S_PLUGIN_REMOVE || (screen == S_TIMER && tm_.st == T_DONE) || depth > 5;
+         screen == S_POWER || screen == S_REC || screen == S_REC_STOP || screen == S_PLUGIN_ASK || screen == S_PLUGIN_REMOVE || (screen == S_TIMER && tm_.st == T_DONE) || depth > 5;
 }
 static bool do_show(int i) {
   if (screen == S_PLUGIN_APP && plug.i == i) return true;
@@ -2822,7 +3072,7 @@ static void hear_begin(void) {
   const pk_cloud_t *cl = &status_now()->cloud;
   voice_stop();
   voice.on = true, voice.says = false, voice.i = plug.i, talk.cancel = false, toast.until = 0;
-  if (cl->state == PK_CLOUD_PAIRED && cl->hears) {
+  if (cl->state == PK_CLOUD_PAIRED && cl->hears && !recording()) {
     pk_clip_t c;
     if (volume && pk_plugins_sound(plug.i, PK_WHEN_LISTEN, &c)) play_clip(&c);
     host->talk_hear(), host->talk(&tk);
@@ -2830,13 +3080,13 @@ static void hear_begin(void) {
   }
   const char *head;
   char buf[160];
-  const char *body = cl->state == PK_CLOUD_PAIRED ? T(TALK_SETUP_HEAR) : talk_not(status_now(), &head, buf, sizeof buf);
+  const char *body = cl->state == PK_CLOUD_PAIRED && !recording() ? T(TALK_SETUP_HEAR) : talk_not(status_now(), &head, buf, sizeof buf);
   snprintf(why, sizeof why, "%s", body && body[0] ? body : head);
   talk.finger = talk.boot = false;
   voice_tell(PK_EV_HEARD, false, why);
 }
 static bool do_say(int i, const char *text, const char *as) {
-  if (!volume || quiet || screen != S_PLUGIN_APP || plug.i != i || !host || !host->talk_say) return false;
+  if (!volume || quiet || recording() || screen != S_PLUGIN_APP || plug.i != i || !host || !host->talk_say) return false;
   if (talk.finger || talk.boot) return false;  // the person speaks
   voice.on = voice.says = true, voice.i = i;
   host->talk_say(text, as), host->talk(&tk);
@@ -2939,7 +3189,7 @@ static bool keep_lit(const pk_ui_status_t *st) {
 }
 
 // Something counted in minutes is going on: turning off by itself would lose it.
-static bool clocks_running(void) { return sw.running || tm_.st == T_RUNNING || pomo.running; }
+static bool clocks_running(void) { return sw.running || tm_.st == T_RUNNING || pomo.running || recording(); }
 
 // Every tick: the screen's state from the time without use, what the chip and the radio may do, and turning off by
 // itself. Returns true when the screen just lit again (all of it must be drawn).
@@ -2954,7 +3204,7 @@ static bool run_power(const pk_ui_status_t *st, uint32_t now) {
   bool busy = find.on || talk_busy() || st->cloud.update == PK_UPDATE_DOWNLOADING;
   pk_power_t p = {.screen = want,
                   .backlight = want == PK_SCREEN_OFF ? 0 : want == PK_SCREEN_DIM ? (brightness + 3) / 4 : brightness,
-                  .doze = want == PK_SCREEN_OFF && saver && on_battery && !busy};
+                  .doze = want == PK_SCREEN_OFF && saver && on_battery && !busy && rec.state != PK_REC_LIVE};  // the microphone needs the chip
   // A radio that sleeps between its router's beacons is deaf to the phone that is on the gadget's own network.
   p.radio = !saver || busy || phone_here(st) ? PK_RADIO_AWAKE : p.doze ? PK_RADIO_DEEP : PK_RADIO_SAVE;
   static pk_power_t applied;
@@ -3092,6 +3342,44 @@ static void act(const target_t *t, uint32_t now) {
       host->talk_read(id, volume && !quiet);
       break;
     }
+    case A_REC: {
+      pk_tx_t why = host->rec_start();
+      host->rec(&rec);
+      reco.stopped = why, reco.not_begun = why != TX_NONE, reco.ended = rec.ended;
+      break;
+    }
+    case A_REC_STOP:
+      host->rec_stop();
+      host->rec(&rec), reco.wait = true, reco.after = mins_had;
+      back();
+      break;
+    case A_REC_OK:
+      if (screen == S_REC_STOP) back();
+      else reco.wait = rec.pending && !reco.not_begun, reco.after = mins_had, reco.stopped = TX_NONE;
+      break;
+    case A_REC_AGAIN:
+      minutes_done(PK_MINUTES_AGAIN);
+      reco.wait = true, reco.after = mins_had = status_now()->cloud.minutes_rev;
+      break;
+    case A_REC_KEEP:
+      minutes_done((pk_minutes_do_t)t->arg);
+      show_toast(t->arg == PK_MINUTES_KEEP ? TX_REC_TOAST_KEPT : TX_REC_TOAST_ERASED, t->arg == PK_MINUTES_KEEP ? "check" : "trash", now);
+      back();
+      break;
+    case A_REC_LISTEN: {
+      char id[sizeof mins.id];
+      memcpy(id, mins.id, sizeof id);
+      go(S_TALK);
+      talk = (typeof(talk)){0}, scroll = 0;
+      host->talk_minutes(id, volume && !quiet);
+      break;
+    }
+    case A_MINUTES:
+      message_done(-1);
+      back();
+      if (screen != S_REC) go(S_REC);
+      reco.wait = reco.keep = false, reco.stopped = TX_NONE, scroll = 0;
+      break;
     case A_WORK_NEXT: work_at++; break;  // work_step brings it round
     case A_WORK_STOP:
       if (host && host->work_stop) host->work_stop(t->arg);
@@ -3119,6 +3407,10 @@ static void act(const target_t *t, uint32_t now) {
       break;
     }
     case A_UPDATE:
+      if (recording()) {  // it restarts the gadget
+        show_toast(TX_REC_TOAST_FIRST, "warning", now);
+        break;
+      }
       if (host && host->update_start) host->update_start();
       break;
     case A_CONNECT:
@@ -3185,6 +3477,7 @@ static void act(const target_t *t, uint32_t now) {
       if (pomo.started) pomo_next(now);
       break;
     case A_TOGGLE:
+      if (screen == S_REC) host->rec_pause(rec.state == PK_REC_LIVE), host->rec(&rec);
       if (screen == S_STOPWATCH) goto toggle_sw;
       if (screen == S_TIMER) goto toggle_timer;
       if (screen == S_POMODORO) goto toggle_pomo;
@@ -3226,6 +3519,10 @@ static int slide_along(int dx, int dy) {
 // there these start anywhere. To the sides: the pages, and back. An approval waits for its answer, and a ringing
 // timer for its button.
 static bool slide_start(int dx, int dy) {
+  if (dx > 0 && dx > (dy < 0 ? -dy : dy) && minutes_ask()) {  // the question first
+    minutes_hold();
+    return false;
+  }
   if (touch.held || first_start || (screen == S_MESSAGE && shown.ask) || (screen == S_TIMER && tm_.st == T_DONE)) return false;
   bool anywhere = (screen == S_PAGER && !list_page()) || screen == S_QUICK || screen == S_LOCK;
   view_t here = {screen, page, scroll, plug};
@@ -3314,6 +3611,7 @@ static int slop(void) {
     case A_STEP: return P(28);
     case A_TOGGLE: case A_RESET: case A_LAP: case A_SKIP: case A_CONFIRM: case A_MSG: case A_UPDATE: case A_BACK:
     case A_PLUGIN_DO: case A_PLUGIN_ANSWER: case A_WORK_STOP: case A_WORK_NEXT: case A_READ:
+    case A_REC: case A_REC_STOP: case A_REC_OK: case A_REC_AGAIN: case A_REC_KEEP: case A_REC_LISTEN: case A_MINUTES:
       return P(18);
     default: return TOUCH_SLOP;
   }
@@ -3373,7 +3671,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
       touch.moved = true, pressed = -1;
       if (endless_page() && !touch.edge) apps_drag(touch.x0, touch.y0, now);
       else if (!slide_start(dx, dy))
-        touch.scrolling = (in_list() || screen == S_MESSAGE || screen == S_TALK || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
+        touch.scrolling = (in_list() || screen == S_MESSAGE || screen == S_TALK || screen == S_REC || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
                            (screen == S_PLUGIN_APP && part.shown)) &&
                           (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
       if (touch.scrolling && screen == S_TALK) talk.hands = true;
@@ -3479,7 +3777,7 @@ static bool focus_from(int i) {
 static void focus_first(void) { focus.at.on = false, focus.first = true, focus.drawn = false, scroll = 0; }
 
 static void focus_next(uint32_t now) {
-  if ((screen == S_MESSAGE || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
+  if ((screen == S_MESSAGE || (screen == S_REC && rec_view() == R_MINUTES) || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
        (screen == S_PLUGIN_APP && part.shown)) && scroll < scroll_max) {  // a long text is read before its buttons
     scroll = scroll + P(60) > scroll_max ? scroll_max : scroll + P(60), part.goal = -1;
     return;
@@ -3642,6 +3940,7 @@ bool pk_ui_tick(uint32_t now) {
   find_check(&st->cloud, now);
   if (find.on && !was_ringing) pk_ui_wake(now);  // news from the service lights the screen
   job_step(&st->cloud, now);
+  rec_step(&st->cloud, now);
   if (work_at >= st->cloud.works) work_at = 0;
   if (screen == S_WORK && !st->cloud.works) back();  // it ended: its result comes on a card
   message_check(&st->cloud, now);
@@ -3708,6 +4007,12 @@ bool pk_ui_tick(uint32_t now) {
   pk_plugin_info_t p;
   for (int i = 0; pk_plugins_get(i, &p); i++) k = hash(k, p.state * 2 + p.slow + 1);
   k = hash(k, (uint32_t)pk_plugins_count());
+  k = hash(k, rec.state), k = hash(k, (uint32_t)rec.seconds);
+  if (screen == S_REC) {
+    k = hash(k, rec_view()), k = hash(k, reco.stopped), k = hash(k, rec.away), k = hash(k, rec.pending), k = hash(k, (uint32_t)rec.room_min);
+    k = hash(k, mins_had), k = hash(k, st->cloud.records), k = hash(k, st->cloud.linked);
+    for (int i = 0; i < PK_TALK_LEVELS; i++) k = hash(k, rec.level[i]);
+  }
   if (screen == S_TALK) {
     k = hash(k, tk.state), k = hash(k, tk.rev), k = hash(k, (uint32_t)tk.at), k = hash(k, (uint32_t)tk.said);
     k = hash(k, talk.cancel), k = hash(k, st->cloud.talks);
@@ -3771,6 +4076,8 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
     case S_NOTICES: scr_notices(fb); break;
     case S_INFO: scr_info(fb); break;
     case S_TALK: scr_talk(fb, st, now); break;
+    case S_REC: scr_rec(fb, st); break;
+    case S_REC_STOP: scr_rec_stop(fb); break;
     case S_PLUGINS: scr_plugins(fb); break;
     case S_PLUGIN: scr_plugin(fb); break;
     case S_PLUGIN_REMOVE: scr_plugin_remove(fb); break;
@@ -3865,7 +4172,8 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"settings", S_SETTINGS, 0, true},   {"wifi", S_WIFI, 0, true},            {"brightness", S_BRIGHT, 0, true},
     {"volume", S_VOLUME, 0, true},       {"about", S_ABOUT, 0, true},          {"power", S_POWER, 0, true},
     {"stopwatch", S_STOPWATCH, 0, true}, {"timer", S_TIMER, 0, true},          {"pomodoro", S_POMODORO, 0, true},
-    {"notices", S_NOTICES, 0, true},     {"assistant", S_TALK, 0, true},       {"wifi-add", S_WIFI_ADD, 0, true},
+    {"notices", S_NOTICES, 0, true},     {"assistant", S_TALK, 0, true},       {"recorder", S_REC, 0, true},
+    {"recorder-stop", S_REC_STOP, 0, false}, {"wifi-add", S_WIFI_ADD, 0, true},
     {"cloud", S_CLOUD, 0, true},         {"update", S_UPDATE, 0, true},        {"screen-time", S_SCREEN_TIME, 0, true},
     {"auto-off", S_AUTO_OFF, 0, true},   {"quick", S_QUICK, 0, true},      {"language", S_LANGUAGE, 0, true},
     {"plugins", S_PLUGINS, 0, true},     {"plugin", S_PLUGIN, 0, false},       {"plugin-remove", S_PLUGIN_REMOVE, 0, false},

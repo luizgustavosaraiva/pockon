@@ -124,6 +124,8 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 115 | Quem fala num plugin tem uma voz cada um | Aprovado pelo dono em 25/12/2026, para os agentes do agentes.chat, e geral: a plataforma diz ids e nomes, o painel oferece uma voz para cada nas configurações do plugin, e o gadget manda só o id com as palavras. O core e o serviço nunca sabem quem são. |
 | 116 | Um toque no agente abre a última conversa com ele | Aprovado pelo dono em 25/12/2026 (telas 27 a 27b): as palavras da pessoa em amarelo, a resposta, e ouvir de novo. A lista dos agentes abre com um toque no nome, embaixo. Nada é guardado no gadget: ele pede à plataforma a cada vez. |
 | 117 | Os outros cartões se decidem no gadget, se couberem inteiros | Aprovado pelo dono em 25/12/2026 (telas 28 a 28f): votos, eventos, missões, equipes e configurações. O servidor confere de novo quem decide e se tudo foi mostrado. O voto é só pelas opções, sem voz. As instruções de cada agente de uma equipe não aparecem, e a tela diz isso. |
+| 118 | O gravador é do core e nunca perde o que foi dito | Aprovado pelo dono em 25/12/2026 (telas 29 a 29h e a página **Gravações**). Enviado a cada meio minuto, guardado na flash sem internet, também ao reiniciar ou cair a energia. A partição `plugin`, reservada e nunca usada, agora é do gravador; cheia, ele usa o que os pacotes deixam livre. O gadget lembra que tem uma conta, então grava também quando é ligado sem internet. | 25/12/2026 |
+| 119 | A pessoa decide o que fazer com o áudio, depois da ata pronta | Palavras do dono em 25/12/2026: perguntar, e ficar só com o texto se ela preferir. O padrão é perguntar a cada vez (tela 29i); o painel pode deixar sempre ou nunca. Sem resposta, apagado depois de 7 dias. | 25/12/2026 |
 
 ## Para depois
 

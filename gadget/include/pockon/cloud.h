@@ -41,6 +41,11 @@ bool pk_cloud_event(pk_platform_event_t *out);
 void pk_cloud_event_done(void);
 void pk_cloud_message_done(const char *id, int choice);
 
+// The newest minutes of a recording made here that the person did not see yet (docs/recorder.md), and what they did with
+// them: seen, made again, its sound kept or erased.
+bool pk_cloud_minutes(pk_minutes_t *out);
+void pk_cloud_minutes_done(const char *id, pk_minutes_do_t what);
+
 // The owner's brain (docs/brain.md): the works that show here, and what it asks the gadget to do. An order stays until
 // pk_cloud_order_done(), which tells the service; the same one sent again is only told again.
 bool pk_cloud_work(int i, pk_work_t *out);

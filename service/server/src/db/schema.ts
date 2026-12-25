@@ -169,6 +169,8 @@ export const message = pgTable("message", {
   quiet: boolean("quiet").notNull().default(false), // it shows without a sound
   // The work it tells of in short: the gadget reads the whole result aloud when asked (docs/brain.md).
   workId: bigint("work_id", { mode: "number" }).references((): AnyPgColumn => work.id, { onDelete: "set null" }),
+  // The recording it tells of: on the gadget that made it, the notice opens the minutes (docs/recorder.md).
+  recordingId: text("recording_id").references((): AnyPgColumn => recording.id, { onDelete: "set null" }),
   // open (on the gadget until seen or answered), seen, answered, closed (answered on another gadget, or cancelled),
   // expired.
   state: text("state").notNull().default("open"),
@@ -271,6 +273,7 @@ export const brainTurn = pgTable(
   (t) => [index("brain_turn_user").on(t.userId, t.id)],
 );
 
+const bytes = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 
 export const MEMORY_KINDS = ["rule", "preference", "fact", "decision", "lesson", "how_to"] as const;
@@ -552,4 +555,62 @@ export const service = pgTable(
     createdAt: created(),
   },
   (t) => [uniqueIndex("service_name").on(t.userId, t.name)],
+);
+
+// ---------------------------------------------------------------- recordings with minutes (docs/recorder.md)
+
+/** What to do with a recording's sound once its minutes are ready. */
+export type Keep = "ask" | "never" | "always";
+export const recorder = pgTable("recorder", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  keep: text("keep").$type<Keep>().notNull().default("ask"),
+});
+
+export type Task = { who: string | null; what: string };
+export const recording = pgTable(
+  "recording",
+  {
+    id: text("id").primaryKey(), // made by the gadget, which may have been offline
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    deviceId: text("device_id").references(() => device.id, { onDelete: "set null" }),
+    gadget: text("gadget").notNull(), // its name then
+    language: text("language").notNull(),
+    // live: parts still arrive. writing: all are here, and the minutes are being made.
+    state: text("state").$type<"live" | "writing" | "ready" | "failed">().notNull().default("live"),
+    why: text("why"),
+    ms: integer("ms").notNull().default(0), // of sound: a pause does not count
+    title: text("title").notNull().default(""),
+    summary: text("summary").notNull().default(""),
+    decisions: jsonb("decisions").$type<string[]>().notNull().default([]),
+    tasks: jsonb("tasks").$type<Task[]>().notNull().default([]),
+    audio: text("audio").$type<"asked" | "kept" | "gone">().notNull().default("asked"),
+    audioEndsAt: timestamp("audio_ends_at", { withTimezone: true }), // nobody answered by then: the sound is erased
+    tries: integer("tries").notNull().default(0), // in a row that failed
+    nextAt: timestamp("next_at", { withTimezone: true }).notNull().defaultNow(),
+    heardAt: timestamp("heard_at", { withTimezone: true }).notNull().defaultNow(), // the last news from the gadget
+    endedAt: timestamp("ended_at", { withTimezone: true }), // ready or failed
+    seenAt: timestamp("seen_at", { withTimezone: true }), // on the gadget
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("recording_user").on(t.userId, t.startedAt), index("recording_device").on(t.deviceId)],
+);
+
+// Up to half a minute of it, as the gadget sent it: Opus packets, each with its length before it.
+export const recordingPart = pgTable(
+  "recording_part",
+  {
+    recordingId: text("recording_id")
+      .notNull()
+      .references(() => recording.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(), // from 1
+    at: integer("at").notNull(), // ms from the start
+    ms: integer("ms").notNull(),
+    audio: bytes("audio"), // null: erased
+    words: text("words"), // null: not heard yet. The words of parts heard together are in the first of them
+  },
+  (t) => [primaryKey({ columns: [t.recordingId, t.seq] })],
 );

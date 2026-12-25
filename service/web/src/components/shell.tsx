@@ -41,6 +41,7 @@ const GROUPS: { name: string; items: Item[] }[] = [
       { path: "/plugins", name: "Plugins", icon: "plugin" },
       { path: "/agentes", name: "Agentes", icon: "bot" },
       { path: "/cerebro", name: "Cérebro", icon: "brain" },
+      { path: "/gravacoes", name: "Gravações", icon: "tape" },
       { path: "/ia", name: "IA", icon: "ai" },
     ],
   },

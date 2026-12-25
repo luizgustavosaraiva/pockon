@@ -27,6 +27,7 @@
 #include "cJSON.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
+#include "pockon/rec.h"
 #include "pockon/sha256.h"
 
 #ifndef PK_SLOW_RAM
@@ -69,6 +70,10 @@ static struct { char id[40], plugin[24]; char *data; size_t len; } event;
 static PK_SLOW_RAM pk_work_t works[PK_WORK_MAX];
 static char works_tag[16];
 static int stops[PK_WORK_MAX], nstops;
+// The minutes to see, the service's tag of them, and what the person did with some, to tell.
+static PK_SLOW_RAM pk_minutes_t minutes;
+static char minutes_tag[16];
+static struct { char id[sizeof minutes.id]; pk_minutes_do_t what; } minutes_did;
 // What the brain asked for, one at a time: here until the screen's task did it, then told until the service heard it.
 static enum { ORDER_NONE, ORDER_HERE, ORDER_DONE } order_step;
 static PK_SLOW_RAM pk_order_t order;
@@ -95,7 +100,17 @@ static void set(pk_cloud_state_t s, const pk_note_t *why) {
   pk_port_cloud_unlock();
 }
 
+// Written only when it changes: every answer comes through here.
+static void set_linked(bool on) {
+  if (cloud.linked == on) return;
+  pk_port_cloud_lock();
+  cloud.linked = on;
+  pk_port_cloud_unlock();
+  pk_port_kv_set("linked", on ? "1" : "");
+}
+
 static void save_token(const char *t) {
+  set_linked(false);  // the service says it again
   pk_port_cloud_lock();  // a talk reads it too (pk_cloud_link)
   snprintf(token, sizeof token, "%s", t);
   pk_port_cloud_unlock();
@@ -156,6 +171,7 @@ static void take_messages(cJSON *list) {
     x->ask = !strcmp(str(m, "kind"), "ask");
     x->urgent = cJSON_IsTrue(cJSON_GetObjectItem(m, "urgent"));
     x->quiet = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "quiet"));
+    x->minutes = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "minutes"));
     x->whole = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "whole"));
     cJSON *o;
     cJSON_ArrayForEach(o, cJSON_GetObjectItem(m, "options")) {
@@ -196,6 +212,36 @@ static void take_works(cJSON *w) {
 }
 
 static void no_works(void) { cloud.works = 0, cloud.works_rev++, works_tag[0] = 0, nstops = 0; }
+
+static void take_minutes(cJSON *m) {
+  if (!cJSON_IsObject(m) || !strcmp(str(m, "tag"), minutes_tag)) return;
+  copy_(minutes_tag, sizeof minutes_tag, m, "tag");
+  minutes = (pk_minutes_t){0}, cloud.minutes_rev++;
+  copy_(minutes.id, sizeof minutes.id, m, "id"), copy_(minutes.title, sizeof minutes.title, m, "title"), copy_(minutes.text, sizeof minutes.text, m, "text");
+  minutes.ok = cJSON_IsTrue(cJSON_GetObjectItem(m, "ok")), minutes.ask = cJSON_IsTrue(cJSON_GetObjectItem(m, "ask"));
+  cJSON *at = cJSON_GetObjectItem(m, "at");
+  minutes.at = cJSON_IsNumber(at) ? (uint32_t)at->valuedouble : 0, minutes.seconds = num(m, "seconds");
+  cloud.minutes = minutes.id[0] != 0;
+}
+static void no_minutes(void) { cloud.minutes = false, cloud.minutes_rev++, minutes_tag[0] = minutes_did.id[0] = 0; }
+
+bool pk_cloud_minutes(pk_minutes_t *out) {
+  pk_port_cloud_lock();
+  bool some = cloud.minutes;
+  if (some) *out = minutes;
+  pk_port_cloud_unlock();
+  return some;
+}
+
+// They leave the gadget now; the service hears of it at once.
+void pk_cloud_minutes_done(const char *id, pk_minutes_do_t what) {
+  pk_port_cloud_lock();
+  snprintf(minutes_did.id, sizeof minutes_did.id, "%s", id), minutes_did.what = what;
+  if (!strcmp(id, minutes.id)) cloud.minutes = false, cloud.minutes_rev++;
+  strcpy(minutes_tag, "-");  // nothing has this tag: the next answer says what there is
+  pk_port_cloud_unlock();
+  pk_port_cloud_wake();
+}
 
 static int which(const char *s, const char *const *names, int n) {
   for (int i = 0; i < n; i++)
@@ -293,7 +339,8 @@ static uint32_t send_status(void) {
   snprintf(found, sizeof found, "%s", found_id);
   snprintf(how, sizeof how, "%s", found_how);
   char updating[24] = "", failed[24], failed_why[160];
-  if (install && cloud.update == PK_UPDATE_AVAILABLE) snprintf(updating, sizeof updating, "%s", cloud.update_version);
+  bool recording = pk_rec_on();  // an update restarts the gadget: it waits for the end
+  if (install && !recording && cloud.update == PK_UPDATE_AVAILABLE) snprintf(updating, sizeof updating, "%s", cloud.update_version);
   snprintf(failed, sizeof failed, "%s", report_failed);
   pk_note_words(&report_why, failed_why, sizeof failed_why);
   bool talks = cloud.talks, hears = cloud.hears;
@@ -304,6 +351,9 @@ static uint32_t send_status(void) {
   char tag[sizeof works_tag], order_id[sizeof order.id] = "";
   memcpy(tag, works_tag, sizeof tag);
   int stopped = nstops ? stops[0] : 0;
+  char m_tag[sizeof minutes_tag], m_id[sizeof minutes_did.id];
+  pk_minutes_do_t m_what = minutes_did.what;
+  memcpy(m_tag, minutes_tag, sizeof m_tag), memcpy(m_id, minutes_did.id, sizeof m_id);
   pk_order_done_t how_it_went = order_how;
   if (order_step == ORDER_DONE) memcpy(order_id, order.id, sizeof order_id);
   // What the person did, and what the gadget still holds.
@@ -344,6 +394,10 @@ static uint32_t send_status(void) {
   if (wants_event) cJSON_AddStringToObject(b, "event", taken);
   cJSON_AddStringToObject(b, "works", tag);
   if (stopped) cJSON_AddNumberToObject(b, "stop", stopped);
+  static const char *const DID[] = {"seen", "again", "keep", "drop"};
+  cJSON *rec = cJSON_AddObjectToObject(b, "rec");
+  cJSON_AddStringToObject(rec, "tag", m_tag);
+  if (m_id[0]) cJSON_AddStringToObject(rec, "id", m_id), cJSON_AddStringToObject(rec, "do", DID[m_what]);
   if (order_id[0]) {
     static const char *const CLOCK[] = {"", "idle", "running", "paused"};
     cJSON *o = cJSON_AddObjectToObject(b, "order");
@@ -367,7 +421,7 @@ static uint32_t send_status(void) {
   bool look = attentive && !looked;
   looked = attentive;
   bool wait = paired && !look && !found[0] && !ringing[0] && !updating[0] && !failed[0] && !asking && !told_n && wants_event &&
-              !stopped && !order_id[0];
+              !stopped && !order_id[0] && !m_id[0];
   // While an update waits to be installed or a work goes on, shorter waits: a tap on "Atualizar" or "Parar" reaches the
   // other side within seconds.
   int wait_s = cloud.works || cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED ? 5 : WAIT_S;
@@ -406,8 +460,11 @@ static uint32_t send_status(void) {
   if (stopped && nstops) memmove(stops, stops + 1, (size_t)--nstops * sizeof *stops);
   // Stopped while the request was out: this list still has it.
   if (!nstops) take_works(cJSON_GetObjectItem(j, "works"));
+  if (m_id[0] && !strcmp(m_id, minutes_did.id) && m_what == minutes_did.what) minutes_did.id[0] = 0;
+  if (!minutes_did.id[0]) take_minutes(cJSON_GetObjectItem(j, "rec"));
+  if (cloud.state == PK_CLOUD_PAIRED) cloud.records = cJSON_IsObject(cJSON_GetObjectItem(j, "rec"));
   take_order(cJSON_GetObjectItem(j, "order"));
-  bool order_here = order_step == ORDER_HERE, tell_now = order_step == ORDER_DONE || nstops;
+  bool order_here = order_step == ORDER_HERE, tell_now = order_step == ORDER_DONE || nstops || minutes_did.id[0];
   bool told = failed[0] && !strcmp(failed, report_failed);
   if (told) report_failed[0] = 0;
   // An update for this board: offered until installed. The dashboard's "install" starts it here.
@@ -450,7 +507,7 @@ static uint32_t send_status(void) {
   } else {
     cloud.state = PK_CLOUD_UNPAIRED, cloud.owner[0] = cloud.name[0] = cloud.find_id[0] = 0;
     inbox_n = 0, cloud.messages = 0, cloud.message_head[0] = 0;
-    no_works(), order_step = ORDER_NONE;
+    no_works(), no_minutes(), order_step = ORDER_NONE;
     const char *c = str(j, "code");
     cJSON *left = cJSON_GetObjectItem(j, "codeExpiresIn");
     if (strlen(c) == 6 && cJSON_IsNumber(left)) {
@@ -462,9 +519,11 @@ static uint32_t send_status(void) {
   bool now_paired = cloud.state == PK_CLOUD_PAIRED, now_ringing = cloud.find_id[0] != 0;
   bool now_asking = false;
   for (int i = 0; i < inbox_n; i++) now_asking |= inbox[i].ask;
-  bool now_install = install;
+  bool now_install = install && !pk_rec_on();
   bool told_rollback = told && !strcmp(failed, cloud.rolled_back);
   pk_port_cloud_unlock();
+  set_linked(now_paired);
+  if (!now_paired) pk_rec_forget();  // whoever recorded it is not the owner any more
   cJSON_Delete(j);
   // The next request waits at the service. A service that keeps answering at once without waiting (an older
   // one) gets a pause, so the gadget never asks in a tight loop. One quick answer is only news that came right after the
@@ -708,14 +767,16 @@ static void change_server(void) {
   memcpy(cloud.rolled_back, rolled, sizeof rolled);
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
   inbox_n = 0, ndone = 0, install = false, event_step = EVENT_NONE;
-  order_step = ORDER_NONE, no_works();
+  order_step = ORDER_NONE, no_works(), no_minutes();
   job.id[0] = job_done.id[0] = 0, plugins_told = 0;
   found_id[0] = report_failed[0] = update_url[0] = 0;
   pk_port_cloud_unlock();
+  pk_rec_forget();
 }
 
 uint32_t pk_cloud_step(void) {
   change_server();
+  pk_rec_keep();
   if (on_trial && pk_port_now_us() > TRIAL_US) pk_port_ota_confirm(), on_trial = false;  // ran a minute: kept
   if (!pk_port_online()) {
     set(PK_CLOUD_OFFLINE, NULL);
@@ -732,12 +793,13 @@ uint32_t pk_cloud_step(void) {
   if (cloud.state == PK_CLOUD_PAIRED) (void)tell_plugins();  // when it fails, the status below says why on the screen
   uint32_t next = send_status();
   if (cloud.state != PK_CLOUD_PAIRED) plugins_told = 0;  // the next account hears it all
-  if (job.id[0] && !install) {
+  bool update = install && !pk_rec_on();
+  if (job.id[0] && !update) {
     if (!strcmp(job.id, job_done.id)) return 2000;  // done, and the service did not hear it yet
     do_job();
     return 0;
   }
-  if (install) {
+  if (update) {
     do_update();  // returns only when it failed
     return 0;     // tell the service at once
   }
@@ -828,6 +890,9 @@ void pk_cloud_init(const char *default_url, const char *version, const char *boa
   if (!pk_port_kv_get("server", base, sizeof base) || !base[0]) snprintf(base, sizeof base, "%s", default_url);
   if (!pk_port_kv_get("dev_token", token, sizeof token)) token[0] = 0;
   cloud.known = token[0] != 0;
+  char is[4] = "";
+  cloud.linked = cloud.known && pk_port_kv_get("linked", is, sizeof is) && is[0] == '1';
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
   cloud.state = PK_CLOUD_OFFLINE;
+  pk_rec_init();
 }

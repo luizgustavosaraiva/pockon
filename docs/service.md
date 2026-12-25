@@ -7,7 +7,7 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
 
 ## What it does today
 
-- **A menu at the side**, which folds (Ctrl+B): Devices, Plugins, Agents, [Brain](brain.md) and AI; for developers, MCP, API and Records.
+- **A menu at the side**, which folds (Ctrl+B): Devices, Plugins, Agents, [Brain](brain.md), [Recordings](recorder.md) and AI; for developers, MCP, API and Records.
 - **Records:** every call to the [API](api.md) and the [MCP server](mcp.md), who made it, how it went and how long it took
   (`GET /api/calls?before=&via=&failed=1`). What was written is never in it. Kept for 30 days, at most 5,000 calls.
 - **My account:** name, e-mail and password, and leaving the other browsers. A new e-mail asks for the password.

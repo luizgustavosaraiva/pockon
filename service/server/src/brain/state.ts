@@ -2,7 +2,7 @@
 import { and, countDistinct, eq, gte } from "drizzle-orm";
 import { db } from "../db";
 import { brain, device, message } from "../db/schema";
-import { cancelAsk, forGadget, gadgetsOf, sendAsk, type AskResult, sendNotice, type Sender } from "../messages";
+import { type About, cancelAsk, forGadget, gadgetsOf, sendAsk, type AskResult, sendNotice, type Sender } from "../messages";
 import { dayOf, HERE, hourOf, midnight, quietNow } from "./clock";
 
 export type Brain = Omit<typeof brain.$inferSelect, "timeZone"> & { timeZone: string };
@@ -48,11 +48,11 @@ export async function sounds(b: Brain, now = new Date()): Promise<boolean> {
   return n!.n < b.soundsPerDay;
 }
 
-/** A card. `own`: nobody asked for it, so its sound has a limit. `workId`: the work whose result the gadget reads aloud if asked. Without a gadget it is only in the dashboard. */
-export async function card(b: Brain, deviceId: string | null, title: string, text: string, own: boolean, workId?: number): Promise<boolean> {
+/** A card. `own`: nobody asked for it, so its sound has a limit. `about`: the work whose result the gadget reads aloud if asked, or the recording whose minutes it opens. Without a gadget it is only in the dashboard. */
+export async function card(b: Brain, deviceId: string | null, title: string, text: string, own: boolean, about: About = {}): Promise<boolean> {
   const gadgets = await to(b.userId, deviceId);
   if (!(await gadgetsOf(b.userId)).length) return false;
-  await sendNotice(sender(b.userId, gadgets, own), { title: cut(title, 60) || "Pockon", text: cut(text, 280), from: "Pockon", quiet: own && !(await sounds(b)), workId });
+  await sendNotice(sender(b.userId, gadgets, own), { title: cut(title, 60) || "Pockon", text: cut(text, 280), from: "Pockon", quiet: own && !(await sounds(b)), ...about });
   return true;
 }
 

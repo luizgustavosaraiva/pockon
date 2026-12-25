@@ -41,6 +41,7 @@
 #include "pockon/drain.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
+#include "pockon/rec.h"
 #include "pockon/sound.h"
 #include "pockon/talk.h"
 #include "port.h"
@@ -683,6 +684,7 @@ static void play_boot(pk_boot_mode_t mode) {
 
 // Turns off like the Charm: the off animation with its sound, then the board turns off (board_off).
 static void power_off(void) {
+  pk_rec_save();
   pk_plugins_stop();
   fast(true);
   if (screen_dark) {  // turning off by itself after a long time without use: the panel was asleep
@@ -723,7 +725,9 @@ static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_bri
                                   .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk_read = pk_talk_read,
                                   .work = pk_cloud_work, .work_stop = pk_cloud_work_stop,
                                   .order = pk_cloud_order, .order_done = pk_cloud_order_done,
-                                  .talk = pk_talk_status, .talk_hear = pk_talk_hear, .talk_say = pk_talk_say};
+                                  .talk = pk_talk_status, .talk_hear = pk_talk_hear, .talk_say = pk_talk_say,
+                                  .rec_start = pk_rec_start, .rec_pause = pk_rec_pause, .rec_stop = pk_rec_stop, .rec = pk_rec_status,
+                                  .minutes = pk_cloud_minutes, .minutes_done = pk_cloud_minutes_done, .talk_minutes = pk_talk_minutes};
 
 // ---------------------------------------------------------------- main loop
 
