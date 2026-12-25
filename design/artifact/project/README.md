@@ -228,7 +228,7 @@ e a de segurar para falar ainda existem só no design.
 A página que o gadget serve para o celular, feita com os mesmos tokens, ícones e fonte pixel. Um arquivo só, sem
 nada da internet.
 
-![Página de configuração](/_blob/48d9f9d8bca8089ad590c4c99f94c0a4)
+![Página de configuração](/_blob/d0281e3ac0d85ad20351964f9801872f)
 
 ## O logo
 
