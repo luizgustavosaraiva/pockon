@@ -13,6 +13,7 @@ import type { Brain, Listed, Memory, Older, Reminder, Score, Service, Skill, Tur
 import type { Connection } from "@/pages/agents";
 import type { Answer, Shown } from "@/pages/calls";
 import type { Device } from "@/pages/devices";
+import type { Recording, Recordings } from "@/pages/recordings";
 
 export type User = { name: string; email: string };
 export type Session = { kind: "login"; firstRun: boolean; needsCode: boolean } | { kind: "in"; user: User };
@@ -159,3 +160,6 @@ export const makeClient = () =>
       onError: (e, q) => void (q.state.data !== undefined && !q.meta?.quiet && toast.error(e.message, { id: "refresh" })),
     }),
   });
+
+export const recordings = queryOptions({ queryKey: ["recordings", "all"], queryFn: () => api<Recordings>("/api/recordings") });
+export const recording = (id: string) => queryOptions({ queryKey: ["recordings", "one", id], queryFn: () => api<Recording>(`/api/recordings/${id}`) });

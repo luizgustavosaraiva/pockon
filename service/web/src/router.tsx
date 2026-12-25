@@ -20,6 +20,7 @@ import { LoginPage } from "@/pages/login";
 import { McpPage } from "@/pages/mcp";
 import { PermitPage } from "@/pages/permit";
 import { PluginPage } from "@/pages/plugin";
+import { RecordingPage, RecordingsPage } from "@/pages/recordings";
 
 export function makeRouter(client: QueryClient) {
   // The page shows only once the person is in: before that, nothing of theirs is asked for.
@@ -64,6 +65,8 @@ export function makeRouter(client: QueryClient) {
             screen("plugins/:plugin", PluginPage, () => [plugins()]),
             screen("agentes", AgentsPage, () => [connections()]),
             screen("cerebro/:tab?", BrainPage, () => [brain(), ai()]),
+            screen("gravacoes", RecordingsPage, () => [client.query(q.recordings)]),
+            screen("gravacoes/:id", RecordingPage),
             screen("ia", AiPage, () => [ai()]),
             { path: "voz", element: <Navigate to="/ia" replace /> }, // its name before 2026-12-23
             screen("desenvolvedor/mcp", McpPage),
