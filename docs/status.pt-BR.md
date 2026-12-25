@@ -12,9 +12,12 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   redonda ([Página de configuração](setup-page.pt-BR.md#o-que-a-deixa-rápida), decisão 113): agora 0,02 s para a página. O dono testou com um celular de verdade na placa redonda: a página abre e funciona. Na quadrada ainda não foi testado.
 - **Na 0.3.11:** adicionar uma rede Wi-Fi no próprio gadget redondo, com um teclado; desenhado antes e aprovado pelo dono em 25/12/2026
   ([Página de configuração](setup-page.pt-BR.md#no-próprio-gadget), decisão 114). O quadrado continua com o celular. O dono digitou uma senha de verdade na placa redonda e ela conectou.
-  O ícone de "Procurar" foi redesenhado depois desse teste, para a próxima versão.
-- **Uma voz para cada agente, para a próxima versão** (decisão 115): nas configurações do plugin no painel, para qualquer plugin em que mais de um
+  O ícone de "Procurar" foi redesenhado depois desse teste, na 0.3.12.
+- **Uma voz para cada agente, na 0.3.12** (decisão 115): nas configurações do plugin no painel, para qualquer plugin em que mais de um
   fala. Precisa do firmware com a API 0.9 e do plugin do agentes.chat 0.3.3. Testado com substitutos das vozes; ainda não numa placa.
+- **"Me chame pelo gadget", no módulo do agentes.chat:** a pessoa pede a um agente, com as palavras dela, e o que ele diz e pede na conversa direta
+  também vai para os gadgets dela, até ela escrever para ele no app ou pedir para parar. Nada mudou no plugin nem no firmware. Testado de ponta a
+  ponta no simulador redondo, com um modelo substituto; ainda não numa placa. Pedidos em canais continuam só no app.
 - **A ordem do dono para o que falta do Charm, 25/12/2026:** "me chame pelo gadget", a última conversa com cada agente, votos, missões e
   eventos, e a gravação com ata, que é do core. A ligação sem segurar a tela fica para depois.
 - **Na 0.3.7:** API de plugins 0.6 (#24): um plugin desenha as próprias imagens, recebe o que a pessoa fala, fala, e abre a

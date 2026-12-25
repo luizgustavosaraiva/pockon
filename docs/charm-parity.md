@@ -28,7 +28,7 @@ small part inside agentes.chat).
 | A voice for each agent | Pockon, plugin and module | done, with stand-ins for the voices; not on a board yet |
 | Questions and choice cards, with one or several questions, by a touch or by voice | plugin and module | done, same |
 | Votes, teams, settings, missions, events and the other decisions | plugin and module | missing: today the gadget says that they wait in the app |
-| "Call me on the gadget" | module | missing |
+| "Call me on the gadget" | module | done for direct messages, with a stand-in model on the simulator; not on a board yet |
 | The last conversation with each agent | plugin and module | missing |
 | Getting the agent ready while the person still speaks | plugin and module | missing |
 | Reminders that ring on the gadget | Pockon | partly: Pockon's brain has its own; an agent can't set one yet |
