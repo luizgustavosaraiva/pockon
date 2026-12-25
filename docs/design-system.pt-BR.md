@@ -271,11 +271,14 @@ expressões, os acessórios, o giro e as figurinhas dele. Estas imagens são fei
 e 224 px, a diferença média fica abaixo de 0,4%, nas bordas das formas. De propósito, o chapéu, o boné e os fones são mais claros aqui,
 porque o fundo é preto puro.
 
-- A cor é a do agente: a faixa do cabeçalho, o botão principal, as barras e os pontos de página. O amarelo do core não aparece.
+- A cor é a do agente: a faixa do cabeçalho, o botão principal, as barras e os pontos de página. O amarelo do core só marca as palavras da pessoa, uma data e o valor novo de uma configuração.
 - O agente está vivo em todas as telas: respira, olha em volta, escuta, pensa, fala, comemora e dorme.
 - O que ele veste nunca sai da tela nem cobre a barra de status: um chapéu alto deixa o corpo menor.
 - Um pedido longo ou um agente proposto só pode ser aceito depois de lido até o fim; recusar é sempre possível. O que não cabe se decide
   no app.
+- Um toque no agente abre a última conversa com ele (27 a 27b); um toque no nome, embaixo, abre a lista dos agentes.
+- As decisões que só o app mostrava (28 a 28f): um voto, um evento, a escolha e o comando de uma missão, uma equipe e configurações.
+  Estas e a última conversa foram aprovadas pelo dono em 25/12/2026.
 
 ![Na placa quadrada](../design/preview/chat-square.png)
 

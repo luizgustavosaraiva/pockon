@@ -122,6 +122,8 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 113 | O gadget procura antes de abrir a rede dele | As redes em volta são ouvidas uma vez antes de o Wi-Fi do gadget abrir, e o canal dele é o mais livre entre 1, 6 e 11. Procurar com o celular esperando o deixava sem resposta; o canal 1 fixo perdia 90% dos pacotes ao lado de um roteador forte. Outra busca só quando a pessoa pede. |
 | 114 | Um teclado onde o vidro tem espaço para ele | O gadget redondo lista as redes e recebe a senha nele mesmo; o celular continua como opção na lista. Dez teclas lado a lado são menores que um dedo, então o teclado inteiro é um alvo só: a tecla sob o dedo aparece grande, deslizar corrige, soltar digita. Um vidro mais estreito, o quadrado, usa só o celular. Aprovado em 25/12/2026. |
 | 115 | Quem fala num plugin tem uma voz cada um | Aprovado pelo dono em 25/12/2026, para os agentes do agentes.chat, e geral: a plataforma diz ids e nomes, o painel oferece uma voz para cada nas configurações do plugin, e o gadget manda só o id com as palavras. O core e o serviço nunca sabem quem são. |
+| 116 | Um toque no agente abre a última conversa com ele | Aprovado pelo dono em 25/12/2026 (telas 27 a 27b): as palavras da pessoa em amarelo, a resposta, e ouvir de novo. A lista dos agentes abre com um toque no nome, embaixo. Nada é guardado no gadget: ele pede à plataforma a cada vez. |
+| 117 | Os outros cartões se decidem no gadget, se couberem inteiros | Aprovado pelo dono em 25/12/2026 (telas 28 a 28f): votos, eventos, missões, equipes e configurações. O servidor confere de novo quem decide e se tudo foi mostrado. O voto é só pelas opções, sem voz. As instruções de cada agente de uma equipe não aparecem, e a tela diz isso. |
 
 ## Para depois
 
