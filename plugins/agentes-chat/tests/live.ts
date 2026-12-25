@@ -60,6 +60,11 @@ const model = Bun.serve({
         { question: "Qual versão vai?", options: [{ label: "A 2.4, já testada", recommended: true }, { label: "A 2.5, com Pix" }, { label: "Nenhuma" }] },
         { question: "Que nome dou à campanha?", options: [{ label: "Natal" }, { label: "Verão" }] },
       ] } };
+    else if (words.includes("Marca a reunião")) {
+      const day = new Date(Date.now() + 48 * 3600_000).toISOString().slice(0, 10);
+      use = { name: "propose_event", input: { title: "Reunião de vendas", start: `${day}T15:00:00Z`, end: `${day}T16:00:00Z` } };
+    } else if (words.includes("Onde a equipe almoça") && !asked.slice(0, -1).some((a) => a.words.includes("Onde a equipe almoça"))) use = { name: "start_poll", input: { question: "Onde almoçamos?", options: ["No centro", "Na praia", "Aqui mesmo"], closes_in_hours: 2 } };
+    else if (words.includes("Aumenta o orçamento do Dev")) use = { name: "propose_settings_change", input: { changes: [{ agent: `@dev-${tag}`, budget_usd: 80 }], reason: "Você pediu." } };
     else if (tools.length === 1 && !words.includes("Dev")) use = { name: tools[0]!, input: {} }; // the check of a new endpoint
     // Few tools are at hand: the others go through one.
     if (use && !tools.includes(use.name) && tools.includes("use_tool")) use = { name: "use_tool", input: { tool: use.name, arguments: use.input } };
@@ -81,7 +86,7 @@ async function until<T>(what: string, get: () => Promise<T> | T, ok: (v: T) => u
   let last: T | undefined;
   while (Date.now() < end) {
     try {
-      if (ok((last = await get()))) return last;
+      if (await ok((last = await get()))) return last;
     } catch {}
     await Bun.sleep(100);
   }
@@ -417,6 +422,60 @@ await step("asked in the app to call on the gadget, the agent goes there; back i
   const then = spoken();
   await Bun.sleep(6000);
   if (spoken() > then) throw new Error("it still speaks on the gadget");
+});
+
+/** To the agent, from the start: what was on the screen is over. */
+async function ask(words: string, name: string) {
+  await Bun.sleep(3500);
+  await sim("/api/open", { screen: "home" });
+  await sim("/api/open", { screen: "agentes-chat" });
+  await Bun.sleep(1300);
+  await say(words);
+  await until(`the model to hear "${words}"`, () => asked, (l) => l.some((a) => a.words.includes(words)));
+  await Bun.sleep(3000);
+  await shot(name);
+}
+
+await step("the last conversation opens with a tap on the agent, and is heard again", async () => {
+  await sim("/api/open", { screen: "home" });
+  await sim("/api/open", { screen: "agentes-chat" });
+  await Bun.sleep(1500);
+  const before = voices.calls.filter((c) => c.path.endsWith("/audio/speech")).length;
+  await sim("/api/tap", SPOT.middle);
+  await Bun.sleep(1500);
+  await shot("last");
+  await sim("/api/tap", at([120, 205], [233, 350]));
+  const spoken = await until("it to be said again", () => voices.calls.filter((c) => c.path.endsWith("/audio/speech")).slice(before), (l) => l.length > 0, 10000);
+  if (!JSON.stringify(spoken).includes("sábado")) throw new Error(`it said ${JSON.stringify(spoken[0]!.body)}`);
+});
+
+await step("an event is marked from the gadget and is in the calendar", async () => {
+  await ask("Marca a reunião", "event");
+  await sim("/api/tap", SPOT.yes);
+  const from = new Date().toISOString(), to = new Date(Date.now() + 5 * 86400_000).toISOString();
+  await until("the event", async () => (await person(`/api/app/organizations/${org}/calendar?from=${from}&to=${to}`)).data, (d) => JSON.stringify(d).includes("Reunião de vendas"), 10000);
+  await shot("event-marked");
+});
+
+await step("a vote is cast from the gadget", async () => {
+  await ask("Onde a equipe almoça", "vote");
+  await sim("/api/tap", at([120, 205], [233, 350]));
+  await Bun.sleep(700);
+  await shot("vote-options");
+  await sim("/api/tap", at([120, 145], [233, 240]));
+  await until("the vote", async () => (await person(`/api/app/organizations/${org}/dms`, { agentId: lodiId })).data.channelId, async (dm) => {
+    const text = JSON.stringify((await person(`/api/app/organizations/${org}/channels/${dm}/messages?include=cards`)).data);
+    return /"votes":\[\{[^\]]*"option":1/.test(text);
+  }, 10000);
+  await Bun.sleep(500);
+  await shot("voted");
+});
+
+await step("an agent's setting is changed from the gadget", async () => {
+  await ask("Aumenta o orçamento do Dev", "settings");
+  await sim("/api/tap", SPOT.yes);
+  await until("the new budget", async () => JSON.stringify((await person(`/api/app/organizations/${org}/agents`)).data), (d) => /"monthlyBudgetUsd":"?80\b/.test(d), 10000);
+  await shot("settings-changed");
 });
 
 console.log(`screens in ${out}`);

@@ -84,13 +84,14 @@ static int width_of(pk_size_t size, const char *s, size_t n) {
 
 void words_cut(words_t *w, pk_size_t size, int16_t width) {
   w->n = 0, w->whole = true, w->width = width, w->size = size;
-  bool quiet = false, start = true;
+  uint8_t tone = 0;
+  bool start = true;
   for (const char *c = w->s; c && *c;) {
     if (w->n == LINES) {
       w->whole = false;
       return;
     }
-    if (start) quiet = *c == '\1', c += quiet;
+    if (start) tone = *c == '\1' || *c == '\2' ? (uint8_t)*c : 0, c += tone > 0;
     size_t all = 0, good = 0;
     while (c[all] && c[all] != '\n' && all < 200) all++;
     all = c[all] && c[all] != '\n' ? whole(c, all) : all;
@@ -118,7 +119,7 @@ void words_cut(words_t *w, pk_size_t size, int16_t width) {
     }
     size_t shown = good;
     while (shown && c[shown - 1] == ' ') shown--;
-    w->from[w->n] = (uint16_t)(c - w->s), w->len[w->n] = (uint8_t)shown, w->quiet[w->n] = quiet, w->n++;
+    w->from[w->n] = (uint16_t)(c - w->s), w->len[w->n] = (uint8_t)shown, w->tone[w->n] = tone, w->n++;
     c += good, start = *c == '\n';
     if (start) c++;
     else

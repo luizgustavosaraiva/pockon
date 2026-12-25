@@ -5,14 +5,14 @@
 
 #define LINES 220
 typedef struct {
-  char *s;                 // the plugin's memory; a paragraph that starts with '\1' is a quieter one
+  char *s;                 // the plugin's memory; a paragraph that starts with '\1' is a quieter one, with '\2' one in yellow
   int n;
   bool whole;              // all of it is in the lines
   int16_t width;           // units it was cut for
   pk_size_t size;
   uint16_t from[LINES];
   uint8_t len[LINES];
-  bool quiet[LINES];
+  uint8_t tone[LINES];     // 0, or the mark its paragraph starts with
 } words_t;
 
 void words_plain(char *text);  // its Markdown taken off, in place

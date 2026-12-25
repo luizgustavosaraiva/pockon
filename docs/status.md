@@ -6,7 +6,7 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.11, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.12, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
 - **Fixed, in 0.3.10:** the Wi-Fi setup page was very slow and could never list the networks. The owner's report, reproduced and measured on the round
   board ([Setup page](setup-page.md#what-makes-it-quick), decision 113): 0.02 s for the page now. The owner tried it with a real phone on the round board: the page opens and works. Not tried on the square board.
@@ -17,7 +17,11 @@ Read this first when coming back to the project, and update it in the same commi
   speaks. It needs firmware with API 0.9 and the agentes.chat plugin 0.3.3. Tested with stand-ins for the voices; not on a board yet.
 - **"Call me on the gadget", in the agentes.chat module:** the person asks an agent in their own words, and what it says and asks in their direct
   messages also goes to their gadgets, until they write to it in the app or ask it to stop. Nothing changed in the plugin or the firmware. Tested end to
-  end on the round simulator with a stand-in model; not on a board yet. Requests in channels stay in the app.
+  end on the round simulator with a stand-in model; not on a board yet. What it asks in channels goes too, never what is said there.
+- **In the agentes.chat plugin 0.4.0** (decisions 116 and 117): the last conversation with each agent, with a tap on it, and votes, events, missions,
+  teams and settings decided on the gadget. It works with firmware 0.3.12 and needs the new module in agentes.chat. Tested on the
+  computer on both screens; on the round one also end to end with a real agentes.chat and a stand-in model (last conversation, event, vote and
+  setting; missions and teams only in the tests of the module and the plugin). Not on a board yet.
 - **The owner's order for what is left of the Charm, 2026-12-25:** "call me on the gadget", the last conversation with each agent, votes, missions and
   events, and the recording with minutes, which belongs to the core. The call without holding the screen comes later.
 - **In 0.3.7:** plugin API 0.6 (#24): a plugin draws its own pictures, takes what the person says, speaks, and opens its
@@ -110,8 +114,8 @@ down to 65.2 KB, for the network's buffers, and comes back.
 ## Next, in order
 
 1. **The event module on agentes.chat's side**: written, with its tests passing, apart from this repository and not
-   sent yet: talk, approvals, proposed agents, questions and choice cards, runs that stop, stopping one, and a new look. Teams, settings and threads stay in the app, and the
-   gadget says so. It ran for real on this computer, with the service and the simulator (`plugins/agentes-chat/tests/live.ts`).
+   sent yet: talk, approvals, proposed agents, questions and choice cards, runs that stop, stopping one, and a new look. The last conversation, votes, events,
+   missions, teams and settings too. It ran for real on this computer, with the service and the simulator (`plugins/agentes-chat/tests/live.ts`).
 2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 1.0.0 and the store.
 3. **[Everything Agentes Charm did](charm-parity.md)**, decoupled and as a module (decision 103): the list says what exists
    and what is missing.
@@ -126,7 +130,7 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision
   account makes the memory safer.
 - Connecting a service of theirs in **Cérebro › Serviços**: the first real login.
-- Updating the two gadgets to 0.3.9 and then the agentes.chat plugin to 0.3.2, and using the round one on the battery, to read its battery log.
+- Updating the two gadgets to 0.3.12 and then the agentes.chat plugin to 0.4.0, and using the round one on the battery, to read its battery log.
 
 ## Never tested yet
 

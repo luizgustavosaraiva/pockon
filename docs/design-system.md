@@ -265,11 +265,14 @@ in C ([`bot.c`](../plugins/agentes-chat/bot.c)) of the drawing agentes.chat uses
 and stickers. These pictures are made by that code. Beside the original in a browser, at 112 and 224 px, the mean difference is under
 0.4%, at the edges of the shapes. On purpose, the hat, the cap and the headphones are lighter here, as the ground is pure black.
 
-- The colour is the agent's: the header's band, the main button, the bars and the page dots. The core's yellow does not appear.
+- The colour is the agent's: the header's band, the main button, the bars and the page dots. The core's yellow only marks the person's words, a date and the new value of a setting.
 - The agent is alive on every screen: it breathes, looks around, listens, thinks, speaks, celebrates and sleeps.
 - What it wears never leaves the screen nor covers the status bar: a tall hat makes the body smaller.
 - A long request or a proposed agent is accepted only after it was read to the end; refusing is always possible. What does not fit is
   decided in the app.
+- A tap on the agent opens the last conversation with it (27 to 27b); a tap on the name below opens the list of agents.
+- The decisions that only the app showed (28 to 28f): a vote, an event, a mission's choice and command, a team and settings. These and the
+  last conversation were approved by the owner on 2026-12-25.
 
 ![On the square board](../design/preview/chat-square.png)
 

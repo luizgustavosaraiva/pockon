@@ -27,9 +27,9 @@ pequena dentro do agentes.chat).
 | Soltar a tela quando a conversa passa para o app | plugin e módulo | feito |
 | Uma voz para cada agente | Pockon, plugin e módulo | feito, com substitutos das vozes; ainda não numa placa |
 | Perguntas e cartões de escolha, com uma ou várias perguntas, por toque ou por voz | plugin e módulo | feito, idem |
-| Votos, equipes, configurações, missões, eventos e as outras decisões | plugin e módulo | falta: hoje o gadget diz que esperam no app |
-| "Me chame pelo gadget" | módulo | feito para a conversa direta, com um modelo substituto no simulador; ainda não numa placa |
-| A última conversa com cada agente | plugin e módulo | falta |
+| Votos, equipes, configurações, missões e eventos | plugin e módulo | feito, idem; ainda não numa placa. O que não cabe inteiro, um evento que se repete, apagar um agente e um trabalho caro que ele oferece continuam no app |
+| "Me chame pelo gadget" | módulo | feito, com um modelo substituto no simulador; ainda não numa placa. O que o agente pede em canais também vai, nunca o que é dito lá |
+| A última conversa com cada agente | plugin e módulo | feito, idem; ainda não numa placa |
 | Preparar o agente enquanto a pessoa ainda fala | plugin e módulo | falta |
 | Lembretes que tocam no gadget | Pockon | parcial: o cérebro do Pockon tem os dele; um agente ainda não cria um |
 | Ligação sem segurar, que o agente encerra | Pockon, plugin e módulo | falta |

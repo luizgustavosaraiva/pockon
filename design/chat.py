@@ -379,12 +379,108 @@ def ask_steps(L, t=.4):
 
 
 F = functools.partial
+def last(L, t=.4, end=0):
+    """The last words between the person and the agent: theirs in yellow, as on the talk screen, and the answer, to read or hear again."""
+    s = Screen(L)
+    s.header("Lodi", "Hoje, 14:32", facing(t))
+    asked = [("Como está o relatório", "yellow"), ("de vendas?", "yellow")]
+    text = ["O relatório está pronto.", "As vendas subiram 12% e", "o melhor dia foi sábado,", "com 340 pedidos.", "Quer que eu mande para", "a equipe?"]
+    n = s.at(4, 7)
+    lines = asked + [(x, "paper") for x in text]
+    s.box(s.at(68, 134), s.at(94, 172), (lines[-n:] if end else lines[:n]), end, n / len(lines))
+    y = s.at(168, 318)
+    x, w = L.span(y, y + L.touch, 4) if L.round else (L.m, L.w - 2 * L.m)
+    s.action_button(x, y, w, L.touch, "Ouvir")
+    return s
+
+
+def last_none(L, t=.4):
+    s = Screen(L)
+    hero(s, idle(t))
+    s.middle("Ainda sem conversa", 186, 354, 19, weight=700)
+    s.middle("Segure e fale com o Lodi", 206, 382, 15, C["silver"])
+    return s
+
+
+def vote(L, t=.4):
+    s = Screen(L)
+    s.header("Lodi", "Votação da equipe", facing(t))
+    question(s, "Onde almoçamos?", ["3 pessoas já votaram.", "Vale até as 11h30."])
+    y, w = s.at(168, 318), s.at(L.w - 2 * L.m, 220)
+    s.action_button(s.cx - w // 2, y, w, L.touch, "Votar")
+    return s
+
+
+def event(L, t=.4):
+    """A date to say yes to: the day as on a wall calendar, and beside it what, when and with whom."""
+    s = Screen(L)
+    s.header("Lodi", "Quer marcar", facing(t))
+    x, y, side = s.at(L.m, 84), s.at(74, 160), s.at(76, 116)
+    s.notched(x, y, side, side, C["graphite"], 6)
+    dithered(s, s.who, x, y, side, s.at(24, 34), L.dot(3))
+    s.line("SEX", x + side // 2, y + s.at(17, 25), 14, weight=700)
+    s.line("26", x + side // 2, y + s.at(60, 90), 30, weight=700)
+    tx = x + side + s.at(12, 18)
+    for i, (words, size, color) in enumerate([("Reunião de", 17, "paper"), ("vendas", 17, "paper"), ("15h às 16h", 15, "yellow"), ("Bia e Rui", 14, "silver")]):
+        s.line(words, tx, y + s.at(14, 24) + i * s.at(20, 28), size, C[color], 700 if i < 2 else 500, "start")
+    s.buttons("Agora não", "Marcar")
+    return s
+
+
+def mission(L, t=.4):
+    """A choice that holds a mission: whose it is, in the note, and what each answer does."""
+    s = Screen(L)
+    s.header("Lodi", "Missão: Loja nova", facing(t))
+    question(s, "Qual pagamento?", ["Pix sai hoje. Cartão", "leva mais dois dias."])
+    s.middle("Ou segure e fale", 157, 300, 14, C["silver"])
+    s.answers("Pix", "Cartão")
+    return s
+
+
+def mission_run(L, t=.4):
+    s = Screen(L)
+    s.header("Lodi", "Missão: Loja nova", facing(t))
+    y, h = s.at(68, 134), s.at(94, 172)
+    s.box(y, h, [("Quer rodar na Mesa:", "silver"), ("bun run test", "paper"), ("bun run deploy", "paper")], 0, 1)
+    s.buttons("Recusar", "Rodar")
+    return s
+
+
+def crew(L, t=.4, end=0):
+    """Several new agents at once: their faces, then what each one does."""
+    s = Screen(L)
+    side, step, y = s.at(48, 84), s.at(68, 112), s.at(6, 48)
+    for i, who in enumerate((VITAL, NINA, RUI)):
+        p = idle(t, i * 1.3)
+        p.shadow, p.lift = False, 0
+        bot(s, who, s.cx - side // 2 + (i - 1) * step, y + s.at(14, 22), side, p)
+    s.middle("Criar 3 agentes?", 88, 184, 18, weight=700)
+    y, h = s.at(96, 200), s.at(66, 108)
+    lines = [["Vital: atendimento", "Nina: redes sociais", "Rui: estoque"], ["Rui: estoque", "Vão usar:", "Gmail, só para ler"]][end]
+    s.box(y, h, [(x, "silver" if x.startswith("Vão") else "paper") for x in lines], end, .6)
+    s.buttons("Recusar", "Criar" if end else "Leia tudo", bool(end))
+    return s
+
+
+def settings(L, t=.4):
+    """What changes, line by line: how it is, and how it will be, in yellow."""
+    s = Screen(L)
+    s.header("Lodi", "Quer mudar", facing(t))
+    y, h = s.at(68, 134), s.at(94, 172)
+    s.box(y, h, [("Papel da Nina", "silver"), ("Era: Redes sociais", "paper"), ("Fica: Marketing", "yellow")], 0, 1)
+    s.buttons("Manter", "Mudar")
+    return s
+
+
 SCREENS = [("25-agent", home), ("25a-arriving", arriving), ("25b-listening", listening), ("25c-thinking", thinking), ("25d-reply", reply),
            ("25e-stop", stopping), ("25f-sticker-love", F(mood, t=1.1)), ("25g-sticker-celebrate", F(mood, t=.22, kind="celebrate", words="Meta batida!")),
            ("25h-approval", approval), ("25i-script", script), ("25j-script-read", F(script, end=1)), ("25k-proposal", proposal),
            ("25l-proposal-read", F(proposal, end=1)), ("25m-in-app", in_app), ("25n-asleep", asleep), ("25o-agents", agents),
            ("26-ask", ask_two), ("26a-ask-many", ask_many), ("26b-options", options), ("26c-options-end", F(options, end=1)),
-           ("26d-picked", F(options, picked=1)), ("26e-ask-open", ask_open), ("26f-ask-steps", ask_steps)]
+           ("26d-picked", F(options, picked=1)), ("26e-ask-open", ask_open), ("26f-ask-steps", ask_steps),
+           ("27-last", last), ("27a-last-end", F(last, end=1)), ("27b-last-none", last_none),
+           ("28-vote", vote), ("28a-event", event), ("28b-mission", mission), ("28c-mission-run", mission_run),
+           ("28d-crew", crew), ("28e-crew-read", F(crew, end=1)), ("28f-settings", settings)]
 # The film: each scene, how long it lasts and what moves in it.
 FILM = [(arriving, 1.3), (home, 6), (F(home, who=VITAL, name="Vital", n=1), 3), (F(home, who=NINA, name="Nina", n=2), 3),
         (F(home, who=RUI, name="Rui", n=3), 3), (listening, 3), (thinking, 3), (lambda L, t: reply(L, t, min(1, t / 5)), 5), (stopping, 1.5),

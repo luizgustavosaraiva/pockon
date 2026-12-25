@@ -6,7 +6,7 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.11, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.12, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
 - **Corrigido, na 0.3.10:** a página de configurar o Wi-Fi era muito lenta e podia nunca listar as redes. Relato do dono, reproduzido e medido na placa
   redonda ([Página de configuração](setup-page.pt-BR.md#o-que-a-deixa-rápida), decisão 113): agora 0,02 s para a página. O dono testou com um celular de verdade na placa redonda: a página abre e funciona. Na quadrada ainda não foi testado.
@@ -17,7 +17,11 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   fala. Precisa do firmware com a API 0.9 e do plugin do agentes.chat 0.3.3. Testado com substitutos das vozes; ainda não numa placa.
 - **"Me chame pelo gadget", no módulo do agentes.chat:** a pessoa pede a um agente, com as palavras dela, e o que ele diz e pede na conversa direta
   também vai para os gadgets dela, até ela escrever para ele no app ou pedir para parar. Nada mudou no plugin nem no firmware. Testado de ponta a
-  ponta no simulador redondo, com um modelo substituto; ainda não numa placa. Pedidos em canais continuam só no app.
+  ponta no simulador redondo, com um modelo substituto; ainda não numa placa. O que ele pede em canais também vai, nunca o que é dito lá.
+- **No plugin do agentes.chat 0.4.0** (decisões 116 e 117): a última conversa com cada agente, com um toque nele, e votos, eventos, missões,
+  equipes e configurações decididos no gadget. Funciona com o firmware 0.3.12 e precisa do módulo novo no agentes.chat. Testado no
+  computador nas duas telas; na redonda também de ponta a ponta com um agentes.chat de verdade e um modelo substituto (última conversa, evento, voto e
+  configuração; missões e equipes só nos testes do módulo e do plugin). Ainda não numa placa.
 - **A ordem do dono para o que falta do Charm, 25/12/2026:** "me chame pelo gadget", a última conversa com cada agente, votos, missões e
   eventos, e a gravação com ata, que é do core. A ligação sem segurar a tela fica para depois.
 - **Na 0.3.7:** API de plugins 0.6 (#24): um plugin desenha as próprias imagens, recebe o que a pessoa fala, fala, e abre a
@@ -111,8 +115,7 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 ## Próximos passos, em ordem
 
 1. **O módulo de eventos do lado do agentes.chat**: escrito, com os testes dele passando, fora deste repositório e ainda
-   não enviado: conversa, aprovações, agentes propostos, perguntas e cartões de escolha, execuções que param, parar uma, e um visual novo. Equipes, configurações e threads ficam no app, e o
-   gadget avisa. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
+   não enviado: conversa, aprovações, agentes propostos, perguntas e cartões de escolha, execuções que param, parar uma, e um visual novo. Também a última conversa, votos, eventos, missões, equipes e configurações. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
 2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 1.0.0 e a loja.
 3. **[Tudo o que o Agentes Charm fazia](charm-parity.pt-BR.md)**, desacoplado e em módulo (decisão 103): a lista diz o que já
    existe e o que falta.
@@ -127,7 +130,7 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
   uma de decisão deixa a memória mais segura.
 - Conectar um serviço dele em **Cérebro › Serviços**: o primeiro login de verdade.
-- Atualizar os dois gadgets para a 0.3.9 e depois o plugin do agentes.chat para a 0.3.2, e usar o redondo na bateria, para ler o registro dele.
+- Atualizar os dois gadgets para a 0.3.12 e depois o plugin do agentes.chat para a 0.4.0, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado
 

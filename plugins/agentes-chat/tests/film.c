@@ -227,6 +227,63 @@ static void questions(void) {
   tap(at(120, 233), at(120, 233)), pass(400);
 }
 
+// The last words with an agent: read, heard again, and answered by voice.
+static void last_words(void) {
+#define WHEN(in, d, m, week, time) "{\"in\":" #in ",\"d\":" #d ",\"m\":" #m ",\"weekday\":" #week ",\"time\":\"" time "\"}"
+#define LAST "{\"asked\":\"Como está o relatório\\nde vendas?\",\"text\":\"O **relatório** está pronto. As vendas subiram 12% e o melhor dia foi sábado, com 340 pedidos. Quer que eu mande para a equipe?\",\"more\":false,\"at\":" WHEN(0, 20, 12, 6, "14:32") "}"
+  tap(at(120, 233), at(100, 200)), pass(400), shot("27-loading"), CHECK(asked("\"op\":\"last\"") && asked(LODI));
+  answer(LAST, true), pass(400), shot("27-last"), spoken[0] = 0, tap(at(120, 233), at(197, 345)), pass(200);
+  CHECK(!strcmp(spoken, "O relatório está pronto. As vendas subiram 12% e o melhor dia foi sábado, com 340 pedidos. Quer que eu mande para a equipe?"));
+  pass(300), shot("27-speaking"), tap(at(120, 233), at(197, 345)), pass(200), CHECK(talk.state == PK_TALK_IDLE);
+  for (int k = 0; k < 3; k++) drag(at(120, 233), at(150, 290), at(120, 233), at(80, 150));
+  shot("27a-last-end"), speak("", NULL), pass(300), CHECK(!t_asked[0]), pass(3500);
+  speak("Pode mandar", "27-listening"), CHECK(asked("\"op\":\"say\"") && asked("Pode mandar")), answer("{\"ok\":true}", true), pass(500), shot("27-goes-on");
+  event("{\"type\":\"ended\",\"agent\":\"" LODI "\",\"status\":\"done\",\"code\":null}"), pass(500);
+  tap(at(120, 233), at(100, 200)), pass(400), answer("{\"asked\":\"\",\"text\":\"\",\"more\":false,\"at\":null}", true), pass(400), shot("27b-last-none");
+  speak("Oi", NULL), CHECK(asked("\"op\":\"say\"")), answer("{\"ok\":true}", true);
+  event("{\"type\":\"ended\",\"agent\":\"" LODI "\",\"status\":\"done\",\"code\":null}"), pass(500);
+  tap(at(120, 233), at(100, 200)), pass(400), answer("{\"asked\":\"E as vendas?\",\"text\":\"\",\"more\":false,\"at\":" WHEN(-3, 17, 12, 3, "09:05") "}", true), pass(400), shot("27c-no-answer");
+  speak("Oi", NULL), CHECK(asked("\"op\":\"say\"")), answer("{\"ok\":true}", true);
+  event("{\"type\":\"ended\",\"agent\":\"" LODI "\",\"status\":\"done\",\"code\":null}"), pass(500);
+  tap(at(120, 233), at(100, 200)), pass(400), answer("sem rede", false), pass(500), shot("27-not-came"), pass(3500), CHECK(!t_asked[0]);
+}
+
+// What waits for a yes or a no: an event, a command of a mission, settings, a team; and a vote.
+static void decisions(void) {
+#define CARD(type, id, rest) "{\"type\":\"" type "\",\"id\":\"" id "\",\"agent\":\"" LODI "\"," rest ",\"decide\":true}"
+#define DATE "\"start\":" WHEN(6, 26, 12, 5, "15:00") ",\"end\":" WHEN(6, 26, 12, 5, "16:00")
+  played[0] = 0, event(CARD("event", "e1", "\"title\":\"Reunião de vendas\"," DATE ",\"with\":[\"Bia\",\"Rui\"],\"place\":\"\",\"note\":\"\""));
+  pass(600), shot("28a-event"), right_button(), CHECK(asked("\"op\":\"card\"") && asked("\"e1\"") && asked("true") && sounds("attention.wav approved.wav "));
+  answer("{\"ok\":true}", true), pass(500), shot("28a-marked"), pass(2500);
+  event(CARD("event", "e2", "\"title\":\"Reunião de vendas\"," DATE ",\"with\":[\"Bia\",\"Rui\",\"Nina\"],\"place\":\"Google Meet\",\"note\":\"Levar os números de novembro.\""));
+  pass(600), shot("28a-event-long");
+  for (int k = 0; k < 3; k++) drag(at(120, 233), at(150, 290), at(120, 233), at(80, 150));
+  shot("28a-event-long-end"), left_button(), CHECK(asked("\"e2\"") && asked("false")), answer("{\"ok\":true}", true), pass(3000);
+
+  event("{\"type\":\"question\",\"id\":\"d1\",\"agent\":\"" LODI "\",\"text\":\"Pix sai hoje. Cartão leva mais dois dias.\",\"more\":false,\"away\":true,\"mission\":\"Loja nova\",\"questions\":[{\"text\":\"Qual pagamento?\",\"choices\":[\"Pix\",\"Cartão\"]}]}");
+  pass(600), shot("28b-mission"), left_button(), CHECK(asked("\"d1\"") && asked("[{\"pick\":0}]")), answer("{\"ok\":true}", true), pass(500), shot("28b-sent"), pass(3500);  // nothing to wait for here
+  event(CARD("run", "r1", "\"title\":\"Loja nova\",\"on\":\"Mesa\",\"body\":\"bun run test\\nbun run deploy\""));
+  pass(600), shot("28c-mission-run"), right_button(), CHECK(asked("\"r1\"") && asked("true")), answer("{\"ok\":true}", true), pass(3000);
+
+  event(CARD("team", "t1", "\"agents\":[{\"name\":\"Vital\",\"does\":\"atendimento\",\"look\":{\"color\":\"violet\",\"eyes\":\"happy\",\"accessory\":\"crown\"}},{\"name\":\"Nina\",\"does\":\"redes sociais\",\"look\":{\"color\":\"rose\",\"eyes\":\"round\",\"accessory\":\"antenna\"}},{\"name\":\"Rui\",\"does\":\"estoque\",\"look\":{\"color\":\"amber\",\"eyes\":\"wide\",\"accessory\":\"beanie\"}}],\"gets\":[\"#loja\",\"Gmail\"],\"approvals\":\"mandar e-mails\""));
+  pass(600), shot("28d-crew"), right_button(), CHECK(!t_asked[0]);
+  for (int k = 0; k < 6; k++) drag(at(120, 233), at(150, 300), at(120, 233), at(100, 210));
+  shot("28e-crew-read"), right_button(), CHECK(asked("\"t1\"") && asked("true")), answer("{\"ok\":true}", true), pass(80), CHECK(asked("\"op\":\"agents\"")), answer(AGENTS, true), pass(3000);
+  event(CARD("settings", "s1", "\"changes\":[{\"who\":\"Nina\",\"field\":\"group\",\"about\":\"\",\"from\":\"Redes sociais\",\"to\":\"Marketing\"}]"));
+  pass(600), shot("28f-settings"), left_button(), CHECK(asked("\"s1\"") && asked("false")), answer("{\"ok\":true}", true), pass(3000);
+  event(CARD("settings", "s2", "\"changes\":[{\"who\":\"Nina\",\"field\":\"budget\",\"about\":\"\",\"from\":{\"is\":\"standard\"},\"to\":\"US$ 20.00\"},{\"who\":\"Nina\",\"field\":\"reply_mode\",\"about\":\"#vendas\",\"from\":{\"is\":\"answers_mentions\"},\"to\":{\"is\":\"answers_all\"}}]"));
+  pass(600), shot("28f-settings-two");
+  if (!panel->round) right_button(), CHECK(!t_asked[0]);  // not read to the end yet; the round one shows it all
+  for (int k = 0; k < 3; k++) drag(at(120, 233), at(150, 290), at(120, 233), at(80, 150));
+  right_button(), CHECK(asked("\"s2\"") && asked("true")), answer("{\"ok\":true}", true), pass(80), CHECK(asked("\"op\":\"agents\"")), answer(AGENTS, true), pass(3000);
+
+#define VOTE(id, voted) "{\"type\":\"question\",\"id\":\"" id "\",\"agent\":\"" LODI "\",\"text\":\"\",\"more\":false,\"questions\":[{\"text\":\"Onde almoçamos?\",\"choices\":[\"No centro\",\"Na praia\",\"Aqui mesmo\"]}],\"vote\":{\"voted\":" voted ",\"until\":" WHEN(0, 20, 12, 6, "11:30") "}}"
+  event(VOTE("v1", "3")), pass(600), shot("28-vote");
+  pk_ui_touch(true, at(120, 233), at(100, 200), now_ms), pass(600), CHECK(talk.state != PK_TALK_LISTENING), pk_ui_touch(false, 0, 0, now_ms), pass(300);  // votes are not spoken
+  left_button(), pass(500), tap(at(120, 233), at(140, 240)), pass(900), CHECK(asked("\"v1\"") && asked("[{\"pick\":1}]")), answer("{\"ok\":true}", true), pass(500), shot("28-voted"), pass(3500);
+  event("{\"type\":\"event\",\"id\":\"o1\",\"agent\":\"" LODI "\"}"), pass(600), shot("28-broken"), tap(at(120, 233), at(197, 345)), pass(600);
+}
+
 static size_t file(const char *path, char *out, size_t room) {
   FILE *f = fopen(path, "rb");
   if (!f) return perror(path), exit(1), 0;
@@ -239,7 +296,7 @@ int main(int argc, char **argv) {
   dir = argv[1], panel = !strcmp(argv[2], "round") ? &ROUND : &SQUARE, frames = argc > 6;
   for (int i = 0; i < PK_LANGS; i++)
     if (!strcmp(argv[3], pk_language_codes[i])) saved_lang = i;
-  static char en[8192], pt[8192];
+  static char en[16384], pt[16384];
   size_t en_n = file(argv[4], en, sizeof en), pt_n = file(argv[5], pt, sizeof pt);
   static const char *const SOUNDS[] = {"send", "reply", "done", "attention", "approved", "error", "stop", "discard", "record"};
   static char wav[9][40000], name[9][20];
@@ -299,7 +356,7 @@ int main(int argc, char **argv) {
   event("{\"type\":\"ended\",\"agent\":\"" LODI "\",\"status\":\"canceled\",\"code\":null}"), pass(100);
   talk_to("Oi"), answer("{\"ok\":true}", true), pass(300);
   event("{\"type\":\"ended\",\"agent\":\"" LODI "\",\"status\":\"moved\",\"code\":null}"), pass(500), shot("25e-moved"), pass(3500);
-  tap(at(120, 233), at(100, 200)), pass(400), shot("25e-free"), CHECK(!t_asked[0]);  // the list of agents, as from home
+  tap(at(120, 233), at(190, 350)), pass(400), shot("25e-free"), CHECK(!t_asked[0]);  // the list of agents, as from home
   tap(at(120, 233), at(70, 150)), pass(900);
 
   // Its look changes in the app: it comes together again in the new one, and is told only once.
@@ -346,11 +403,13 @@ int main(int argc, char **argv) {
   pass(1000), shot("25n-asleep"), pass(2000), tap(at(120, 233), at(120, 233)), pass(400);
   event("{\"type\":\"progress\",\"id\":\"m4\",\"agent\":\"" VITAL "\",\"text\":\"Vendo\"}");
   event("{\"type\":\"reply\",\"id\":\"m5\",\"agent\":\"3\",\"text\":\"Achei!\",\"more\":false}");
-  pass(3500), tap(at(120, 233), at(120, 233)), pass(600), shot("25o-agents"), pass(1500);
+  pass(3500), tap(at(120, 233), at(190, 350)), pass(600), shot("25o-agents"), pass(1500);
   tap(at(120, 233), at(203, 325)), pass(900), shot("nina-answers");
   CHECK(!strcmp(spoken, "Achei!"));
 
-  talk.state = PK_TALK_DONE, pass(12000), questions();
+  talk.state = PK_TALK_DONE, pass(12000), questions(), decisions();
+
+  last_words();
 
   // Every reason it may have not to answer fits.
   static const char *const WHY[][2] = {{"waiting", "run.plan_limit"}, {"waiting", "run.provider_unavailable"}, {"failed", "run.failed"}};
