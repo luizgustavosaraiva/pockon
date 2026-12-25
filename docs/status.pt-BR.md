@@ -8,6 +8,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 - **Publicado:** firmware 0.3.9, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
+- **Corrigido, para a próxima versão:** a página de configurar o Wi-Fi era muito lenta e podia nunca listar as redes. Relato do dono, reproduzido e medido na placa
+  redonda ([Página de configuração](setup-page.pt-BR.md#o-que-a-deixa-rápida), decisão 113): agora 0,02 s para a página. Falta testar: um celular de verdade abrindo a página sozinho, e a placa quadrada.
+- **Espera a palavra do dono:** um teclado no gadget redondo para digitar a senha do Wi-Fi sem o celular (`python3 design/keyboard.py` desenha).
 - **Na 0.3.7:** API de plugins 0.6 (#24): um plugin desenha as próprias imagens, recebe o que a pessoa fala, fala, e abre a
   tela dele quando algo acontece. O plugin do agentes.chat precisa dela. Na placa quadrada, com o plugin aberto e agentes
   inventados, cada imagem leva de 5 a 16 ms para ser feita. Ainda não numa placa redonda de verdade.

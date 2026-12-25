@@ -1038,6 +1038,11 @@ int main(int argc, char **argv) {
   uint32_t t = 100000;
   pk_ui_open("home", t), pk_ui_tick(t);
   EXPECT(power.screen == PK_SCREEN_ON && power.backlight == 70 && power.radio == PK_RADIO_SAVE, "lit at first");
+  phase = PK_SETUP_WAITING;  // a phone on the gadget's own network: a radio that saves does not hear it
+  pk_ui_open("wifi-add", t), pk_ui_tick(t);
+  EXPECT(power.radio == PK_RADIO_AWAKE, "the radio saves with the gadget's network open");
+  pk_ui_open("home", t), pk_ui_tick(t);
+  EXPECT(power.radio == PK_RADIO_SAVE, "the radio stays awake after the setup");
   pk_ui_tick(t + 21000);
   EXPECT(power.screen == PK_SCREEN_ON, "dim too early");
   pk_ui_tick(t + 22000);

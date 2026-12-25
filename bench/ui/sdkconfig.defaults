@@ -49,3 +49,5 @@ CONFIG_ELF_LOADER=y
 CONFIG_ELF_LOADER_LOAD_PSRAM=y
 CONFIG_ELF_LOADER_LIBC_SYMBOLS=n
 CONFIG_ELF_LOADER_ESPIDF_SYMBOLS=n
+# The setup page's server: a phone opens several connections at once (Espressif's captive portal example uses 16).
+CONFIG_LWIP_MAX_SOCKETS=16

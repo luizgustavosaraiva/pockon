@@ -1,6 +1,7 @@
 // The Wi-Fi's decisions that need no radio (pockon/wifi.h).
 #include "pockon/wifi.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 int pk_wifi_remember(pk_network_t *list, int n, const pk_network_t *add) {
@@ -62,4 +63,32 @@ bool pk_setup_result(pk_setup_t *setup, pk_join_t how, int reason, bool typed) {
     setup->detail.then = TX_JOIN_AGAIN;
   }
   return setup->ok;
+}
+
+int pk_wifi_rows(pk_heard_t *list, int n) {
+  int kept = 0;
+  for (int i = 0; i < n; i++) {
+    bool seen = !list[i].ssid[0];
+    for (int j = 0; j < kept && !seen; j++) seen = !strcmp(list[j].ssid, list[i].ssid);
+    if (!seen) list[kept++] = list[i];
+  }
+  return kept;
+}
+
+int pk_wifi_channel(const pk_heard_t *list, int n) {
+  static const uint8_t FREE[] = {1, 6, 11};
+  int best = FREE[0];
+  int64_t least = 0;
+  for (int c = 0; c < 3; c++) {
+    int64_t heard = 0;
+    for (int i = 0; i < n; i++) {
+      int apart = abs(list[i].channel - FREE[c]);
+      if (apart >= 5) continue;
+      // On the very channel the two take turns; beside it neither hears the other's turn, and both lose.
+      int64_t strong = list[i].rssi > -95 ? list[i].rssi + 95 : 1;
+      heard += strong * strong * strong * (apart == 0 ? 2 : 5 - apart);
+    }
+    if (!c || heard < least) least = heard, best = FREE[c];
+  }
+  return best;
 }

@@ -106,8 +106,23 @@ static void texts(void) {
   CHECK(!pk_note_words(&n, out, sizeof out)[0]);
 }
 
+// What the radio heard: the page's rows, and the channel the gadget opens its own network on.
+static void around(void) {
+  pk_heard_t l[] = {{"Casa", -40, 4, false}, {"", -45, 11, false}, {"Casa", -50, 4, false}, {"Cafe", -70, 6, true}};
+  CHECK(pk_wifi_rows(l, 4) == 2 && !strcmp(l[0].ssid, "Casa") && l[0].rssi == -40 && !strcmp(l[1].ssid, "Cafe") && l[1].open);
+  CHECK(pk_wifi_rows(l, 0) == 0);
+  CHECK(pk_wifi_channel(l, 0) == 1);
+  // Where channel 1 failed on a real board: a strong router on 4, beside both 1 and 6, and weaker ones on 11 and 6.
+  pk_heard_t desk[] = {{"A", -45, 4, false}, {"B", -65, 11, false}, {"C", -66, 11, false}, {"D", -72, 6, false}, {"E", -76, 3, false}};
+  CHECK(pk_wifi_channel(desk, 5) == 11);
+  pk_heard_t busy[] = {{"A", -40, 11, false}, {"B", -40, 6, false}, {"C", -80, 1, false}};
+  CHECK(pk_wifi_channel(busy, 3) == 1);
+  pk_heard_t ends[] = {{"A", -50, 1, false}, {"B", -50, 13, false}};
+  CHECK(pk_wifi_channel(ends, 2) == 6);
+}
+
 int main(void) {
-  the_list(), passwords(), results(), texts();
+  around(), the_list(), passwords(), results(), texts();
   if (!bad) printf("wifi and texts: ok\n");
   return bad != 0;
 }

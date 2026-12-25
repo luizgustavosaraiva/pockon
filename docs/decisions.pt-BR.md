@@ -119,6 +119,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 110 | Entre as páginas de um plugin só anda o que está nelas | Pedido do dono: a hora, o Wi-Fi e a bateria deslizavam junto com o agente, e na placa redonda ficava lento. As páginas de uma tela do plugin agora vão lado a lado, inteiras, sem encolher nem escurecer; a barra de status fica parada, e também o que o plugin desenha como `fixed` (API 0.8). | 2026-12-24 |
 | 111 | Uma imagem que ficaria igual não é feita | A bateria vem primeiro, pedido do dono. O plugin do agentes.chat só pinta um agente quando ele andou um pixel ou mudou de rosto, e metade das vezes depois de cinco segundos sem ninguém tocar. O que um plugin calcula roda na velocidade máxima, e o processador descansa no resto do tempo. Medido em [Benchmarks](benchmarks.pt-BR.md#um-plugin-que-se-mexe-na-placa-redonda). | 2026-12-24 |
 | 112 | O painel diz onde um plugin já está | Pedido do dono: um plugin que os dois gadgets tinham ainda aparecia para instalar. O gadget que tem a versão diz isso, e **Atualizar** só aparece para uma mais nova. | 2026-12-24 |
+| 113 | O gadget procura antes de abrir a rede dele | As redes em volta são ouvidas uma vez antes de o Wi-Fi do gadget abrir, e o canal dele é o mais livre entre 1, 6 e 11. Procurar com o celular esperando o deixava sem resposta; o canal 1 fixo perdia 90% dos pacotes ao lado de um roteador forte. Outra busca só quando a pessoa pede. |
 
 ## Para depois
 

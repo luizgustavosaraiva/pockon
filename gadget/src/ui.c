@@ -2659,8 +2659,11 @@ static pk_lit_by_t lit_by = PK_LIT_BY_NEWS;  // what lights the screen now: a to
 static struct { bool down, dark, moved; uint32_t since; int x, y; } contact;
 
 // What must stay lit whatever the screen time: the person has to see it or act on it now.
+static bool phone_here(const pk_ui_status_t *st) {  // the gadget's own network is open for a phone
+  return screen == S_WIFI_ADD && st->setup.phase != PK_SETUP_OFF && st->setup.phase != PK_SETUP_DONE;
+}
 static bool keep_lit(const pk_ui_status_t *st) {
-  bool phone = screen == S_WIFI_ADD && st->setup.phase != PK_SETUP_OFF && st->setup.phase != PK_SETUP_DONE;
+  bool phone = phone_here(st);
   bool code = screen == S_CLOUD && st->cloud.state == PK_CLOUD_UNPAIRED && st->cloud.code[0];
   return find.on || st->cloud.update == PK_UPDATE_DOWNLOADING || st->cloud.update == PK_UPDATE_RESTARTING ||
          tm_.st == T_DONE || phone || code || talk_busy() || (screen == S_MESSAGE && shown.ask);
@@ -2683,7 +2686,8 @@ static bool run_power(const pk_ui_status_t *st, uint32_t now) {
   pk_power_t p = {.screen = want,
                   .backlight = want == PK_SCREEN_OFF ? 0 : want == PK_SCREEN_DIM ? (brightness + 3) / 4 : brightness,
                   .doze = want == PK_SCREEN_OFF && saver && on_battery && !busy};
-  p.radio = !saver || busy ? PK_RADIO_AWAKE : p.doze ? PK_RADIO_DEEP : PK_RADIO_SAVE;
+  // A radio that sleeps between its router's beacons is deaf to the phone that is on the gadget's own network.
+  p.radio = !saver || busy || phone_here(st) ? PK_RADIO_AWAKE : p.doze ? PK_RADIO_DEEP : PK_RADIO_SAVE;
   static pk_power_t applied;
   static bool told;
   bool relit = lit == PK_SCREEN_OFF && want != PK_SCREEN_OFF;

@@ -28,6 +28,8 @@ label{display:block;margin:16px 0 6px;font-size:14px;font-weight:600;color:var(-
 input{flex:1;min-width:0;height:56px;padding:0 14px;border:0;background:transparent;color:var(--paper);font:inherit;font-size:17px}
 input::placeholder{color:var(--dim)}
 .field .show{height:56px;padding:0 14px;border:0;background:transparent;color:var(--silver);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.again{height:48px;padding:0;border:0;background:transparent;color:var(--silver);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.again[disabled]{color:var(--dim);cursor:default}
 .hint{margin:6px 0 0;font-size:13px;color:var(--dim)}
 .btn{display:block;width:100%;height:61px;margin-top:28px;border:0;background:var(--yellow);color:var(--lead);font:inherit;font-size:18px;font-weight:650;cursor:pointer}
 .btn[disabled]{background:var(--graphite);color:var(--dim);cursor:default}
@@ -49,6 +51,7 @@ footer{margin-top:36px;color:var(--dim);font-size:13px;text-align:center}
   <form id="form" novalidate>
     <h2 data-t="network"></h2>
     <div class="list" id="nets" role="list"></div>
+    <button class="again" type="button" id="again" data-t="look" hidden></button>
     <div id="manual" hidden>
       <label for="ssid" data-t="name"></label>
       <div class="field notch"><input id="ssid" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
@@ -73,7 +76,7 @@ const ICONS = /*ICONS*/;
 const TEXTS = /*TEXTS*/;
 const $ = id => document.getElementById(id);
 const DEMO = new URLSearchParams(location.search).has("demo");
-// The gadget writes its language in <html lang> as it serves the page; ?demo&lang=en shows the other one.
+// The gadget serves this page in its own language, in <html lang> (tools/pack_page.py); ?demo&lang=en shows the other one.
 const LANG = DEMO && new URLSearchParams(location.search).get("lang") || document.documentElement.lang;
 const t = (key, values = {}) => (TEXTS[LANG] || TEXTS.en)[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
 document.documentElement.lang = LANG;
@@ -116,24 +119,32 @@ function pick(row, net) {
   (net === null ? $("ssid") : $("pass")).focus();
 }
 
-function render() {
-  $("dev").textContent = `${data.device.name} · ${t("version", data.device)}`;
-  $("foot").textContent = data.device.board || "Pockon";
-  const nets = $("nets");
+// The list alone: another look for networks keeps what was already typed below it.
+function networks() {
+  const nets = $("nets"), was = chosen, typed = !$("manual").hidden;
   nets.replaceChildren();
-  if (!data.networks.length) nets.append(el("div", {class: "empty notch"}, t("none")));
+  $("again").hidden = false;
+  $("again").disabled = data.looking;
+  $("again").textContent = t(data.looking ? "looking_networks" : "look");
+  if (!data.networks.length && !data.looking) nets.append(el("div", {class: "empty notch"}, t("none")));
   for (const n of data.networks) {
     const weak = n.rssi < -75;
-    const row = el("button", {type: "button", class: "row notch" + (weak ? " weak" : ""), role: "listitem", "aria-pressed": "false"},
+    const row = el("button", {type: "button", class: "row notch" + (weak ? " weak" : ""), role: "listitem", "aria-pressed": String(was !== null && was.ssid === n.ssid)},
       el("span", {class: "sig", html: ICONS.wifi}), el("span", {class: "name"}, n.ssid),
       el("span", {class: "meta", html: (weak ? t("weak") + " " : "") + (n.secure ? ICONS.lock : "")}));
     row.onclick = () => pick(row, n);
     nets.append(row);
   }
-  const other = el("button", {type: "button", class: "row notch", role: "listitem", "aria-pressed": "false"},
+  const other = el("button", {type: "button", class: "row notch", role: "listitem", "aria-pressed": String(typed)},
     el("span", {html: ICONS.plus}), el("span", {class: "name"}, t("other")), el("span", {class: "meta", html: ICONS.next}));
   other.onclick = () => pick(other, null);
   nets.append(other);
+}
+
+function render() {
+  networks();
+  $("dev").textContent = `${data.device.name} · ${t("version", data.device)}`;
+  $("foot").textContent = data.device.board || "Pockon";
 
   const box = $("sections");
   box.replaceChildren();
@@ -170,6 +181,24 @@ $("show").onclick = () => {
   $("show").textContent = t(hidden ? "hide" : "show");
 };
 
+// Another look: the gadget answers at once and looks, about 3 seconds in which it may miss a question.
+const pause = ms => new Promise(r => setTimeout(r, ms));
+async function follow() {
+  for (let i = 0; data.looking && i < 15; i++) {
+    await pause(1000);
+    try { data = {...data, ...await (await fetch("/api/setup", {signal: AbortSignal.timeout(4000)})).json()}; } catch (e) { /* it is looking */ }
+  }
+  data.looking = false;
+  networks();
+}
+$("again").onclick = async () => {
+  data.looking = true;
+  networks();
+  if (DEMO) await pause(900), data.looking = false;
+  else await fetch("/api/setup/look", {method: "POST", signal: AbortSignal.timeout(4000)}).catch(() => {});
+  follow();
+};
+
 $("form").onsubmit = async ev => {
   ev.preventDefault();
   const values = {};
@@ -199,6 +228,7 @@ $("form").onsubmit = async ev => {
   try {
     data = DEMO ? DEMO_DATA : await (await fetch("/api/setup")).json();
     render();
+    if (data.looking) follow();
   } catch (e) {
     $("dev").textContent = t("no_gadget");
     show("error", t("unreachable"), t("unreachable_help"));

@@ -57,14 +57,25 @@ static bool typed;            // its name was typed on the page, not picked from
 // network takes the radio to other channels, which drops the phone and leaves the page's scan empty.
 static volatile bool setting_up;
 static QueueHandle_t setup_q;  // opens and closes the setup (setup_task)
-typedef enum { SETUP_OPEN, SETUP_CLOSE, SETUP_DONE } setup_cmd_t;
+typedef enum { SETUP_OPEN, SETUP_CLOSE, SETUP_DONE, SETUP_LOOK } setup_cmd_t;
 static httpd_handle_t http;
 static int dns_sock = -1;
 static TaskHandle_t dns_task_h;
 static esp_netif_t *ap_netif;
 
-extern const char setup_html_start[] asm("_binary_setup_html_start");
-extern const char setup_html_end[] asm("_binary_setup_html_end");
+// The page as it is served: one for each language, packed (tools/pack_page.py).
+#define PAGE(name, symbol) \
+  extern const char name##_start[] asm("_binary_setup_" symbol "_gz_start"), name##_end[] asm("_binary_setup_" symbol "_gz_end")
+PAGE(page_pt_br, "pt_BR");
+PAGE(page_en, "en");
+static const struct { const char *from, *to; } pages[PK_LANGS] = {
+    [PK_LANG_PT_BR] = {page_pt_br_start, page_pt_br_end}, [PK_LANG_EN] = {page_en_start, page_en_end}};
+
+// The networks around, looked for before the gadget's own one opens: a radio that looks for networks hears nobody else,
+// and a phone would wait for its page meanwhile. The page asks for another look with its button.
+static EXT_RAM_BSS_ATTR pk_heard_t heard[PK_HEARD_MAX];
+static int heard_n;
+static volatile bool looking;
 
 // ---------------------------------------------------------------- saved networks
 
@@ -349,43 +360,63 @@ static void json_str(char *out, size_t n, const char *s) {  // a JSON string, qu
 static esp_err_t page_get(httpd_req_t *req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  // The page is in every language and shows the one of its lang="…": the gadget's goes there.
-  const char *from = strstr(setup_html_start, "lang=\"") + 6, *to = strchr(from, '"');
-  if (httpd_resp_send_chunk(req, setup_html_start, from - setup_html_start) != ESP_OK ||
-      httpd_resp_sendstr_chunk(req, pk_language_codes[pk_language()]) != ESP_OK ||
-      httpd_resp_send_chunk(req, to, setup_html_end - to - 1) != ESP_OK)  // without the added NUL
-    return ESP_FAIL;
-  return httpd_resp_send_chunk(req, NULL, 0);
+  httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+  int l = pk_language();
+  return httpd_resp_send(req, pages[l].from, pages[l].to - pages[l].from);
+}
+
+// Looks for the networks around and keeps them for the page, one row for each name. `channel`, when given,
+// gets the one for the gadget's own network, chosen from everything heard. About 2 s.
+static void look_around(int *channel) {
+  static EXT_RAM_BSS_ATTR wifi_ap_record_t seen[PK_HEARD_MAX];
+  pk_heard_t *all = heap_caps_calloc(PK_HEARD_MAX, sizeof *all, MALLOC_CAP_SPIRAM);
+  uint16_t count = PK_HEARD_MAX;
+  // Back to the gadget's own channel between one and the next, so a phone on it is not dropped.
+  wifi_scan_config_t sc = {.show_hidden = true, .home_chan_dwell_time = 100};
+  // A radio that is joining a network cannot look: without a connection to lose, that try ends first.
+  wifi_ap_record_t in;
+  bool joined = esp_wifi_sta_get_ap_info(&in) == ESP_OK;
+  esp_err_t e = esp_wifi_scan_start(&sc, true);
+  for (int i = 0; i < 8 && e == ESP_ERR_WIFI_STATE; i++) {
+    if (!joined) esp_wifi_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(250));
+    e = esp_wifi_scan_start(&sc, true);
+  }
+  if (e != ESP_OK || esp_wifi_scan_get_ap_records(&count, seen) != ESP_OK) count = 0;
+  if (e != ESP_OK) printf("UI setup: could not look for networks (%s)\n", esp_err_to_name(e));
+  for (int i = 0; all && i < count; i++) {
+    memcpy(all[i].ssid, seen[i].ssid, sizeof all[i].ssid - 1);
+    all[i].rssi = seen[i].rssi, all[i].channel = seen[i].primary, all[i].open = seen[i].authmode == WIFI_AUTH_OPEN;
+  }
+  if (!all) count = 0;
+  if (channel) *channel = pk_wifi_channel(all, count);
+  int rows = pk_wifi_rows(all, count);
+  xSemaphoreTake(lock, portMAX_DELAY);
+  if (e == ESP_OK) {  // a look that failed does not empty the list
+    if (rows) memcpy(heard, all, rows * sizeof *all);
+    heard_n = rows;
+  }
+  looking = false;
+  xSemaphoreGive(lock);
+  heap_caps_free(all);
 }
 
 static esp_err_t setup_get(httpd_req_t *req) {
-  static wifi_ap_record_t seen[16];
-  uint16_t count = 16;
-  wifi_scan_config_t sc = {.show_hidden = false};
-  // The radio may be ending a try of its own (the setup just opened): it cannot scan until then.
-  esp_err_t scan = esp_wifi_scan_start(&sc, true);
-  for (int i = 0; i < 8 && scan == ESP_ERR_WIFI_STATE; i++) {
-    vTaskDelay(pdMS_TO_TICKS(500));
-    scan = esp_wifi_scan_start(&sc, true);
-  }
-  if (scan != ESP_OK || esp_wifi_scan_get_ap_records(&count, seen) != ESP_OK) count = 0;
   char *out = malloc(4096), item[160], name[80];
   if (!out) return httpd_resp_send_500(req);
   int k = snprintf(out, 4096, "{\"language\":\"%s\",\"device\":{\"name\":", pk_language_codes[pk_language()]);
   json_str(name, sizeof name, net.setup.ap_ssid);
-  k += snprintf(out + k, 4096 - k, "%s,\"version\":\"%s\",\"board\":\"%s\"},\"networks\":[", name, version_, board_);
-  int listed = 0;
-  for (int i = 0; i < count; i++) {
-    if (!seen[i].ssid[0]) continue;
-    bool dup = false;  // one row per name: the strongest comes first in a scan
-    for (int j = 0; j < i; j++) dup |= !strcmp((char *)seen[j].ssid, (char *)seen[i].ssid);
-    if (dup) continue;
-    json_str(name, sizeof name, (char *)seen[i].ssid);
-    int len = snprintf(item, sizeof item, "%s{\"ssid\":%s,\"rssi\":%d,\"secure\":%s}", listed ? "," : "", name,
-                       seen[i].rssi, seen[i].authmode == WIFI_AUTH_OPEN ? "false" : "true");
+  xSemaphoreTake(lock, portMAX_DELAY);
+  k += snprintf(out + k, 4096 - k, "%s,\"version\":\"%s\",\"board\":\"%s\"},\"looking\":%s,\"networks\":[", name, version_,
+                board_, looking ? "true" : "false");
+  for (int i = 0; i < heard_n; i++) {
+    json_str(name, sizeof name, heard[i].ssid);
+    int len = snprintf(item, sizeof item, "%s{\"ssid\":%s,\"rssi\":%d,\"secure\":%s}", i ? "," : "", name, heard[i].rssi,
+                       heard[i].open ? "false" : "true");
     if (k + len + 768 >= 4096) break;  // room for the sections
-    memcpy(out + k, item, len + 1), k += len, listed++;
+    memcpy(out + k, item, len + 1), k += len;
   }
+  xSemaphoreGive(lock);
   char at[96], url[112];
   pk_cloud_server(at, sizeof at);
   json_str(url, sizeof url, at);
@@ -401,6 +432,18 @@ static esp_err_t setup_get(httpd_req_t *req) {
   esp_err_t e = httpd_resp_send(req, out, k);
   free(out);
   return e;
+}
+
+// Another look for networks, in the setup's task: this answers at once and the page asks for the list again.
+static esp_err_t look_post(httpd_req_t *req) {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  bool start = !looking && net.setup.phase != PK_SETUP_TRYING && !(net.setup.phase == PK_SETUP_DONE && net.setup.ok);  // then it is closing
+  if (start) looking = true;
+  xSemaphoreGive(lock);
+  setup_cmd_t cmd = SETUP_LOOK;
+  if (start && xQueueSend(setup_q, &cmd, 0) != pdTRUE) looking = false;
+  httpd_resp_set_type(req, "application/json");
+  return httpd_resp_sendstr(req, "{}");
 }
 
 static esp_err_t answer(httpd_req_t *req, bool ok, bool pending, const char *msg, const char *detail) {
@@ -468,7 +511,8 @@ static esp_err_t status_get(httpd_req_t *req) {
 static esp_err_t to_page(httpd_req_t *req, httpd_err_code_t err) {
   httpd_resp_set_status(req, "302 Found");
   httpd_resp_set_hdr(req, "Location", "http://" AP_IP "/");
-  return httpd_resp_send(req, NULL, 0);
+  // An iPhone only takes it for a sign-in page when the answer says something (Espressif's captive portal example).
+  return httpd_resp_sendstr(req, "Pockon");
 }
 
 // ---------------------------------------------------------------- opening and closing the setup
@@ -485,7 +529,9 @@ static void setup_start(void) {
   net.setup = su;
   xSemaphoreGive(lock);
 
-  wifi_config_t ap = {.ap = {.max_connection = 2, .authmode = WIFI_AUTH_WPA2_PSK, .channel = 1}};
+  int channel = 1;
+  look_around(&channel);
+  wifi_config_t ap = {.ap = {.max_connection = 2, .authmode = WIFI_AUTH_WPA2_PSK, .channel = channel}};
   wifi_ap_record_t cur;
   if (esp_wifi_sta_get_ap_info(&cur) == ESP_OK) ap.ap.channel = cur.primary;  // the radio has one channel
   strlcpy((char *)ap.ap.ssid, su.ap_ssid, sizeof ap.ap.ssid);
@@ -493,15 +539,17 @@ static void setup_start(void) {
   strlcpy((char *)ap.ap.password, su.ap_pass, sizeof ap.ap.password);
   esp_wifi_set_mode(WIFI_MODE_APSTA);
   esp_wifi_set_config(WIFI_IF_AP, &ap);
+  esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW20);  // a narrow channel, with fewer neighbors in it
 
   httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
   hc.lru_purge_enable = true;
-  hc.max_open_sockets = 5;
+  hc.max_open_sockets = 10;  // a phone opens several at once, its own checks among them
   hc.stack_size = 6144;
   if (httpd_start(&http, &hc) == ESP_OK) {
     const httpd_uri_t uris[] = {{.uri = "/", .method = HTTP_GET, .handler = page_get},
                                 {.uri = "/api/setup", .method = HTTP_GET, .handler = setup_get},
                                 {.uri = "/api/setup", .method = HTTP_POST, .handler = setup_post},
+                                {.uri = "/api/setup/look", .method = HTTP_POST, .handler = look_post},
                                 {.uri = "/api/setup/status", .method = HTTP_GET, .handler = status_get}};
     for (size_t i = 0; i < sizeof uris / sizeof uris[0]; i++) httpd_register_uri_handler(http, &uris[i]);
     httpd_register_err_handler(http, HTTPD_404_NOT_FOUND, to_page);
@@ -513,7 +561,7 @@ static void setup_start(void) {
   xSemaphoreTake(lock, portMAX_DELAY);
   net.setup.phase = PK_SETUP_WAITING;
   xSemaphoreGive(lock);
-  printf("UI setup: network %s open\n", su.ap_ssid);
+  printf("UI setup: network %s open on channel %d, %d networks around\n", su.ap_ssid, ap.ap.channel, heard_n);
 }
 
 // Closes the gadget's network. `keep_result`: the screen keeps showing how the try went (closing by itself after a
@@ -548,6 +596,9 @@ static void setup_task(void *arg) {
       xSemaphoreGive(lock);
     } else if (cmd == SETUP_CLOSE && setting_up) {
       setup_stop(false);
+    } else if (cmd == SETUP_LOOK) {
+      if (setting_up) look_around(NULL);
+      looking = false;
     } else if (cmd == SETUP_DONE && setting_up) {
       setup_cmd_t next;  // left the screen or opened it again meanwhile: that decides
       if (xQueuePeek(setup_q, &next, pdMS_TO_TICKS(CLOSE_AFTER_OK_MS))) continue;
@@ -603,6 +654,11 @@ void net_init(const char *version, const char *board) {
   wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
   ESP_ERROR_CHECK(esp_wifi_init(&cfg));
   esp_wifi_set_storage(WIFI_STORAGE_RAM);  // the networks live in "pockon"/"wifi", not in the driver's own copy
+  // The gadget's network says where its page is as it gives the phone an address (DHCP option 114).
+  static char portal[] = "http://" AP_IP "/";
+  esp_netif_dhcps_stop(ap_netif);
+  esp_netif_dhcps_option(ap_netif, ESP_NETIF_OP_SET, ESP_NETIF_CAPTIVEPORTAL_URI, portal, strlen(portal));
+  esp_netif_dhcps_start(ap_netif);
   esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL);
   esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
   esp_wifi_set_mode(WIFI_MODE_STA);

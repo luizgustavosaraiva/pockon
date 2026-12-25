@@ -10,8 +10,8 @@ looks like the gadget.
 
 ## The steps
 
-1. With no Wi-Fi saved, or from **Settings › Wi-Fi › Connect**, the gadget opens a network named
-   `Pockon-XXXX` (the last digits of its address) and shows the QR code on screen.
+1. With no Wi-Fi saved, or from **Settings › Wi-Fi › Connect**, the gadget looks for the networks around (about 2 s), picks
+   the freest channel for its own and opens a network named `Pockon-XXXX` (the last digits of its address) and shows the QR code on screen.
 2. The phone's camera reads the QR and joins that network. The phone then opens the setup page by itself (the
    gadget answers every address with it), or the person opens `http://192.168.4.1`.
 3. The person picks a network, types the password and taps **Connect**.
@@ -30,7 +30,7 @@ for example, adds its server's address.
 ## The API
 
 The page is one file, `gadget/web/setup.html`, with no fonts or scripts from the internet. It talks to the gadget
-through two calls:
+through these calls:
 
 `GET /api/setup`
 
@@ -38,12 +38,16 @@ through two calls:
 {
   "language": "en",
   "device": {"name": "Pockon-4F2A", "version": "1.0.0", "board": "Waveshare ESP32-S3-Touch-LCD-1.54"},
+  "looking": false,
   "networks": [{"ssid": "Home", "rssi": -48, "secure": true}],
   "sections": [{"id": "example", "title": "Service", "fields": [
     {"id": "base_url", "label": "Server address", "type": "url", "placeholder": "https://service.example.com",
      "required": true, "hint": "The address of the service this plugin talks to."}]}]
 }
 ```
+
+The networks are the ones heard before the gadget's own opened, so the answer is immediate. `POST /api/setup/look` (the page's
+**Look again**) looks again: it answers at once, and `looking` is true until the new list is in.
 
 `POST /api/setup`
 
@@ -61,8 +65,21 @@ A password is never sent back in `GET`.
 
 Edit [`design/setup.template.html`](../design/setup.template.html) and run `python3 design/web.py`: it puts the
 tokens, the logo, the pixel icons and the texts (the `page.` keys of [`gadget/translations/`](languages.md)) into the
-page. The page has every language; the gadget writes its own in `<html lang>` as it serves it. Open
+page. The page has every language; the firmware's build packs one for each (`tools/pack_page.py`: that language's texts only,
+gzip, 36 KB down to 7) and the gadget serves the one of its language. Open
 `gadget/web/setup.html?demo` in a browser to see it with sample data, without a gadget, and `?demo&lang=en` in English.
+
+## What makes it quick
+
+Until 0.3.9 the page could take many seconds, or never show the networks. Measured on the round board with a computer as the
+phone, before and after: the page from 3 s or never to 0.02 s, the list from never to 0.01 s, lost packets from 90% or more to none.
+
+- **The channel is chosen.** It was always 1; a strong router on channel 4 drowned it. Now it is the freest of 1, 6 and 11, or
+  the router's own when the gadget is on one (the radio has a single channel).
+- **The gadget looks for networks before its own opens.** Looking takes the radio away, and it used to happen while the page waited.
+- **The radio stays awake** while the gadget's network is open.
+- **The phone's own checks** get the answers Espressif's captive portal example gives, an iPhone's included, so the page
+  opens by itself; the address of the page also goes with the phone's IP (DHCP option 114).
 
 ## A network that is not in the list
 
