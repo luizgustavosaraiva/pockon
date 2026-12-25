@@ -225,11 +225,11 @@
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "3fc8773e89eb8934b968b42da29e44750dc79762fc3822d9d6169c97969e2109"
+  "sha256": "7c05911eda0ea72035d082de11afe31a298d0d38f47e52fe78b36ad72748d3d5"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "45ddb3261c0cf6fcf97f91348e4dfc53a4078e37bd5a4040563282fa45265753"
+  "sha256": "71015d1e27673da056a400ba60566ec6fac9b5cf3edd6bafde0350a8c1098c34"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
@@ -485,7 +485,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "b754390eb22e5a5832bf16bafa2a92a94570abd7269a12a1fa783dd91433338c"
+  "sha256": "a9713716c6514505373ee9463c8da967ba5e5ddc2bde13fb4f941c93ac0394f8"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
