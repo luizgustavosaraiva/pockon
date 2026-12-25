@@ -6,11 +6,11 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.10, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.11, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
 - **Fixed, in 0.3.10:** the Wi-Fi setup page was very slow and could never list the networks. The owner's report, reproduced and measured on the round
   board ([Setup page](setup-page.md#what-makes-it-quick), decision 113): 0.02 s for the page now. The owner tried it with a real phone on the round board: the page opens and works. Not tried on the square board.
-- **Done, for the next version:** a Wi-Fi network added on the round gadget itself, with a keyboard; drawn first and approved by the owner on 2026-12-25
+- **In 0.3.11:** a Wi-Fi network added on the round gadget itself, with a keyboard; drawn first and approved by the owner on 2026-12-25
   ([Setup page](setup-page.md#on-the-gadget-itself), decision 114). The square one keeps the phone. On the owner's round board: the list, typing, and a network that
   could not be joined. Not seen on a board yet: joining one to the end, which needs a real password.
 - **In 0.3.7:** plugin API 0.6 (#24): a plugin draws its own pictures, takes what the person says, speaks, and opens its
