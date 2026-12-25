@@ -5,7 +5,7 @@
 What the core offers to a plugin's code, and the rules that code follows. The whole API is one commented header,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); this page is the map.
 
-Version 0.8. Until version 1 it may change without notice, and a plugin made for another major version is refused.
+Version 0.9. Until version 1 it may change without notice, and a plugin made for another major version is refused.
 
 ## The shape of a plugin
 
@@ -51,7 +51,7 @@ Two of its screens are opened by the core, when the person allowed it: `PK_SCREE
 | Text that comes from outside | `readable` (leaves out the characters the gadget cannot draw), `text_width` |
 | More than fits | `scroll`, `scroll_end`, `scroll_rest`, `scroll_to`: a part that scrolls; `pages`: screens side by side |
 | The core's own look | `status` (time, Wi-Fi, battery), `ring` |
-| Hearing and speaking | `listen` (`talk:answer`), `say`, `hush` (`voice:play`), `voice`: [below](#hearing-and-speaking) |
+| Hearing and speaking | `listen` (`talk:answer`), `say`, `say_as`, `hush` (`voice:play`), `voice`: [below](#hearing-and-speaking) |
 | What stays while the pages slide | `fixed`; the bar of `status` stays by itself |
 | Sounds of its own | `play`, `sound_for`: [Sounds](plugin-package.md#sounds) |
 | Its permissions | `allowed` |
@@ -86,7 +86,8 @@ After `listen(true)`, a finger held on the plugin's screen, or BOOT, opens the m
 only while the person holds: the plugin says that it wants to hear and gets the words, never the sound. Sliding the finger away throws
 it out, as in the Assistant. `voice` tells how it goes, for the plugin to draw: the bars, the seconds left, what was said so far.
 
-`say` speaks a text in the person's voice of choice, up to 1500 characters. It answers false when the volume is at zero, in silence or
+`say_as` is `say` by one of those who speak in the plugin, each with the voice the person picked for them
+([Who speaks](connecting-a-platform.md#who-speaks)). `say` speaks a text in the person's voice of choice, up to 1500 characters. It answers false when the volume is at zero, in silence or
 while the person speaks: then the text on the screen is enough. Both use the voice account set in the dashboard.
 
 ## Rules for plugin code

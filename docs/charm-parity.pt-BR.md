@@ -25,7 +25,7 @@ pequena dentro do agentes.chat).
 | 👍 e 👎 numa resposta | | tirado pelo dono (decisão 109) |
 | Os sons do agentes.chat | plugin, tocados pelo Pockon | feito |
 | Soltar a tela quando a conversa passa para o app | plugin e módulo | feito |
-| Uma voz para cada agente | Pockon e plugin | falta |
+| Uma voz para cada agente | Pockon, plugin e módulo | feito, com substitutos das vozes; ainda não numa placa |
 | Perguntas e cartões de escolha, com uma ou várias perguntas, por toque ou por voz | plugin e módulo | feito, idem |
 | Votos, equipes, configurações, missões, eventos e as outras decisões | plugin e módulo | falta: hoje o gadget diz que esperam no app |
 | "Me chame pelo gadget" | módulo | falta |

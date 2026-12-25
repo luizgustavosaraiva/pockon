@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 8  // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 9  // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
@@ -237,6 +237,11 @@ typedef struct {
   // one page to another (`pages`), as the bar of `status` always does. For what is the same on every page: the row of
   // dots that tells them apart, a title.
   void (*fixed)(bool on);
+
+  // Since 0.9. voice:play. As `say`, by one of those who speak in this plugin: `who` is the id by which its platform tells
+  // them (docs/connecting-a-platform.md, Who speaks), up to 40 of a-z A-Z 0-9 _ -. Each has the voice that the person
+  // picked for them in the dashboard, or the usual one.
+  bool (*say_as)(const char *utf8, const char *who);
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

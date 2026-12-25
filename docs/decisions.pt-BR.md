@@ -121,6 +121,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 112 | O painel diz onde um plugin já está | Pedido do dono: um plugin que os dois gadgets tinham ainda aparecia para instalar. O gadget que tem a versão diz isso, e **Atualizar** só aparece para uma mais nova. | 2026-12-24 |
 | 113 | O gadget procura antes de abrir a rede dele | As redes em volta são ouvidas uma vez antes de o Wi-Fi do gadget abrir, e o canal dele é o mais livre entre 1, 6 e 11. Procurar com o celular esperando o deixava sem resposta; o canal 1 fixo perdia 90% dos pacotes ao lado de um roteador forte. Outra busca só quando a pessoa pede. |
 | 114 | Um teclado onde o vidro tem espaço para ele | O gadget redondo lista as redes e recebe a senha nele mesmo; o celular continua como opção na lista. Dez teclas lado a lado são menores que um dedo, então o teclado inteiro é um alvo só: a tecla sob o dedo aparece grande, deslizar corrige, soltar digita. Um vidro mais estreito, o quadrado, usa só o celular. Aprovado em 25/12/2026. |
+| 115 | Quem fala num plugin tem uma voz cada um | Aprovado pelo dono em 25/12/2026, para os agentes do agentes.chat, e geral: a plataforma diz ids e nomes, o painel oferece uma voz para cada nas configurações do plugin, e o gadget manda só o id com as palavras. O core e o serviço nunca sabem quem são. |
 
 ## Para depois
 

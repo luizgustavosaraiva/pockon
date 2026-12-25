@@ -15,6 +15,7 @@ import { NotAPackage, type Package, PACKAGE_MAX, readPackage } from "./package";
 import { permission } from "./permissions";
 import { newer } from "../releases";
 import { connect, connected, connectionsOf, disconnect, placeOf, serversOf, setPlugin } from "./platform";
+import { speakersApi } from "./speakers";
 import { store, storeFile } from "./store";
 
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
@@ -270,6 +271,8 @@ pluginsApi.post("/link", async (c) => {
     throw e;
   }
 });
+
+pluginsApi.route("/voices", speakersApi);
 
 // The plugin's platform (platform.ts).
 pluginsApi.get("/connected", connected);

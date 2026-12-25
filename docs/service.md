@@ -46,7 +46,7 @@ guessed. **Remove from account** frees the gadget: it keeps working and shows a 
 | `POST /api/device/read?id=<notice>` with the same token | | the whole result of a work, as a talk answers |
 | `POST /api/device/talk` with the same token | the person's voice | the answer, written and spoken: see [Voice](voice.md#how-it-works) |
 | `POST /api/device/hear` with the same token | the person's voice, for a plugin | only the words: no brain runs |
-| `POST /api/device/say` with the same token | a text, up to 1500 characters | it spoken, as a talk's answer |
+| `POST /api/device/say` with the same token; `?as=plugin/who` for one of those who speak | a text, up to 1500 characters | it spoken, as a talk's answer |
 
 `wait` (up to 25 seconds) holds the answer until there is news. `ringing` is the find request the gadget rings for,
 so a waiting request answers only when that changes. `found: {"id", "how"}` tells that someone stopped it on the

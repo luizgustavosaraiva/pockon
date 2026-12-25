@@ -48,7 +48,7 @@ static void power(const pk_power_t *p) { (void)p; }
 static pk_talk_t talk;
 static char spoken[1600];
 static void hear(void) { talk = (pk_talk_t){.state = PK_TALK_LISTENING, .left_s = 60, .rev = talk.rev + 1}; }
-static void say(const char *text) { snprintf(spoken, sizeof spoken, "%s", text), talk = (pk_talk_t){.state = PK_TALK_REPLY, .voice = true, .rev = talk.rev + 1}; }
+static void say(const char *text, const char *as) { (void)as, snprintf(spoken, sizeof spoken, "%s", text), talk = (pk_talk_t){.state = PK_TALK_REPLY, .voice = true, .rev = talk.rev + 1}; }
 static void talk_end(bool send) { talk.state = send ? PK_TALK_SENDING : PK_TALK_IDLE; }
 static void talk_stop(void) { talk.state = PK_TALK_IDLE; }
 static void talk_begin(bool v) { (void)v; }

@@ -6,6 +6,7 @@ import type { Choice, State as Ai } from "@/components/ai";
 import type { Gadget } from "@/components/gadget-picker";
 import type { Key } from "@/components/keys";
 import type { State as Plugins } from "@/components/plugins";
+import type { SpeakersState } from "@/components/speakers";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import type { Brain, Listed, Memory, Older, Reminder, Score, Service, Skill, Turn, Work } from "@/lib/brain";
@@ -77,6 +78,16 @@ export const models = (provider: string) => list("models", provider);
 export const voices = (provider: string) => list("voices", provider);
 export const hearers = (provider: string) => list("hearers", provider);
 export const deciders = (provider: string) => list("deciders", provider);
+
+// Who speaks in a plugin, asked of its platform through the service.
+export const speakers = (plugin: string) =>
+  queryOptions({
+    queryKey: ["speakers", plugin],
+    queryFn: () => api<SpeakersState>(`/api/plugins/voices/${plugin}`),
+    retry: false,
+    throwOnError: false, // the section says it, and the rest of the settings still works
+    meta: { quiet: true },
+  });
 
 // ---------------------------------------------------------------- the brain (docs/brain.md)
 

@@ -121,6 +121,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 112 | The dashboard says where a plugin already is | Asked by the owner: a plugin both gadgets had was still offered for installing. A gadget that has the version says so, and **Update** shows only for a newer one. | 2026-12-24 |
 | 113 | The gadget looks before it opens its own network | The networks around are heard once before the gadget's own Wi-Fi opens, and its channel is the freest of 1, 6 and 11. Looking while a phone waits left it without an answer; the fixed channel 1 lost 90% of the packets beside a strong router. Another look only when the person asks. |
 | 114 | A keyboard where the glass has room for one | The round gadget lists the networks and takes the password itself; the phone stays as a choice in the list. Ten keys side by side are smaller than a finger, so the whole keyboard is one target: the key under the finger shows large, sliding corrects, lifting types. A narrower glass, the square one, uses only the phone. Approved on 2026-12-25. |
+| 115 | Those who speak in a plugin have a voice each | Approved by the owner on 2026-12-25, for the agents of agentes.chat, and general: the platform tells ids and names, the dashboard offers a voice for each in the plugin's settings, and the gadget sends only the id with the words. The core and the service never know who they are. |
 
 ## Later
 

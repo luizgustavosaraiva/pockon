@@ -5,8 +5,11 @@ import { app } from "../src/app";
 import { migrateDb } from "../src/db";
 import { NotAPackage, readPackage } from "../src/plugins/package";
 import { serverOf } from "../src/plugins/platform";
+import { BASES } from "../src/voice/providers";
+import { fake, KEY, server as voices } from "./fake-voices";
 import { HOST, permit, platform, signed } from "./fake-platform";
 import { call, ORIGIN, ownerCookie } from "./helpers";
+import { talkAs } from "./talking";
 
 const lib = `${import.meta.dir}/../library`;
 const level = readFileSync(`${lib}/${readdirSync(lib).find((f) => f.startsWith("level-"))}`);
@@ -236,6 +239,60 @@ describe("what the platform sends", () => {
     let last = 202;
     for (let i = 0; i < 130 && last === 202; i++) last = (await event(signed({ data: "x", key: "k" }))).status;
     expect(last).toBe(429);
+  });
+});
+
+describe("who speaks", () => {
+  const at = "/api/plugins/voices/talker";
+  const seen = async () => (await (await api(at)).json()) as any;
+  const pick = async (speaker: string, voice: string | null) => (await api(at, { method: "PUT", body: { speaker, voice } })).status;
+  // The voice that the provider was asked for, for what the gadget sent.
+  const voiceFor = async (as: string) => {
+    fake.calls = [];
+    expect((await talkAs(gadget.token, "Oi.", `?as=${as}`, "say")).seconds).toBeGreaterThan(0);
+    return fake.calls.map((c) => JSON.stringify(c.body)).join("").match(/"voice":"(\w+)"/)?.[1];
+  };
+  beforeAll(() => void Object.assign(BASES, { gemini: `http://127.0.0.1:${voices.port}/gemini`, elevenlabs: `http://127.0.0.1:${voices.port}/eleven` }));
+
+  test("a platform that tells nobody has nobody to pick for", async () => {
+    expect(await seen()).toEqual({ usual: null, speakers: [] });
+    platform.about = { speakers: [{ id: "a&b", name: "x" }] };
+    expect((await seen()).speakers).toEqual([]);
+  });
+
+  test("each has the voice picked for them, and the others the usual one", async () => {
+    platform.about = { speakers: [{ id: "bia", name: "Bia" }, { id: "lodi", name: "Lodi", more: 1 }] };
+    expect(await pick("bia", "Leda")).toBe(409); // nobody speaks yet
+    expect((await api("/api/ai/accounts/voice/gemini", { method: "PUT", body: { key: KEY } })).status).toBe(200);
+    expect(await pick("bia", "Leda")).toBe(204);
+    expect(await seen()).toEqual({ usual: { provider: "gemini", voice: "Kore" }, speakers: [{ id: "bia", name: "Bia", voice: "Leda" }, { id: "lodi", name: "Lodi", voice: null }] });
+    expect(await voiceFor("talker/bia")).toBe("Leda");
+    expect(await voiceFor("talker/lodi")).toBe("Kore");
+    expect(await voiceFor("other/bia")).toBe("Kore");
+    expect(await voiceFor("talker/bia/x")).toBe("Kore");
+    fake.calls = [];
+    const heard = (await (await api(`${at}/try`, { body: { speaker: "bia", name: "Bia" } })).json()) as any;
+    expect(Buffer.from(heard.audio, "base64").subarray(0, 4).toString()).toBe("RIFF");
+    expect(JSON.stringify(fake.calls)).toContain("Leda");
+  });
+
+  test("a voice of one provider is never asked of another, and comes back with it", async () => {
+    expect((await api("/api/ai/accounts/voice/elevenlabs", { method: "PUT", body: { key: KEY } })).status).toBe(200);
+    const { speak } = (await (await api("/api/ai")).json()) as any;
+    expect((await api("/api/ai", { method: "PATCH", body: { speak: { provider: "elevenlabs", model: "m", voice: "ana" } } })).status).toBe(200);
+    expect((await seen()).speakers[0].voice).toBeNull();
+    fake.calls = [];
+    await talkAs(gadget.token, "Oi.", "?as=talker/bia", "say");
+    expect(JSON.stringify(fake.calls)).not.toContain("Leda");
+    await api("/api/ai", { method: "PATCH", body: { speak } });
+    expect((await seen()).speakers[0].voice).toBe("Leda");
+  });
+
+  test("nobody without the login, and back to the usual one", async () => {
+    expect((await call(at)).status).toBe(401);
+    expect(await pick("a/b", "Leda")).toBe(400);
+    expect(await pick("bia", null)).toBe(204);
+    expect(await voiceFor("talker/bia")).toBe("Kore");
   });
 });
 

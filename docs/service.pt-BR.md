@@ -46,7 +46,7 @@ quando pedirem.
 | `POST /api/device/read?id=<aviso>` com o mesmo token | | o resultado inteiro de um trabalho, como uma conversa responde |
 | `POST /api/device/talk` com o mesmo token | a voz da pessoa | a resposta, escrita e falada: veja [Voz](voice.pt-BR.md#como-funciona) |
 | `POST /api/device/hear` com o mesmo token | a voz da pessoa, para um plugin | só as palavras: nenhum cérebro roda |
-| `POST /api/device/say` com o mesmo token | um texto, de até 1500 caracteres | ele falado, como a resposta de uma conversa |
+| `POST /api/device/say` com o mesmo token; `?as=plugin/quem` para um dos que falam | um texto, de até 1500 caracteres | ele falado, como a resposta de uma conversa |
 
 `wait` (até 25 segundos) segura a resposta até haver novidade. `ringing` é o pedido de encontrar pelo qual o gadget
 está tocando, para um pedido em espera só responder quando isso mudar. `found: {"id", "how"}` avisa que alguém parou

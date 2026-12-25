@@ -366,6 +366,23 @@ eventsApi.post("/:id", async (c) => {
 
 // ---------------------------------------------------------------- the dashboard's side
 
+/** What the plugin's platform tells of itself (GET), as JSON; null when it is not connected, or tells nothing. */
+export async function askPlatform(userId: string, plugin: string): Promise<unknown> {
+  const [l] = await db.select().from(platformLink).where(and(eq(platformLink.userId, userId), eq(platformLink.pluginId, plugin)));
+  if (!l || l.lost) return null;
+  const host = new URL(l.server).host;
+  let answer: Buffer | null;
+  try {
+    const r = await toPlatform(l, "GET");
+    if (!r?.ok) return null;
+    answer = await readUpTo(r.body, BODY_MAX);
+  } catch (e) {
+    console.error(`platform: ${host}: ${(e as Error).message}`);
+    throw new Error(`${host} não respondeu. Tente de novo.`);
+  }
+  return answer && asJson(answer.toString("utf8"));
+}
+
 export async function connectionsOf(userId: string) {
   const rows = await db.select().from(platformLink).where(eq(platformLink.userId, userId)).orderBy(asc(platformLink.createdAt));
   return rows.map((l) => ({ plugin: l.pluginId, name: l.name, server: l.server, lost: l.lost || !tokensIn(l), at: l.createdAt.toISOString() }));

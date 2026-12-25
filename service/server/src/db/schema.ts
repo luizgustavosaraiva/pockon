@@ -471,6 +471,21 @@ export const pluginSetting = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.pluginId] })],
 );
 
+// The voice the person picked for one of those who speak in a plugin (docs/connecting-a-platform.md, Who speaks).
+export const pluginVoice = pgTable(
+  "plugin_voice",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    pluginId: text("plugin_id").notNull(),
+    speaker: text("speaker").notNull(),
+    provider: text("provider").notNull(), // whose voice it is: another provider has others
+    voice: text("voice").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.pluginId, t.speaker] })],
+);
+
 // What a platform sent and the gadget did not take yet.
 export const platformEvent = pgTable(
   "platform_event",

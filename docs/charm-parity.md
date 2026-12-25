@@ -25,7 +25,7 @@ small part inside agentes.chat).
 | 👍 and 👎 on an answer | | left out by the owner (decision 109) |
 | The sounds of agentes.chat | plugin, played by Pockon | done |
 | Letting go when the conversation moves to the app | plugin and module | done |
-| A voice for each agent | Pockon and plugin | missing |
+| A voice for each agent | Pockon, plugin and module | done, with stand-ins for the voices; not on a board yet |
 | Questions and choice cards, with one or several questions, by a touch or by voice | plugin and module | done, same |
 | Votes, teams, settings, missions, events and the other decisions | plugin and module | missing: today the gadget says that they wait in the app |
 | "Call me on the gadget" | module | missing |

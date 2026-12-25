@@ -373,7 +373,7 @@ static void start_reply(agent_t *a) {
   a->does = CALM;
   set_mode(REPLY);
   api->scroll_to(0, true);
-  speaks = api->say(a->text), said = 0;
+  speaks = api->say_as(a->text, a->id), said = 0;
   if (!speaks) api->play("reply.wav");  // the voice, when there is one, is the announcement
   int reading = 2500 + (int)strlen(a->text) * 55;
   quiet_at = speaks ? 0 : now() + reading;

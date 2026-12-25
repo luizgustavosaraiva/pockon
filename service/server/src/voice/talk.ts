@@ -12,6 +12,7 @@ import { converse } from "../brain/think";
 import { db } from "../db";
 import { message, work } from "../db/schema";
 import { gadgetOf } from "../gadget";
+import { speakingAs } from "../plugins/speakers";
 import { forGadget } from "../messages";
 import { decode, level, opusOut, packetReader, wav, HEARD_RATE } from "./audio";
 import { hear, speak } from "./providers";
@@ -206,7 +207,7 @@ export async function heard(c: Context): Promise<Response> {
   });
 }
 
-/** POST /api/device/say: a plugin's words, in the owner's voice, in the same pieces as an answer. */
+/** POST /api/device/say?as=plugin/who: a plugin's words, in the voice of who speaks, in the same pieces as an answer. */
 export async function said(c: Context): Promise<Response> {
   const d = await gadgetOf(c);
   if (!d) return unknown(c);
@@ -214,7 +215,7 @@ export async function said(c: Context): Promise<Response> {
   if (!text || text.length > SAY_MAX) return c.json({ error: "Nada para falar, ou é demais." }, 400);
   return answering(d, async (send, signal) => {
     if (!d.ownerId) return send("f", forGadget(say(d.language, "unpaired")));
-    const v = await voiceOf(d.ownerId);
+    const v = await speakingAs(d.ownerId, await voiceOf(d.ownerId), c.req.query("as"));
     if (!v.speak) return send("f", forGadget(say(d.language, "mute")));
     const { text: shown, mute } = await tell(d, v, true, (async function* () { yield text; })(), send, signal);
     if (!shown) return send("f", forGadget(say(d.language, "empty")));

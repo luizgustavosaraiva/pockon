@@ -134,6 +134,13 @@
       "when": 1798122031059,
       "tag": "0018_plugin_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798224563759,
+      "tag": "0019_plugin_voices",
+      "breakpoints": true
     }
   ]
 }

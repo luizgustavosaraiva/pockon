@@ -220,7 +220,7 @@ typedef struct {
   void (*talk_read)(const char *id, bool voice);  // reads the whole of this notice, as an answer
   void (*talk)(pk_talk_t *out);
   void (*talk_hear)(void);  // for a plugin: only what the person says
-  void (*talk_say)(const char *text);  // and its words, said
+  void (*talk_say)(const char *text, const char *as);  // and its words, said; see pk_talk_say
   // The brain: work number i (false when there is none), the one the person stopped, and what it asks for.
   bool (*work)(int i, pk_work_t *out);
   void (*work_stop)(int id);
