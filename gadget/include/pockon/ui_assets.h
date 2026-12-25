@@ -39,6 +39,6 @@ typedef struct { uint8_t size; uint16_t weight; uint16_t count; const pk_glyph_t
 
 // Every Inter style of the screens at one screen density. Named by the size on the reference screen: f17_600 is
 // 17 px there and 21 px on a panel 1.21 times as dense. The linker keeps only the set the board points at.
-typedef struct { const pk_font_t *f12_500, *f13_600, *f14_500, *f14_600, *f15_500, *f15_600, *f15_650, *f16_500, *f16_600, *f17_500, *f17_600, *f18_650, *f19_650, *f22_650; } pk_fontset_t;
+typedef struct { const pk_font_t *f12_500, *f13_600, *f14_500, *f14_600, *f15_500, *f15_600, *f15_650, *f16_500, *f16_600, *f17_500, *f17_600, *f18_650, *f19_650, *f22_650, *f38_700; } pk_fontset_t;
 extern const pk_fontset_t pk_fonts_100;  // 8.66 px/mm
 extern const pk_fontset_t pk_fonts_121;  // 10.48 px/mm

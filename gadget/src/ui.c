@@ -40,11 +40,12 @@ typedef enum {
   S_INFO, S_WIFI_NET, S_WIFI_ADD, S_CLOUD, S_FIND, S_UPDATE, S_SCREEN_TIME, S_AUTO_OFF, S_MESSAGE,
   S_QUICK, S_LOCK, S_LANGUAGE, S_APP_STYLE, S_TALK,
   S_PLUGINS, S_PLUGIN, S_PLUGIN_REMOVE, S_PLUGIN_ASK, S_PLUGIN_CAN, S_PLUGIN_APP, S_MEMORY, S_WORK,
+  S_NETS, S_NET_NAME, S_NET_PASS, S_JOIN,
 } screen_t;
 
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE,
                A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO, A_PLUGIN_HOME, A_PLUGIN_CAN, A_PLUGIN_SET, A_PLUGIN_ANSWER,
-               A_WORK_STOP, A_WORK_NEXT, A_READ } action_t;
+               A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -194,7 +195,30 @@ static void set_wifi(bool on) {
 
 // Adding a network keeps the gadget's own network open only while its screen is on; the Painel screen asks the
 // service for a pairing code, and for news often, only while it is on.
+// Adding a network on the gadget itself: what was heard, and what is being typed (the keyboard is further down). The
+// password stays only while its screen is open.
+static PK_SLOW_RAM struct { pk_heard_t list[PK_HEARD_MAX]; int n; bool looking; } heard;
+typedef enum { K_LOWER, K_UPPER, K_NUMBERS, K_SYMBOLS } kpage_t;
+static PK_SLOW_RAM struct {
+  char ssid[33], pass[65];
+  bool typed, open, hidden, locked;
+  kpage_t page;
+  uint32_t shifted;       // when shift was tapped: twice in a row locks it
+  bool down;              // a finger is on the keyboard, over key `at`
+  int at;
+  uint32_t again;         // when a held erase takes one more
+} keys;
+static bool typing(void) { return screen == S_NET_NAME || screen == S_NET_PASS; }
+static void net_look(void) {
+  heard.looking = true;
+  if (host && host->wifi_look) host->wifi_look();
+}
+
 static void entering(screen_t s) {
+  if (s == S_NETS) set_wifi(true), net_look();
+  if (s == S_NET_NAME) keys.ssid[0] = 0, keys.typed = true, keys.open = false;
+  if (s == S_NET_PASS) memset(keys.pass, 0, sizeof keys.pass), keys.hidden = false;
+  if (s == S_NET_NAME || s == S_NET_PASS) keys.page = K_LOWER, keys.locked = keys.down = false;
   if (s == S_WIFI_ADD) set_wifi(true);  // it needs the radio
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(true);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(true);
@@ -205,6 +229,8 @@ static void entering(screen_t s) {
 
 static void voice_stop(void);
 static void leaving(screen_t s) {
+  if (s == S_NET_PASS) memset(keys.pass, 0, sizeof keys.pass);
+  keys.down = false;
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(false);
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(false);
@@ -1226,6 +1252,9 @@ static void scr_app_style(pk_fb_t *fb) {
   title_bar(fb, T(APPS_STYLE), true, NULL);
 }
 
+// A keyboard needs ten keys side by side, of 3.5 mm at least; on a narrower glass the phone is the only way.
+static bool room_for_keys(void) { return W * 100 / L.density >= 40 && host && host->wifi_join; }
+
 static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
   const char *state = T(WIFI_DISCONNECTED), *icon = "wifi-off";
   uint16_t sc = C(PAPER);
@@ -1260,7 +1289,7 @@ static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
     row_in(fb, y, st->saved_ssid[i], C(PAPER), "wifi", on ? C(YELLOW) : C(DIM), NULL, 0, true, A_NET, i);
   }
   if (st->saved < PK_WIFI_MAX) {
-    row(fb, y, T(WIFI_ADD), "plus", NULL, 0, true, A_OPEN, S_WIFI_ADD);
+    row(fb, y, T(WIFI_ADD), "plus", NULL, 0, true, A_OPEN, room_for_keys() ? S_NETS : S_WIFI_ADD);
   } else {
     pk_say(buf, sizeof buf, TX_WIFI_COUNT, PK_NUM(st->saved), PK_NUM(PK_WIFI_MAX));
     row_in(fb, y, T(WIFI_FULL), C(DIM), "plus", C(DIM), buf, C(DIM), false, A_NONE, 0);
@@ -1319,6 +1348,16 @@ static void draw_qr(pk_fb_t *fb, int x, int y, int module) {
       if (qr_mods[r * n + c]) pk_rect(fb, x + q + c * module, y + q + r * module, module, module, C(LEAD));
 }
 
+// How the try went, compact: the icon, the result, the detail (two lines above a button).
+static void setup_result(pk_fb_t *fb, const pk_setup_t *su) {
+  char hb[64], detail[192];
+  title_bar(fb, T(ADD_TITLE), true, NULL);
+  art_mid(fb, pk_icon(su->ok ? "check" : "wifi-off"), ALT(P(48), P(84)), ALT(D(4), D(6)), su->ok ? C(YELLOW) : C(RED));
+  const pk_font_t *hf = ALT(FONT(18_650), FONT(22_650));
+  pk_text(fb, fit(hb, sizeof hb, pk_t(su->message), hf, W - 2 * MARGIN), W / 2, ALT(P(112), P(172)), hf, C(PAPER), PK_CENTER);
+  wrapped_mid(fb, pk_note_words(&su->detail, detail, sizeof detail), ALT(P(136), P(200)), su->here ? 3 : ALT(su->ok ? 2 : 4, 4), FONT(15_500), C(SILVER), P(19));
+}
+
 static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
   const pk_setup_t *su = &st->setup;
   title_bar(fb, T(ADD_TITLE), su->phase != PK_SETUP_TRYING, NULL);
@@ -1352,19 +1391,248 @@ static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
       pk_say(buf, sizeof buf, TX_ADD_TRYING, su->ssid);
       message(fb, NULL, pk_icon("wifi-searching"), 6, T(WIFI_CONNECTING), buf);
       break;
-    case PK_SETUP_DONE: {  // compact: the icon, the result, the detail (two lines above the button), the button
-      char hb[64], detail[192];
-      art_mid(fb, pk_icon(su->ok ? "check" : "wifi-off"), ALT(P(48), P(84)), ALT(D(4), D(6)),
-              su->ok ? C(YELLOW) : C(RED));
-      const pk_font_t *hf = ALT(FONT(18_650), FONT(22_650));
-      pk_text(fb, fit(hb, sizeof hb, pk_t(su->message), hf, W - 2 * MARGIN), W / 2, ALT(P(112), P(172)), hf, C(PAPER),
-              PK_CENTER);
-      wrapped_mid(fb, pk_note_words(&su->detail, detail, sizeof detail), ALT(P(136), P(200)), ALT(su->ok ? 2 : 4, 4), FONT(15_500), C(SILVER), P(19));
+    case PK_SETUP_DONE:
+      setup_result(fb, su);
       // A failure is tried again from the page on the phone, which stays open: the detail says so.
       if (su->ok) one(fb, T(BUTTON_OK), B_PRIMARY, A_BACK, 0);
       break;
-    }
   }
+}
+
+// The networks around, for one to be picked here; the phone and a typed name are the other ways.
+static void scr_nets(pk_fb_t *fb) {
+  if (!heard.n && heard.looking) {
+    message(fb, T(ADD_TITLE), pk_icon("wifi-searching"), 6, T(NETS_LOOKING), "");
+    return;
+  }
+  int content = (heard.n + 3 + !heard.n) * ROW_STEP + LIST_END;
+  list_begin(fb, content);
+  int y = LIST_Y - scroll;
+  if (!heard.n) row_in(fb, y, T(NETS_NOTHING), C(DIM), "wifi-off", C(DIM), NULL, 0, false, A_NONE, 0), y += ROW_STEP;
+  for (int i = 0; i < heard.n; i++, y += ROW_STEP)
+    row_in(fb, y, heard.list[i].ssid, C(PAPER), "wifi", heard.list[i].rssi < -85 ? C(DIM) : C(PAPER), NULL, 0, true, A_HEARD, i);
+  row(fb, y, T(NETS_PHONE), "phone", NULL, 0, true, A_OPEN, S_WIFI_ADD);
+  row(fb, y += ROW_STEP, T(NETS_OTHER), "plus", NULL, 0, true, A_OPEN, S_NET_NAME);
+  if (heard.looking) row_in(fb, y += ROW_STEP, T(NETS_LOOKING), C(DIM), "reset", C(DIM), NULL, 0, false, A_NONE, 0);
+  else row(fb, y += ROW_STEP, T(NETS_LOOK), "reset", NULL, 0, false, A_LOOK, 0);
+  list_end(fb, content, T(ADD_TITLE));
+}
+
+// ---------------------------------------------------------------- the keyboard (design/keyboard.py)
+
+// Ten keys side by side are half the size a finger needs, so the keyboard is one target: the finger lands anywhere on it,
+// the key under it shows over the finger, sliding corrects it, and lifting it types. All a password may have is there.
+static const char *const KEYS[][3] = {
+    [K_LOWER] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"},
+    [K_UPPER] = {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"},
+    [K_NUMBERS] = {"1234567890", "@#$%&*-+=", "!?.,_/:"},
+    [K_SYMBOLS] = {"()[]{}<>\\|", "'\"`~^;", ""},
+};
+typedef enum { K_CHAR, K_SHIFT, K_ERASE, K_LEFT, K_SPACE, K_OK } kkind_t;
+typedef struct { int x, y, w; kkind_t kind; char ch; } kkey_t;
+#define KEYS_Y P(127)
+#define KEY_H P(51)
+#define KEY_GAP P(3)
+
+// Key `i` of the page shown; false past the last. Each row takes the width the glass has at its height.
+static bool key_get(int i, kkey_t *k) {
+  for (int r = 0; r < 4; r++) {
+    int x, w, y = KEYS_Y + r * (KEY_H + KEY_GAP);
+    pk_span(&L, y, y + KEY_H, P(5) - P(12), &x, &w);
+    if (r == 3) {
+      int side = P(54);
+      if (i == 0) *k = (kkey_t){x, y, side, K_LEFT, 0};
+      if (i == 1) *k = (kkey_t){x + side + KEY_GAP, y, w - 2 * (side + KEY_GAP), K_SPACE, ' '};
+      if (i == 2) *k = (kkey_t){x + w - side, y, side, K_OK, 0};
+      return i < 3;
+    }
+    const char *s = KEYS[keys.page][r];
+    int n = (int)strlen(s), side = r == 2 ? P(41) : 0, fit = r == 0 ? 10 : r == 1 ? 9 : 7;
+    int kw = (w - 2 * (side ? side + KEY_GAP : 0) - (fit - 1) * KEY_GAP) / fit;
+    if (i < n) {
+      *k = (kkey_t){W / 2 - (n * (kw + KEY_GAP) - KEY_GAP) / 2 + i * (kw + KEY_GAP), y, kw, K_CHAR, s[i]};
+      return true;
+    }
+    i -= n;
+    if (!side) continue;
+    if (i == 0) *k = (kkey_t){x, y, side, K_SHIFT, 0};
+    if (i == 1) *k = (kkey_t){x + w - side, y, side, K_ERASE, 0};
+    if (i < 2) return true;
+    i -= 2;
+  }
+  return false;
+}
+
+static int key_near(int x, int y) {
+  int best = -1, best_d = 0;
+  kkey_t k;
+  for (int i = 0; key_get(i, &k); i++) {
+    int dx = x < k.x ? k.x - x : x >= k.x + k.w ? x - (k.x + k.w - 1) : 0;
+    int dy = y < k.y ? k.y - y : y >= k.y + KEY_H ? y - (k.y + KEY_H - 1) : 0, d = dx * dx + dy * dy;
+    if (best < 0 || d < best_d) best = i, best_d = d;
+  }
+  return best;
+}
+
+static char *key_text(size_t *room) {
+  *room = screen == S_NET_NAME ? sizeof keys.ssid - 1 : sizeof keys.pass - 2;  // 64 is only for a key in hexadecimal
+  return screen == S_NET_NAME ? keys.ssid : keys.pass;
+}
+
+static bool key_ready(void) {
+  if (screen == S_NET_NAME) return keys.ssid[0];
+  size_t n = strlen(keys.pass);
+  return n >= 8 || (!n && keys.typed);  // a typed network may be open
+}
+
+static void join_now(void) {
+  if (host && host->wifi_join) host->wifi_join(keys.ssid, keys.open ? "" : keys.pass, keys.typed);
+  go(S_JOIN);
+}
+
+static bool key_erase(void) {
+  size_t room;
+  char *s = key_text(&room);
+  size_t n = strlen(s);
+  if (n) s[n - 1] = 0;
+  return n > 0;
+}
+
+// What lifting the finger from key `k` does; false when nothing.
+static bool key_do(const kkey_t *k, uint32_t now) {
+  size_t room;
+  char *s = key_text(&room);
+  size_t n = strlen(s);
+  switch (k->kind) {
+    case K_CHAR:
+    case K_SPACE:
+      if (n >= room) return false;
+      s[n] = k->ch, s[n + 1] = 0;
+      if (keys.page == K_UPPER && !keys.locked) keys.page = K_LOWER;
+      return true;
+    case K_ERASE: return key_erase();
+    case K_LEFT: keys.page = keys.page <= K_UPPER ? K_NUMBERS : K_LOWER, keys.locked = false; return true;
+    case K_SHIFT:
+      if (keys.page >= K_NUMBERS) keys.page = keys.page == K_NUMBERS ? K_SYMBOLS : K_NUMBERS;
+      else if (keys.page == K_LOWER) keys.page = K_UPPER, keys.locked = false, keys.shifted = now;
+      else if (!keys.locked && now - keys.shifted < 400) keys.locked = true;
+      else keys.page = K_LOWER, keys.locked = false;
+      return true;
+    case K_OK:
+      if (!key_ready()) return false;
+      if (screen == S_NET_NAME) go(S_NET_PASS);
+      else join_now();
+      return true;
+  }
+  return false;
+}
+
+// Held, erase goes on by itself.
+static void key_step(uint32_t now) {
+  kkey_t k;
+  if (!keys.down || !typing() || !key_get(keys.at, &k) || k.kind != K_ERASE || (int32_t)(now - keys.again) < 0) return;
+  key_erase(), keys.again = now + 90, touch.held = true;
+}
+
+static bool on_keys(int y) { return typing() && y >= KEYS_Y - KEY_GAP; }
+
+static void key_touch(bool down, int x, int y, uint32_t now) {
+  if (down) {
+    int at = key_near(x, y);
+    if (!keys.down || at != keys.at) keys.again = now + 500;
+    keys.down = true, keys.at = at;
+    return;
+  }
+  kkey_t k;
+  keys.down = false;
+  if (touch.held || !key_get(keys.at, &k)) return;  // held erase: done already
+  if (key_do(&k, now) && sounds_on) play(PK_SOUND_CLICK);
+}
+
+static void scr_keys(pk_fb_t *fb) {
+  char buf[96], cut[96];
+  bool name = screen == S_NET_NAME;
+  const pk_font_t *f = FONT(17_600);
+  int x, w, y = P(59), h = P(53), eye = name ? 0 : P(45);
+  const pk_art_t *a = pk_icon("back");
+  pk_art(fb, a, W / 2 - 9, P(10), 2, C(PAPER));
+  target(W / 2 - P(60), 0, P(120), P(56), A_BACK, 0);
+  const char *head = name ? T(KEYS_NAME) : pk_say(buf, sizeof buf, TX_KEYS_PASSWORD, keys.ssid);
+  int hx, hw;
+  pk_span(&L, P(34), P(50), P(5) - P(12), &hx, &hw);
+  pk_text(fb, fit(cut, sizeof cut, head, FONT(14_500), hw), W / 2, P(46), FONT(14_500), C(SILVER), PK_CENTER);
+  // The field: the end of what was typed, where the person is writing.
+  pk_span(&L, y, y + h, 0, &x, &w);
+  pk_notched(fb, x, y, w, h, C(GRAPHITE), 6);
+  size_t room_;
+  const char *s = key_text(&room_);
+  int at = x + P(15), room = w - P(15) - P(12) - eye, base = y + h / 2 + P(6), n = (int)strlen(s);
+  if (!n) {
+    pk_text(fb, name ? T(KEYS_TYPE_NAME) : T(KEYS_TYPE_PASSWORD), at + P(7), base, FONT(16_500), C(DIM), PK_LEFT);
+  } else if (keys.hidden && !name) {
+    int dot = P(6), step = P(10), last = pk_text_width(s + n - 1, f), dots = n - 1;
+    if (dots * step + last > room) dots = (room - last) / step;
+    for (int i = 0; i < dots; i++) pk_rect(fb, at + i * step, y + (h - dot) / 2, dot, dot, C(PAPER));
+    pk_text(fb, s + n - 1, at + dots * step, base, f, C(PAPER), PK_LEFT), at += dots * step + last;
+  } else {
+    if (pk_text_width(s, f) > room) {
+      int dots = pk_text_width("…", f);
+      while (pk_text_width(s, f) > room - dots) s++;
+      pk_text(fb, "…", at, base, f, C(DIM), PK_LEFT), at += dots;
+    }
+    pk_text(fb, s, at, base, f, C(PAPER), PK_LEFT), at += pk_text_width(s, f);
+  }
+  pk_rect(fb, at + P(2), y + (h - P(23)) / 2, P(2), P(23), C(YELLOW));
+  if (eye) {
+    int side = ICON * D(2);
+    pk_art(fb, pk_icon("eye"), x + w - P(15) - side, y + (h - side) / 2 + D(2), D(2), keys.hidden ? C(SILVER) : C(YELLOW));
+    target(x + w - TOUCH, y, TOUCH, h, A_EYE, 0);
+  }
+  kkey_t k, over = {0};
+  bool ready = key_ready();
+  for (int i = 0; key_get(i, &k); i++) {
+    bool on = keys.down && keys.at == i, up = k.kind == K_SHIFT && keys.page == K_UPPER;
+    uint16_t bg = on || up ? C(RAISED) : C(GRAPHITE), fg = up ? C(YELLOW) : k.kind == K_CHAR ? C(PAPER) : C(SILVER);
+    if (k.kind == K_OK) bg = !ready ? C(GRAPHITE) : on ? C(SILVER) : C(YELLOW), fg = ready ? C(LEAD) : C(DIM);
+    pk_notched(fb, k.x, k.y, k.w, KEY_H, bg, 3);
+    if (on && k.kind == K_CHAR) over = k;
+    const char *art = k.kind == K_ERASE ? "erase" : k.kind == K_OK ? "check" : k.kind == K_SHIFT && keys.page <= K_UPPER ? keys.locked ? "shift-lock" : "shift" : NULL;
+    char one[2] = {k.ch, 0};
+    const char *t = k.kind == K_CHAR ? one : k.kind == K_SPACE ? T(KEYS_SPACE) : k.kind == K_SHIFT ? keys.page == K_NUMBERS ? "#+=" : "123" : keys.page <= K_UPPER ? "123" : "abc";
+    int side = ICON * D(2);
+    if (art) pk_art(fb, pk_icon(art), k.x + (k.w - side) / 2, k.y + (KEY_H - side) / 2, D(2), fg);
+    else pk_text(fb, t, k.x + k.w / 2, k.y + KEY_H / 2 + (k.kind == K_CHAR ? P(7) : P(5)), k.kind == K_CHAR ? FONT(19_650) : FONT(14_600), fg, PK_CENTER);
+  }
+  if (!over.w) return;
+  int bw = P(69), bh = P(76), bx = over.x + over.w / 2 - bw / 2, by = over.y - bh - P(5), g = P(3), left, wide;
+  pk_span(&L, by, by + bh, P(5) - P(12), &left, &wide);  // whole on the glass, beside the edge
+  if (bx < left) bx = left;
+  if (bx + bw > left + wide) bx = left + wide - bw;
+  char one[2] = {over.ch, 0};
+  pk_notched(fb, bx - g, by - g, bw + 2 * g, bh + 2 * g, C(BLACK), 6);
+  pk_notched(fb, bx, by, bw, bh, C(YELLOW), 6);
+  pk_text(fb, one, bx + bw / 2, by + bh / 2 + P(14), FONT(38_700), C(LEAD), PK_CENTER);
+}
+
+// Trying the network that was picked or typed here, and how it went.
+static void scr_join(pk_fb_t *fb, const pk_ui_status_t *st) {
+  const pk_setup_t *su = &st->setup;
+  char buf[192];
+  if (su->phase != PK_SETUP_DONE) {
+    title_bar(fb, T(ADD_TITLE), false, NULL);
+    message(fb, NULL, pk_icon("wifi-searching"), 6, T(WIFI_CONNECTING), keys.open ? keys.ssid : pk_say(buf, sizeof buf, TX_ADD_TRYING, keys.ssid));
+    return;
+  }
+  setup_result(fb, su);
+  one(fb, su->ok ? T(BUTTON_OK) : T(BUTTON_RETRY), B_PRIMARY, A_BACK, 0);
+}
+
+bool pk_ui_key_spot(const char *key, int *x, int *y) {
+  static const char *const NAMED[] = {[K_SHIFT] = "shift", [K_ERASE] = "erase", [K_LEFT] = "left", [K_SPACE] = "space", [K_OK] = "ok"};
+  kkey_t k;
+  for (int i = 0; typing() && key_get(i, &k); i++)
+    if (k.kind == K_CHAR ? key[0] == k.ch && !key[1] : !strcmp(key, NAMED[k.kind])) return *x = k.x + k.w / 2, *y = k.y + KEY_H / 2, true;
+  return false;
 }
 
 // A time setting in words: "30 s", "2 min", "1 h", "Never".
@@ -2525,7 +2793,7 @@ static int pages_here(void) { return screen == S_PLUGIN_APP && pages.i == plug.i
 
 // The person is in the middle of something that a plugin must not cover.
 static bool occupied(void) {
-  return first_start || find.on || talk_busy() || screen == S_MESSAGE || screen == S_WIFI_ADD || screen == S_UPDATE ||
+  return first_start || find.on || talk_busy() || screen == S_MESSAGE || screen == S_WIFI_ADD || typing() || screen == S_JOIN || screen == S_UPDATE ||
          screen == S_POWER || screen == S_PLUGIN_ASK || screen == S_PLUGIN_REMOVE || (screen == S_TIMER && tm_.st == T_DONE) || depth > 5;
 }
 static bool do_show(int i) {
@@ -2665,7 +2933,8 @@ static bool phone_here(const pk_ui_status_t *st) {  // the gadget's own network 
 static bool keep_lit(const pk_ui_status_t *st) {
   bool phone = phone_here(st);
   bool code = screen == S_CLOUD && st->cloud.state == PK_CLOUD_UNPAIRED && st->cloud.code[0];
-  return find.on || st->cloud.update == PK_UPDATE_DOWNLOADING || st->cloud.update == PK_UPDATE_RESTARTING ||
+  bool joining = screen == S_JOIN && st->setup.phase == PK_SETUP_TRYING;
+  return find.on || joining || st->cloud.update == PK_UPDATE_DOWNLOADING || st->cloud.update == PK_UPDATE_RESTARTING ||
          tm_.st == T_DONE || phone || code || talk_busy() || (screen == S_MESSAGE && shown.ask);
 }
 
@@ -2771,6 +3040,15 @@ static void act(const target_t *t, uint32_t now) {
   switch (t->act) {
     case A_NONE: break;
     case A_BACK: back(); break;
+    case A_LOOK: net_look(); break;
+    case A_EYE: keys.hidden = !keys.hidden; break;
+    case A_HEARD:
+      if (t->arg >= heard.n) break;
+      memcpy(keys.ssid, heard.list[t->arg].ssid, sizeof keys.ssid);
+      keys.typed = false, keys.open = heard.list[t->arg].open;
+      if (keys.open) join_now();
+      else go(S_NET_PASS);
+      break;
     case A_OPEN:
       info = (info_t)(t->arg >> 8);
       go((screen_t)(t->arg & 0xFF));
@@ -3041,7 +3319,7 @@ static int slop(void) {
   }
 }
 
-static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || screen == S_PLUGINS || screen == S_PLUGIN || list_page(); }
+static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || screen == S_NETS || screen == S_PLUGINS || screen == S_PLUGIN || list_page(); }
 
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   // Any touch stops the ringing, and that touch does nothing else, up to the finger leaving the screen.
@@ -3074,6 +3352,10 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     focus.keys = focus.first = focus.at.on = false;
     touch = (typeof(touch)){.down = true, .x0 = x, .y0 = y, .x = x, .y = y, .t0 = now, .scroll0 = scroll,
                               .edge = edge_at(x, y)};
+    if (on_keys(y)) {
+      pressed = -1, key_touch(true, x, y, now);
+      return;
+    }
     pressed = hit(x, y);
     hold.next = now + HOLD_FIRST_MS, hold.count = 0;
     return;
@@ -3081,6 +3363,8 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   if (down) {
     touch.x = x, touch.y = y;
     int dx = x - touch.x0, dy = y - touch.y0;
+    if (keys.down) return key_touch(true, x, y, now);
+    if (on_keys(touch.y0)) return;  // the keyboard this finger was on is gone
     if (talk.finger) {
       talk.cancel = dx * dx + dy * dy > TALK_AWAY * TALK_AWAY;
       return;
@@ -3105,6 +3389,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   }
   if (!touch.down) return;
   touch.down = false;
+  if (keys.down) return key_touch(false, 0, 0, now);
   if (talk.finger) {
     talk_release(!talk.cancel);
   } else if (apps.dragging) {
@@ -3336,6 +3621,9 @@ static uint32_t hash_note(uint32_t h, const pk_note_t *n) {
 bool pk_ui_tick(uint32_t now) {
   run_clocks(now);
   hold_step(now);
+  key_step(now);
+  if ((screen == S_NETS || (slide.on && slide.still.screen == S_NETS)) && host && host->wifi_heard)
+    heard.n = host->wifi_heard(heard.list, &heard.looking);
   key_held(now);
   talk_step(now);
   order_step(now);
@@ -3347,6 +3635,9 @@ bool pk_ui_tick(uint32_t now) {
   plugins_step(now);
   if (screen == S_MEMORY || (slide.on && slide.still.screen == S_MEMORY)) memory_read(now);
   const pk_ui_status_t *st = status_now();
+  // Joined: behind the result waits the list of networks, no longer the password.
+  if (screen == S_JOIN && st->setup.phase == PK_SETUP_DONE && st->setup.ok)
+    while (depth && stack[depth - 1] != S_WIFI) plug = stack_plug[--depth], leaving(stack[depth]);
   bool was_ringing = find.on;
   find_check(&st->cloud, now);
   if (find.on && !was_ringing) pk_ui_wake(now);  // news from the service lights the screen
@@ -3379,6 +3670,19 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (uint32_t)brightness), k = hash(k, (uint32_t)volume), k = hash(k, sounds_on), k = hash(k, (uint32_t)info);
   k = hash(k, wifi_on), k = hash(k, quiet), k = hash(k, app_style);
   k = hash(k, focus.at.on), k = hash(k, focus.at.act), k = hash(k, (uint32_t)focus.at.arg), k = hash(k, focus.first);
+  if (screen == S_NETS) {
+    k = hash(k, heard.looking), k = hash(k, (uint32_t)heard.n);
+    for (int i = 0; i < heard.n; i++) {
+      k = hash(k, heard.list[i].rssi < -85);
+      for (const char *p = heard.list[i].ssid; *p; p++) k = hash(k, (uint8_t)*p);
+    }
+  }
+  if (typing()) {
+    for (const char *p = keys.ssid; *p; p++) k = hash(k, (uint8_t)*p);
+    for (const char *p = keys.pass; *p; p++) k = hash(k, (uint8_t)*p);
+    k = hash(k, (uint32_t)strlen(keys.pass)), k = hash(k, keys.page), k = hash(k, keys.locked), k = hash(k, keys.hidden);
+    k = hash(k, keys.down ? (uint32_t)keys.at + 1 : 0);
+  }
   int ax, ay;
   apps_at(now, &ax, &ay);
   k = hash(k, (uint32_t)ax), k = hash(k, (uint32_t)ay), k = hash(k, apps.dragging);
@@ -3424,7 +3728,7 @@ bool pk_ui_tick(uint32_t now) {
 // The mark at the bottom that says "drag me up": to the apps, from them to Home, or the quick access away. Everywhere
 // the drag works but on Home, which has its page dots there. A list ends above it (LIST_FOOT).
 static void grip(pk_fb_t *fb) {
-  if (first_start || (screen == S_PAGER && !page) || screen == S_FIND || (screen == S_MESSAGE && shown.ask) ||
+  if (first_start || (screen == S_PAGER && !page) || screen == S_FIND || typing() || (screen == S_MESSAGE && shown.ask) ||
       (screen == S_TIMER && tm_.st == T_DONE) || (screen == S_TALK && tk.state == PK_TALK_LISTENING))
     return;
   int w = P(36), h = P(3), y = H - ALT(P(5), P(16));
@@ -3448,6 +3752,9 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
     case S_WIFI: scr_wifi(fb, st); break;
     case S_WIFI_NET: scr_wifi_net(fb, st); break;
     case S_WIFI_ADD: scr_wifi_add(fb, st); break;
+    case S_NETS: scr_nets(fb); break;
+    case S_NET_NAME: case S_NET_PASS: scr_keys(fb); break;
+    case S_JOIN: scr_join(fb, st); break;
     case S_CLOUD: scr_cloud(fb, st); break;
     case S_FIND: scr_find(fb, now); break;
     case S_MESSAGE: scr_message(fb); break;
@@ -3564,7 +3871,8 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"plugins", S_PLUGINS, 0, true},     {"plugin", S_PLUGIN, 0, false},       {"plugin-remove", S_PLUGIN_REMOVE, 0, false},
     {"plugin-app", S_PLUGIN_APP, 0, false}, {"plugin-ask", S_PLUGIN_ASK, 0, false}, {"plugin-permissions", S_PLUGIN_CAN, 0, false},
     {"memory", S_MEMORY, 0, true},          {"work", S_WORK, 0, false},
-    {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
+    {"networks", S_NETS, 0, true},         {"network-name", S_NET_NAME, 0, false}, {"network-password", S_NET_PASS, 0, false},
+    {"network-join", S_JOIN, 0, false},     {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
     {"message", S_MESSAGE, 0, false}, {"lock", S_LOCK, 0, false}};
 
 static void open_at(screen_t s, int p, plug_t pl) {

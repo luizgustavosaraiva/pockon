@@ -37,6 +37,7 @@
 #include "pockon/sound.h"
 #include "pockon/talk.h"
 #include "pockon/ui.h"
+#include "pockon/wifi.h"
 
 #ifndef PKSIM_VERSION
 #define PKSIM_VERSION "0.1.0"
@@ -672,6 +673,8 @@ void pk_port_stream_close(void) {
 
 // ---------------------------------------------------------------- the core's host
 
+static struct { char ssid[33]; bool typed, on; uint32_t t0; } join;  // a network typed on the gadget
+static void join_status(pk_setup_t *su);
 static int battery = 76, volume_pct, brightness_pct;
 static bool charging;
 
@@ -700,6 +703,7 @@ static void ui_status(pk_ui_status_t *st) {
   static const pk_setup_t no_ap = {.phase = PK_SETUP_DONE, .ok = false, .message = TX_SIM_NO_AP,
                                    .detail = {.id = TX_SIM_NO_AP_HELP}};
   st->setup = no_ap;
+  if (join.on) join_status(&st->setup);
   pk_cloud_status(&st->cloud);
 }
 
@@ -746,16 +750,36 @@ static void power_off(void) {
 }
 
 static void ui_wifi_power(bool on) { radio_on = on; }
-static void ui_wifi_setup(bool on) { (void)on; }
+static void ui_wifi_setup(bool on) { (void)on, join.on = false; }
 static void ui_wifi_forget(const char *ssid) {
   if (!strcmp(ssid, SIM_SSID)) wifi_saved = false;
+}
+
+// Adding a network with the keyboard. The computer's own is the one it can join; the others answer as real ones do.
+static void ui_wifi_look(void) {}
+static int ui_wifi_heard(pk_heard_t out[PK_HEARD_MAX], bool *looking) {
+  static const pk_heard_t AROUND[] = {{SIM_SSID, -48, 1, false}, {"Neighbor 2.4G", -72, 6, false}, {"Cafe", -80, 11, true}};
+  memcpy(out, AROUND, sizeof AROUND), *looking = false;
+  return sizeof AROUND / sizeof AROUND[0];
+}
+static void ui_wifi_join(const char *ssid, const char *pass, bool typed) {
+  (void)pass;
+  snprintf(join.ssid, sizeof join.ssid, "%s", ssid), join.typed = typed, join.on = true, join.t0 = now_ms();
+}
+static void join_status(pk_setup_t *su) {
+  *su = (pk_setup_t){.phase = PK_SETUP_TRYING, .here = true};
+  snprintf(su->ssid, sizeof su->ssid, "%s", join.ssid);
+  if (now_ms() - join.t0 < 1200) return;
+  bool own = !strcmp(join.ssid, SIM_SSID);
+  pk_setup_result(su, own ? PK_JOIN_OK : join.typed ? PK_JOIN_ABSENT : PK_JOIN_PASSWORD, 0, join.typed);
+  if (own) wifi_saved = wifi_on = true;
 }
 
 static void ui_wifi_connect(const char *ssid) { (void)ssid; }  // its one network is the computer's: always joined
 
 static const pk_ui_host_t HOST = {
     .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound, .clip = ui_clip,
-    .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_power = ui_wifi_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget, .wifi_connect = ui_wifi_connect,
+    .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_power = ui_wifi_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget, .wifi_connect = ui_wifi_connect, .wifi_look = ui_wifi_look, .wifi_heard = ui_wifi_heard, .wifi_join = ui_wifi_join,
     .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
     .message = pk_cloud_message, .message_done = pk_cloud_message_done,
     .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive,

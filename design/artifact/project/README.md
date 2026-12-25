@@ -63,7 +63,7 @@ Cada conexão tem três estados, sempre no mesmo desenho:
 | ligado, sem conexão | ondas apagadas e o ponto laranja (procurando) | runa em papel |
 | desligado | ondas apagadas e um risco | runa apagada e um risco |
 
-![Ícones](/_blob/5a31fd8e2a12867465b481efb0242432)
+![Ícones](/_blob/5626063bee875f67861e60dfd85d4348)
 
 Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora do desenho.
 
@@ -94,6 +94,9 @@ Cantos: em vez de arredondados, em degrau de pixel de 3 px (selo, interruptor, t
 Início (relógio), os apps nos três estilos e a tela que escolhe um, uma rede salva, Ajustes (com rolagem), Wi-Fi, Conectar Wi-Fi por QR, Brilho, Volume,
 Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Versão nova, Atualizando, Limites da IA, Tela apaga e Desligamento.
 
+- **O teclado** (telas redondas, `design/keyboard.py`, aprovado em 25/12/2026): quatro fileiras com a largura do vidro
+  na altura delas. Uma tecla tem pelo menos 3,5 mm, menos que um dedo, então o teclado inteiro é um alvo só: a tecla sob o dedo aparece
+  grande em amarelo acima dele, deslizar corrige e soltar digita. O OK fica amarelo quando o que foi digitado basta.
 - **Navegação:** deslizar para os lados passa entre o Início e os apps; tocar abre; `<` ou deslizar para a
   direita volta. No máximo uma ação amarela por tela. Os gestos das bordas, em todas as telas e placas:
 
@@ -196,7 +199,7 @@ O que muda no círculo:
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
-![Telas redondas](/_blob/9e3ffc4213ca01d4d4c45cbf4817c029)
+![Telas redondas](/_blob/2a6062c5be4893c977af02558e21b44d)
 
 ## O plugin do agentes.chat
 

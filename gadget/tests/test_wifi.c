@@ -79,6 +79,14 @@ static void results(void) {
   }
 }
 
+// Typed on the gadget: nothing speaks of a phone.
+static void results_here(void) {
+  pk_setup_t s = {.here = true, .ssid = "Cel"};
+  char words[192];
+  CHECK(pk_setup_result(&s, PK_JOIN_OK, 0, false) && !strcmp(pk_note_words(&s.detail, words, sizeof words), "Pockon joined Cel."));
+  CHECK(!pk_setup_result(&s, PK_JOIN_PASSWORD, 0, false) && !strcmp(pk_note_words(&s.detail, words, sizeof words), "The password of Cel was not accepted."));
+}
+
 static void texts(void) {
   char out[96];
   pk_note_t n;
@@ -122,7 +130,7 @@ static void around(void) {
 }
 
 int main(void) {
-  around(), the_list(), passwords(), results(), texts();
+  around(), the_list(), passwords(), results(), results_here(), texts();
   if (!bad) printf("wifi and texts: ok\n");
   return bad != 0;
 }

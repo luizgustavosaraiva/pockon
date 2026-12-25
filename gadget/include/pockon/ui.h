@@ -15,6 +15,10 @@ typedef enum { PK_WIFI_NONE, PK_WIFI_CONNECTING, PK_WIFI_CONNECTED, PK_WIFI_FAIL
 
 #define PK_WIFI_MAX 5  // networks the gadget remembers
 
+// A network the radio heard: for the lists to add one from, and for choosing the channel of the gadget's own.
+typedef struct { char ssid[33]; int8_t rssi; uint8_t channel; bool open; } pk_heard_t;
+#define PK_HEARD_MAX 16
+
 // Adding a network: the gadget opens its own network, shows a QR code that joins a phone to it, and serves the setup
 // page (docs/setup-page.md); the phone sends a network, the gadget tries it.
 typedef enum {
@@ -29,6 +33,7 @@ typedef enum {
 typedef struct {
   pk_setup_phase_t phase;
   bool ok;
+  bool here;  // typed on the gadget (wifi_join), not sent by a phone
   char ap_ssid[33], ap_pass[16];  // the gadget's own network, shown and in the QR
   char ssid[33];                  // the network being tried
   pk_tx_t message;                // the result
@@ -195,6 +200,11 @@ typedef struct {
   void (*wifi_setup)(bool on);              // opens or closes the gadget's own network for adding one
   void (*wifi_forget)(const char *ssid);
   void (*wifi_connect)(const char *ssid);   // to this saved network now, and first from now on
+  // Adding a network on the gadget itself, where the screen has room for a keyboard: look around, what was heard (and
+  // whether it is still looking), and try one. How it goes is in the status's `setup`, as with a phone.
+  void (*wifi_look)(void);
+  int (*wifi_heard)(pk_heard_t out[PK_HEARD_MAX], bool *looking);
+  void (*wifi_join)(const char *ssid, const char *pass, bool typed);
   void (*cloud_pairing)(bool on);           // the Painel screen is open: ask the service for a code, and often
   void (*cloud_found)(const char *find_id, const char *how);  // someone stopped "find the gadget" here
   void (*update_start)(void);               // the person asked to install the update now
@@ -235,4 +245,7 @@ bool pk_ui_open(const char *name, uint32_t now_ms);
 // The screen shown now, by the same names ("settings", "find", "wifi-network"...), and whether it is lit.
 const char *pk_ui_screen_name(void);
 pk_screen_t pk_ui_screen_state(void);
+// The middle of a key of the keyboard on the screen: a character, or "shift", "erase", "left" (the other characters),
+// "space", "ok".
+bool pk_ui_key_spot(const char *key, int *x, int *y);
 int pk_ui_timer_minutes(void);  // the minutes the Timer is set to

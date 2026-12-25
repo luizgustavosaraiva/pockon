@@ -1,23 +1,17 @@
 #!/usr/bin/env python3
-"""A proposal, waiting for the owner's word: Wi-Fi set up on the round gadget itself, with a keyboard.
+"""Wi-Fi set up on the round gadget itself, with a keyboard. Approved by the owner on 2026-12-25.
 
 Ten keys do not fit in 7 mm each on a 1.75" circle, so the whole keyboard is one target: the finger lands anywhere on
 it, the key under it grows over the finger, sliding corrects it, and lifting the finger types it. Every character a
 Wi-Fi password may have is there (the 95 printable ones of ASCII). The phone stays as the other way.
 The square board (240 x 240) goes on with the phone only.
+The firmware draws the same (gadget/src/ui.c, scr_keys). round.py puts these screens with the others.
 Run: python3 design/keyboard.py. Output in design/out/keyboard/."""
 import subprocess
 
 import icons
 from build import C, OUT, title_bar
 from round import L, D, art, mid, p, rows_list, screen
-
-SHIFT = ["....#....", "...###...", "..#####..", ".#######.", "...###...", "...###...", "...###...", ".........", "........."]
-LOCKED = SHIFT[:7] + [".........", "...###..."]
-ERASE = [".........", "..#######", ".##.###.#", "###..#..#", "####...##", "###..#..#", ".##.###.#", "..#######", "........."]
-EYE = [".........", "..#####..", ".#.....#.", "#..###..#", "#..###..#", ".#.....#.", "..#####..", ".........", "........."]
-
-icons.SYSTEM["phone"] = ["..#####..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#####..", "..##.##..", "..#####.."]
 
 PAGES = {
     "abc": ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
@@ -66,7 +60,7 @@ def scr_keyboard(page, typed, network="Casa", hidden=False, pressed=None, locked
     if not typed:
         s.text("Digite a senha", x + 26, 112, L.font(16), C["dim"], 500)
         s.rect(x + 18, 90, 3, 28, C["yellow"])
-    s.pixels(EYE, x + w - 18 - 27, 91, 3, C["silver"] if hidden else C["yellow"])
+    s.pixels(icons.SYSTEM["eye"], x + w - 18 - 27, 91, 3, C["silver"] if hidden else C["yellow"])
     ready = len(typed) >= 8 if ready is None else ready
     for label, kind, kx, ky, kw, kh in keys(page):
         bg, fg = C["graphite"], C["paper"]
@@ -79,7 +73,7 @@ def scr_keyboard(page, typed, network="Casa", hidden=False, pressed=None, locked
         if label == pressed:
             bg = C["raised"]
         s.notched(kx, ky, kw, kh, bg, 3)
-        rows = {"shift": LOCKED if locked else SHIFT, "erase": ERASE}.get(label) if kind == "side" else None
+        rows = {"shift": icons.SYSTEM["shift-lock" if locked else "shift"], "erase": icons.SYSTEM["erase"]}.get(label) if kind == "side" else None
         if rows:
             s.pixels(rows, kx + (kw - 27) // 2, ky + (kh - 27) // 2, 3, fg)
         elif kind == "ok":
