@@ -205,7 +205,7 @@
  },
  "Folhas/board-round.png": {
   "from": "design/preview/board-round.png",
-  "sha256": "ac3056cf122dde141b36c18853cb575820eae4688a50be7de620848305930e51"
+  "sha256": "94458e515fe4b08258c4787b05ae244409ad70721780c21363b5edd1ba7c8164"
  },
  "Folhas/chat-square.png": {
   "from": "design/preview/chat-square.png",
@@ -229,11 +229,11 @@
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "71015d1e27673da056a400ba60566ec6fac9b5cf3edd6bafde0350a8c1098c34"
+  "sha256": "efae16d6c0749fd807b7019431adca3cb6cccf9afa43714e7d4d4a7fbb3f4996"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
-  "sha256": "dbdd27be358d20e220d7af4a7356faf42d992f9944908cc19216e1acebd53a5d"
+  "sha256": "40b6f03a69ebd0a6c53b939a06bebe9ebe33f7b0186e268bab26afb8c7daedcb"
  },
  "Folhas/components.png": {
   "from": "design/preview/sheet-components.png",
@@ -449,7 +449,7 @@
  },
  "Telas redondas/25b-networks-end.png": {
   "from": "design/export/round/25b-networks-end.svg",
-  "sha256": "af05b9c5c4b385fb18a42ef7025ba3be231900c68f4c8ab93b12a061e6db272d"
+  "sha256": "1c5206c905cb0f030f6c5781fd908698f92e99f6ddc23b549b7f25d7dfbe1fc4"
  },
  "Telas redondas/25c-empty.png": {
   "from": "design/export/round/25c-empty.svg",
@@ -477,7 +477,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "0a80fda8d3a91f32ea859c35cb5032134ee3aa5009dcf25fab6c35b082f3ce1b"
+  "sha256": "156bb8bfe4e733a37345291b396b5866e84f62c3d6c5a6d41dbeaee20a771b73"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -485,7 +485,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "a9713716c6514505373ee9463c8da967ba5e5ddc2bde13fb4f941c93ac0394f8"
+  "sha256": "d72374f0218a8cde3bd1c88a18290b46a8904f0e8acc724515b3d83d0e5a2f5f"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
