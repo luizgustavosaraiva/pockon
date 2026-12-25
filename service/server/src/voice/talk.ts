@@ -14,6 +14,7 @@ import { message, work } from "../db/schema";
 import { gadgetOf } from "../gadget";
 import { speakingAs } from "../plugins/speakers";
 import { forGadget } from "../messages";
+import { minutesAloud } from "../recordings";
 import { decode, level, opusOut, packetReader, wav, HEARD_RATE } from "./audio";
 import { hear, speak } from "./providers";
 import { type Voice, voiceOf } from "./settings";
@@ -224,17 +225,19 @@ export async function said(c: Context): Promise<Response> {
   });
 }
 
-/** POST /api/device/read?id=: all of what a card told in short, in the same pieces as an answer; `h` is its title. */
+/** POST /api/device/read?id=: all of what a card told in short, in the same pieces as an answer; `h` is its title.
+ * With ?rec= it is the minutes of a recording. */
 export async function read(c: Context): Promise<Response> {
   const d = await gadgetOf(c);
   if (!d) return unknown(c);
-  const [m] = await db.select({ userId: message.userId, title: message.title, whole: work.result }).from(message).innerJoin(work, eq(work.id, message.workId)).where(and(eq(message.id, c.req.query("id") ?? ""), eq(message.deviceId, d.id)));
+  const rec = c.req.query("rec");
+  const [m] = rec !== undefined ? await minutesAloud(rec, d.id, d.language) : await db.select({ userId: message.userId, title: message.title, whole: work.result }).from(message).innerJoin(work, eq(work.id, message.workId)).where(and(eq(message.id, c.req.query("id") ?? ""), eq(message.deviceId, d.id)));
   return answering(d, async (send, signal) => {
     if (!d.ownerId || m?.userId !== d.ownerId || !m.whole) return send("f", forGadget(say(d.language, "gone")));
     const v = await voiceOf(d.ownerId);
     await send("h", m.title);
     const { more, mute } = await tell(d, v, c.req.query("voice") !== "0", (async function* () { yield m.whole!; })(), send, signal);
-    const note = [mute, more && say(d.language, "more")].filter(Boolean).join(" ");
+    const note = [mute, more && say(d.language, rec === undefined ? "more" : "moreMinutes")].filter(Boolean).join(" ");
     if (note) await send("v", forGadget(note));
     await send("e", "");
   });

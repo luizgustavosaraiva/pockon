@@ -17,6 +17,7 @@ import { forgetGadgetInKeys, fromGadget, GADGET_MAX, onMessagesChange, openFor }
 import { forgetGadgetInAgents } from "./oauth";
 import { answering, forgetGadgetInPlugins, nextJob, onPluginsChange } from "./plugins";
 import { nextEvent, onPlatformEvent } from "./plugins/platform";
+import { didWithRecording, minutesFor, RECORDING_DOES } from "./recordings";
 import { onReleaseChange, updateFor } from "./releases";
 import { canDo, onVoiceChange } from "./voice/settings";
 import { heard, read, said, talk } from "./voice/talk";
@@ -146,6 +147,8 @@ const Status = z.object({
   order: z.object({ id: z.string().max(64), ok: z.boolean(), now: z.number().int().optional(), state: z.enum(["idle", "running", "paused"]).optional() }).optional(),
   works: z.string().max(32).optional(),
   stop: z.number().int().positive().optional(),
+  // Its recorder (recordings.ts): the tag of the minutes it has, and what the person did with a recording.
+  rec: z.object({ tag: z.string().max(32), id: z.string().max(64).optional(), do: z.enum(RECORDING_DOES).optional() }).optional(),
   // Notices and approvals (messages.ts): the ones the gadget holds now, the notices seen and the approvals answered.
   have: z.array(z.string().max(64)).max(16).optional(),
   seen: z.array(z.string().max(64)).max(16).optional(),
@@ -220,7 +223,9 @@ gadgetApi.post("/status", async (c) => {
   if (s.order) orderTold(d.id, s.order.id, s.order satisfies Told);
   if (d.ownerId && s.stop) await cancelWork(d.ownerId, s.stop);
   let works = d.ownerId && s.works !== undefined ? await worksFor(d.id) : undefined;
-  const moved = () => !!orderFor(d.id) || (works && works.tag !== s.works);
+  if (d.ownerId && s.rec?.id && s.rec.do) await didWithRecording(d.ownerId, d.id, s.rec.id, s.rec.do);
+  let rec = d.ownerId && s.rec ? await minutesFor(d.ownerId, d.id) : undefined;
+  const moved = () => !!orderFor(d.id) || (works && works.tag !== s.works) || (rec && rec.tag !== s.rec!.tag);
   // The open messages differ from the ones the gadget holds: news.
   const held = [...(s.have ?? [])].sort().join(",");
   let messages = d.ownerId ? await openFor(d.id) : [];
@@ -242,6 +247,7 @@ gadgetApi.post("/status", async (c) => {
     job = await nextJob(fresh);
     if (s.event !== undefined) event = await nextEvent(fresh);
     if (works) works = fresh.ownerId ? await worksFor(d.id) : { tag: "", list: [] };
+    if (rec) rec = fresh.ownerId ? await minutesFor(fresh.ownerId, d.id) : { tag: "" };
   }
   const owner = fresh.ownerId
     ? (await db.select({ name: user.name }).from(user).where(eq(user.id, fresh.ownerId)))[0]?.name
@@ -259,6 +265,7 @@ gadgetApi.post("/status", async (c) => {
     ...(event ? { event } : {}),
     ...(order ? { order } : {}),
     ...(works ? { works } : {}),
+    ...(rec ? { rec } : {}),
     statusEvery: STATUS_EVERY_S,
   });
 });

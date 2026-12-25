@@ -23,7 +23,7 @@ afterEach(() => {
   console.error = said;
 });
 
-const MENU = { Dispositivos: "/", Plugins: "/plugins", Agentes: "/agentes", IA: "/ia", MCP: "/desenvolvedor/mcp", API: "/desenvolvedor/api", Registros: "/desenvolvedor/registros" };
+const MENU = { Dispositivos: "/", Plugins: "/plugins", Agentes: "/agentes", "Gravações": "/gravacoes", IA: "/ia", MCP: "/desenvolvedor/mcp", API: "/desenvolvedor/api", Registros: "/desenvolvedor/registros" };
 const link = (name: string) => document.querySelector<HTMLAnchorElement>(`a[href="${MENU[name as keyof typeof MENU]}"]`)!;
 const open = async (name: string) => {
   await act(async () => void fireEvent.click(link(name)));

@@ -161,5 +161,17 @@ export const makeClient = () =>
     }),
   });
 
-export const recordings = queryOptions({ queryKey: ["recordings", "all"], queryFn: () => api<Recordings>("/api/recordings") });
-export const recording = (id: string) => queryOptions({ queryKey: ["recordings", "one", id], queryFn: () => api<Recording>(`/api/recordings/${id}`) });
+// The list follows a recording that goes on or whose minutes are being made.
+const going = (state?: string) => state === "live" || state === "writing";
+export const recordings = queryOptions({
+  queryKey: ["recordings", "all"],
+  queryFn: () => api<Recordings>("/api/recordings"),
+  refetchInterval: (q) => (q.state.data?.recordings.some((r) => going(r.state)) ? 5_000 : 60_000),
+  meta: { quiet: true },
+});
+export const recording = (id: string) =>
+  queryOptions({
+    queryKey: ["recordings", "one", id],
+    queryFn: () => api<Recording>(`/api/recordings/${id}`),
+    refetchInterval: (q) => (going(q.state.data?.state) ? 5_000 : false),
+  });

@@ -58,7 +58,7 @@ async function finish(w: Work, b: Brain, set: { state: "done" | "failed"; result
   const first = text.split(/\n\s*\n/)[0]!.replace(/\s+/g, " ").trim();
   // The conversation knows of it: "and what about the second one?" makes sense.
   if (set.state === "done") await db.insert(brainTurn).values({ userId: w.userId, deviceId: w.deviceId, talk: `work-${w.id}`, from: "assistant", text: `${w.title}: ${text}`.slice(0, 3000), via: "work", tools: set.tools, outside, model });
-  await card(b, w.deviceId, set.state === "done" ? w.title : `${words.failed}: ${w.title}`, first, w.own, set.state === "done" ? w.id : undefined);
+  await card(b, w.deviceId, set.state === "done" ? w.title : `${words.failed}: ${w.title}`, first, w.own, set.state === "done" ? { workId: w.id } : {});
 }
 
 async function perform(w: Work) {

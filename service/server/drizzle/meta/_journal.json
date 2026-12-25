@@ -141,6 +141,13 @@
       "when": 1798224563759,
       "tag": "0019_plugin_voices",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798232579966,
+      "tag": "0020_plain_naoko",
+      "breakpoints": true
     }
   ]
 }

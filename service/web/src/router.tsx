@@ -42,6 +42,7 @@ export function makeRouter(client: QueryClient) {
   const ai = () => client.query(q.ai);
   const calls = () => client.infiniteQuery(q.calls("all"));
   const brain = () => client.query(q.brain);
+  const recordings = () => client.query(q.recordings);
 
   return createBrowserRouter([
     {
@@ -56,7 +57,7 @@ export function makeRouter(client: QueryClient) {
           Component: Inside,
           loader: async () => {
             const { kind } = await client.query(q.session);
-            if (kind === "in") for (const ask of [devices, plugins, connections, keys, ai, calls, brain]) void ask().catch(noop);
+            if (kind === "in") for (const ask of [devices, plugins, connections, keys, ai, calls, brain, recordings]) void ask().catch(noop);
             return null;
           },
           children: [
@@ -65,7 +66,7 @@ export function makeRouter(client: QueryClient) {
             screen("plugins/:plugin", PluginPage, () => [plugins()]),
             screen("agentes", AgentsPage, () => [connections()]),
             screen("cerebro/:tab?", BrainPage, () => [brain(), ai()]),
-            screen("gravacoes", RecordingsPage, () => [client.query(q.recordings)]),
+            screen("gravacoes", RecordingsPage, () => [recordings()]),
             screen("gravacoes/:id", RecordingPage),
             screen("ia", AiPage, () => [ai()]),
             { path: "voz", element: <Navigate to="/ia" replace /> }, // its name before 2026-12-23
