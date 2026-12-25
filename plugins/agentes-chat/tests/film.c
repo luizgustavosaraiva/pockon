@@ -125,6 +125,25 @@ static void stays_while_swiping(void) {
   for (int k = 5; k >= 0; k--) pk_ui_touch(true, at(200, 400) - k * at(16, 33), at(100, 200), now_ms), pass(10);
   pk_ui_touch(false, 0, 0, now_ms), pass(400);
 }
+// From an agent to another and back, at any moment there is an agent on the glass, and the one that comes is there from
+// its first picture on: `least` is the emptiest one, in pixels lit where the agents are.
+static int least;
+static void look_for_black(void) {
+  int lit = 0;
+  for (int y = at(30, 80); y < at(150, 300); y++)
+    for (int x = 0; x < fb.w; x++) lit += pixels[y * fb.w + x] != 0;
+  if (lit < least) least = lit;
+}
+static void never_black(int steps) {
+  least = 1 << 30;
+  for (int way = 1; way >= -1; way -= 2) {
+    int x0 = way > 0 ? at(200, 400) : at(40, 66), x1 = way > 0 ? at(40, 66) : at(200, 400);
+    for (int k = 0; k <= steps; k++) pk_ui_touch(true, x0 + (x1 - x0) * k / steps, at(100, 200), now_ms), pass(10), pk_ui_draw(&fb, now_ms), look_for_black();
+    pk_ui_touch(false, 0, 0, now_ms);
+    for (int k = 0; k < 60; k++) pass(10), pk_ui_draw(&fb, now_ms), look_for_black();
+  }
+  if (least < fb.w * fb.h / 25) bad++, fprintf(stderr, "black between two agents: %d pixels lit\n", least);
+}
 static void left_button(void) { tap(at(60, 160), at(197, 345)); }
 static void right_button(void) { tap(at(180, 306), at(197, 345)); }
 
@@ -254,6 +273,7 @@ int main(int argc, char **argv) {
   answer(AGENTS, true), pass(500), shot("25a-arriving"), pass(900), shot("25-agent"), CHECK(strstr(played, "done.wav"));
 
   stays_while_swiping();
+  never_black(10), never_black(3), never_black(30);
   drag(at(200, 400), at(100, 200), at(40, 66), at(100, 200)), pass(400), shot("25-agent-2");
   drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000);
 

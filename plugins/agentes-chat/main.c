@@ -104,7 +104,7 @@ static int find(const char *id) {
 
 // ---------------------------------------------------------------- pictures
 
-static struct { pic_t hero, dots; int page; int64_t at; bool on; bot_pose_t pose; } side[3];  // the agent here and the ones beside it
+static struct { pic_t hero, dots; int page; int64_t at; float t; bool on; bot_pose_t pose; } side[3];  // the agent here and the ones beside it
 static int64_t slid_at, held_at;  // two pages were drawn: the person is between them, and the agents hold still
 static int64_t touched_at;        // the last thing the person did
 static pic_t stage, strip, plate, act[4];  // what else moves, what is under it, and the buttons in the agent's color
@@ -149,6 +149,7 @@ static bool paint_hero(int slot, float t) {
   agent_t *a = &agents[side[slot].page];
   spot_t s = hero_spot(&a->look);
   bot_pose_t p = bot_idle(t, (float)(side[slot].page % 24) * 1.7f, false);
+  side[slot].t = t;
   p.turn_x = step_of(p.turn_x, 40), p.turn_y = step_of(p.turn_y, 40);
   p.squash = step_of(p.squash, (float)s.side * .045f), p.lift = step_of(p.lift, (float)s.side);  // whole pixels
   if (mode == ARRIVING && side[slot].page == cur) {
@@ -262,6 +263,7 @@ static size_t take_text(const char *value, char *out, size_t room) {
 }
 
 static void set_mode(mode_t m);
+static void frame_main(void);
 static void settle(void);
 
 // Remembers the one it was on, so it is there as soon as the app opens.
@@ -324,11 +326,14 @@ static void took_agents(const char *data) {
   for (int i = 0; i < n; i++) look_of(&agents[i].look, &agents[i].is);
   int at = find(here);
   cur = at < 0 ? 0 : at;
+  int slot = slot_of(cur);
+  int64_t since_when = slot < 0 || strcmp(here, cur < count ? agents[cur].id : "") ? now() : side[slot].at;
   stop_sides(), plated = false;
   api->pages(S_MAIN, count, cur);
   if (mode == LOADING && count && shows(S_MAIN)) api->play("done.wav");
   if (mode == LOADING || mode == TROUBLE || !count || at < 0) settle();
   if ((at < 0 || other) && mode == HOME) set_mode(ARRIVING);  // a new look comes together dot by dot, as who arrives
+  if (mode == HOME && me()) slot = slot_for(cur), side[slot].at = since_when, paint_hero(slot, since(since_when));
   keep_agent();
   api->redraw();
 }
@@ -343,8 +348,9 @@ static void hear_here(void) { api->listen(shows(S_MAIN) ? mode != LOADING && cou
 static void set_mode(mode_t m) {
   mode = m, mode_at = now();
   stage.w = strip.w = 0, plated = false;
-  int here = slot_of(cur);  // its life starts over; the ones beside it stay as they are, ready for a swipe
-  if (here >= 0 && (m == HOME || m == ARRIVING)) side[here].at = now(), side[here].hero.w = 0;
+  int here = slot_of(cur);  // what is on the glass stays, and moves on from where it was: black in between is a blink
+  if (here >= 0 && m == HOME) side[here].at = now() - (int32_t)(side[here].t * 1000);
+  if (here >= 0 && m == ARRIVING) side[here].at = now(), side[here].hero.w = 0;
   hear_here();
   api->redraw();
 }
@@ -824,7 +830,7 @@ static void to_agent(int i) {
   cur = i;
   api->pages(S_MAIN, count, cur);
   api->hush();
-  settle(), keep_agent();
+  settle(), keep_agent(), frame_main();  // with its picture, whatever it is doing
 }
 
 static void decide(bool yes) {
@@ -1004,7 +1010,7 @@ static void frame_main(void) {
     return;
   }
   bot_pose_t p;
-  if (slid_at && now() - slid_at < 120) {  // a swipe: all the time there is goes to moving them
+  if (slid_at && now() - slid_at < 120 && (mode == HOME || mode == ARRIVING || stage.w)) {  // a swipe: all the time there is goes to moving them
     int slot = slot_of(cur);
     if (slot >= 0 && held_at) side[slot].at += now() - held_at;
     held_at = now();
@@ -1224,8 +1230,9 @@ static void middle(pk_size_t size, int square, int round_, pk_color_t color, con
 static void draw_page(int page) {
   const agent_t *a = &agents[page];
   char name[48];
-  int s = slot_of(page);
-  if (s >= 0) pic_show(&side[s].hero), api->fixed(true), pic_show(&side[s].dots), api->fixed(false);
+  int s = slot_for(page);
+  if (!side[s].hero.w && !(mode == ARRIVING && page == cur)) paint_hero(s, 0);  // a swipe faster than it was made ready
+  pic_show(&side[s].hero), api->fixed(true), pic_show(&side[s].dots), api->fixed(false);
   api->status();
   if (mode == ARRIVING && page == cur) return;
   middle(PK_SIZE_DISPLAY, 186, 354, PAPER, words_fit(name, sizeof name, PK_SIZE_DISPLAY, 190, a->name));
