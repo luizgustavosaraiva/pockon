@@ -205,7 +205,7 @@
  },
  "Folhas/board-round.png": {
   "from": "design/preview/board-round.png",
-  "sha256": "1b58f2dbabda98c2fad10ccad7fb1af19dba5c1588646b1cbbb7a0c86dea5d24"
+  "sha256": "ac3056cf122dde141b36c18853cb575820eae4688a50be7de620848305930e51"
  },
  "Folhas/chat-square.png": {
   "from": "design/preview/chat-square.png",
@@ -233,7 +233,7 @@
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
-  "sha256": "24b316300795005015be3371c38de617bb4dfb6fde6b79f28c6ff2383b405ef9"
+  "sha256": "dbdd27be358d20e220d7af4a7356faf42d992f9944908cc19216e1acebd53a5d"
  },
  "Folhas/components.png": {
   "from": "design/preview/sheet-components.png",
@@ -439,9 +439,45 @@
   "from": "design/export/round/23-memory.svg",
   "sha256": "bd715e8058de6b982e7bb7485a014bd924f99c9d2e4c7217cf7c36b22ae0d9fc"
  },
+ "Telas redondas/25-looking.png": {
+  "from": "design/export/round/25-looking.svg",
+  "sha256": "856efc1613540724d0f6d34757a7125e72782d1dbe997f0806df99e52afd6ca1"
+ },
+ "Telas redondas/25a-networks.png": {
+  "from": "design/export/round/25a-networks.svg",
+  "sha256": "9510aaec18b74a975fdfd1bdc4858fa90bd4c9ee007f744e4b2893ce58e6abd6"
+ },
+ "Telas redondas/25b-networks-end.png": {
+  "from": "design/export/round/25b-networks-end.svg",
+  "sha256": "af05b9c5c4b385fb18a42ef7025ba3be231900c68f4c8ab93b12a061e6db272d"
+ },
+ "Telas redondas/25c-empty.png": {
+  "from": "design/export/round/25c-empty.svg",
+  "sha256": "18de33832481d3fade8a359b0b743248b3edcc692739f9bc9a7a3dc93d89daff"
+ },
+ "Telas redondas/25d-pressed.png": {
+  "from": "design/export/round/25d-pressed.svg",
+  "sha256": "b71f2c16279fea9b4bbe6fa1903594e1f5a567e4c1c18f327fcde207b2401414"
+ },
+ "Telas redondas/25e-capitals.png": {
+  "from": "design/export/round/25e-capitals.svg",
+  "sha256": "772e22511369d33f88aa409d861e9ea9a590fbd1c5d6dff16eacb3bc79b72e34"
+ },
+ "Telas redondas/25f-numbers.png": {
+  "from": "design/export/round/25f-numbers.svg",
+  "sha256": "d6b35bdd69a70aedbce63b05b73c954813bd1a559b31f8560bc5f1e8e3945959"
+ },
+ "Telas redondas/25g-symbols.png": {
+  "from": "design/export/round/25g-symbols.svg",
+  "sha256": "a5f9f83990d8a108eb53faa3e334cf743e5caab6dbbe25c2c7a6f7e90ce5da16"
+ },
+ "Telas redondas/25h-name.png": {
+  "from": "design/export/round/25h-name.svg",
+  "sha256": "9d28729e7904f5fadbfd022874fa0fc3c5c46ff97be74c55ce2d22f61873458c"
+ },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "6902ea062e890fcd914e3015921570d3628a70081f1c1c3607431042d58ca1ef"
+  "sha256": "0a80fda8d3a91f32ea859c35cb5032134ee3aa5009dcf25fab6c35b082f3ce1b"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -449,7 +485,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "8c1eb752f4be66cc0d0b05612125adcd6d1088bdecfc388c486dd95f3efb2e84"
+  "sha256": "b754390eb22e5a5832bf16bafa2a92a94570abd7269a12a1fa783dd91433338c"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -457,6 +493,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "c19cf036c9deea0922a68e968f93d9f89a57ff83721d4a35d0010727fc723e38"
+  "sha256": "2adc90b79de544e3d7dd15288bff7ba7a8458352c3b51165ec7f02a22b091434"
  }
 }

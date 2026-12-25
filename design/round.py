@@ -675,8 +675,9 @@ def main():
     out, export = OUT / "round", EXPORT / "round"
     out.mkdir(parents=True, exist_ok=True)
     export.mkdir(parents=True, exist_ok=True)
+    import keyboard  # it draws with this file's helpers
     tiles = []
-    for name, fn in SCREENS:
+    for name, fn in SCREENS + keyboard.SCREENS:
         svg = export / f"{name}.svg"
         svg.write_text(fn().svg())
         png, seen = out / f"{name}.png", out / f"{name}-seen.png"

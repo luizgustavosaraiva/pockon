@@ -128,6 +128,9 @@ Tela apaga e Desligamento.
 - **Escolher um tempo** (Tela apaga, Desligamento): o layout do Brilho, o tempo em fonte de pixel, um segmento por
   opção, menos e mais. Veja [Economia de energia](power.pt-BR.md).
 
+- **O teclado** (telas redondas, [`keyboard.py`](../design/keyboard.py), aprovado em 25/12/2026): quatro fileiras com a largura do vidro
+  na altura delas. Uma tecla tem pelo menos 3,5 mm, menos que um dedo, então o teclado inteiro é um alvo só: a tecla sob o dedo aparece
+  grande em amarelo acima dele, deslizar corrige e soltar digita. O OK fica amarelo quando o que foi digitado basta.
 - **Navegação:** deslizar para os lados passa entre o Início e os apps; tocar abre; `<` ou deslizar para a
   direita volta. No máximo uma ação amarela por tela. Os gestos das bordas, em todas as telas e placas:
 

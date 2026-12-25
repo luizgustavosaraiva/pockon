@@ -43,7 +43,7 @@ static EventGroupHandle_t ev;
 #define UP BIT0
 #define DOWN BIT1
 #define KICK BIT2   // the saved list changed: start over
-#define TRY BIT3    // a network from the phone waits to be tried
+#define TRY BIT3    // a network from the phone, or typed on the gadget, waits to be tried
 
 // The saved network the person chose on the gadget. It is tried first and twice: a phone's hotspot may take a moment to
 // answer. When it does not work the others follow, so the gadget is not left without a network.
@@ -51,8 +51,9 @@ static EXT_RAM_BSS_ATTR struct { char ssid[33]; bool trying; pk_note_t why; } pi
 
 static volatile bool radio_off;  // asked by net_power; station_task turns the radio off and on
 
-static pk_network_t trying;  // the network the phone sent
-static bool typed;            // its name was typed on the page, not picked from the list
+static pk_network_t trying;  // the network the phone sent, or that was typed on the gadget
+static bool typed;            // its name was typed, not picked from the list
+static bool here;             // on the gadget
 // From opening the setup until its network closes. A station that is not connected waits meanwhile: looking for a saved
 // network takes the radio to other channels, which drops the phone and leaves the page's scan empty.
 static volatile bool setting_up;
@@ -210,13 +211,13 @@ static pk_join_t join(const pk_network_t *n) {
   return PK_JOIN_SILENT;
 }
 
-// Tries the network the phone sent, and saves it when it is good (pk_setup_result). Returns true when joined.
-static bool try_from_phone(void) {
+// Tries the network that was sent or typed, and saves it when it is good (pk_setup_result). Returns true when joined.
+static bool try_new(void) {
   xSemaphoreTake(lock, portMAX_DELAY);
   pk_network_t one = trying;
   bool by_name = typed;
   memset(trying.pass, 0, sizeof trying.pass);
-  net.setup.phase = PK_SETUP_TRYING;
+  net.setup.phase = PK_SETUP_TRYING, net.setup.here = here;
   memcpy(net.setup.ssid, one.ssid, sizeof net.setup.ssid);
   xSemaphoreGive(lock);
   set_state(PK_WIFI_CONNECTING, one.ssid, NULL);
@@ -245,7 +246,7 @@ static void station_task(void *arg) {
   for (int i = 0;;) {
     if (xEventGroupGetBits(ev) & TRY) {
       xEventGroupClearBits(ev, TRY);
-      if (try_from_phone()) goto connected;
+      if (try_new()) goto connected;
       i = 0;  // the list starts with the newest
       continue;
     }
@@ -267,10 +268,10 @@ static void station_task(void *arg) {
     int n = saved_n;
     pk_network_t one = n ? saved[i % n] : (pk_network_t){0};
     xSemaphoreGive(lock);
-    if (!n || setting_up) {
+    if (!n || setting_up || looking) {  // joining one would cut the look short, and the list would come empty
       memset(one.pass, 0, sizeof one.pass);
       if (!n) set_state(PK_WIFI_NONE, "", NULL);
-      xEventGroupWaitBits(ev, KICK | TRY, false, false, pdMS_TO_TICKS(1000));
+      xEventGroupWaitBits(ev, KICK | TRY, false, false, pdMS_TO_TICKS(looking ? 100 : 1000));
       continue;
     }
     set_state(PK_WIFI_CONNECTING, one.ssid, NULL);
@@ -377,7 +378,7 @@ static void look_around(int *channel) {
   wifi_ap_record_t in;
   bool joined = esp_wifi_sta_get_ap_info(&in) == ESP_OK;
   esp_err_t e = esp_wifi_scan_start(&sc, true);
-  for (int i = 0; i < 8 && e == ESP_ERR_WIFI_STATE; i++) {
+  for (int i = 0; i < 8 && (e == ESP_ERR_WIFI_STATE || e == ESP_ERR_WIFI_NOT_STARTED); i++) {  // or it is only turning on
     if (!joined) esp_wifi_disconnect();
     vTaskDelay(pdMS_TO_TICKS(250));
     e = esp_wifi_scan_start(&sc, true);
@@ -486,7 +487,7 @@ static esp_err_t setup_post(httpd_req_t *req) {
     memset(&trying, 0, sizeof trying);
     strlcpy(trying.ssid, ssid, sizeof trying.ssid);
     if (pass) strlcpy(trying.pass, pass, sizeof trying.pass);
-    typed = cJSON_IsTrue(cJSON_GetObjectItem(wifi, "typed"));
+    typed = cJSON_IsTrue(cJSON_GetObjectItem(wifi, "typed")), here = false;
     net.setup.phase = PK_SETUP_TRYING;  // at once, so the status call below never sees the old phase
     xSemaphoreGive(lock);
     char msg[96];
@@ -597,8 +598,7 @@ static void setup_task(void *arg) {
     } else if (cmd == SETUP_CLOSE && setting_up) {
       setup_stop(false);
     } else if (cmd == SETUP_LOOK) {
-      if (setting_up) look_around(NULL);
-      looking = false;
+      look_around(NULL);
     } else if (cmd == SETUP_DONE && setting_up) {
       setup_cmd_t next;  // left the screen or opened it again meanwhile: that decides
       if (xQueuePeek(setup_q, &next, pdMS_TO_TICKS(CLOSE_AFTER_OK_MS))) continue;
@@ -618,6 +618,38 @@ void net_setup(bool on) {
   }
   setup_cmd_t cmd = on ? SETUP_OPEN : SETUP_CLOSE;
   xQueueSend(setup_q, &cmd, 0);
+}
+
+// ---------------------------------------------------------------- adding a network on the gadget itself
+
+void net_look(void) {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  bool start = !looking;
+  looking = true;
+  xSemaphoreGive(lock);
+  setup_cmd_t cmd = SETUP_LOOK;
+  if (start && xQueueSend(setup_q, &cmd, 0) != pdTRUE) looking = false;
+}
+
+int net_heard(pk_heard_t out[PK_HEARD_MAX], bool *still) {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  int n = heard_n;
+  memcpy(out, heard, n * sizeof *out);
+  *still = looking;
+  xSemaphoreGive(lock);
+  return n;
+}
+
+void net_join(const char *ssid, const char *pass, bool by_name) {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  memset(&trying, 0, sizeof trying);
+  strlcpy(trying.ssid, ssid, sizeof trying.ssid);
+  strlcpy(trying.pass, pass, sizeof trying.pass);
+  typed = by_name, here = true;
+  net.setup = (pk_setup_t){.phase = PK_SETUP_TRYING, .here = true};
+  strlcpy(net.setup.ssid, ssid, sizeof net.setup.ssid);
+  xSemaphoreGive(lock);
+  xEventGroupSetBits(ev, TRY | DOWN);  // DOWN: a saved network being tried meanwhile gives way
 }
 
 // ---------------------------------------------------------------- status and start

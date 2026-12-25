@@ -2,7 +2,7 @@
 
 **English** · [Português](setup-page.pt-BR.md)
 
-How a Pockon gets onto Wi-Fi without a keyboard. The gadget opens its own network and shows a QR code; the phone
+How a Pockon gets onto Wi-Fi from a phone; the round one can also do it [by itself](#on-the-gadget-itself). The gadget opens its own network and shows a QR code; the phone
 joins it and opens a page the gadget serves. The page is built from the [design system](design-system.md), so it
 looks like the gadget.
 
@@ -20,6 +20,21 @@ looks like the gadget.
    itself; the gadget's screen keeps the result until OK. On failure it says why (wrong password, network out of reach, another kind of security) and
    keeps the page open. While its own network is open the gadget looks for no other by itself, so the phone stays on it;
    leaving the screen, or the screen going off, closes it.
+
+## On the gadget itself
+
+Where the glass is at least 40 mm wide (the round board), **Add network** lists the networks around, and the password is
+typed on the screen. The list ends with the phone (the steps above), another network by its name, and another look.
+
+- The whole keyboard is one target. The key under the finger shows large above it, sliding goes to another key and lifting
+  types. Holding erase goes on erasing.
+- Shift is for one letter; twice in a row it stays. `123` and `#+=` have every other character a password may have.
+- The password shows as it is typed; the eye hides it. OK lights up at 8 characters. It is kept only while its screen is
+  open or its network is being tried, so a refused one can be corrected.
+- An open network is joined at once. A typed name may be of a network out of reach: it is saved for later.
+
+The drawing is `design/keyboard.py`; the code is in `gadget/src/ui.c` (`scr_nets`, `scr_keys`, `scr_join`), and the board
+gives `wifi_look`, `wifi_heard` and `wifi_join`.
 
 ## What the core gives, and what a plugin adds
 

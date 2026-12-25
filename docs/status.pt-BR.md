@@ -6,11 +6,13 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.9, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.10, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
-- **Corrigido, para a próxima versão:** a página de configurar o Wi-Fi era muito lenta e podia nunca listar as redes. Relato do dono, reproduzido e medido na placa
-  redonda ([Página de configuração](setup-page.pt-BR.md#o-que-a-deixa-rápida), decisão 113): agora 0,02 s para a página. Falta testar: um celular de verdade abrindo a página sozinho, e a placa quadrada.
-- **Espera a palavra do dono:** um teclado no gadget redondo para digitar a senha do Wi-Fi sem o celular (`python3 design/keyboard.py` desenha).
+- **Corrigido, na 0.3.10:** a página de configurar o Wi-Fi era muito lenta e podia nunca listar as redes. Relato do dono, reproduzido e medido na placa
+  redonda ([Página de configuração](setup-page.pt-BR.md#o-que-a-deixa-rápida), decisão 113): agora 0,02 s para a página. O dono testou com um celular de verdade na placa redonda: a página abre e funciona. Na quadrada ainda não foi testado.
+- **Feito, para a próxima versão:** adicionar uma rede Wi-Fi no próprio gadget redondo, com um teclado; desenhado antes e aprovado pelo dono em 25/12/2026
+  ([Página de configuração](setup-page.pt-BR.md#no-próprio-gadget), decisão 114). O quadrado continua com o celular. Na placa redonda do dono: a lista, a digitação e uma
+  rede que não conectou. Ainda não visto numa placa: conectar até o fim, o que pede uma senha de verdade.
 - **Na 0.3.7:** API de plugins 0.6 (#24): um plugin desenha as próprias imagens, recebe o que a pessoa fala, fala, e abre a
   tela dele quando algo acontece. O plugin do agentes.chat precisa dela. Na placa quadrada, com o plugin aberto e agentes
   inventados, cada imagem leva de 5 a 16 ms para ser feita. Ainda não numa placa redonda de verdade.

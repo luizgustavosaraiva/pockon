@@ -409,8 +409,8 @@
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "8714d3aba8119626a5fa9eee4e41cb4e",
-     "size": 1248352,
+     "blob": "2a6062c5be4893c977af02558e21b44d",
+     "size": 1465278,
      "type": "image/png"
     },
     "gestures.png": {
@@ -439,8 +439,8 @@
     },
     "icons.png": {
      "name": "icons.png",
-     "blob": "5a31fd8e2a12867465b481efb0242432",
-     "size": 42546,
+     "blob": "5626063bee875f67861e60dfd85d4348",
+     "size": 45139,
      "type": "image/png"
     },
     "components.png": {
@@ -540,7 +540,16 @@
     "22-agent.png",
     "22a-agent-list.png",
     "22b-agent-off.png",
-    "23-memory.png"
+    "23-memory.png",
+    "25-looking.png",
+    "25a-networks.png",
+    "25b-networks-end.png",
+    "25c-empty.png",
+    "25d-pressed.png",
+    "25e-capitals.png",
+    "25f-numbers.png",
+    "25g-symbols.png",
+    "25h-name.png"
    ],
    "files": {
     "01-face.png": {
@@ -823,6 +832,60 @@
      "name": "23-memory.png",
      "blob": "865c516fe4d03e67030dc4d17a827cd1",
      "size": 32347,
+     "type": "image/png"
+    },
+    "25-looking.png": {
+     "name": "25-looking.png",
+     "blob": "83d9f1f3a21ee2792f0d713cb6229e2c",
+     "size": 13907,
+     "type": "image/png"
+    },
+    "25a-networks.png": {
+     "name": "25a-networks.png",
+     "blob": "77445468a75ee299549fbae7c5fc1c21",
+     "size": 19894,
+     "type": "image/png"
+    },
+    "25b-networks-end.png": {
+     "name": "25b-networks-end.png",
+     "blob": "0ac0b508f05cf262c9b60e36639dd909",
+     "size": 20259,
+     "type": "image/png"
+    },
+    "25c-empty.png": {
+     "name": "25c-empty.png",
+     "blob": "526cc46f3e591dc2e4a220f7fd5df163",
+     "size": 27393,
+     "type": "image/png"
+    },
+    "25d-pressed.png": {
+     "name": "25d-pressed.png",
+     "blob": "d4c636d2ffac22c1a230b5eb8081de84",
+     "size": 24850,
+     "type": "image/png"
+    },
+    "25e-capitals.png": {
+     "name": "25e-capitals.png",
+     "blob": "2a8fc482aacd6b4cf94e4c22d1a2df5e",
+     "size": 28520,
+     "type": "image/png"
+    },
+    "25f-numbers.png": {
+     "name": "25f-numbers.png",
+     "blob": "254e5908d5943e63ddbc97b1a1333fa5",
+     "size": 30235,
+     "type": "image/png"
+    },
+    "25g-symbols.png": {
+     "name": "25g-symbols.png",
+     "blob": "051dbe58e9a838e363c4a3e361d1c673",
+     "size": 22406,
+     "type": "image/png"
+    },
+    "25h-name.png": {
+     "name": "25h-name.png",
+     "blob": "a3c8da9235c32b08861aef9bb15d961f",
+     "size": 26885,
      "type": "image/png"
     }
    }

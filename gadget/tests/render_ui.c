@@ -53,6 +53,21 @@ static char picked[33];
 static bool picking;
 static pk_note_t pick_why;
 static void wifi_connect(const char *ssid) { snprintf(picked, sizeof picked, "%s", ssid), picking = true; }
+// Adding a network on the gadget itself.
+static pk_heard_t around[] = {{"Rede_da_Sala_5G", -48, 1, false}, {"Casa_Visitas", -61, 6, false}, {"Cafe Aberto", -70, 6, true},
+                              {"Vizinho_do_Andar_de_Cima_2.4GHz", -88, 11, false}};
+static int around_n, looks;
+static bool looking_now, joins_here;
+static struct { char ssid[33], pass[65]; bool typed; int n; } joining;
+static void wifi_look(void) { looks++, looking_now = true; }
+static int wifi_heard(pk_heard_t out[PK_HEARD_MAX], bool *still) {
+  memcpy(out, around, (size_t)around_n * sizeof *out), *still = looking_now;
+  return around_n;
+}
+static void wifi_join(const char *ssid, const char *pass, bool by_name) {
+  snprintf(joining.ssid, sizeof joining.ssid, "%s", ssid), snprintf(joining.pass, sizeof joining.pass, "%s", pass);
+  joining.typed = by_name, joining.n++, joins_here = true, phase = PK_SETUP_TRYING;
+}
 static int nets = 3, saved_lang, saved_apps = -1;
 static pk_wifi_state_t wifi = PK_WIFI_CONNECTED;
 static pk_note_t wifi_why;
@@ -70,6 +85,7 @@ static void status(pk_ui_status_t *st) {
   st->cloud = cloud;
   memcpy(st->picked, picked, sizeof picked), st->picking = picking, st->pick_why = pick_why;
   st->usb = usb;
+  st->setup.here = joins_here;
   if (phase == PK_SETUP_DONE) pk_setup_result(&st->setup, joined, 8, typed);
 }
 
@@ -164,7 +180,7 @@ static int load_setting(const char *key, int fallback) {
   if (!strcmp(key, "apps") && saved_apps >= 0) return saved_apps;
   return strcmp(key, "lang") || saved_lang < 0 ? fallback : saved_lang;
 }
-static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .wifi_connect = wifi_connect, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
+static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .wifi_connect = wifi_connect, .wifi_look = wifi_look, .wifi_heard = wifi_heard, .wifi_join = wifi_join, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
                                   .message_done = message_done, .talk_begin = talk_begin, .talk_end = talk_end,
                                   .talk_stop = talk_stop, .talk = talk_now, .talk_read = talk_read,
@@ -299,6 +315,118 @@ static int check_image(void) {
   return 0;
 }
 
+// ---------------------------------------------------------------- the keyboard, on a glass with room for one
+
+static uint32_t kt;  // the time as it types
+static bool key_tap(const char *key) {
+  int x, y;
+  if (!pk_ui_key_spot(key, &x, &y)) return false;
+  touch_at(x, y, kt += 200), pk_ui_tick(kt += 100);
+  return true;
+}
+// Types as a person would: goes to the page that has each character.
+static bool key_type(const char *s) {
+  for (; *s; s++) {
+    char key[2] = {*s, 0};
+    if (*s == ' ') { key_tap("space"); continue; }
+    int tries = 0;
+    for (; tries < 5 && !key_tap(key); tries++) key_tap(tries % 2 ? "left" : "shift"), kt += 1000;
+    if (tries == 5) return false;
+  }
+  return true;
+}
+static void look_at(pk_fb_t *fb, const char *dir, const char *name) { pk_ui_tick(kt), draw(fb, kt), save(fb, dir, name); }
+
+static int keyboard(pk_fb_t *fb, const char *dir) {
+  int row = pk_px(panel, 67), first = 128;  // the list's rows, by their middle
+  kt = 100000;
+  if (!panel->round) {  // no room: straight to the phone
+    around_n = 0, pk_ui_open("wifi", kt), draw(fb, kt);
+    for (int i = 0; i < 12; i++) drag(120, 200, 60, kt += 500), pk_ui_tick(kt += 400), draw(fb, kt);
+    nets = 1, pk_ui_open("wifi", kt += 500), draw(fb, kt), touch_at(120, 226, kt), pk_ui_tick(kt), draw(fb, kt);
+    ON("wifi-add");
+    nets = 3;
+    return 0;
+  }
+  phase = PK_SETUP_OFF;
+  pk_ui_open("networks", kt), look_at(fb, dir, "networks-looking");
+  EXPECT(looks == 1, "the list of networks did not look for them");
+  around_n = 4, looking_now = false;
+  look_at(fb, dir, "networks");
+  drag(120, 200, 40, kt += 100), pk_ui_tick(kt += 400), draw(fb, kt), drag(120, 200, 40, kt += 100), pk_ui_tick(kt += 400);
+  look_at(fb, dir, "networks-end");
+  // A protected one: its password, with every kind of character, and what lifting outside the letters does.
+  pk_ui_open("networks", kt += 500), pk_ui_tick(kt), draw(fb, kt), touch_at(233, first + row, kt += 200);
+  look_at(fb, dir, "keys-empty");
+  ON("network-password");
+  key_tap("ok");
+  EXPECT(joining.n == 0, "OK worked with no password");
+  int x, y, x2, y2;
+  pk_ui_key_spot("g", &x, &y), pk_ui_key_spot("p", &x2, &y2);
+  pk_ui_touch(true, x, y, kt += 200), pk_ui_touch(true, x2, y2, kt += 60);
+  look_at(fb, dir, "keys-pressed");
+  pk_ui_touch(false, 0, 0, kt += 60);
+  EXPECT(key_type("ass word"), "a letter is on no page");
+  key_tap("ok");
+  EXPECT(joining.n == 1 && !strcmp(joining.pass, "pass word") && !strcmp(joining.ssid, "Casa_Visitas") && !joining.typed,
+         "joining \"%s\" with \"%s\"", joining.ssid, joining.pass);
+  look_at(fb, dir, "keys-joining");
+  ON("network-join");
+  // Refused: back to the password as it was, to correct it.
+  phase = PK_SETUP_DONE, joined = PK_JOIN_PASSWORD, look_at(fb, dir, "keys-refused");
+  tap(OK_BTN, kt += 200), pk_ui_tick(kt += 100), draw(fb, kt);
+  ON("network-password");
+  pk_ui_key_spot("erase", &x, &y);
+  pk_ui_touch(true, x, y, kt += 100);  // held: it goes on erasing by itself
+  for (int i = 0; i < 40; i++) pk_ui_touch(true, x, y, kt += 50), pk_ui_tick(kt);
+  pk_ui_touch(false, 0, 0, kt += 50);
+  for (int c = 33; c < 127; c++) {  // every character a password may have
+    char all[2] = {(char)c, 0};
+    EXPECT(key_type(all), "no key for \"%s\"", all);
+    if (c - 33 == 62) break;  // 63 is the longest
+  }
+  key_tap("ok");
+  for (int i = 0; i < 63; i++) EXPECT(joining.pass[i] == 33 + i, "typed \"%s\"", joining.pass);
+  phase = PK_SETUP_DONE, joined = PK_JOIN_PASSWORD, pk_ui_tick(kt), draw(fb, kt), tap(OK_BTN, kt += 200), pk_ui_tick(kt += 100);
+  look_at(fb, dir, "keys-long");
+  pk_ui_button(PK_BTN_BACK, kt += 100), pk_ui_tick(kt);
+  ON("networks");
+  draw(fb, kt), touch_at(233, first + row, kt += 200), pk_ui_tick(kt += 100), draw(fb, kt);
+  EXPECT(key_type("zzzzzzz"), "no z");
+  int n = joining.n;
+  key_tap("ok");
+  EXPECT(joining.n == n, "the password before was kept, or seven characters are enough");
+  // Shift once is for one letter; twice in a row stays.
+  key_tap("left"), key_tap("left"), key_tap("shift");
+  EXPECT(pk_ui_key_spot("A", &x, &y) && key_tap("A") && !pk_ui_key_spot("A", &x, &y), "shift did not end after a letter");
+  kt += 1000, key_tap("shift"), key_tap("shift");
+  EXPECT(key_tap("A") && key_tap("B"), "shift twice did not stay");
+  touch_at(355, 104, kt += 200), look_at(fb, dir, "keys-capitals");
+  key_tap("left"), look_at(fb, dir, "keys-numbers"), key_tap("shift"), look_at(fb, dir, "keys-symbols");
+  // A drag that begins on the keyboard never leaves the screen; the back mark does.
+  drag(20, 160, 60, kt += 500), pk_ui_tick(kt += 400), draw(fb, kt);
+  ON("network-password");
+  touch_at(233, 20, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+  ON("networks");
+  // An open one needs no password.
+  touch_at(233, first + 2 * row, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+  EXPECT(!strcmp(joining.ssid, "Cafe Aberto") && !joining.pass[0], "joining \"%s\"", joining.ssid);
+  phase = PK_SETUP_DONE, joined = PK_JOIN_OK, look_at(fb, dir, "keys-joined");
+  tap(OK_BTN, kt += 200), pk_ui_tick(kt += 100), draw(fb, kt);
+  ON("home");  // nothing was behind the list; never the password again
+  // By its name: the last rows of the list.
+  around_n = 0, pk_ui_open("networks", kt += 500), looking_now = false, pk_ui_tick(kt), look_at(fb, dir, "networks-none");
+  touch_at(233, first + 2 * row, kt += 200), pk_ui_tick(kt += 100), draw(fb, kt);
+  ON("network-name");
+  EXPECT(key_type("Casa 2"), "a key is missing");
+  look_at(fb, dir, "keys-name"), key_tap("ok"), draw(fb, kt);
+  ON("network-password");
+  key_tap("ok");
+  EXPECT(joining.typed && !strcmp(joining.ssid, "Casa 2") && !joining.pass[0], "a typed network without a password");
+  phase = PK_SETUP_WAITING, joined = PK_JOIN_OK, joins_here = false;
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (check_image()) return 1;
   const char *dir = argc > 1 ? argv[1] : ".";
@@ -326,6 +454,7 @@ int main(int argc, char **argv) {
     draw(&fb, 0);
     save(&fb, dir, names[i]);
   }
+  if (keyboard(&fb, dir)) return 1;
   // Running states, driven by taps as a person would.
   pk_ui_open("pomodoro", 0), draw(&fb, 0), tap(RIGHT_BTN, 1000);
   draw(&fb, 1000 + 400000), save(&fb, dir, "pomodoro-running");

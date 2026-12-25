@@ -716,7 +716,7 @@ static void power_off(void) {
 static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume,
                                   .sound = ui_sound, .clip = ui_clip, .power_off = power_off, .save = save_setting,
                                   .load = setting, .power = ui_power,
-                                  .wifi_power = net_power, .wifi_setup = net_setup, .wifi_forget = net_forget, .wifi_connect = net_connect, .qr = ui_qr,
+                                  .wifi_power = net_power, .wifi_setup = net_setup, .wifi_forget = net_forget, .wifi_connect = net_connect, .wifi_look = net_look, .wifi_heard = net_heard, .wifi_join = net_join, .qr = ui_qr,
                                   .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found,
                                   .message = pk_cloud_message, .message_done = pk_cloud_message_done,
                                   .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive,

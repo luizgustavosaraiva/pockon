@@ -2,7 +2,7 @@
 
 [English](setup-page.md) · **Português**
 
-Como um Pockon entra no Wi-Fi sem teclado. O gadget abre uma rede própria e mostra um QR Code; o celular entra nela e
+Como um Pockon entra no Wi-Fi pelo celular; o redondo também faz isso [sozinho](#no-próprio-gadget). O gadget abre uma rede própria e mostra um QR Code; o celular entra nela e
 abre uma página que o próprio gadget serve. A página é feita com o [design system](design-system.pt-BR.md), então
 tem a cara do gadget.
 
@@ -21,6 +21,21 @@ tem a cara do gadget.
    mostra o resultado até o OK. Se falhar, diz o motivo (senha errada, rede fora de alcance, outro tipo de segurança) e mantém a página
    aberta. Enquanto a rede própria está aberta, o gadget não procura outra sozinho, para o celular não cair; sair da tela,
    ou a tela apagar, fecha.
+
+## No próprio gadget
+
+Onde o vidro tem pelo menos 40 mm de largura (a placa redonda), **Adicionar rede** lista as redes em volta, e a senha é
+digitada na tela. A lista termina com o celular (os passos acima), outra rede pelo nome, e uma nova busca.
+
+- O teclado inteiro é um alvo só. A tecla sob o dedo aparece grande acima dele, deslizar vai para outra tecla e soltar
+  digita. Segurar o apagar continua apagando.
+- O shift vale para uma letra; duas vezes seguidas, ele fica. `123` e `#+=` têm todos os outros caracteres que uma senha pode ter.
+- A senha aparece como é digitada; o olho esconde. O OK acende com 8 caracteres. Ela só é guardada enquanto a tela dela
+  está aberta ou a rede está sendo testada, para uma senha recusada poder ser corrigida.
+- Uma rede aberta conecta na hora. O nome digitado pode ser de uma rede fora de alcance: ela fica salva para depois.
+
+O desenho é `design/keyboard.py`; o código fica em `gadget/src/ui.c` (`scr_nets`, `scr_keys`, `scr_join`), e a placa dá
+`wifi_look`, `wifi_heard` e `wifi_join`.
 
 ## O que é do core e o que o plugin acrescenta
 

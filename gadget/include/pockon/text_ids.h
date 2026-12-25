@@ -107,7 +107,7 @@ typedef enum {
   TX_WIFI_OFF,  // Wi-Fi off
   TX_WIFI_NONE,  // No network
   TX_WIFI_OFF_HELP,  // Notices and approvals do not arrive. Tap above to turn it on.
-  TX_WIFI_NONE_HELP,  // Tap Add network and follow the steps on the phone.
+  TX_WIFI_NONE_HELP,  // Tap Add network and follow the steps.
   TX_WIFI_SAVED,  // SAVED NETWORKS
   TX_WIFI_ADD,  // Add network
   TX_WIFI_FULL,  // Network limit
@@ -127,8 +127,19 @@ typedef enum {
   TX_ADD_PHONE,  // Phone connected
   TX_ADD_PHONE_HELP,  // Pick the network on the page that opened. If none did, go to 192.168.4.1.
   TX_ADD_TRYING,  // Trying the password of {ssid}.
+  TX_NETS_LOOKING,  // Looking for networks…
+  TX_NETS_NOTHING,  // No network
+  TX_NETS_PHONE,  // With the phone
+  TX_NETS_OTHER,  // Other network
+  TX_NETS_LOOK,  // Look again
+  TX_KEYS_PASSWORD,  // Password of {ssid}
+  TX_KEYS_NAME,  // Network name
+  TX_KEYS_TYPE_PASSWORD,  // Type the password
+  TX_KEYS_TYPE_NAME,  // Type the name
+  TX_KEYS_SPACE,  // space
   TX_JOIN_DONE,  // Connected
   TX_JOIN_DONE_HELP,  // The phone goes back to its own network.
+  TX_JOIN_DONE_HERE,  // Pockon joined {ssid}.
   TX_JOIN_LATER,  // Network saved
   TX_JOIN_LATER_HELP,  // Not in range. Pockon tries it whenever offline.
   TX_JOIN_FAILED,  // Not connected
@@ -350,6 +361,8 @@ enum {
   TX_ADD_NETWORK_N = 2,  // ssid, password
   TX_ADD_PASSWORD_N = 1,  // password
   TX_ADD_TRYING_N = 1,  // ssid
+  TX_KEYS_PASSWORD_N = 1,  // ssid
+  TX_JOIN_DONE_HERE_N = 1,  // ssid
   TX_JOIN_PASSWORD_N = 1,  // ssid
   TX_JOIN_ABSENT_N = 1,  // ssid
   TX_JOIN_SECURITY_N = 1,  // ssid

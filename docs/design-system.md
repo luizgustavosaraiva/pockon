@@ -125,6 +125,9 @@ Turning off by itself.
 - **Picking a time** (Screen time, Turning off by itself): the Brightness layout, the time in pixel type, one
   segment per choice, minus and plus. See [Saving power](power.md).
 
+- **The keyboard** (round screens, [`keyboard.py`](../design/keyboard.py), approved on 2026-12-25): four rows as wide as the glass
+  at their height. A key is at least 3.5 mm, less than a finger, so the whole keyboard is one target: the key under the finger shows
+  large in yellow above it, sliding corrects and lifting types. OK turns yellow when what was typed is enough.
 - **Navigation:** swipe sideways between Home and the apps; tap opens; `<` or a swipe to the right goes back. At
   most one yellow action per screen. The edge gestures, on every screen and board:
 

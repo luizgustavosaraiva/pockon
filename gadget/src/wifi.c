@@ -56,11 +56,12 @@ bool pk_setup_result(pk_setup_t *setup, pk_join_t how, int reason, bool typed) {
   setup->ok = how == PK_JOIN_OK || later;
   if (setup->ok) {
     setup->message = later ? TX_JOIN_LATER : TX_JOIN_DONE;
-    pk_note_plain(&setup->detail, later ? TX_JOIN_LATER_HELP : TX_JOIN_DONE_HELP);
+    if (setup->here && !later) pk_note(&setup->detail, TX_JOIN_DONE_HERE, setup->ssid);
+    else pk_note_plain(&setup->detail, later ? TX_JOIN_LATER_HELP : TX_JOIN_DONE_HELP);
   } else {
     setup->message = TX_JOIN_FAILED;
     pk_join_why(&setup->detail, how, setup->ssid, reason);
-    setup->detail.then = TX_JOIN_AGAIN;
+    if (!setup->here) setup->detail.then = TX_JOIN_AGAIN;
   }
   return setup->ok;
 }
