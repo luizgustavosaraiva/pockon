@@ -633,7 +633,15 @@ static void a_pages(uint16_t screen, int count, int at) {
 static void a_listen(bool on) {
   if (cur && (!on || may(PK_CAN_TALK_ANSWER))) does->listen(number(cur), on);
 }
-static bool a_say(const char *text) { return text && text[0] && may(PK_CAN_VOICE_PLAY) && does->say(number(cur), text); }
+static bool a_say_as(const char *text, const char *who) {
+  if (!text || !text[0] || !may(PK_CAN_VOICE_PLAY)) return false;
+  // It goes in an address: anything else than an id is as nobody, in the usual voice.
+  char as[80] = "";
+  size_t n = who ? strspn(who, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") : 0;
+  if (n && n <= 40 && !who[n]) snprintf(as, sizeof as, "%s/%s", cur->head->id, who);
+  return does->say(number(cur), text, as);
+}
+static bool a_say(const char *text) { return a_say_as(text, NULL); }
 static void a_hush(void) {
   if (cur) does->hush(number(cur));
 }
@@ -720,7 +728,7 @@ void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *screen_
   api.language = a_language, api.asset = a_asset, api.redraw = a_redraw, api.push = a_push, api.pop = a_pop;
   api.provide = a_provide, api.capability = a_capability, api.ask = a_ask;
   api.allowed = a_allowed, api.motion = a_motion, api.notice = a_notice;
-  api.show = a_show, api.pages = a_pages, api.listen = a_listen, api.say = a_say, api.hush = a_hush, api.voice = a_voice;
+  api.show = a_show, api.pages = a_pages, api.listen = a_listen, api.say = a_say, api.say_as = a_say_as, api.hush = a_hush, api.voice = a_voice;
   api.play = a_play, api.sound_for = a_sound_for;
   all.area = pk_port_plugin_area(&all.area_size);
   all.broke = -1;

@@ -39,9 +39,10 @@ void pk_talk_begin(bool voice);
 // Reads the whole of a notice (pk_msg_t.whole): the same states from PK_TALK_THINKING on, with nobody speaking.
 void pk_talk_read(const char *id, bool voice);
 // For a plugin (docs/core-api.md). hear: only what the person says, which ends in PK_TALK_DONE with `heard`, whole. say: its
-// words in the owner's voice, from PK_TALK_THINKING on.
+// words in the owner's voice, from PK_TALK_THINKING on; `as`, when not empty, is who speaks (plugin/who), who may have
+// another.
 void pk_talk_hear(void);
-void pk_talk_say(const char *text);
+void pk_talk_say(const char *text, const char *as);
 // The person let go: what they said is sent, or forgotten.
 void pk_talk_end(bool send);
 // Ends it all, the answer's voice too.

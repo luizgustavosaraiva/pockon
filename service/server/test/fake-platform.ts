@@ -8,6 +8,7 @@ export const platform = {
   seen: [] as Seen[],
   events: null as null | { url: string; secret: string },
   answer: (_m: any): Response => new Response("ok"),
+  about: null as unknown, // the GET: what it tells of itself
   accepts: true, // the PUT
   refreshes: 0,
   revoked: [] as string[],
@@ -71,6 +72,7 @@ export const server = Bun.serve({
         if (!platform.accepts) return new Response(null, { status: 500 });
         platform.events = body.events;
       }
+      if (req.method === "GET") return platform.about === null ? new Response(null, { status: 404 }) : Response.json(platform.about);
       return req.method === "POST" ? platform.answer(body) : new Response(null, { status: 204 });
     }
     return new Response(null, { status: 404 });

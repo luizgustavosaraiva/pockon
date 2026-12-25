@@ -2835,11 +2835,11 @@ static void hear_begin(void) {
   talk.finger = talk.boot = false;
   voice_tell(PK_EV_HEARD, false, why);
 }
-static bool do_say(int i, const char *text) {
+static bool do_say(int i, const char *text, const char *as) {
   if (!volume || quiet || screen != S_PLUGIN_APP || plug.i != i || !host || !host->talk_say) return false;
   if (talk.finger || talk.boot) return false;  // the person speaks
   voice.on = voice.says = true, voice.i = i;
-  host->talk_say(text), host->talk(&tk);
+  host->talk_say(text, as), host->talk(&tk);
   return true;
 }
 static bool do_play(int i, const pk_clip_t *c, bool coming) {

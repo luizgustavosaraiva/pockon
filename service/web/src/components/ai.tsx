@@ -374,13 +374,13 @@ function PartRow({
 }
 
 // Kept when the person leaves the field or presses Enter, not at each letter.
-function Text({ label, value, onDone }: { label: string; value: string; onDone: (v: string) => void }) {
+export function Text({ label, hint = label, value, onDone }: { label: string; hint?: string; value: string; onDone: (v: string) => void }) {
   const [text, setText] = useState(value);
   const done = () => text.trim() !== value && onDone(text.trim());
   return (
     <Input
       aria-label={label}
-      placeholder={label}
+      placeholder={hint}
       value={text}
       maxLength={100}
       spellCheck={false}

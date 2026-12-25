@@ -51,7 +51,7 @@ typedef struct {
   bool (*show)(int i);                                                    // whether a screen of plugin `i` may open now
   void (*pages)(int i, uint16_t screen, int count, int at);
   void (*listen)(int i, bool on);
-  bool (*say)(int i, const char *text);
+  bool (*say)(int i, const char *text, const char *as);  // `as`: plugin/who, or "" for the usual voice
   void (*hush)(int i);
   void (*voice)(int i, pk_voice_t *out);
   bool (*play)(int i, const pk_clip_t *c, bool coming);  // `coming`: it asked to show and is not up yet

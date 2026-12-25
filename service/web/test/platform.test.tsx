@@ -169,3 +169,43 @@ test("the same version sent again: the person hears that it is already there", a
   const dialog = await screen.findByRole("dialog", { name: "Conversa já está instalado" });
   expect(within(dialog).queryByRole("button", { name: /Permitir/ })).toBeNull();
 });
+
+test("each one who speaks gets a voice, and a choice that is refused goes back", async () => {
+  state.connections = [link()];
+  const speakers = [{ id: "bia", name: "Bia", voice: null as string | null }, { id: "lodi", name: "Lodi", voice: "Puck" }];
+  server.answer = (path) =>
+    path === "/api/plugins" ? state
+    : path === "/api/plugins/voices/talker" ? { usual: { provider: "gemini", voice: "Kore" }, speakers }
+    : path === "/api/ai/voices/gemini" ? { voices: ["Kore", "Leda", "Puck"].map((id) => ({ id, name: id })) }
+    : ANSWERS[path];
+  let refuse = false;
+  globalThis.fetch = (async (to: string, init?: RequestInit) => {
+    if (!init?.method || init.method === "GET") return asked(to, init);
+    const body = JSON.parse(String(init.body));
+    sent.push({ path: String(to), method: init.method, body });
+    if (refuse) return Response.json({ error: "Agora não." }, { status: 502 });
+    speakers.find((s) => s.id === body.speaker)!.voice = body.voice;
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+  await open("/plugins/talker", "Vozes");
+  const of = (name: string) => screen.getByRole("combobox", { name: `Voz de ${name}` });
+  await waitFor(() => expect(of("Bia").textContent).toBe("De costume (Kore)"));
+  expect(of("Lodi").textContent).toBe("Puck");
+  const pick = async (name: string, voice: string) => {
+    await act(async () => void fireEvent.keyDown(of(name), { key: "Enter" }));
+    await click(await screen.findByRole("option", { name: voice }));
+  };
+  await pick("Bia", "Leda");
+  await waitFor(() => expect(of("Bia").textContent).toBe("Leda"));
+  expect(sent).toEqual([{ path: "/api/plugins/voices/talker", method: "PUT", body: { speaker: "bia", voice: "Leda" } }]);
+  refuse = true;
+  await pick("Lodi", "De costume (Kore)");
+  await waitFor(() => expect(of("Lodi").textContent).toBe("Puck"));
+});
+
+test("a plugin where nobody else speaks has no section for it", async () => {
+  state.connections = [link()];
+  server.answer = (path) => (path === "/api/plugins" ? state : path === "/api/plugins/voices/talker" ? { usual: null, speakers: [] } : ANSWERS[path]);
+  await open("/plugins/talker", "Conta");
+  expect(screen.queryByRole("heading", { name: "Vozes" })).toBeNull();
+});

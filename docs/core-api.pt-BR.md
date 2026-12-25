@@ -5,7 +5,7 @@
 O que o core oferece ao código de um plugin, e as regras que esse código segue. A API inteira é um cabeçalho comentado,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); esta página é o mapa.
 
-Versão 0.8. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
+Versão 0.9. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
 
 ## A forma de um plugin
 
@@ -51,7 +51,7 @@ Duas das telas dele são abertas pelo core, quando a pessoa permitiu: `PK_SCREEN
 | Texto que vem de fora | `readable` (tira os caracteres que o gadget não sabe desenhar), `text_width` |
 | Mais do que cabe | `scroll`, `scroll_end`, `scroll_rest`, `scroll_to`: uma parte que rola; `pages`: telas lado a lado |
 | A cara do próprio core | `status` (hora, Wi-Fi, bateria), `ring` |
-| Ouvir e falar | `listen` (`talk:answer`), `say`, `hush` (`voice:play`), `voice`: [abaixo](#ouvir-e-falar) |
+| Ouvir e falar | `listen` (`talk:answer`), `say`, `say_as`, `hush` (`voice:play`), `voice`: [abaixo](#ouvir-e-falar) |
 | O que fica parado enquanto as páginas deslizam | `fixed`; a barra de `status` já fica |
 | Sons próprios | `play`, `sound_for`: [Sons](plugin-package.pt-BR.md#sons) |
 | As permissões dele | `allowed` |
@@ -86,7 +86,8 @@ Depois de `listen(true)`, um dedo segurado na tela do plugin, ou o BOOT, abre o 
 pessoa segura: o plugin diz que quer ouvir e recebe as palavras, nunca o som. Deslizar o dedo para fora joga fora, como no Assistente.
 `voice` conta como está indo, para o plugin desenhar: as barras, os segundos que faltam, quanto já foi falado.
 
-`say` fala um texto na voz que a pessoa escolheu, até 1500 caracteres. Devolve false com o volume em zero, no silêncio ou enquanto a
+`say_as` é o `say` feito por um dos que falam no plugin, cada um com a voz que a pessoa escolheu para ele
+([Quem fala](connecting-a-platform.pt-BR.md#quem-fala)). `say` fala um texto na voz que a pessoa escolheu, até 1500 caracteres. Devolve false com o volume em zero, no silêncio ou enquanto a
 pessoa fala: aí o texto na tela basta. Os dois usam a conta de voz configurada no painel.
 
 ## Regras do código de plugin

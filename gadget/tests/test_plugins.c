@@ -38,11 +38,13 @@ static bool noticed(int i, const char *from, const char *title, const char *text
 // The screen's half: what a plugin asked of it.
 static bool may_show, listening;
 static int shown, pages_n, pages_at, hushed;
-static char say_text[32];
+static char say_text[32], say_as[80];
 static bool do_show(int i) { return shown = i, may_show; }
 static void do_pages(int i, uint16_t s, int count, int at) { (void)i, (void)s, pages_n = count, pages_at = at; }
 static void do_listen(int i, bool on) { (void)i, listening = on; }
-static bool do_say(int i, const char *text) { return (void)i, snprintf(say_text, sizeof say_text, "%s", text), true; }
+static bool do_say(int i, const char *text, const char *as) {
+  return (void)i, snprintf(say_text, sizeof say_text, "%s", text), snprintf(say_as, sizeof say_as, "%s", as), true;
+}
 static void do_hush(int i) { (void)i, hushed++; }
 static void do_voice(int i, pk_voice_t *out) { (void)i, out->state = PK_VOICE_SPEAKING, out->said = 40; }
 static pk_clip_t clip;
@@ -601,6 +603,10 @@ static void tries(const pk_event_t *ev) {
   api->pages(0, 4, 2), CHECK(pages_n == 4 && pages_at == 2);
   api->listen(true), CHECK(listening == may);
   CHECK(api->say("oi") == may && !strcmp(say_text, may ? "oi" : ""));
+  CHECK(api->say_as("eu", "bia-1") == may && (!may || (strstr(say_as, "/bia-1") && say_as[0] != '/')));
+  // What is no id would break the address it goes in: the words are still said, in the usual voice.
+  CHECK(api->say_as("eu", "a&b=c") == may && !say_as[0]);
+  CHECK(api->say_as("eu", "12345678901234567890123456789012345678901") == may && !say_as[0]);
   api->voice(&v), CHECK(v.state == PK_VOICE_SPEAKING && v.said == 40);
   CHECK(api->show(2) == may && (shown == 0) == may);
 }

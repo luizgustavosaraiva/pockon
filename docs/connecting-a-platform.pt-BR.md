@@ -54,6 +54,7 @@ Todo pedido traz `Authorization: Bearer <token>`, que diz quem é a pessoa.
 | `PUT <path>` | conectou, ou conectou de novo | `{"plugin", "events": {"url", "secret"}}`; `events` é `null` num plugin sem `messages:receive` |
 | `POST <path>` | o plugin chamou o `ask` | `{"gadget": {"id", "name", "language"}, "data"}` |
 | `DELETE <path>` | a pessoa desconectou | nenhum |
+| `GET <path>` | a pessoa abriu as configurações do plugin | nenhum; veja [Quem fala](#quem-fala) |
 
 - **PUT:** guarde `url` e `secret`, no lugar dos anteriores, e responda qualquer 2xx. Com outra resposta a conexão não é
   feita, e a anterior continua.
@@ -62,6 +63,19 @@ Todo pedido traz `Authorization: Bearer <token>`, que diz quem é a pessoa.
 - **DELETE:** esqueça o endereço. O token também é revogado, quando o login tem onde.
 - **401** quer dizer que o token acabou: o Pockon renova uma vez e tenta de novo. Quando não consegue, o plugin e o painel pedem
   que a pessoa conecte de novo.
+
+## Quem fala
+
+Opcional, para uma plataforma em que mais de um fala, como vários agentes. Responda o `GET` com quem são, até 64:
+
+```json
+{ "speakers": [{ "id": "bia", "name": "Bia" }, { "id": "lodi", "name": "Lodi" }] }
+```
+
+As configurações do plugin passam a ter **Vozes**: a pessoa escolhe uma para cada, entre as da conta que fala, e pode ouvir
+ali mesmo. O plugin fala com `say_as(texto, "bia")`. Um `id` tem até 40 de `a-z A-Z 0-9 _ -`. Quem não tem voz escolhida usa
+a de costume. A escolha é do provedor da voz: com outro, fala a de costume até a pessoa escolher de novo. Qualquer outra
+resposta, ou um 404, quer dizer que não há quem separar.
 
 ## Eventos
 

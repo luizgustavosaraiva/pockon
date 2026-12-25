@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Page } from "@/components/page";
 import { PixelArt } from "@/components/pixel";
 import { ConnectDialog, type Connection, DisconnectDialog, type Package, shown, standing, type State } from "@/components/plugins";
+import { Speakers } from "@/components/speakers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -67,6 +68,9 @@ export function PluginPage() {
           </section>
         </>
       )}
+
+      {/* Another account may have others who speak: a new section asks again. */}
+      {c && !wrong && <Speakers key={`${c.server} ${c.at}`} plugin={p.plugin} />}
 
       <section aria-labelledby="may" className="notch mt-4 bg-card p-5">
         <h3 id="may" className="font-semibold">

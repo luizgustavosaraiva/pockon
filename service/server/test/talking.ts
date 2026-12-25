@@ -14,8 +14,8 @@ export async function spoken(seconds = 1, pcm = tone(seconds, RATE)) {
 }
 
 /** A whole talk, as a gadget makes it: what came back, by kind. */
-export async function talkAs(token: string, body: BodyInit, query = "") {
-  const res = await app.fetch(new Request(`${ORIGIN}/api/device/talk${query}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body }));
+export async function talkAs(token: string, body: BodyInit, query = "", path = "talk") {
+  const res = await app.fetch(new Request(`${ORIGIN}/api/device/${path}${query}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body }));
   if (!res.ok) return { status: res.status, kinds: "", text: {} as Record<string, string[]>, seconds: 0, bytes: 0 };
   const b = new Uint8Array(await res.arrayBuffer());
   const text: Record<string, string[]> = {}, voice: Uint8Array[] = [];

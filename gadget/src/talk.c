@@ -46,7 +46,7 @@ static PK_SLOW_RAM struct {
   uint32_t talk;
   bool voice;                   // the answer should come with one
   enum { TALK, READ, HEAR, SAY } what;
-  char read[40];                // the notice to read
+  char read[80];                // the notice to read, or who says it
   uint8_t *up, *down;
   size_t up_len, down_len, down_at;
   bool whole;                   // the last packet of what was said is in `up`
@@ -74,7 +74,7 @@ static void fail_with(uint32_t talk, pk_tx_t why) {
 
 // ---------------------------------------------------------------- the screen's side
 
-static void begin(int what, bool voice, const char *text) {
+static void begin(int what, bool voice, const char *text, const char *of) {
   bool listens = what == TALK || what == HEAR;
   pk_port_talk_lock();
   if (!t.up) t.up = pk_port_big(UP_MAX);
@@ -83,7 +83,7 @@ static void begin(int what, bool voice, const char *text) {
   memset(&t.shown, 0, sizeof t.shown);
   t.shown.rev = rev, t.shown.left_s = LISTEN_MS / 1000;
   t.talk++, t.voice = voice, t.what = what;
-  snprintf(t.read, sizeof t.read, "%s", what == READ ? text : "");
+  snprintf(t.read, sizeof t.read, "%s", of);
   t.up_len = t.down_len = t.down_at = 0, t.down_ms = t.played_ms = 0, t.over = false, t.whole = !listens, t.sentences = 0;
   t.shown.state = listens ? PK_TALK_LISTENING : PK_TALK_THINKING;
   if (!t.up || !t.down) set_why(TX_TALK_NO_MEMORY), fail();
@@ -92,10 +92,10 @@ static void begin(int what, bool voice, const char *text) {
   pk_port_talk_wake();
 }
 
-void pk_talk_begin(bool voice) { begin(TALK, voice, ""); }
-void pk_talk_read(const char *id, bool voice) { begin(READ, voice, id); }
-void pk_talk_hear(void) { begin(HEAR, false, ""); }
-void pk_talk_say(const char *text) { begin(SAY, true, text); }
+void pk_talk_begin(bool voice) { begin(TALK, voice, "", ""); }
+void pk_talk_read(const char *id, bool voice) { begin(READ, voice, "", id); }
+void pk_talk_hear(void) { begin(HEAR, false, "", ""); }
+void pk_talk_say(const char *text, const char *as) { begin(SAY, true, text, as); }
 
 void pk_talk_end(bool send) {
   pk_port_talk_lock();
@@ -372,8 +372,9 @@ static int send_up(uint32_t talk) {
 }
 
 static void converse(uint32_t talk, int what, const char *read, bool voice) {
-  char url[200], token[64], path[96];
-  if (what == HEAR || what == SAY) snprintf(path, sizeof path, "/api/device/%s", what == SAY ? "say" : "hear");
+  char url[256], token[64], path[128];
+  if (what == HEAR) snprintf(path, sizeof path, "/api/device/hear");
+  else if (what == SAY) snprintf(path, sizeof path, "/api/device/say%s%s", read[0] ? "?as=" : "", read);
   else if (what == READ) snprintf(path, sizeof path, "/api/device/read?id=%s&voice=%d", read, voice);
   else snprintf(path, sizeof path, "/api/device/talk?hands=1&voice=%d", voice);  // hands: it does what the brain asks
   int status = -1;
