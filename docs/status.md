@@ -2,7 +2,7 @@
 
 **English** · [Português](status.pt-BR.md)
 
-Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-24.
+Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-25.
 
 ## Now
 
@@ -16,6 +16,8 @@ Read this first when coming back to the project, and update it in the same commi
   comes with the agentes.chat plugin 0.3.1, which needs 0.3.9 (API 0.8). Measured on the owner's round board; not on the square one. The battery was not measured.
 - **Fixed, in the agentes.chat plugin 0.3.1:** opened before the Wi-Fi had joined, it stayed with only the last agent. It now asks for the list again. And "Lodi answered" no longer
   covers Lodi's own card and words.
+- **Fixed, in the agentes.chat plugin 0.3.2:** going from an agent to another left the screen black for an instant and the agent blinked in. Seen by
+  the owner on a real board; the plugin threw its picture away as it arrived. A test now looks for black at every moment of a swipe. The fix is not on a real board yet.
 - **The dashboard says where a plugin already is** and offers only what is left to do (decision 112). Tested in a simulated browser.
 - **The owner's second test, 2026-12-24:** 0.3.8 with the plugin 0.3.0, on both boards: everything worked, the way out of "Thinking"
   included, which also stopped the agent in agentes.chat. What was wrong: the slow swipe and the store offering what was installed.
@@ -112,7 +114,7 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 - Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision
   account makes the memory safer.
 - Connecting a service of theirs in **Cérebro › Serviços**: the first real login.
-- Updating the two gadgets to 0.3.9 and then the agentes.chat plugin to 0.3.1, and using the round one on the battery, to read its battery log.
+- Updating the two gadgets to 0.3.9 and then the agentes.chat plugin to 0.3.2, and using the round one on the battery, to read its battery log.
 
 ## Never tested yet
 

@@ -2,7 +2,7 @@
 
 [English](status.md) · **Português**
 
-Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 24/12/2026.
+Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 25/12/2026.
 
 ## Agora
 
@@ -16,6 +16,8 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   o plugin do agentes.chat 0.3.1, que precisa da 0.3.9 (API 0.8). Medido na placa redonda do dono; na quadrada não. A bateria não foi medida.
 - **Corrigido, no plugin do agentes.chat 0.3.1:** aberto antes de o Wi-Fi conectar, ele ficava só com o último agente. Agora ele pede a lista de novo. E "Lodi respondeu"
   não cobre mais o cartão e a fala do próprio Lodi.
+- **Corrigido, no plugin do agentes.chat 0.3.2:** ao passar de um agente para outro a tela ficava preta por um instante e ele piscava. Visto pelo
+  dono numa placa de verdade; o plugin jogava fora a imagem dele na chegada. Um teste agora procura preto em cada momento da troca. A correção ainda não passou por uma placa.
 - **O painel diz onde um plugin já está** e só oferece o que falta fazer (decisão 112). Testado num navegador simulado.
 - **O segundo teste do dono, 24/12/2026:** a 0.3.8 com o plugin 0.3.0, nas duas placas: tudo funcionou, até a saída do "Pensando", que também
   parou o agente no agentes.chat. O que estava errado: a troca lenta de agentes e a loja oferecendo o que já estava instalado.
@@ -113,7 +115,7 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 - Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
   uma de decisão deixa a memória mais segura.
 - Conectar um serviço dele em **Cérebro › Serviços**: o primeiro login de verdade.
-- Atualizar os dois gadgets para a 0.3.9 e depois o plugin do agentes.chat para a 0.3.1, e usar o redondo na bateria, para ler o registro dele.
+- Atualizar os dois gadgets para a 0.3.9 e depois o plugin do agentes.chat para a 0.3.2, e usar o redondo na bateria, para ler o registro dele.
 
 ## Ainda nunca testado
 
