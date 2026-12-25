@@ -12,9 +12,12 @@ Read this first when coming back to the project, and update it in the same commi
   board ([Setup page](setup-page.md#what-makes-it-quick), decision 113): 0.02 s for the page now. The owner tried it with a real phone on the round board: the page opens and works. Not tried on the square board.
 - **In 0.3.11:** a Wi-Fi network added on the round gadget itself, with a keyboard; drawn first and approved by the owner on 2026-12-25
   ([Setup page](setup-page.md#on-the-gadget-itself), decision 114). The square one keeps the phone. The owner typed a real password on the round board and it joined.
-  The mark of "Look again" was redrawn after that test, for the next version.
-- **A voice for each agent, for the next version** (decision 115): in the plugin's settings on the dashboard, for any plugin where more than one
+  The mark of "Look again" was redrawn after that test, in 0.3.12.
+- **A voice for each agent, in 0.3.12** (decision 115): in the plugin's settings on the dashboard, for any plugin where more than one
   speaks. It needs firmware with API 0.9 and the agentes.chat plugin 0.3.3. Tested with stand-ins for the voices; not on a board yet.
+- **"Call me on the gadget", in the agentes.chat module:** the person asks an agent in their own words, and what it says and asks in their direct
+  messages also goes to their gadgets, until they write to it in the app or ask it to stop. Nothing changed in the plugin or the firmware. Tested end to
+  end on the round simulator with a stand-in model; not on a board yet. Requests in channels stay in the app.
 - **The owner's order for what is left of the Charm, 2026-12-25:** "call me on the gadget", the last conversation with each agent, votes, missions and
   events, and the recording with minutes, which belongs to the core. The call without holding the screen comes later.
 - **In 0.3.7:** plugin API 0.6 (#24): a plugin draws its own pictures, takes what the person says, speaks, and opens its

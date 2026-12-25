@@ -45,6 +45,7 @@ const model = Bun.serve({
     else if (/^"Decided by/.test(words)) say = "Enviei o relatório.";
     else if (last.role === "tool") say = "Está com você.";
     else if (words.includes("Como está o relatório")) await Bun.sleep(2500), (say = "O relatório está **pronto**. As vendas subiram 12% e o melhor dia foi sábado. 🎉");
+    else if (words.includes("me chame pelo gadget")) use = { name: "call_me_on_pockon", input: { on: true } };
     else if (words.includes("Pensa com calma")) {
       thinking = req.signal; // it never comes to an end by itself
       await new Promise((done) => (req.signal.addEventListener("abort", done), setTimeout(done, 40_000)));
@@ -254,6 +255,12 @@ await step("Connect: agentes.chat asks the person, they allow it, and the agents
   await shot("connected");
 });
 
+await step("the dashboard knows who speaks, and Lodi gets a voice", async () => {
+  const at = "/api/plugins/voices/agentes-chat", { speakers } = must("voices", await owner(at)).data;
+  if (!speakers.some((x: any) => x.id === lodiId && x.name === "Lodi" && x.voice === null)) throw new Error(`speakers: ${JSON.stringify(speakers)}`);
+  must("voice", await owner(at, { speaker: lodiId, voice: "sage" }, "PUT"));
+});
+
 await step("held and spoken to, the agent answers: the words reach agentes.chat and the answer comes back spoken", async () => {
   const people = must("agents", await person(`/api/app/organizations/${org}/agents`)).data;
   console.log("     agents:", ((people.agents ?? people) as any[]).map((a) => a.name).join(", "));
@@ -269,6 +276,8 @@ await step("held and spoken to, the agent answers: the words reach agentes.chat 
   await shot("answer");
   const spoken = JSON.stringify(voices.calls.filter((c) => c.path.endsWith("/audio/speech")).map((c) => c.body?.input));
   if (/\*|🎉/.test(spoken)) throw new Error(`the voice got marks: ${spoken}`);
+  const voice = voices.calls.find((c) => c.path.endsWith("/audio/speech") && JSON.stringify(c.body).includes("sábado"))!.body.voice;
+  if (voice !== "sage") throw new Error(`it spoke in the voice ${voice}`);
   await Bun.sleep(3000);
   await shot("after");
 });
@@ -393,6 +402,21 @@ await step("a new look of an agent shows on the gadget by itself", async () => {
   await shot("new-look-1");
   await Bun.sleep(3000);
   await shot("new-look-2");
+});
+
+await step("asked in the app to call on the gadget, the agent goes there; back in the app, it stays there", async () => {
+  const { channelId: dm } = must("dm", await person(`/api/app/organizations/${org}/dms`, { agentId: lodiId })).data;
+  const write = async (body: string) => must("message", await person(`/api/app/organizations/${org}/channels/${dm}/messages`, { body }));
+  const spoken = () => voices.calls.filter((c) => c.path.endsWith("/audio/speech")).length;
+  const seen = asked.length, before = spoken();
+  await write("Vou sair, me chame pelo gadget");
+  await until("the gadget to speak", spoken, (n) => n > before, 25000);
+  await shot("called");
+  await write("Voltei. Como está o relatório?");
+  await until("the model to answer", () => asked.slice(seen), (l) => l.some((a) => a.words.includes("Voltei")), 20000);
+  const then = spoken();
+  await Bun.sleep(6000);
+  if (spoken() > then) throw new Error("it still speaks on the gadget");
 });
 
 console.log(`screens in ${out}`);
