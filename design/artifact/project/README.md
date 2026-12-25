@@ -63,7 +63,7 @@ Cada conexão tem três estados, sempre no mesmo desenho:
 | ligado, sem conexão | ondas apagadas e o ponto laranja (procurando) | runa em papel |
 | desligado | ondas apagadas e um risco | runa apagada e um risco |
 
-![Ícones](/_blob/5626063bee875f67861e60dfd85d4348)
+![Ícones](/_blob/fafd88edfb274079360700e6ab5a93ba)
 
 Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora do desenho.
 
@@ -199,7 +199,7 @@ O que muda no círculo:
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
-![Telas redondas](/_blob/2a6062c5be4893c977af02558e21b44d)
+![Telas redondas](/_blob/d28eb74aeaba91f316c3ad7188b35398)
 
 ## O plugin do agentes.chat
 
