@@ -14,8 +14,19 @@ idf_component_register(SRCS "main.c" "board_${board}.c" "net.c" "port.c" "plugin
                        INCLUDE_DIRS "../../../gadget/include"
                        PRIV_REQUIRES esp_lcd esp_driver_spi esp_driver_gpio esp_driver_i2s esp_driver_i2c
                                      esp_driver_ledc esp_driver_usb_serial_jtag esp_adc esp_timer esp_hw_support esp_wifi esp_netif esp_event
-                                     nvs_flash lwip esp_psram esp_http_server esp_http_client mbedtls app_update esp_partition
-                       EMBED_TXTFILES "../../../gadget/web/setup.html")
+                                     nvs_flash lwip esp_psram esp_http_server esp_http_client mbedtls app_update esp_partition)
+
+# The setup page, one for each language (pk_language_codes), packed as it is served.
+idf_build_get_property(python PYTHON)
+set(page "${CMAKE_CURRENT_LIST_DIR}/../../../gadget/web/setup.html")
+set(pack "${CMAKE_CURRENT_LIST_DIR}/../../../tools/pack_page.py")
+foreach(language pt-BR en)
+  set(packed "${CMAKE_CURRENT_BINARY_DIR}/setup.${language}.gz")
+  add_custom_command(OUTPUT "${packed}" COMMAND ${python} "${pack}" "${page}" ${language} "${packed}"
+                     DEPENDS "${page}" "${pack}" VERBATIM)
+  add_custom_target("setup_page_${language}" DEPENDS "${packed}")
+  target_add_binary_data(${COMPONENT_LIB} "${packed}" BINARY DEPENDS "setup_page_${language}")
+endforeach()
 
 # The core's large state that needs no speed goes to PSRAM: internal RAM is for Wi-Fi, TLS and drawing.
 set_source_files_properties("../../../gadget/src/ui.c" "../../../gadget/src/talk.c" "../../../gadget/src/ask.c" "../../../gadget/src/drain.c" "../../../gadget/src/cloud.c" PROPERTIES COMPILE_OPTIONS

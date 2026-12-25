@@ -10,7 +10,8 @@ tem a cara do gadget.
 
 ## Os passos
 
-1. Sem Wi-Fi salvo, ou em **Ajustes › Wi-Fi › Conectar**, o gadget abre uma rede chamada `Pockon-XXXX` (os últimos
+1. Sem Wi-Fi salvo, ou em **Ajustes › Wi-Fi › Conectar**, o gadget procura as redes em volta (uns 2 s), escolhe o canal
+   mais livre para a dele e abre uma rede chamada `Pockon-XXXX` (os últimos
    dígitos do endereço dele) e mostra o QR Code na tela.
 2. A câmera do celular lê o QR e entra nessa rede. O celular abre a página sozinho (o gadget responde qualquer
    endereço com ela), ou a pessoa abre `http://192.168.4.1`.
@@ -30,7 +31,7 @@ agentes.chat, por exemplo, acrescenta o endereço do servidor.
 ## A API
 
 A página é um arquivo só, `gadget/web/setup.html`, sem fontes nem scripts da internet. Ela fala com o gadget por
-duas chamadas:
+estas chamadas:
 
 `GET /api/setup`
 
@@ -38,12 +39,16 @@ duas chamadas:
 {
   "language": "pt-BR",
   "device": {"name": "Pockon-4F2A", "version": "1.0.0", "board": "Waveshare ESP32-S3-Touch-LCD-1.54"},
+  "looking": false,
   "networks": [{"ssid": "Casa", "rssi": -48, "secure": true}],
   "sections": [{"id": "example", "title": "Service", "fields": [
     {"id": "base_url", "label": "Endereço do servidor", "type": "url", "placeholder": "https://service.example.com",
      "required": true, "hint": "O endereço do serviço com que este plugin conversa."}]}]
 }
 ```
+
+As redes são as ouvidas antes de a rede do gadget abrir, então a resposta é imediata. `POST /api/setup/look` (o **Procurar de
+novo** da página) procura outra vez: responde na hora, e `looking` fica verdadeiro até a lista nova chegar.
 
 `POST /api/setup`
 
@@ -61,9 +66,23 @@ de um Wi-Fi é vazia ou tem de 8 a 64 caracteres; outra coisa é recusada na hor
 
 Edite [`design/setup.template.html`](../design/setup.template.html) e rode `python3 design/web.py`: ele coloca na
 página os tokens, o logo, os ícones em pixel e os textos (as chaves `page.` de
-[`gadget/translations/`](languages.pt-BR.md)). A página tem todos os idiomas; o gadget escreve o dele em `<html lang>` ao
-servir. Abra `gadget/web/setup.html?demo` no navegador para ver com dados de exemplo, sem gadget, e `?demo&lang=en` em
+[`gadget/translations/`](languages.pt-BR.md)). A página tem todos os idiomas; o build do firmware
+empacota uma para cada (`tools/pack_page.py`: só os textos daquele idioma, em gzip, de 36 KB para 7) e o gadget serve a do
+idioma dele. Abra `gadget/web/setup.html?demo` no navegador para ver com dados de exemplo, sem gadget, e `?demo&lang=en` em
 inglês.
+
+## O que a deixa rápida
+
+Até a 0.3.9 a página podia levar muitos segundos, ou nunca mostrar as redes. Medido na placa redonda com um computador no
+lugar do celular, antes e depois: a página, de 3 s ou nunca para 0,02 s; a lista, de nunca para 0,01 s; pacotes perdidos, de
+90% ou mais para nenhum.
+
+- **O canal é escolhido.** Era sempre o 1, e um roteador forte no canal 4 o abafava. Agora é o mais livre entre 1, 6 e 11, ou o do
+  roteador quando o gadget está num (o rádio tem um canal só).
+- **O gadget procura as redes antes de abrir a dele.** Procurar ocupa o rádio, e isso acontecia enquanto a página esperava.
+- **O rádio fica acordado** enquanto a rede do gadget está aberta.
+- **As verificações do próprio celular** recebem as respostas do exemplo de portal da Espressif, as do iPhone também, para a
+  página abrir sozinha; o endereço dela também vai junto com o IP do celular (opção 114 do DHCP).
 
 ## Uma rede que não está na lista
 

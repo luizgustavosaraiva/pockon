@@ -119,6 +119,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 110 | Between the pages of a plugin only what is on them moves | Asked by the owner: the time, the Wi-Fi and the battery slid along with the agent, and on the round board it was slow. Pages of one plugin's screen now go side by side, whole, with no shrinking and no fading; the status bar stays, and so does what the plugin draws as `fixed` (API 0.8). | 2026-12-24 |
 | 111 | A picture that would look the same is not made | The battery comes first, asked by the owner. The agentes.chat plugin paints an agent only when it moved by a pixel or changed its face, and half as often after five seconds with nobody touching. What a plugin computes runs at full speed, and the processor rests for the rest of the time. Measured in [Benchmarks](benchmarks.md#a-plugin-that-moves-on-the-round-board). | 2026-12-24 |
 | 112 | The dashboard says where a plugin already is | Asked by the owner: a plugin both gadgets had was still offered for installing. A gadget that has the version says so, and **Update** shows only for a newer one. | 2026-12-24 |
+| 113 | The gadget looks before it opens its own network | The networks around are heard once before the gadget's own Wi-Fi opens, and its channel is the freest of 1, 6 and 11. Looking while a phone waits left it without an answer; the fixed channel 1 lost 90% of the packets beside a strong router. Another look only when the person asks. |
 
 ## Later
 

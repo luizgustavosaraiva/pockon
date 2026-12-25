@@ -15,6 +15,16 @@ bool pk_wifi_prefer(pk_network_t *list, int n, const char *ssid);
 // Whether a Wi-Fi may have this password: none, or 8 to 64 characters.
 bool pk_wifi_password_ok(const char *pass);
 
+// A network the radio heard, for the setup page's list and for choosing a channel.
+typedef struct { char ssid[33]; int8_t rssi; uint8_t channel; bool open; } pk_heard_t;
+#define PK_HEARD_MAX 16
+// One row for each name, the strongest: `list` comes strongest first, as the radio gives it. Hidden ones have no row.
+// Returns how many stay.
+int pk_wifi_rows(pk_heard_t *list, int n);
+// The channel for the gadget's own network, 1, 6 or 11 (the ones that do not overlap): the one with the least heard on
+// it and beside it. A strong router two or three channels away drowns the phone's connection.
+int pk_wifi_channel(const pk_heard_t *list, int n);
+
 typedef enum {
   PK_JOIN_OK,
   PK_JOIN_ABSENT,    // no network with this name answered

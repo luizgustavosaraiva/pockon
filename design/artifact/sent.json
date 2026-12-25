@@ -249,7 +249,7 @@
  },
  "Página de configuração/setup-page.png": {
   "from": "design/preview/setup-page.png",
-  "sha256": "c6bf6bef1cc1baf2a10f43aeb444221e0c7c9aa05cd49694b4345e6b87b6ba79"
+  "sha256": "7c4ebb100a4b0ab672f2cf0664e8701c794884d48e43e76ccbe11c2952fdec99"
  },
  "Telas redondas/01-face.png": {
   "from": "design/export/round/01-face.svg",
@@ -441,7 +441,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "152542734bec793211469b55c266e75a737ebe1f96e670a506cc29e285a6d991"
+  "sha256": "6902ea062e890fcd914e3015921570d3628a70081f1c1c3607431042d58ca1ef"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -449,7 +449,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "e5ab4cfe74ea77017cafd845d6d07a59a195080ec8db698fbeffe4da97fe7234"
+  "sha256": "8c1eb752f4be66cc0d0b05612125adcd6d1088bdecfc388c486dd95f3efb2e84"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
