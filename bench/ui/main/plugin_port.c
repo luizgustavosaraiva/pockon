@@ -49,6 +49,29 @@ bool pk_port_plugin_write(size_t offset, const void *data, size_t len) {
   return area() && esp_partition_write(area(), offset, data, len) == ESP_OK;
 }
 
+// The partition named "plugin" is left from the first tests of plugins, and the table never changes on a gadget out there:
+// it is the recorder's now.
+static const esp_partition_t *rec_area(void) {
+  static const esp_partition_t *p;
+  if (!p) p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "plugin");
+  return p;
+}
+const uint8_t *pk_port_rec_area(size_t *size) {
+  static const void *at;
+  static esp_partition_mmap_handle_t map;
+  if (!rec_area()) return NULL;
+  *size = rec_area()->size;
+  if (!at && esp_partition_mmap(rec_area(), 0, rec_area()->size, ESP_PARTITION_MMAP_DATA, &at, &map) != ESP_OK) {
+    printf("UI rec: its area could not be mapped\n");
+    return NULL;
+  }
+  return at;
+}
+bool pk_port_rec_erase(size_t offset, size_t len) { return rec_area() && esp_partition_erase_range(rec_area(), offset, len) == ESP_OK; }
+bool pk_port_rec_write(size_t offset, const void *data, size_t len) {
+  return rec_area() && esp_partition_write(rec_area(), offset, data, len) == ESP_OK;
+}
+
 bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]) {
   uint8_t point[65] = {4};  // not compressed
   memcpy(point + 1, xy, 64);

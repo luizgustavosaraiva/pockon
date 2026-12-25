@@ -90,6 +90,10 @@ const uint8_t *pk_port_plugin_area(size_t *size);
 bool pk_port_plugin_erase(size_t offset, size_t len);  // whole 4 KB sectors
 
 bool pk_port_plugin_write(size_t offset, const void *data, size_t len);  // where it was erased
+// The part of the flash for recordings alone (pockon/rec.h), in the same way.
+const uint8_t *pk_port_rec_area(size_t *size);
+bool pk_port_rec_erase(size_t offset, size_t len);
+bool pk_port_rec_write(size_t offset, const void *data, size_t len);
 // ECDSA P-256: `rs` signs the SHA-256 `hash` for the public key `xy`.
 bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]);
 

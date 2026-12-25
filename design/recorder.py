@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recording with minutes, a function of the core: 29 to 29h approved by the owner on 2026-12-25; 29i waits.
+"""Recording with minutes, a function of the core: approved by the owner on 2026-12-25.
 
 The red mark says that it records, on every screen, for everybody in the room to see. Leaving the screen does not stop
 it; stopping asks first, as a recording can't be made again. Run: python3 design/recorder.py. Output in
@@ -11,10 +11,7 @@ from build import C, OUT, bars, big_time, button, card, scrollbar, status_bar, t
 from draw import Svg
 from round import L as ROUND, screen as round_screen
 
-CASSETTE = ["................", "################", "#..............#", "#.yyyyyyyyyyyy.#", "#.yyyyyyyyyyyy.#",
-            "#..............#", "#..###....###..#", "#.#...####...#.#", "#.#.r.#..#.r.#.#", "#.#...####...#.#",
-            "#..###....###..#", "#..............#", "#...########...#", "#..#........#..#", "################",
-            "................"]
+CASSETTE = icons.APPS["recorder"]
 MARK = [".rrr.", "rrrrr", "rrrrr", "rrrrr", ".rrr."]
 HOLLOW = [".rrr.", "r...r", "r...r", "r...r", ".rrr."]
 VOICE = [9, 18, 30, 21, 39, 27, 45, 33, 18, 36, 24, 42, 30, 15, 27, 39, 21, 12, 6]
@@ -183,6 +180,9 @@ SCREENS = [("29-start", start), ("29a-recording", recording), ("29b-offline", la
            ("29f-minutes", minutes), ("29f-minutes-2", lambda r: minutes(r, 3)), ("29g-home", home), ("29h-failed", failed), ("29i-keep", keep)]
 
 
+PREVIEW = OUT.parent / "preview"
+
+
 def main():
     out = OUT / "recorder"
     out.mkdir(parents=True, exist_ok=True)
@@ -201,8 +201,8 @@ def main():
                 subprocess.run(["magick", str(png), "-filter", "point", "-resize", "200%", str(png)], check=True)
             tiles.append(str(png))
         subprocess.run(["magick", "montage", *tiles, "-tile", "4x", "-geometry", "+16+16", "-background", "#3A3D44",
-                        str(out / f"recorder-{board}.png")], check=True)
-        print(out / f"recorder-{board}.png")
+                        "-strip", str(PREVIEW / f"recorder-{board}.png")], check=True)
+        print(PREVIEW / f"recorder-{board}.png")
 
 
 if __name__ == "__main__":

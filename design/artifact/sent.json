@@ -225,15 +225,15 @@
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "7c05911eda0ea72035d082de11afe31a298d0d38f47e52fe78b36ad72748d3d5"
+  "sha256": "1a4b3aac0973fd575d90b58bac924a07662b254c1f54cfeaf523bfe02a6be4ad"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "efae16d6c0749fd807b7019431adca3cb6cccf9afa43714e7d4d4a7fbb3f4996"
+  "sha256": "cc247049b0ff261bbfc5d6330afe581cfb5d717179056791e1a1b0f604204fb4"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
-  "sha256": "40b6f03a69ebd0a6c53b939a06bebe9ebe33f7b0186e268bab26afb8c7daedcb"
+  "sha256": "d2f95680126772d1ff45c744dce6ed089336244a94c10f162b0ab3e233b92e04"
  },
  "Folhas/components.png": {
   "from": "design/preview/sheet-components.png",
@@ -246,6 +246,14 @@
  "Folhas/colors.png": {
   "from": "design/preview/sheet-colors.png",
   "sha256": "b07bae6c22445fc5dcef158b33e065db1f13ee9ce52c289fcfe1fba31698da72"
+ },
+ "Folhas/recorder-square.png": {
+  "from": "design/preview/recorder-square.png",
+  "sha256": "3221c360efee9255148463403904d9b1d547ec6d99b80ff3186e8e4f706747aa"
+ },
+ "Folhas/recorder-round.png": {
+  "from": "design/preview/recorder-round.png",
+  "sha256": "3a3eead275387afe51951a1bd65f065f4b14f7170978501ece72a8969cc5fb16"
  },
  "Página de configuração/setup-page.png": {
   "from": "design/preview/setup-page.png",
@@ -477,7 +485,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "76f3f28ed757aaa6bb5b611eca85acd6a38d64bedf08785a563ab5d9eab56b9f"
+  "sha256": "d28160e22af7042d9724456fc15921cc18c476d649d22b0d7bb7846a96af5f96"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -485,7 +493,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "4100d866e007f3d1e1d082d78ad2e8d0306a6c777a8c8b8fa0e00e156e21599a"
+  "sha256": "241deb3c5e61d7a19cb6071bab71e22940bb5c32528367e729b9e0cba78fdc19"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -493,6 +501,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "b6c8b1b29b53e3ba8ca60dead55628f69296c133f477db16b152cc97da500168"
+  "sha256": "9adade64646583b6b0ee3c9aea9655bb2ddb1d09f439c3fb67a18b0b5207fc0f"
  }
 }

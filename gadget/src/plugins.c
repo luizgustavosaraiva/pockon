@@ -8,6 +8,7 @@
 #include "pockon/cloud.h"
 #include "pockon/package.h"
 #include "pockon/port.h"
+#include "pockon/rec.h"
 #include "pockon/sha256.h"
 #include "pockon/signing_key.h"
 
@@ -237,7 +238,7 @@ static bool clip_of(const slot_t *s, const char *name, pk_clip_t *out) {
   return true;
 }
 
-static size_t taken(const pk_package_t *h) {  // in the area, whole steps
+static size_t taken_by(const pk_package_t *h) {  // in the area, whole steps
   return (h->size + h->tail + PK_PACKAGE_STEP - 1) / PK_PACKAGE_STEP * PK_PACKAGE_STEP;
 }
 
@@ -249,19 +250,27 @@ static long place(size_t size, const char *without, size_t *free, size_t *larges
   for (size_t p = 0;;) {
     const pk_package_t *h = p + sizeof(pk_package_t) <= all.area_size ? head_at(p) : NULL;
     bool end = p + sizeof(pk_package_t) > all.area_size;
+    size_t held = h || end ? 0 : pk_rec_holds(p);
+    if (held) {  // a recording that waits for the internet: as taken as by a package
+      size_t gap = p - start;
+      sum += gap, most = gap > most ? gap : most;
+      if (at < 0 && gap >= size) at = (long)start;
+      start = p = held;
+      continue;
+    }
     if (!h && !end) {
       p += PK_PACKAGE_STEP;
       continue;
     }
     if (h && without && !strcmp(h->id, without)) {
-      p += taken(h);
+      p += taken_by(h);
       continue;
     }
     size_t gap = (end ? all.area_size : p) - start;
     sum += gap, most = gap > most ? gap : most;
     if (at < 0 && gap >= size) at = (long)start;
     if (end) break;
-    start = p += taken(h);
+    start = p += taken_by(h);
   }
   if (free) *free = sum;
   if (largest) *largest = most;
@@ -345,7 +354,7 @@ static void find(void) {
       continue;
     }
     if (!slot_add(slot_make(at, h))) return;
-    at += taken(h);
+    at += taken_by(h);
   }
 }
 
@@ -865,6 +874,16 @@ bool pk_plugins_message(int i, const char *data, size_t len) {
 void pk_plugins_room(size_t *free, size_t *largest, size_t *total) {
   *total = all.area_size, *free = *largest = 0;
   if (all.area) place(1, NULL, free, largest);
+}
+
+void pk_plugins_taken(size_t block, bool *taken, int n) {
+  for (int i = 0; i < n; i++) taken[i] = !all.area;
+  for (size_t p = 0; all.area && p + sizeof(pk_package_t) <= all.area_size;) {
+    const pk_package_t *h = head_at(p);
+    size_t end = p + (h ? taken_by(h) : PK_PACKAGE_STEP);
+    for (size_t b = p / block; h && b * block < end && b < (size_t)n; b++) taken[b] = true;
+    p = end;
+  }
 }
 
 // ---------------------------------------------------------------- a package that comes from the internet

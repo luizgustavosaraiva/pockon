@@ -22,6 +22,7 @@
 #include "nvs.h"
 #include "pockon/cloud.h"
 #include "pockon/port.h"
+#include "pockon/rec.h"
 #include "pockon/talk.h"
 
 #ifndef SERVICE_URL
@@ -219,7 +220,10 @@ void pk_port_ota_abort(void) {
   if (ota) esp_ota_abort(ota), ota = 0;
 }
 
-void pk_port_restart(void) { esp_restart(); }
+void pk_port_restart(void) {
+  pk_rec_save();
+  esp_restart();
+}
 void pk_port_sleep_ms(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 
 bool pk_port_ota_pending(void) {

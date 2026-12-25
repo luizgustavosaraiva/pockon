@@ -38,6 +38,8 @@ bool pk_port_plugin_write(size_t at, const void *data, size_t len) {
     if (area[at + i] != 0xFF) return false;  // it was not erased
   return memcpy(area + at, data, len), true;
 }
+static size_t t_held;  // a recording is there, one step long
+size_t pk_rec_holds(size_t at) { return t_held && at >= t_held && at < t_held + PK_PACKAGE_STEP ? t_held + PK_PACKAGE_STEP : 0; }
 // A signature is good when it repeats the hash: the real one is checked by the simulator and by tools/test_plugin.py.
 bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]) { return (void)xy, !memcmp(hash, rs, 32); }
 static bool no_motion;

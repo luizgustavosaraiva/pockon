@@ -65,7 +65,7 @@ export const worksChanged = (deviceId: string | null) => void (deviceId && wake(
 
 const APPS: Record<string, string[]> = {
   home: ["inicio", "relogio", "clock"], apps: ["aplicativos"], timer: ["temporizador"], stopwatch: ["cronometro"], pomodoro: ["foco"],
-  notices: ["avisos"], settings: ["ajustes", "configuracoes"], wifi: ["wi-fi"], brightness: ["brilho"], volume: ["som"],
+  recorder: ["gravador", "gravar", "gravacao", "record"], notices: ["avisos"], settings: ["ajustes", "configuracoes"], wifi: ["wi-fi"], brightness: ["brilho"], volume: ["som"],
   language: ["idioma"], plugins: ["extensoes"], memory: ["memoria"], update: ["atualizar", "atualizacao"], cloud: ["painel", "dashboard"], about: ["sobre"],
 };
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();

@@ -63,7 +63,7 @@ Cada conexão tem três estados, sempre no mesmo desenho:
 | ligado, sem conexão | ondas apagadas e o ponto laranja (procurando) | runa em papel |
 | desligado | ondas apagadas e um risco | runa apagada e um risco |
 
-![Ícones](/_blob/fafd88edfb274079360700e6ab5a93ba)
+![Ícones](/_blob/002d178a5068cb6cb99ad4fd7834e508)
 
 Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora do desenho.
 
@@ -219,14 +219,27 @@ Aprovado em 23, 24 e 25/12/2026, em **chat-square** e **chat-round** (Folhas). O
 
 ![Na placa redonda](/_blob/bb42be7fde4468b36f0f37634c1fb166)
 
+## O gravador
+
+Aprovado em 25/12/2026 (telas 29 a 29i), em **recorder-square** e **recorder-round** (Folhas). É do core.
+
+- O vermelho só quer dizer uma coisa: o microfone está gravando. Uma marca cheia enquanto grava, um anel em pausa.
+- O tempo é o maior elemento da tela, e as barras se mexem com a voz.
+- Quem sai da tela continua vendo a marca vermelha, no Início e na tela de bloqueio.
+- Depois da ata pronta, ele pergunta se o áudio fica ou se fica só o texto.
+
+![Na placa quadrada](/_blob/91af5908dec701f5506f70f65918509a)
+
+![Na placa redonda](/_blob/99a30c1871ca562e74d955fbf09ae2cc)
+
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/abbd65dcc551e8faaebb1923ab3dbb1a)
+![Todas as telas em 240 × 240](/_blob/ab58019b539fc8b426f96eefa80c3d41)
 
-![Todas as telas na redonda](/_blob/ecbaf0c01fe7c0e514b56d1633d821f8)
+![Todas as telas na redonda](/_blob/3c648b35f67757e854e4da222b4cffe1)
 
 ## Página de configuração do Wi-Fi
 

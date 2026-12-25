@@ -8,6 +8,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 - **Publicado:** firmware 0.3.12, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
+- **Gravação com ata, pronta para a 0.3.13, não publicada** ([Gravador](recorder.pt-BR.md), decisões 118 e 119): no core e na página **Gravações** do
+  painel, aprovada pelo dono em 25/12/2026. Testada no computador e, nas duas telas, no simulador com o serviço de verdade, com substitutos para
+  quem ouve e quem escreve. Ainda não numa placa: memória, bateria, se uma escrita na flash corta o som, quantos minutos cabem.
 - **Corrigido, na 0.3.10:** a página de configurar o Wi-Fi era muito lenta e podia nunca listar as redes. Relato do dono, reproduzido e medido na placa
   redonda ([Página de configuração](setup-page.pt-BR.md#o-que-a-deixa-rápida), decisão 113): agora 0,02 s para a página. O dono testou com um celular de verdade na placa redonda: a página abre e funciona. Na quadrada ainda não foi testado.
 - **Na 0.3.11:** adicionar uma rede Wi-Fi no próprio gadget redondo, com um teclado; desenhado antes e aprovado pelo dono em 25/12/2026

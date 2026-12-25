@@ -49,11 +49,19 @@ typedef enum {
   TX_BUTTON_RETRY,  // Try again
   TX_BUTTON_UPDATE,  // Update
   TX_BUTTON_POWER_OFF,  // Turn off
+  TX_BUTTON_BEGIN,  // Start
+  TX_BUTTON_BACK,  // Back
+  TX_BUTTON_FINISH,  // Finish
+  TX_BUTTON_AGAIN,  // Try again
+  TX_BUTTON_SEE,  // Open
+  TX_BUTTON_TEXT_ONLY,  // Text only
+  TX_BUTTON_KEEP,  // Keep
   TX_HOME_SETTING_CLOCK,  // Setting the clock…
   TX_HOME_NO_CLOCK,  // No time yet: connect Wi-Fi
   TX_LOCK_UNLOCK,  // Swipe up
   TX_APP_ASSISTANT,  // Assistant
   TX_APP_NOTICES,  // Notices
+  TX_APP_RECORDER,  // Record
   TX_APP_POMODORO,  // Pomodoro
   TX_APP_STOPWATCH,  // Stopwatch
   TX_APP_TIMER,  // Timer
@@ -265,6 +273,50 @@ typedef enum {
   TX_TALK_OLD,  // Your dashboard does not talk yet. Update the service.
   TX_TALK_ERROR,  // The dashboard answered error {code}. Try again.
   TX_TALK_CUT,  // The answer was cut off. Check the Wi-Fi and try again.
+  TX_REC_TOAST_KEPT,  // Sound kept
+  TX_REC_TOAST_ERASED,  // Sound erased
+  TX_REC_TOAST_FIRST,  // Finish recording first
+  TX_TALK_RECORDING,  // Recording now
+  TX_TALK_RECORDING_HELP,  // Finish the recording to talk.
+  TX_REC_TITLE,  // RECORD
+  TX_REC_HEAD,  // Record a conversation
+  TX_REC_HELP,  // The minutes come here too.
+  TX_REC_LIVE_TITLE,  // RECORDING
+  TX_REC_PAUSED_TITLE,  // PAUSED
+  TX_REC_LIVE,  // Recording
+  TX_REC_PAUSED,  // Paused
+  TX_REC_LEAVE,  // You can leave this screen
+  TX_REC_NOTHING_NOW,  // Nothing is recorded now
+  TX_REC_OFFLINE,  // No internet, {n} min fit
+  TX_REC_AWAY,  // No dashboard, {n} min fit
+  TX_REC_STOP,  // Finish recording?
+  TX_REC_LENGTH,  // It has {n} minutes.
+  TX_REC_LENGTH_ONE,  // It has 1 minute.
+  TX_REC_LENGTH_SHORT,  // Less than a minute.
+  TX_REC_NEXT,  // The minutes come next.
+  TX_REC_WRITING,  // Writing the minutes
+  TX_REC_WRITING_HELP,  // It takes a few minutes.
+  TX_REC_WRITING_NOTICE,  // A notice comes when they are ready.
+  TX_REC_WAITING,  // The recording is here
+  TX_REC_WAITING_HELP,  // It goes to the dashboard when the internet is back, and the minutes follow.
+  TX_REC_MINUTES_TITLE,  // MINUTES
+  TX_REC_TODAY,  // Today, {hour}:{minute} · {n} min
+  TX_REC_DAY,  // {month}/{day}, {hour}:{minute} · {n} min
+  TX_REC_FAILED,  // No minutes
+  TX_REC_KEEP,  // Keep the sound?
+  TX_REC_KEEP_TEXT,  // The text is kept.
+  TX_REC_KEEP_HELP,  // With no answer, the sound is erased in 7 days.
+  TX_REC_STOPPED,  // Recording stopped
+  TX_REC_NOT_STARTED,  // Could not record
+  TX_REC_FULL,  // The memory is full. What was recorded goes to the minutes.
+  TX_REC_LONGEST,  // It reached 2 hours, the most. The minutes come next.
+  TX_REC_GONE,  // It was erased in the dashboard.
+  TX_REC_UNLINKED,  // Pockon left your account, and the recording was erased.
+  TX_REC_RESTARTED,  // Pockon restarted. What was recorded goes to the minutes.
+  TX_REC_NOTHING,  // Nothing was recorded.
+  TX_REC_NO_ROOM,  // The memory is full. Connect the Wi-Fi to send what was recorded.
+  TX_REC_NO_MEMORY,  // No memory to record. Restart Pockon.
+  TX_REC_OLD,  // Your dashboard does not record yet. Update the service.
   TX_WORK_TITLE,  // WORKING
   TX_WORK_OF,  // {n} of {total}
   TX_WORK_WAITING,  // Just a moment.
@@ -398,6 +450,11 @@ enum {
   TX_POMODORO_FOCUS_N = 1,  // round
   TX_TALK_LEFT_N = 1,  // seconds
   TX_TALK_ERROR_N = 1,  // code
+  TX_REC_OFFLINE_N = 1,  // n
+  TX_REC_AWAY_N = 1,  // n
+  TX_REC_LENGTH_N = 1,  // n
+  TX_REC_TODAY_N = 3,  // hour, minute, n
+  TX_REC_DAY_N = 5,  // month, day, hour, minute, n
   TX_WORK_OF_N = 2,  // n, total
   TX_ORDER_LEVEL_N = 2,  // what, percent
   TX_ORDER_CLOCK_N = 2,  // what, time

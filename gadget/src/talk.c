@@ -19,6 +19,7 @@
 #include "pockon/ask.h"
 #include "pockon/cloud.h"
 #include "pockon/port.h"
+#include "pockon/rec.h"
 #include "pockon/text.h"
 
 #ifndef PK_SLOW_RAM
@@ -45,8 +46,8 @@ static PK_SLOW_RAM struct {
   pk_talk_t shown;
   uint32_t talk;
   bool voice;                   // the answer should come with one
-  enum { TALK, READ, HEAR, SAY } what;
-  char read[80];                // the notice to read, or who says it
+  enum { TALK, READ, HEAR, SAY, MINUTES } what;
+  char read[80];                // the notice or the minutes to read, or who says it
   uint8_t *up, *down;
   size_t up_len, down_len, down_at;
   bool whole;                   // the last packet of what was said is in `up`
@@ -58,7 +59,7 @@ static PK_SLOW_RAM struct {
 static bool mine(uint32_t talk) { return t.talk == talk; }  // under the lock
 // Under the lock: one that a task has to take. `talk` is the last one it took.
 static bool fresh_one(uint32_t talk) {
-  return !mine(talk) && (t.shown.state == PK_TALK_LISTENING || ((t.what == READ || t.what == SAY) && t.shown.state >= PK_TALK_THINKING && t.shown.state <= PK_TALK_REPLY));
+  return !mine(talk) && (t.shown.state == PK_TALK_LISTENING || ((t.what != TALK && t.what != HEAR) && t.shown.state >= PK_TALK_THINKING && t.shown.state <= PK_TALK_REPLY));
 }
 
 static void set_why(pk_tx_t id) { snprintf(t.shown.why, sizeof t.shown.why, "%s", pk_t(id)); }
@@ -86,7 +87,8 @@ static void begin(int what, bool voice, const char *text, const char *of) {
   snprintf(t.read, sizeof t.read, "%s", of);
   t.up_len = t.down_len = t.down_at = 0, t.down_ms = t.played_ms = 0, t.over = false, t.whole = !listens, t.sentences = 0;
   t.shown.state = listens ? PK_TALK_LISTENING : PK_TALK_THINKING;
-  if (!t.up || !t.down) set_why(TX_TALK_NO_MEMORY), fail();
+  if (pk_rec_on()) set_why(TX_TALK_RECORDING_HELP), fail();  // the microphone and the room are the recording's
+  else if (!t.up || !t.down) set_why(TX_TALK_NO_MEMORY), fail();
   else if (what == SAY) memcpy(t.up, text, t.up_len = strnlen(text, UP_MAX));
   pk_port_talk_unlock();
   pk_port_talk_wake();
@@ -94,6 +96,7 @@ static void begin(int what, bool voice, const char *text, const char *of) {
 
 void pk_talk_begin(bool voice) { begin(TALK, voice, "", ""); }
 void pk_talk_read(const char *id, bool voice) { begin(READ, voice, "", id); }
+void pk_talk_minutes(const char *id, bool voice) { begin(MINUTES, voice, "", id); }
 void pk_talk_hear(void) { begin(HEAR, false, "", ""); }
 void pk_talk_say(const char *text, const char *as) { begin(SAY, true, text, as); }
 
@@ -123,7 +126,7 @@ void pk_talk_status(pk_talk_t *out) {
 // ---------------------------------------------------------------- the audio task
 
 // -52 dBFS is 0, -12 is 100: the room's noise stays low and a voice at an arm's length moves the bars.
-static int loudness(const int16_t *pcm, int n) {
+int pk_loudness(const int16_t *pcm, int n) {
   float sum = 0;
   for (int i = 0; i < n; i++) sum += (float)pcm[i] * pcm[i];
   int v = (int)((10 * log10f(sum / n / (32768.0f * 32768.0f) + 1e-9f) + 52) * 2.5f);
@@ -143,7 +146,7 @@ static void listen(uint32_t talk, int16_t *pcm, OpusEncoder *enc) {
       fail_with(talk, TX_TALK_NO_MIC);
       break;
     }
-    int loud = loudness(pcm, IN_SAMPLES);
+    int loud = pk_loudness(pcm, IN_SAMPLES);
     if (loud > peak) peak = loud;
     int n = opus_encode(enc, pcm, IN_SAMPLES, packet + 2, PACKET_MAX);
     ms += IN_MS;
@@ -204,7 +207,7 @@ static void say(uint32_t talk, int16_t *pcm, OpusDecoder *dec) {
     }
     int samples = opus_decode(dec, packet, n, pcm, OUT_SAMPLES, 0);
     if (samples <= 0) continue;
-    int loud = loudness(pcm, samples);
+    int loud = pk_loudness(pcm, samples);
     pk_port_voice_write(pcm, samples);
     pk_port_talk_lock();
     if (mine(talk)) {
@@ -244,10 +247,11 @@ void pk_talk_audio(void) {
   int16_t *pcm = pk_port_big(OUT_SAMPLES * sizeof *pcm);
   for (uint32_t talk = 0;;) {
     pk_port_talk_lock();
-    bool fresh = fresh_one(talk), reading = t.what == READ || t.what == SAY;
+    bool fresh = fresh_one(talk), reading = t.what != TALK && t.what != HEAR;
     if (fresh) talk = t.talk;
     pk_port_talk_unlock();
-    if (!fresh) {
+    bool record = !fresh && pk_rec_wants();
+    if (!fresh && !record) {
       pk_port_talk_wait(60000);
       continue;
     }
@@ -257,6 +261,14 @@ void pk_talk_audio(void) {
       opus_encoder_ctl(enc, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE));
     }
     if (!dec) dec = opus_decoder_create(PK_TALK_RATE, 1, &e);
+    if (record && enc && pcm) {
+      pk_rec_take(enc, pcm);
+      continue;
+    }
+    if (record) {
+      pk_rec_stop();
+      continue;
+    }
     if (!enc || !dec || !pcm) {
       fail_with(talk, TX_TALK_NO_MEMORY);
       continue;
@@ -375,6 +387,7 @@ static void converse(uint32_t talk, int what, const char *read, bool voice) {
   char url[256], token[64], path[128];
   if (what == HEAR) snprintf(path, sizeof path, "/api/device/hear");
   else if (what == SAY) snprintf(path, sizeof path, "/api/device/say%s%s", read[0] ? "?as=" : "", read);
+  else if (what == MINUTES) snprintf(path, sizeof path, "/api/device/read?rec=%s&voice=%d", read, voice);
   else if (what == READ) snprintf(path, sizeof path, "/api/device/read?id=%s&voice=%d", read, voice);
   else snprintf(path, sizeof path, "/api/device/talk?hands=1&voice=%d", voice);  // hands: it does what the brain asks
   int status = -1;
@@ -420,7 +433,8 @@ void pk_talk_net(void) {
       converse(talk, what, read, voice);
     } else {
       pk_ask_run(wanted);
-      if (!wanted()) pk_port_talk_wait(60000);
+      uint32_t wait = pk_rec_send(wanted);
+      if (wait && !wanted()) pk_port_talk_wait(wait);
     }
   }
 }

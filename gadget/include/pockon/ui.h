@@ -8,6 +8,7 @@
 #include "pockon/clip.h"
 #include "pockon/gfx.h"
 #include "pockon/layout.h"
+#include "pockon/rec.h"
 #include "pockon/talk.h"
 #include "pockon/text.h"
 
@@ -66,11 +67,23 @@ typedef struct {
   bool ask;     // an approval: the person picks one of `options`
   bool urgent;  // a notice that must be heard
   bool quiet;   // a notice that makes no sound and does not light the screen
+  bool minutes; // a notice of a recording: its button opens the minutes (host->minutes)
   bool whole;   // a notice that tells in short what the service can read whole (talk_read)
   char from[64], title[160], text[512];
   char options[2][40];
   int noptions;
 } pk_msg_t;
+
+// What came of a recording made here (docs/recorder.md).
+typedef struct {
+  char id[40];
+  bool ok;           // else `text` says why there are none
+  bool ask;          // the person has not said whether the sound stays
+  uint32_t at;       // when it was recorded, in seconds since 1970
+  int seconds;
+  char title[100], text[2600];  // lines; "# " before a heading
+} pk_minutes_t;
+typedef enum { PK_MINUTES_SEEN, PK_MINUTES_AGAIN, PK_MINUTES_KEEP, PK_MINUTES_DROP } pk_minutes_do_t;
 
 // A long work of the owner's brain that was asked here (docs/brain.md), on the screen while it goes on.
 #define PK_WORK_MAX 3
@@ -107,6 +120,7 @@ typedef struct {
   char host[48];       // the service's address, as people type it
   pk_note_t why;
   bool known;          // it registered with a service before: not out of the box
+  bool linked;         // to an account, as the service said last: kept over a restart, true also while offline
   // "Find the gadget" from the dashboard: while `find_id` is set the gadget rings until someone stops it.
   char find_id[40];
   char find_by[33];    // who asked, for the screen
@@ -129,6 +143,10 @@ typedef struct {
   // The works on its screen (host->work gives each), and another number whenever they change.
   int works;
   uint32_t works_rev;
+  // There are minutes to see (host->minutes), and another number whenever they change.
+  bool records;      // the service takes recordings (one of before them does not)
+  bool minutes;
+  uint32_t minutes_rev;
 } pk_cloud_t;
 
 typedef struct {
@@ -221,6 +239,14 @@ typedef struct {
   void (*talk)(pk_talk_t *out);
   void (*talk_hear)(void);  // for a plugin: only what the person says
   void (*talk_say)(const char *text, const char *as);  // and its words, said; see pk_talk_say
+  // Recording (pockon/rec.h), and what came of it. rec_start: TX_NONE, or why not.
+  pk_tx_t (*rec_start)(void);
+  void (*rec_pause)(bool on);
+  void (*rec_stop)(void);
+  void (*rec)(pk_rec_t *out);
+  bool (*minutes)(pk_minutes_t *out);
+  void (*minutes_done)(const char *id, pk_minutes_do_t what);
+  void (*talk_minutes)(const char *id, bool voice);  // reads them, as an answer
   // The brain: work number i (false when there is none), the one the person stopped, and what it asks for.
   bool (*work)(int i, pk_work_t *out);
   void (*work_stop)(int id);

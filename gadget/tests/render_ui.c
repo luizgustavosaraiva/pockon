@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "plugin_port.h"
 #include "pockon/drain.h"
@@ -172,6 +173,29 @@ static void work_stop(int id) {
   stopped = id, cloud.works--, cloud.works_rev++;
   memmove(jobs, jobs + 1, sizeof jobs - sizeof *jobs);
 }
+// The recorder, and the minutes the service has.
+static pk_rec_t rec_now;
+static pk_tx_t rec_refuses;
+static int rec_starts;
+static pk_tx_t rec_start(void) {
+  if (rec_refuses) return rec_refuses;
+  return rec_starts++, rec_now.state = PK_REC_LIVE, rec_now.seconds = 0, TX_NONE;
+}
+static void rec_pause(bool on) { rec_now.state = on ? PK_REC_PAUSED : PK_REC_LIVE; }
+static void rec_stop(void) { rec_now.state = PK_REC_IDLE; }
+static void rec_status(pk_rec_t *out) { *out = rec_now; }
+static pk_minutes_t minutes_now;
+static char minutes_id[40];
+static int minutes_did = -1;
+static bool minutes(pk_minutes_t *out) { return cloud.minutes && (*out = minutes_now, true); }
+static void minutes_done(const char *id, pk_minutes_do_t what) {
+  snprintf(minutes_id, sizeof minutes_id, "%s", id), minutes_did = what, cloud.minutes = false, cloud.minutes_rev++;
+}
+static void minutes_come(pk_minutes_t m) { minutes_now = m, cloud.minutes = true, cloud.minutes_rev++; }
+static void talk_minutes(const char *id, bool voice) {
+  (void)voice, snprintf(reading, sizeof reading, "m:%s", id);
+  said = (pk_talk_t){.state = PK_TALK_THINKING, .rev = said.rev + 1, .heard = "Reunião de vendas"};
+}
 static pk_order_t wanted;
 static pk_order_done_t went;
 static bool order(pk_order_t *out) { return wanted.id[0] && (*out = wanted, true); }
@@ -184,7 +208,9 @@ static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_set
                                   .power = on_power, .power_off = power_off, .message = message,
                                   .message_done = message_done, .talk_begin = talk_begin, .talk_end = talk_end,
                                   .talk_stop = talk_stop, .talk = talk_now, .talk_read = talk_read,
-                                  .work = work_n, .work_stop = work_stop, .order = order, .order_done = order_done};
+                                  .work = work_n, .work_stop = work_stop, .order = order, .order_done = order_done,
+                                  .rec_start = rec_start, .rec_pause = rec_pause, .rec_stop = rec_stop, .rec = rec_status,
+                                  .minutes = minutes, .minutes_done = minutes_done, .talk_minutes = talk_minutes};
 
 #define EXPECT(cond, ...) \
   if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
@@ -428,6 +454,7 @@ static int keyboard(pk_fb_t *fb, const char *dir) {
 }
 
 int main(int argc, char **argv) {
+  setenv("TZ", "<-03>3", 1), tzset();
   if (check_image()) return 1;
   const char *dir = argc > 1 ? argv[1] : ".";
   pk_fb_t fb;
@@ -448,7 +475,7 @@ int main(int argc, char **argv) {
     EXPECT(wide <= most, "the toast \"%s\" is %d px wide, of %d", pk_t(TOASTS[i]), wide, most);
   }
   const char *names[] = {"home", "apps", "app-style", "settings", "wifi", "brightness", "volume", "about", "power",
-                         "stopwatch", "timer", "pomodoro", "notices", "assistant", "language", "plugins"};
+                         "stopwatch", "timer", "pomodoro", "notices", "assistant", "recorder", "language", "plugins"};
   for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
     pk_ui_open(names[i], 0);
     draw(&fb, 0);
@@ -762,7 +789,7 @@ int main(int argc, char **argv) {
       ON("home");  // from the mark it is
       // By the buttons, one by one to the last, which opens; back is where it was. Past the last, Home.
       press(PK_KEY_BOOT, 60, g += 1000), draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g);
-      for (int n = 0; n < 7; n++) press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g);
+      for (int n = 0; n < 8; n++) press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g);
       save(&fb, dir, style == 1 ? "apps-grid-keys" : "apps-list-keys");
       press(PK_KEY_BOOT, 60, g += 200), draw(&fb, g += 100);
       ON("settings");
@@ -799,13 +826,13 @@ int main(int argc, char **argv) {
       pk_ui_open("apps", g += 1000), pk_ui_tick(g), draw(&fb, g), drag(120, 236, 130, g), pk_ui_tick(g += 900);
       ON("home");  // up from the mark
       // By the buttons each app comes to the middle, all of them in turn.
-      const char *order[] = {"assistant", "notices", "pomodoro", "stopwatch", "timer", "alarm", "reminders", "settings"};
+      const char *order[] = {"assistant", "recorder", "notices", "pomodoro", "stopwatch", "timer", "alarm", "reminders", "settings"};
       // From wherever the finger left them to the last, and out: the next time they start again from the first.
       press(PK_KEY_BOOT, 60, g += 1000), draw(&fb, g += 100), pk_ui_tick(g += 20);
-      for (int n = 0; n < 9 && !strcmp(pk_ui_screen_name(), "apps"); n++) press(PK_KEY_PLUS, 60, g += 200), pk_ui_tick(g += 400), draw(&fb, g);
+      for (int n = 0; n < 10 && !strcmp(pk_ui_screen_name(), "apps"); n++) press(PK_KEY_PLUS, 60, g += 200), pk_ui_tick(g += 400), draw(&fb, g);
       ON("home");
       pk_ui_open("apps", g += 200), pk_ui_tick(g), draw(&fb, g), press(PK_KEY_PLUS, 60, g += 100), pk_ui_tick(g += 100), draw(&fb, g);
-      for (int i = 0; i < 8; i++) {
+      for (int i = 0; i < 9; i++) {
         if (i == 3) save(&fb, dir, "apps-endless-keys");
         press(PK_KEY_BOOT, 60, g += 200), pk_ui_tick(g += 20), draw(&fb, g);
         ON(order[i]);
@@ -823,13 +850,13 @@ int main(int argc, char **argv) {
     draw(&fb, g += 100), pk_ui_tick(g += 20), draw(&fb, g), save(&fb, dir, "keys-apps");
     if (!panel->round) {
       press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100), press(PK_KEY_BOOT, 60, g += 200);
-      ON("notices");  // the second one
+      ON("recorder");  // the second one
       pk_ui_button(PK_BTN_BACK, g += 200), pk_ui_tick(g), draw(&fb, g);
       ON("apps");
       press(PK_KEY_PLUS, 700, g += 200);
       ON("settings");
       draw(&fb, g += 800), pk_ui_tick(g += 20), draw(&fb, g), save(&fb, dir, "keys-settings");
-      for (int n = 0; n < 7; n++) press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100);
+      for (int n = 0; n < 8; n++) press(PK_KEY_PLUS, 60, g += 200), draw(&fb, g += 100);
       save(&fb, dir, "keys-settings-down");
       pk_ui_open("home", g += 1000), pk_ui_tick(g), draw(&fb, g), press(PK_KEY_BOOT, 700, g += 200);
       ON("assistant");
@@ -929,6 +956,105 @@ int main(int argc, char **argv) {
     EXPECT(radio, "adding a network left the radio off");
     pk_ui_open("home", g + 9000);
   }
+  // Recording a conversation (docs/recorder.md), from the first tap to what becomes of its sound.
+  {
+#define SHOT(name) pk_ui_tick(g += 100), draw(&fb, g), save(&fb, dir, name)
+#define PRESS(spot) tap(spot, g += 200), pk_ui_tick(g += 100), draw(&fb, g)
+    uint32_t g = 2500000;
+    const pk_cloud_t was = cloud;
+    const int had = battery;
+    const bool plugged = usb;
+    static const uint8_t LOUD[PK_TALK_LEVELS] = {3, 8, 20, 35, 60, 42, 30, 55, 80, 66, 40, 25, 50, 90, 74, 38, 60, 84, 45, 30, 52, 70, 33, 12};
+    cloud = (pk_cloud_t){.state = PK_CLOUD_UNPAIRED};
+    pk_ui_open("recorder", g), SHOT("rec-unlinked"), PRESS(OK_BTN);
+    cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .linked = true, .talks = true, .hears = true};
+    SHOT("rec-old"), PRESS(OK_BTN);
+    EXPECT(!rec_starts, "it recorded with nobody to send to");
+    cloud = (pk_cloud_t){.state = PK_CLOUD_OFFLINE, .linked = true};  // no internet since it was turned on
+    pk_ui_tick(g += 100), draw(&fb, g), PRESS(OK_BTN);
+    EXPECT(rec_starts == 1, "without internet it did not record");
+    rec_now.state = PK_REC_IDLE, pk_ui_tick(g += 100), draw(&fb, g);
+    cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .linked = true, .talks = true, .hears = true}, rec_starts = 0;
+    cloud.records = true;
+    SHOT("rec"), rec_refuses = TX_REC_NO_ROOM, PRESS(OK_BTN), SHOT("rec-no-room"), PRESS(OK_BTN);
+    rec_refuses = TX_NONE, PRESS(OK_BTN);
+    EXPECT(rec_starts == 1, "it did not start");
+    rec_now.seconds = 754, memcpy(rec_now.level, LOUD, sizeof LOUD);
+    SHOT("rec-live");
+    rec_now.away = true, rec_now.room_min = 28, wifi = PK_WIFI_OFF, SHOT("rec-offline"), wifi = PK_WIFI_CONNECTED, SHOT("rec-away"), rec_now.away = false;
+    rec_now.seconds = 6130, SHOT("rec-hours"), rec_now.seconds = 754;
+    PRESS(RIGHT_BTN);
+    EXPECT(rec_now.state == PK_REC_PAUSED, "it did not pause");
+    SHOT("rec-paused"), PRESS(RIGHT_BTN);
+    EXPECT(rec_now.state == PK_REC_LIVE, "it did not go on");
+    // On other screens: the mark and the time, which come back here. No sound that the microphone would hear.
+    int quiet_before = clicks + notice_sounds;
+    pk_ui_open("home", g), SHOT("rec-home");
+    push_message((pk_msg_t){.id = "r0", .from = "Bia", .title = "Cheguei"}), pk_ui_tick(g += 100), draw(&fb, g);
+    ON("message");
+    PRESS(OK_BTN);
+    EXPECT(clicks + notice_sounds == quiet_before, "a sound while it records");
+    pk_ui_touch(true, panel->w / 2, panel->round ? 300 : 180, g += 200), pk_ui_touch(false, 0, 0, g += 50), pk_ui_tick(g += 50);
+    ON("recorder");
+    cloud.hears = cloud.talks = true, pk_ui_open("assistant", g), SHOT("rec-talk");
+    // The screen may go off; the gadget itself stays awake.
+    battery = 50, usb = false, pk_ui_open("recorder", g += 100), pk_ui_tick(g), pk_ui_tick(g += 40000);
+    EXPECT(power.screen == PK_SCREEN_OFF && !power.doze, "off %d, dozing %d", power.screen == PK_SCREEN_OFF, power.doze);
+    pk_ui_button(PK_BTN_BACK, g += 100), SHOT("rec-lock");
+    // Stopping asks first.
+    pk_ui_open("recorder", g += 100), pk_ui_tick(g), draw(&fb, g), PRESS(LEFT_BTN);
+    ON("recorder-stop");
+    SHOT("rec-stop"), PRESS(LEFT_BTN);
+    EXPECT(rec_now.state == PK_REC_LIVE, "Voltar stopped it");
+    ON("recorder");
+    PRESS(LEFT_BTN), PRESS(RIGHT_BTN);
+    EXPECT(rec_now.state == PK_REC_IDLE, "it did not stop");
+    ON("recorder");
+    SHOT("rec-writing"), rec_now.pending = rec_now.away = true, SHOT("rec-waiting"), rec_now.pending = rec_now.away = false;
+    // The notice's button opens the minutes; they scroll, are read aloud, and on the way out the sound is asked about.
+    pk_ui_open("home", g += 100);
+    const pk_minutes_t MINUTES = {.id = "rec-1", .ok = true, .ask = true, .at = 1766235900, .seconds = 754, .title = "Reunião de vendas da loja nova",
+        .text = "# Decisões\nLançar a loja nova na sexta, só com Pix.\nO frete grátis fica para janeiro.\n# Tarefas\nBia: revisar os preços\nRui: avisar a equipe e o fornecedor da embalagem\nMarcar a próxima reunião"};
+    minutes_come(MINUTES);
+    push_message((pk_msg_t){.id = "r1", .from = "Pockon", .title = "Reunião de vendas", .text = "A loja nova sai na sexta.", .minutes = true});
+    SHOT("rec-notice"), PRESS(RIGHT_BTN);
+    ON("recorder");
+    EXPECT(!strcmp(done_id, "r1"), "the notice is still there");
+    SHOT("rec-minutes"), drag(120, 130, 60, g += 100), draw(&fb, g += 400), save(&fb, dir, "rec-minutes-end");
+    PRESS(OK_BTN);
+    ON("assistant");
+    EXPECT(!strcmp(reading, "m:rec-1"), "read %s", reading);
+    pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g), draw(&fb, g);
+    ON("recorder");
+    EXPECT(minutes_did < 0, "seen before the question");
+    for (int i = 0; i <= 10; i++) pk_ui_touch(true, 60 + i * 12, 100, g += 20);  // the way back by hand asks too
+    pk_ui_touch(false, 0, 0, g += 20), SHOT("rec-keep"), PRESS(LEFT_BTN);
+    EXPECT(!strcmp(minutes_id, "rec-1") && minutes_did == PK_MINUTES_DROP, "did %d", minutes_did);
+    SHOT("rec-dropped");
+    ON("home");
+    // Answered already: leaving only marks them seen.
+    minutes_come(MINUTES), minutes_now.ask = false, minutes_did = -1;
+    pk_ui_open("recorder", g += 5000), pk_ui_tick(g), draw(&fb, g), pk_ui_button(PK_BTN_BACK, g += 100);
+    EXPECT(minutes_did == PK_MINUTES_SEEN, "leaving did %d", minutes_did);
+    // No minutes: why, and once more.
+    minutes_come((pk_minutes_t){.id = "rec-2", .text = "A conta de voz está sem crédito. Coloque crédito nela, ou escolha outra em IA, no painel."});
+    pk_ui_open("recorder", g += 100), SHOT("rec-failed"), PRESS(OK_BTN);
+    EXPECT(minutes_did == PK_MINUTES_AGAIN, "again did %d", minutes_did);
+    SHOT("rec-again");
+    // It ended by itself, on any screen, dark or not: it says so.
+    pk_ui_open("home", g += 100), rec_now.ended++, rec_now.why = TX_REC_FULL, pk_ui_tick(g += 60000), pk_ui_tick(g += 100);
+    ON("recorder");
+    EXPECT(power.screen == PK_SCREEN_ON, "it ended in the dark");
+    SHOT("rec-full"), PRESS(OK_BTN), SHOT("rec-over");
+    // Asked to install a new version meanwhile: after the recording.
+    int before_updates = updates;
+    rec_now.state = PK_REC_LIVE, cloud.update = PK_UPDATE_AVAILABLE, snprintf(cloud.update_version, sizeof cloud.update_version, "9.9.9"), cloud.update_size = 1500000;
+    pk_ui_open("update", g += 100), pk_ui_tick(g), draw(&fb, g), PRESS(OK_BTN);
+    EXPECT(updates == before_updates, "an update started while it records");
+    rec_now = (pk_rec_t){.ended = rec_now.ended}, cloud = was, battery = had, usb = plugged;
+    pk_ui_open("home", g += 100), pk_ui_tick(g);
+  }
+
   // Talking to the Assistant: every state, then a finger, BOOT and what ends it.
   {
     uint32_t g = 3000000;
@@ -1364,7 +1490,7 @@ int main(int argc, char **argv) {
   }
   // The buttons reach every app, the plugins between Lembretes and Ajustes.
   saved_apps = 1, pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("apps", l), AT(100);
-  for (int i = 0; i < 8; i++) press(PK_KEY_PLUS, 60, l), AT(500);
+  for (int i = 0; i < 9; i++) press(PK_KEY_PLUS, 60, l), AT(500);
   save(&fb, dir, "plugin-keys"), press(PK_KEY_BOOT, 60, l), AT(100);
   ON("plugin-app");
   save(&fb, dir, "plugin-app");
@@ -1375,7 +1501,7 @@ int main(int argc, char **argv) {
   AT(20), save(&fb, dir, "plugin-app-done");
   // Its own second screen; back by its button and by the gesture; a tap where there is nothing; a toast.
   pk_ui_open("apps", l), AT(100);
-  for (int i = 0; i < 9; i++) press(PK_KEY_PLUS, 60, l), AT(500);
+  for (int i = 0; i < 10; i++) press(PK_KEY_PLUS, 60, l), AT(500);
   press(PK_KEY_BOOT, 60, l), AT(100);
   tap(LEFT_BTN, l), AT(100), AT(20);
   EXPECT(other_screen == 1, "push did not open its screen");

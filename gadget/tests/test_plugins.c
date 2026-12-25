@@ -428,6 +428,22 @@ static bool arrives(const char *id, size_t n, pk_note_t *why) {
   return pk_plugins_put_end(accepted, why);
 }
 static void meanwhile(void) { pk_plugins_tick(); }
+// A recording that waits for the internet is in the same area: a package goes around it, and what is free leaves it out.
+static void around_a_recording(void) {
+  pk_note_t why;
+  const size_t K = PK_PACKAGE_STEP;
+  size_t free, most, total;
+  clean(), boot(), t_sleep = meanwhile;
+  static uint8_t before[PK_PACKAGE_STEP];
+  t_held = 2 * K, memset(area + t_held, 0x5A, K), memcpy(before, area + t_held, K);
+  pk_plugins_room(&free, &most, &total);
+  CHECK(free == 39 * K && most == 37 * K && total == 40 * K);
+  CHECK(arrives("wide", boxed("wide", "1.0.0", 3 * K), &why)), pk_plugins_tick();
+  CHECK(pk_plugins_count() == 1 && !memcmp(area + t_held, before, K));
+  CHECK(!arrives("big", boxed("big", "1.0.0", 36 * K), &why) && why.id == TX_PLUGIN_NO_ROOM);
+  CHECK(!memcmp(area + t_held, before, K));
+  t_held = 0;
+}
 static void installing(void) {
   pk_note_t why;
   const size_t K = PK_PACKAGE_STEP;
@@ -625,7 +641,7 @@ static void voices(void) {
 
 int main(void) {
   t_code = CODE;
-  good(), refused(), values(), timers(), offers(), service(), trouble(), removed(), asks(), allowed(), closed(), installing(),
+  good(), refused(), values(), timers(), offers(), service(), trouble(), removed(), asks(), allowed(), closed(), installing(), around_a_recording(),
   from_dashboard(), voices(), sounds_and_picture();
   printf("test_plugins: %s\n", bad ? "FAILED" : "ok");
   return bad != 0;

@@ -489,6 +489,109 @@ await step("Parar no gadget cancela o trabalho no serviço", async () => {
   await sim("/api/open", { screen: "home" });
 });
 
+// The recorder (docs/recorder.md): a conversation becomes minutes, with and without internet, and over a restart.
+const kept = async () => (await api("/api/recordings")).body.recordings as { id: string; title: string; state: string; audio: string; seconds: number }[];
+const minutes = (title: string) => (brain.json = [{ has: "the minutes of a recorded conversation", answer: {
+  title, summary: "A equipe falou da loja nova.", decisions: ["Lançar a loja nova na sexta, só com Pix."],
+  tasks: [{ who: "Bia", what: "revisar os preços" }, { what: "avisar a equipe" }] } }]);
+const recorded = (seconds: number) => until(`${seconds} s gravados`, state, (s) => s.cloud.rec.state === "live" && s.cloud.rec.seconds >= seconds, 10000);
+const record = async () => {
+  await sim("/api/open", { screen: "recorder" });
+  await Bun.sleep(100);
+  await sim("/api/tap", SPOT.ok);
+  await until("gravar", state, (s) => s.cloud.rec.state === "live", 5000);
+  await say(tone(4, 24000));
+};
+const stopRecording = async () => {
+  await sim("/api/tap", SPOT.left);
+  await until("a pergunta", state, (s) => s.cloud.view === "recorder-stop", 3000);
+  await shot("rec-stop");
+  await sim("/api/tap", SPOT.right);
+  await until("o fim", state, (s) => s.cloud.rec.state === "idle" && s.cloud.view === "recorder", 5000);
+};
+
+await step("gravar uma conversa: a ata chega num aviso, é lida, e o áudio fica se a pessoa quiser", async () => {
+  voices.heard = "Vamos lançar a loja nova na sexta.", minutes("Reunião de vendas");
+  const played = (await state()).played;
+  await record();
+  await recorded(2);
+  await shot("rec-live");
+  await sim("/api/tap", SPOT.right);
+  const { rec } = (await until("a pausa", state, (s) => s.cloud.rec.state === "paused", 3000)).cloud;
+  await shot("rec-paused");
+  await Bun.sleep(1200);
+  expect((await state()).cloud.rec.seconds === rec.seconds, "contou o tempo parado");
+  await sim("/api/tap", SPOT.right);
+  await recorded(rec.seconds + 1);
+  await sim("/api/open", { screen: "home" });
+  await Bun.sleep(100);
+  await shot("rec-home");
+  expect(((await state()).played.click ?? 0) === (played.click ?? 0) + 1, "um clique entrou na gravação");  // only the one that began it
+  await sim("/api/tap", running);
+  await stopRecording();
+  await shot("rec-writing");
+  await until("o aviso da ata", state, (s) => s.cloud.view === "message", 15000);
+  await Bun.sleep(100);
+  await shot("rec-notice");
+  await sim("/api/tap", SPOT.right);
+  await until("a ata", state, (s) => s.cloud.view === "recorder", 3000);
+  await Bun.sleep(100);
+  await shot("rec-minutes");
+  await sim("/api/tap", SPOT.ok);
+  const s = await until("a leitura", state, (s) => s.cloud.talk.state === "done", 20000);
+  expect(s.cloud.talk.heard === "Reunião de vendas" && /loja nova/.test(s.cloud.talk.reply) && s.cloud.talk.voice, JSON.stringify(s.cloud.talk));
+  const back = { x0: SPOT.middle.x * 0.5, y0: SPOT.middle.y, x1: SPOT.middle.x * 1.6, y1: SPOT.middle.y };
+  await sim("/api/swipe", back);
+  await until("de volta à ata", state, (s) => s.cloud.view === "recorder", 3000);
+  await Bun.sleep(400);
+  await sim("/api/swipe", back);
+  await Bun.sleep(400);
+  await shot("rec-keep");
+  await sim("/api/tap", SPOT.right);
+  const [one] = await until("o áudio guardado", kept, (l) => l[0]?.audio === "kept", 40000);
+  expect(one!.state === "ready" && one!.seconds >= rec.seconds + 1, JSON.stringify(one));
+  await sim("/api/open", { screen: "recorder" });
+  await Bun.sleep(200);
+  await shot("rec-start");
+});
+
+await step("sem internet a gravação espera na flash, até desligado no meio, e a ata sai quando ela volta", async () => {
+  await sim("/api/wifi", { on: false });
+  await until("offline", state, (s) => s.cloud.state === "offline", 5000);
+  const room = (await until("espaço", state, (s) => s.cloud.rec.room > 0, 5000)).cloud.rec.room;
+  await record();
+  await recorded(2);
+  await shot("rec-offline");
+  await stopRecording();
+  await Bun.sleep(300);
+  await shot("rec-waiting");
+  await record();
+  await recorded(2);
+  await sim("/api/power-off", {});
+  await until("desligar", state, (s) => !s.powered, 10000);
+  await sim("/api/button", { name: "BOOT" });
+  const s = await until("dizer que parou", state, (s) => s.ready && s.cloud.view === "recorder" && s.cloud.rec.why, 10000);
+  await Bun.sleep(100);
+  await shot("rec-restarted");
+  expect(s.cloud.rec.pending && s.cloud.rec.away && s.cloud.rec.room <= room, JSON.stringify(s.cloud.rec));
+  expect((await kept()).length === 1, "chegou sem internet");
+  minutes("Sem internet");
+  await sim("/api/wifi", { on: true });
+  const all = await until("as duas atas", kept, (l) => l.length === 3 && l.every((r) => r.state === "ready"), 30000);
+  expect(all.slice(0, 2).every((r) => r.seconds >= 2 && r.title === "Sem internet"), JSON.stringify(all));
+  await until("tudo entregue", state, (s) => !s.cloud.rec.pending, 10000);
+  await until("os avisos", state, (s) => s.cloud.messages === 2, 10000);
+  await sim("/api/open", { screen: "home" });
+  for (let i = 0; i < 2; i++) {
+    await until("um aviso", state, (s) => s.cloud.view === "message", 5000);
+    await Bun.sleep(100);
+    await sim("/api/tap", SPOT.left);
+    await Bun.sleep(300);
+  }
+  await until("nenhum aviso", state, (s) => s.cloud.messages === 0, 5000);
+  brain.json = [];
+});
+
 await step("uma versão nova aparece no gadget e no painel", async () => {
   setRelease("0.2.0", { [board]: { file: `pockon-${board}-0.2.0.bin`, bytes: image("PKSIM-IMAGE 0.2.0") } });
   await until("o aviso no gadget", state, (s) => s.cloud.update.state === "available" && s.cloud.update.version === "0.2.0");
@@ -662,7 +765,7 @@ if (board === "waveshare-154")
     await on("apps");
     await sim("/api/button", { name: "PLUS" });
     await sim("/api/button", { name: "BOOT" });
-    await on("notices");
+    await on("recorder");
     await sim("/api/button", { name: "PLUS", ms: 800 });
     await on("settings");
     await sim("/api/button", { name: "BOOT", ms: 800 });

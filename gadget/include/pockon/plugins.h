@@ -94,6 +94,8 @@ void pk_plugins_close(int i);
 
 // The flash for plugins: free, the biggest that fits, and all of it.
 void pk_plugins_room(size_t *free, size_t *largest, size_t *total);
+// Which of the area's first `n` blocks of `block` bytes a package is in: the others may hold a recording.
+void pk_plugins_taken(size_t block, bool *taken, int n);
 
 // Installing from the internet, in the link's task: a package of `size` bytes comes in pieces, in order. It goes beside the
 // version before, which leaves once this one is whole; when both do not fit, that one leaves first. end checks all of it.

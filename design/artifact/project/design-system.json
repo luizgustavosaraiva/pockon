@@ -398,7 +398,9 @@
     "icons.png",
     "components.png",
     "type.png",
-    "colors.png"
+    "colors.png",
+    "recorder-square.png",
+    "recorder-round.png"
    ],
    "files": {
     "board-screens.png": {
@@ -427,20 +429,20 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "0cb4523769af51b0c58341f4f7e01b2b",
-     "size": 836043,
+     "blob": "ab58019b539fc8b426f96eefa80c3d41",
+     "size": 1016228,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "bf834803f1a398144cee953c07c188de",
-     "size": 3054647,
+     "blob": "3c648b35f67757e854e4da222b4cffe1",
+     "size": 3510000,
      "type": "image/png"
     },
     "icons.png": {
      "name": "icons.png",
-     "blob": "fafd88edfb274079360700e6ab5a93ba",
-     "size": 45171,
+     "blob": "002d178a5068cb6cb99ad4fd7834e508",
+     "size": 45129,
      "type": "image/png"
     },
     "components.png": {
@@ -471,6 +473,18 @@
      "name": "chat-round.png",
      "blob": "bb42be7fde4468b36f0f37634c1fb166",
      "size": 1138390,
+     "type": "image/png"
+    },
+    "recorder-square.png": {
+     "name": "recorder-square.png",
+     "blob": "91af5908dec701f5506f70f65918509a",
+     "size": 148833,
+     "type": "image/png"
+    },
+    "recorder-round.png": {
+     "name": "recorder-round.png",
+     "blob": "99a30c1871ca562e74d955fbf09ae2cc",
+     "size": 328181,
      "type": "image/png"
     }
    }

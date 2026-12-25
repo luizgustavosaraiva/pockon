@@ -237,6 +237,13 @@ jobs:
       - name: Simulator libraries
         run: sudo apt-get update -q && sudo apt-get install -yq libcurl4-openssl-dev libcjson-dev libqrencode-dev libopus-dev libssl-dev
 
+      - name: Recorder test (real Opus, a flash and a service of its own)
+        working-directory: .
+        run: |
+          cc -std=gnu11 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Werror -Igadget/include $(pkg-config --cflags opus) \
+            gadget/src/rec.c gadget/tests/test_rec.c $(pkg-config --libs opus) -o test_rec
+          ASAN_OPTIONS=detect_leaks=0 ./test_rec
+
       - name: Simulator test (real core, real service)
         working-directory: .
         env:

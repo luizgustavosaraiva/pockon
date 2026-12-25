@@ -34,6 +34,7 @@
 #include "pockon/package.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
+#include "pockon/rec.h"
 #include "pockon/sound.h"
 #include "pockon/talk.h"
 #include "pockon/ui.h"
@@ -274,7 +275,7 @@ void pk_port_ota_abort(void) {
   if (slot) fclose(slot), slot = NULL;
 }
 
-void pk_port_restart(void) { restart_asked = true; }  // host.ts starts the process again
+void pk_port_restart(void) { pk_rec_save(), restart_asked = true; }  // host.ts starts the process again
 
 void pk_port_sleep_ms(uint32_t ms) {
   struct timespec t = {ms / 1000, (long)(ms % 1000) * 1000000};
@@ -350,6 +351,30 @@ bool pk_port_plugin_erase(size_t offset, size_t len) {
 bool pk_port_plugin_write(size_t offset, const void *data, size_t len) {
   return pwrite(area_fd, data, len, (off_t)offset) == (ssize_t)len;
 }
+
+// The recorder's own part, 1 MB on the boards.
+#define REC_AREA 0x100000
+static int rec_fd = -1;
+const uint8_t *pk_port_rec_area(size_t *size) {
+  char p[640];
+  snprintf(p, sizeof p, "%s/recordings.bin", state_dir);
+  struct stat st;
+  bool fresh = stat(p, &st) != 0;
+  rec_fd = open(p, O_RDWR | O_CREAT, 0600);
+  if (rec_fd < 0 || ftruncate(rec_fd, REC_AREA)) return NULL;
+  if (fresh) pk_port_rec_erase(0, REC_AREA);
+  void *m = mmap(NULL, REC_AREA, PROT_READ, MAP_SHARED, rec_fd, 0);
+  *size = REC_AREA;
+  return m == MAP_FAILED ? NULL : m;
+}
+bool pk_port_rec_erase(size_t offset, size_t len) {
+  uint8_t blank[4096];
+  memset(blank, 0xFF, sizeof blank);
+  for (; len; offset += sizeof blank, len -= sizeof blank)
+    if (pwrite(rec_fd, blank, sizeof blank, (off_t)offset) != sizeof blank) return false;
+  return true;
+}
+bool pk_port_rec_write(size_t offset, const void *data, size_t len) { return pwrite(rec_fd, data, len, (off_t)offset) == (ssize_t)len; }
 
 bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]) {
   // The point as a DER public key: a fixed start for P-256, then 4, X and Y.
@@ -744,6 +769,7 @@ static enum { BOOTING, RUNNING, TURNING_OFF, OFF } power = BOOTING;
 static uint32_t power_since;
 
 static void power_off(void) {
+  pk_rec_save();
   pk_plugins_stop();
   power = TURNING_OFF, power_since = now_ms();
   sounds_n = 0;
@@ -785,7 +811,9 @@ static const pk_ui_host_t HOST = {
     .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive,
     .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk_read = pk_talk_read,
     .work = pk_cloud_work, .work_stop = pk_cloud_work_stop, .order = pk_cloud_order, .order_done = pk_cloud_order_done,
-    .talk = pk_talk_status, .talk_hear = pk_talk_hear, .talk_say = pk_talk_say};
+    .talk = pk_talk_status, .talk_hear = pk_talk_hear, .talk_say = pk_talk_say,
+    .rec_start = pk_rec_start, .rec_pause = pk_rec_pause, .rec_stop = pk_rec_stop, .rec = pk_rec_status,
+    .minutes = pk_cloud_minutes, .minutes_done = pk_cloud_minutes_done, .talk_minutes = pk_talk_minutes};
 
 // ---------------------------------------------------------------- the API for host.ts
 
@@ -863,6 +891,7 @@ static bool wake_if_off(void) {
   if (power != OFF) return false;
   power = BOOTING, power_since = now_ms();
   pk_plugins_resume();
+  pk_rec_init();  // on a board turning on is a restart
   ui_sound(PK_SOUND_DONE);
   return true;
 }
@@ -969,6 +998,14 @@ int pksim_cloud(char *out, int len) {
   cJSON_AddNumberToObject(k, "said", talk.said);
   cJSON_AddBoolToObject(k, "voice", talk.voice);
   cJSON_AddBoolToObject(j, "talks", c.talks);
+  pk_rec_t rec;
+  pk_rec_status(&rec);
+  static const char *RECS[] = {"idle", "live", "paused"};
+  cJSON *q = cJSON_AddObjectToObject(j, "rec");
+  cJSON_AddStringToObject(q, "state", RECS[rec.state]);
+  cJSON_AddNumberToObject(q, "seconds", rec.seconds);
+  cJSON_AddBoolToObject(q, "away", rec.away), cJSON_AddBoolToObject(q, "pending", rec.pending);
+  cJSON_AddNumberToObject(q, "room", rec.room_min), cJSON_AddStringToObject(q, "why", rec.why ? pk_t(rec.why) : "");
   cJSON_AddStringToObject(j, "view", pk_ui_screen_name());  // the screen shown
   cJSON_AddStringToObject(j, "language", pk_language_codes[pk_language()]);
   int n = cJSON_PrintPreallocated(j, out, len, false) ? (int)strlen(out) : -1;

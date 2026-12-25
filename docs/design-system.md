@@ -279,3 +279,18 @@ and stickers. These pictures are made by that code. Beside the original in a bro
 ![On the round board](../design/preview/chat-round.png)
 
 Build: `python3 design/chat.py`; with `--film`, also the film of them moving. Needs a C compiler.
+
+## Recorder
+
+Screens 29 to 29i, of the core ([Recorder](recorder.md)), approved by the owner on 2026-12-25.
+
+- Red means only one thing: the microphone is recording. A full mark while it records, a ring while paused.
+- The time is the biggest thing on the screen, and the bars move with the voice, so that anyone sees that it hears.
+- Whoever leaves the screen still sees the red mark, on Home and on the lock screen.
+- What is missing or went wrong shows with the reason and the way out.
+
+![On the square board](../design/preview/recorder-square.png)
+
+![On the round board](../design/preview/recorder-round.png)
+
+Build: `python3 design/recorder.py`.

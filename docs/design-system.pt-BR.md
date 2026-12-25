@@ -285,3 +285,18 @@ porque o fundo é preto puro.
 ![Na placa redonda](../design/preview/chat-round.png)
 
 Gerar: `python3 design/chat.py`; com `--film`, também o filme deles se mexendo. Precisa de um compilador C.
+
+## Gravador
+
+Telas 29 a 29i, do core ([Gravador](recorder.pt-BR.md)), aprovadas pelo dono em 25/12/2026.
+
+- O vermelho só quer dizer uma coisa: o microfone está gravando. Uma marca cheia enquanto grava, um anel em pausa.
+- O tempo é o maior elemento da tela, e as barras se mexem com a voz, para qualquer um ver que ele ouve.
+- Quem sai da tela continua vendo a marca vermelha, no Início e na tela de bloqueio.
+- O que falta ou deu errado aparece com o motivo e a saída.
+
+![Na placa quadrada](../design/preview/recorder-square.png)
+
+![Na placa redonda](../design/preview/recorder-round.png)
+
+Gerar: `python3 design/recorder.py`.
