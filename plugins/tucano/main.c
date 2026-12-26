@@ -212,12 +212,13 @@ static int far_from_here(const who_t *who) {
 static bool less(void) { return stills_less(far_from_here); }
 
 // Who is on the screen gets ready; true when it can be drawn.
+static bool own_glass(const who_t *who) { return who->finish == GLASS && who->path; }
 static int settled = -1;  // the page from which everybody else was made ready
 static bool big_is(const who_t *who) {
   // The glass of an own shape takes many seconds and most of the memory: flat until the others are ready for a swipe.
   static who_t flat;
   const agent_t *a = &agents[cur];
-  if (who->finish == GLASS && who->path && settled != cur && !(a->lit && still_has(&a->is))) flat = *who, flat.finish = FLAT, who = &flat;
+  if (own_glass(who) && settled != cur && !(a->lit && still_has(&a->is))) flat = *who, flat.finish = FLAT, who = &flat;
   bool other = !big.face || !who_same(&big.who, who);
   if (other) fig_drop(&near);  // the memory of one is for the other
   fig_short = other ? less : NULL, fig_is(&big, who, HERO), fig_short = NULL;  // the glass of an own shape takes 1.3 MB while it is made
@@ -241,7 +242,7 @@ static bool paint_hero(int slot) {
   // An own shape is flat in the picture kept of it, for there is no memory to make its glass beside this one: here it is.
   agent_t *a = &agents[side[slot].page];
   bool rests = mode == HOME && big.act == REST && since(big.born_at) > 2 && since(big.act_at) > 1;  // and not on its way in
-  if (rests && a->is.path && a->is.finish == GLASS && face_finish(big.face) == GLASS && !(a->lit && still_has(&a->is)))
+  if (rests && own_glass(&a->is) && face_finish(big.face) == GLASS && !(a->lit && still_has(&a->is)))
     a->lit = still_keep(&a->is, &side[slot].hero, &side[slot].pose, far_from_here);
   return true;
 }
@@ -251,36 +252,50 @@ static bool from_still(int slot) {
   return pic_room(&side[slot].hero, sc(170, 310), sc(170, 320)) && still_get(&agents[side[slot].page].is, &side[slot].hero, &side[slot].pose);
 }
 
-// Everybody else, at rest, ready for a swipe: the nearest first, a little in each frame. True while there is work.
+// The picture of who is on `page`, at rest, to be kept. True while there is work; not when it cannot be made from here.
 static void ask_face(agent_t *a);
+static bool prepare(int page, bool glass) {
+  agent_t *a = &agents[page];
+  who_t who = a->is;
+  if (own_glass(&who) && !glass) who.finish = FLAT;
+  fig_is(&near, &who, HERO);
+  if (near.poor) return fig_drop(&near), a->poor = cur + 1, false;  // when it is nearer there will be memory: nobody's face is better than another's
+  if (fig_lacks(&near) && !who.path) return fig_drop(&near), a->lacks = true;
+  if (!fig_work(&near, 2 * WORK_MS) || face_step(near.face)) return true;  // who is here did not move in this frame: there is time
+  if (glass && face_finish(near.face) != GLASS) return fig_drop(&near), a->poor = cur + 1, false;
+  int beside = slot_of(page), slot = slot_for(beside >= 0 ? page : cur ? cur - 1 : cur + 1);  // painted in the place of a neighbor, who comes back from its own
+  fig_does(&near, REST), side[slot].hero.w = 0;
+  bool ok = paint_in(&near, slot) && still_keep(&a->is, &side[slot].hero, &side[slot].pose, far_from_here);
+  fig_drop(&near);
+  if (beside < 0) side[slot].hero.w = 0;
+  if (ok) a->lit = glass;
+  else a->poor = cur + 1;
+  return ok;
+}
+
+// Everybody else ready for a swipe: the nearest first, a little in each frame. True while there is work.
 static bool prepare_others(void) {
   for (int i = 2; i < 2 * count; i++) {
     int page = i & 1 ? cur - i / 2 : cur + i / 2;
     if (page < 0 || page >= count) continue;
     agent_t *a = &agents[page];
-    int beside = slot_of(page);
     if (a->lacks && !a->is.path) {
       ask_face(a);
       continue;
     }
     if (!still_has(&a->is)) {
       if (a->poor == cur + 1) continue;
-      if (!still_room(&a->is, far_from_here)) return false;
-      fig_is(&near, &a->is, HERO);
-      if (near.poor) {  // when it is nearer there will be: until then nobody's face is better than one that is not its own
-        fig_drop(&near), a->poor = cur + 1;
-        continue;
-      }
-      if (fig_lacks(&near) && !a->is.path) return fig_drop(&near), a->lacks = true;
-      if (!fig_work(&near, 2 * WORK_MS) || face_step(near.face)) return true;  // who is here did not move in this frame: there is time
-      int slot = slot_for(beside >= 0 ? page : cur ? cur - 1 : cur + 1);  // painted in the place of a neighbor, who comes back from its own
-      fig_does(&near, REST), side[slot].hero.w = 0;
-      bool ok = paint_in(&near, slot) && still_keep(&a->is, &side[slot].hero, &side[slot].pose, far_from_here);
-      fig_drop(&near);
-      if (beside < 0) side[slot].hero.w = 0;
-      return ok;
+      if (!still_room(&a->is, far_from_here)) break;
+      if (prepare(page, false)) return true;
+      continue;
     }
+    int beside = slot_of(page);
     if (i < 4 && (beside < 0 || !side[beside].hero.w)) return from_still(slot_for(page));
+  }
+  if (settled != cur) return settled = cur, true;  // and now the glass of who is here, when it is of an own shape
+  for (int page = cur ? cur - 1 : 1; page <= cur + 1 && page < count; page += 2) {  // then of the two beside
+    agent_t *a = &agents[page];
+    if (own_glass(&a->is) && still_has(&a->is) && !a->lit && a->poor != cur + 1 && prepare(page, true)) return true;
   }
   return false;
 }
@@ -1333,7 +1348,7 @@ static void frame_main(void) {
         }
       slot = slot_for(cur);
       bool painted = paint_hero(slot);
-      if (mode == HOME && !painted && !face_step(big.face) && !prepare_others()) settled = cur;
+      if (mode == HOME && !painted && !face_step(big.face)) prepare_others();
       static int said_was;  // the words under it
       int says = cur * 8 + (int)a->does * 2 + waits();
       if (painted || says != said_was) {
