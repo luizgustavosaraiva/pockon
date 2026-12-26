@@ -21,7 +21,7 @@ INCLUDE = ROOT / "gadget/include"
 MAGIC, FORMAT, STEP = 0x4E4F4B50, 2, 4096
 HEAD, PART = "<IHHIIHHHH24s16s32s28sI", "<I28sIII"  # pk_package_t, pk_part_t
 SIGN, SIGN_MAGIC = "<II8s64s", 0x47534B50  # pk_signature_t
-CODE, TEXT, ICON, ASSET, PERMISSION, CONNECT, PICTURE = 1, 2, 3, 4, 5, 6, 7
+CODE, TEXT, ICON, ASSET, PERMISSION, CONNECT, PICTURE, TRANSLATOR = 1, 2, 3, 4, 5, 6, 7, 8
 PICTURE_SIDE = 128  # as the gadget keeps it: more than any screen shows
 CHIPS = {"esp32s3": 9, "host": 0xFFFF}
 AREA, AREA_SIZE = 0x820000, 0x6E0000  # "storage" in bench/ui/partitions.csv
@@ -111,17 +111,19 @@ def read_manifest(folder):
 
 def check_connect(c, asked):
     """Where the plugin's platform is (docs/connecting-a-platform.md); the service checks the same (plugins/package.ts)."""
-    if not isinstance(c, dict) or c.keys() - {"server", "path", "scopes", "own_server"}:
-        raise Refused('manifest.json: "connect" has "server", "path", and may have "scopes" and "own_server"')
+    if not isinstance(c, dict) or c.keys() - {"server", "path", "scopes", "own_server", "code"}:
+        raise Refused('manifest.json: "connect" has "server", and may have "path", "scopes", "own_server" and "code"')
     if not re.fullmatch(r"https?://[^\s/?#@]+", str(c.get("server"))) or len(c["server"]) > 200:
         raise Refused('manifest.json: "connect.server" is like https://example.com, with nothing after it')
-    if not re.fullmatch(r"/[\w\-./]*", str(c.get("path")), re.A) or len(c["path"]) > 200:
+    if not re.fullmatch(r"/[\w\-./]*", str(c.get("path", "/")), re.A) or len(c.get("path", "/")) > 200:
         raise Refused('manifest.json: "connect.path" is like /api/pockon')
     scopes = c.get("scopes", [])
     if not isinstance(scopes, list) or len(scopes) > 16 or not all(isinstance(s, str) and re.fullmatch(r"[\x21\x23-\x5b\x5d-\x7e]{1,64}", s) for s in scopes):
         raise Refused('manifest.json: "connect.scopes" is a list of what the login asks for')
     if not isinstance(c.get("own_server", False), bool):
         raise Refused('manifest.json: "connect.own_server" is true or false')
+    if "code" in c:
+        check_code(c["code"])
     if not {"messages:send", "messages:receive"} & set(asked):
         raise Refused('manifest.json: "connect" needs the permission messages:send or messages:receive')
 
@@ -315,6 +317,34 @@ def show(data):
             print(f"connects to: {c['server']}{c['path']}" + (", or a server of one's own" if c.get("own_server") else ""))
 
 
+def check_code(c):
+    """A login by a code that the platform shows (docs/translators.md)."""
+    if not isinstance(c, dict) or c.keys() != {"path", "send", "key", "header", "value"}:
+        raise Refused('manifest.json: "connect.code" has "path", "send", "key", "header" and "value"')
+    send = c["send"]
+    if not isinstance(send, dict) or len(send) > 8 or not all(isinstance(v, str) and len(v) <= 100 and len(k) <= 40 for k, v in send.items()) or "{code}" not in send.values():
+        raise Refused('manifest.json: "connect.code.send" is what goes to the platform, with "{code}" where the code goes')
+    if not re.fullmatch(r"/[\w\-./]*", str(c["path"]), re.A) or not re.fullmatch(r"\w{1,40}", str(c["key"]), re.A):
+        raise Refused('manifest.json: "connect.code" has a wrong "path" or "key"')
+    if c["header"] not in ("authorization", "cookie", "x-api-key") or not re.fullmatch(r"[\x20-\x7e]*\{key\}[\x20-\x7e]*", str(c["value"])) or len(c["value"]) > 100:
+        raise Refused('manifest.json: "connect.code" sends the key in "header" (authorization, cookie or x-api-key), as "value" with "{key}" in it')
+
+
+def translator(folder, m):
+    """The code that runs in Pockon's service, between the platform and the plugin."""
+    f = folder / "translator.js"
+    if not f.exists():
+        if "code" in m.get("connect", {}):
+            raise Refused('manifest.json: "connect.code" needs a translator.js')
+        return []
+    if "connect" not in m:
+        raise Refused('translator.js: the manifest has no "connect"')
+    code = f.read_bytes()
+    if not 0 < len(code) <= 128 * 1024:
+        raise Refused("translator.js goes up to 128 KB")
+    return [(TRANSLATOR, "js", code)]
+
+
 def build(folder, chip, out=None, key=None):
     folder = Path(folder)
     m, words = read_manifest(folder), texts(folder)
@@ -328,6 +358,7 @@ def build(folder, chip, out=None, key=None):
     parts += [(PERMISSION, one, b"") for one in m.get("permissions", [])]
     if "connect" in m:
         parts.append((CONNECT, "", json.dumps(m["connect"], ensure_ascii=False).encode()))
+    parts += translator(folder, m)
     assets = folder / "assets"
     parts += [(ASSET, f.relative_to(assets).as_posix(), f.read_bytes()) for f in sorted(assets.rglob("*")) if f.is_file()]
     for kind, name, data in parts:

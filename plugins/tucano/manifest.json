@@ -14,12 +14,18 @@
   ],
   "connect": {
     "server": "http://127.0.0.1:7337",
-    "path": "/api/pockon",
-    "scopes": [
-      "read",
-      "write"
-    ],
-    "own_server": true
+    "own_server": true,
+    "code": {
+      "path": "/pair",
+      "send": {
+        "code": "{code}",
+        "name": "Pockon",
+        "platform": "gadget"
+      },
+      "key": "key",
+      "header": "cookie",
+      "value": "tucano={key}"
+    }
   },
   "ram_kb": 2048
 }

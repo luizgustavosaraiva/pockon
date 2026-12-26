@@ -1,19 +1,31 @@
 // Reads a plugin's package (docs/plugin-package.md), as the gadget does in gadget/src/plugins.c: only its head, its texts
-// and its icon. Its code never runs here.
+// its icon and its translator. The gadget's code never runs here; the translator runs sealed (src/translator).
 import { createPublicKey, verify } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { z } from "zod";
 
 // Where the plugin's platform is, from the manifest (schemas/manifest.schema.json); tools/plugin.py checks the same.
+const Path = z.string().regex(/^\/[\w\-./]*$/).max(200);
+// A login by a code that the platform shows and the person types: the code goes in `send`, at "{code}", and the key that
+// comes back, in the field `key`, goes with every request in `header`, at "{key}".
+const CodeLogin = z.strictObject({
+  path: Path,
+  send: z.record(z.string().max(40), z.string().max(100)).refine((s) => Object.keys(s).length <= 8 && Object.values(s).includes("{code}")),
+  key: z.string().regex(/^\w{1,40}$/),
+  header: z.enum(["authorization", "cookie", "x-api-key"]),
+  value: z.string().regex(/^[\x20-\x7e]*\{key\}[\x20-\x7e]*$/).max(100),
+});
 const Connect = z.strictObject({
   server: z.string().regex(/^https?:\/\/[^\s/?#@]+$/).max(200),
-  path: z.string().regex(/^\/[\w\-./]*$/).max(200),
+  path: Path.default("/"),
+  code: CodeLogin.optional(),
   scopes: z.array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/).max(64)).max(16).default([]),
   own_server: z.boolean().default(false),
 });
 export type Connect = z.infer<typeof Connect>;
 
 const PICTURE_MAX = 64 * 1024, PNG = "\x89PNG\r\n\x1a\n"; // tools/plugin.py makes them of 128 x 128
+export const TRANSLATOR_MAX = 128 * 1024;
 const HEAD = 128, PART = 44, SIGN = 80, STEP = 4096;
 export const PACKAGE_MAX = 0x6e0000; // the gadget's whole area for plugins
 
@@ -30,6 +42,7 @@ export type Package = {
   icon: string; // 16 rows of 16 letters, or a picture as a data: address
   permissions: string[];
   connect?: Connect;
+  translates?: boolean; // it brings a translator: translatorOf() reads it
   chip: number;
   api: [number, number];
   size: number;
@@ -65,7 +78,7 @@ export function readPackage(bytes: Uint8Array): Package {
   for (let at = STEP; at < f.length; at += STEP) if (f.toString("latin1", at, at + 4) === "PKON") throw new NotAPackage();
 
   const names: Record<string, string> = {}, permissions: string[] = [];
-  let icon = "", connect: Connect | undefined;
+  let icon = "", connect: Connect | undefined, translates = false;
   for (let i = 0; i < entries; i++) {
     const p = f.subarray(HEAD + i * PART, HEAD + (i + 1) * PART);
     const kind = p.readUInt32LE(0), name = text(p.subarray(4, 32)), at = p.readUInt32LE(32), len = p.readUInt32LE(36);
@@ -79,6 +92,9 @@ export function readPackage(bytes: Uint8Array): Package {
     else if (kind === 7 && name === "png") {
       if (len > PICTURE_MAX || body.toString("latin1", 0, 8) !== PNG) throw new NotAPackage();
       icon = `data:image/png;base64,${body.toString("base64")}`;
+    } else if (kind === 8) {
+      if (name !== "js" || !len || len > TRANSLATOR_MAX) throw new NotAPackage();
+      translates = true;
     } else if (kind === 5) permissions.push(name);
     else if (kind === 6) {
       try {
@@ -88,12 +104,15 @@ export function readPackage(bytes: Uint8Array): Package {
       }
     }
   }
+  // Each needs the other: a translator without a platform has nobody to speak with, and a code is only for one.
+  if ((translates && !connect) || (connect?.code && !translates)) throw new NotAPackage();
   const id = text(f.subarray(24, 48)), version = text(f.subarray(48, 64));
   if (!/^[a-z][a-z0-9-]{1,22}$/.test(id) || !/^\d+\.\d+\.\d+$/.test(version)) throw new NotAPackage();
   names.en ??= text(f.subarray(64, 96)) || id;
   return {
     id, version, names, icon, permissions,
     ...(connect ? { connect } : {}),
+    ...(translates ? { translates } : {}),
     author: text(f.subarray(96, 124)),
     chip: f.readUInt16LE(20),
     api: [f.readUInt16LE(16), f.readUInt16LE(18)],
@@ -101,4 +120,14 @@ export function readPackage(bytes: Uint8Array): Package {
     sha256: new Bun.CryptoHasher("sha256").update(f).digest("hex"),
     signed: isSigned(f, size),
   };
+}
+
+/** The translator's code, of a file that readPackage took. */
+export function translatorOf(bytes: Uint8Array): string | null {
+  const f = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let i = 0; i < f.readUInt16LE(6); i++) {
+    const p = f.subarray(HEAD + i * PART, HEAD + (i + 1) * PART), at = p.readUInt32LE(32);
+    if (p.readUInt32LE(0) === 8) return f.toString("utf8", at, at + p.readUInt32LE(36));
+  }
+  return null;
 }

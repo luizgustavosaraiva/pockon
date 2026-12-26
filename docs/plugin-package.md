@@ -17,6 +17,7 @@ dice/
 ├── translations/
 │   ├── en.json
 │   └── pt-BR.json
+├── translator.js       optional: what runs in the service, between the platform and the plugin (translators.md)
 └── assets/             optional: any file, read by the code with `asset`; the .wav ones are its sounds
 ```
 
@@ -39,7 +40,7 @@ dice/
 | `version` | Three numbers |
 | `author` | Who made it, up to 27 letters. The gadget keeps it with the package |
 | `permissions` | What it uses of the gadget ([below](#permissions)). None when absent |
-| `connect` | The platform it talks to, for the service ([Connecting a platform](connecting-a-platform.md)). It takes `messages:send` or `messages:receive` |
+| `connect` | The platform it talks to, for the service ([Connecting a platform](connecting-a-platform.md), [Translators](translators.md)). It takes `messages:send` or `messages:receive` |
 | `ram_kb` | The most external memory its code may allocate, up to 2048. The core enforces it. 0 when absent |
 | `license`, `source` | For who reads the folder; the gadget does not get them |
 

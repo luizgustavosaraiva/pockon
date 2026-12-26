@@ -461,6 +461,17 @@ export const platformLink = pgTable(
   (t) => [uniqueIndex("platform_link_one").on(t.userId, t.pluginId)],
 );
 
+// The translator that a connection's plugin brought (src/translator): the code that runs, and what it asked to keep.
+export const platformTranslator = pgTable("platform_translator", {
+  linkId: text("link_id")
+    .primaryKey()
+    .references(() => platformLink.id, { onDelete: "cascade" }),
+  version: text("version").notNull(),
+  signed: boolean("signed").notNull(),
+  code: text("code").notNull(),
+  kept: jsonb("kept"),
+});
+
 // What the person set for a plugin, whatever gadget it is on. Nothing here: as the package says.
 export const pluginSetting = pgTable(
   "plugin_setting",

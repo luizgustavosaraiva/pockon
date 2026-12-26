@@ -71,8 +71,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "server",
-        "path"
+        "server"
       ],
       "properties": {
         "server": {
@@ -82,10 +81,11 @@
           "maxLength": 200
         },
         "path": {
-          "description": "Where, on that server, it takes Pockon's messages.",
+          "description": "Where, on that server, it takes Pockon's messages. Not used with a translator.",
           "type": "string",
           "pattern": "^/[\\w\\-./]*$",
-          "maxLength": 200
+          "maxLength": 200,
+          "default": "/"
         },
         "scopes": {
           "description": "What the login asks for.",
@@ -101,6 +101,53 @@
           "description": "The person may type the address of a server of their own.",
           "type": "boolean",
           "default": false
+        },
+        "code": {
+          "description": "A login by a code that the platform shows and the person types in the dashboard, for a plugin with a translator. See docs/translators.md.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "send",
+            "key",
+            "header",
+            "value"
+          ],
+          "properties": {
+            "path": {
+              "description": "Where the code goes, by POST.",
+              "type": "string",
+              "pattern": "^/[\\w\\-./]*$",
+              "maxLength": 200
+            },
+            "send": {
+              "description": "The JSON that goes; one of the values is \"{code}\".",
+              "type": "object",
+              "maxProperties": 8,
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 100
+              }
+            },
+            "key": {
+              "description": "The field of the answer with the key.",
+              "type": "string",
+              "pattern": "^\\w{1,40}$"
+            },
+            "header": {
+              "description": "Where the key goes in every request.",
+              "enum": [
+                "authorization",
+                "cookie",
+                "x-api-key"
+              ]
+            },
+            "value": {
+              "description": "What that header says; \"{key}\" is the key.",
+              "type": "string",
+              "maxLength": 100
+            }
+          }
         }
       }
     }

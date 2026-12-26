@@ -1,0 +1,364 @@
+// Between Tucano (github.com/eduwxyz/tucano) and this plugin: it speaks to Tucano as its own phone app does (a stream of
+// events and calls beside it), and to the gadget in the words of main.c. It runs sealed in Pockon's service
+// (docs/translators.md). Tucano 0.9.1.
+(() => {
+  const COLORS = { sky: "#3b9eea", indigo: "#5b6cf0", violet: "#8b5cf6", rose: "#e5557a", amber: "#e3a008", green: "#22a35a", teal: "#14a3a3", graphite: "#5d6470" };
+  const TEXT = 2600, FITS = 4000; // bytes: of one text, and of a whole message to the gadget
+  const OVER = { done: 1, stopped: 1, limit_reached: 1, failed: 1, interrupted: 1, paused: 1 };
+
+  const agents = new Map(), routines = new Map(), approvals = new Map();
+  const asked = new Map(); // the questions and proposals on the gadget: message id -> message
+  const told = new Set(), keys = new Set(); // what was already sent, and the plugin's requests already done
+  const shown = new Map(); // message id -> the words that went with its question, not to be said again
+  const mine = new Map(); // conversation -> until when a message of the person there is the one said on the gadget
+  let kept = { here: {}, at: 0, told: [] }; // here: the conversations whose last words came from the gadget
+  let line = "", calls = new Map(), last = 0, ready = null, me = "", zone = "UTC";
+
+  // ---------------------------------------------------------------- texts
+
+  const bytes = (s) => {
+    let n = 0;
+    for (const c of s) n += c.codePointAt(0) < 0x80 ? 1 : c.codePointAt(0) < 0x800 ? 2 : c.codePointAt(0) < 0x10000 ? 3 : 4;
+    return n;
+  };
+  function cut(text, room = TEXT) {
+    let n = 0, out = "";
+    for (const c of text) {
+      if ((n += bytes(c)) > room) return { text: out, more: true };
+      out += c;
+    }
+    return { text };
+  }
+  const some = (set, v) => {
+    if (set.has(v)) return false;
+    set.add(v);
+    if (set.size > 300) set.delete(set.values().next().value);
+    return true;
+  };
+
+  /** Whether what waits for the person goes to the gadget now: once, also after the service starts again. */
+  function first(v) {
+    if (kept.told.includes(v)) return false;
+    kept.told = [...kept.told, v].slice(-60);
+    pockon.keep(kept);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- the line to Tucano
+
+  const wait = (ms) => pockon.wait(ms);
+  function rpc(method, params = {}) {
+    const id = ++last, at = line;
+    return new Promise((yes, no) => {
+      if (!at) return no(new Error("no line"));
+      calls.set(id, { yes, no });
+      pockon.http(`/rpc?c=${encodeURIComponent(at)}`, { method: "POST", json: { id, method, params } }).then(
+        (r) => r.status >= 300 && (calls.delete(id), no(new Error(`${method}: ${r.status}`))),
+        (e) => (calls.delete(id), no(e)),
+      );
+    });
+  }
+  /** For what the person did, that may come while the line comes back. */
+  async function live(method, params) {
+    for (let i = 0; i < 40 && !ready; i++) await wait(250);
+    await ready;
+    return rpc(method, params);
+  }
+
+  function connect(tries) {
+    let since = Date.now();
+    pockon.stream("/events", (name, data) => {
+      if (name === "hello") {
+        line = data;
+        ready = begin();
+        ready.catch((e) => pockon.log(`start: ${e.message}`));
+      } else if (name === "closed") {
+        line = "", ready = null;
+        for (const c of calls.values()) c.no(new Error("the line fell"));
+        calls.clear();
+        const again = Date.now() - since > 60000 ? 0 : tries + 1;
+        wait(Math.min(1000 * 2 ** again, 60000)).then(() => connect(again));
+      } else if (name === "message") {
+        const m = JSON.parse(data);
+        if (m.event) return on(m.event);
+        const c = calls.get(m.id);
+        calls.delete(m.id);
+        if (c) m.error ? c.no(new Error(m.error)) : c.yes(m.result);
+      }
+    });
+  }
+
+  async function begin() {
+    const s = await rpc("snapshot");
+    me = s.you, zone = (s.settings && s.settings.timeZone) || s.zone || "UTC";
+    agents.clear(), routines.clear(), approvals.clear();
+    for (const a of s.agents) agents.set(a.id, slim(a));
+    for (const r of s.routines) routines.set(r.id, r);
+    for (const a of s.approvals) if (a.state === "pending") approvals.set(a.id, a);
+    // What was over while the line was down.
+    for (const m of [...s.messages].sort((a, b) => a.at - b.at)) if (m.run && ((m.run.endedAt || m.at) > kept.at || waits(m))) message(m);
+    for (const a of approvals.values()) approval(a);
+  }
+
+  // ---------------------------------------------------------------- who they are
+
+  function seed(text) {
+    let h = 2166136261;
+    for (const c of unescape(encodeURIComponent(text))) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+    return h;
+  }
+  function look(a) {
+    const color = a.customColor || COLORS[a.color] || COLORS.sky, v = a.avatar;
+    if (a.kind === "tuca") return { finish: "tuca", color: "#FF8C24" };
+    if (a.picture || !v || (!a.avatarFinish && v.id === "tucano-face")) return { finish: "plain", color };
+    const finish = a.avatarFinish === "felt" ? "plush" : a.avatarFinish === "glass" ? "glass" : "flat", e = v.eyes;
+    return { finish, color, id: String(v.id).slice(0, 30), of: seed(v.body.path), eyes: [e.x, e.y, e.spacing, e.scale] };
+  }
+  const slim = (a) => ({
+    id: a.id, name: a.name, role: a.role || "", gone: !!(a.archived || a.deleted), tuca: a.kind === "tuca", look: look(a), path: (a.avatar && a.avatar.body.path) || "",
+  });
+  const present = () => [...agents.values()].filter((a) => !a.gone).sort((a, b) => b.tuca - a.tuca);
+  function list() {
+    const all = present();
+    const agent = ({ id, name, role, look }) => ({ id, name: cut(name, 60).text, role: cut(role, 60).text, look });
+    let out = { agents: all.map(agent) };
+    while (bytes(JSON.stringify(out)) > FITS) out.agents.pop();
+    return out;
+  }
+
+  // ---------------------------------------------------------------- what goes to the gadget
+
+  const send = (data, key) => pockon.send(data, { key, ttl: 6 * 3600 });
+  function remember(at) {
+    if (at > kept.at) kept.at = at;
+    pockon.keep(kept);
+  }
+  const waits = (m) => m.run && (m.run.status === "waiting_input" || m.run.stepsOpen === true) && !m.run.cancelled;
+
+  function questions(m) {
+    const r = m.run, all = r.questions && r.questions.length ? r.questions : r.question ? [{ question: r.question, kind: "text" }] : [];
+    return all.map((q) => {
+      const o = { text: q.question, choices: q.kind === "text" ? [] : (q.options || []).map((x) => x.label) };
+      const best = (q.options || []).findIndex((x) => x.recommended);
+      if (q.kind === "multiple") o.many = true;
+      if (best >= 0 && !q.nextSteps) o.suggested = best;
+      return o;
+    });
+  }
+
+  function message(m) {
+    if (m.author.kind === "person" && m.author.id === me) {
+      // The person went on in the app: the conversation is there now.
+      if (kept.here[m.conversationId] && !((mine.get(m.conversationId) || 0) > Date.now()) && m.at > kept.at) delete kept.here[m.conversationId], pockon.keep(kept);
+      return;
+    }
+    const r = m.run;
+    if (asked.has(m.id) && !waits(m) && !open(m)) asked.delete(m.id), send({ type: "decided", id: m.id });
+    if (!r || m.author.kind !== "agent" || !kept.here[m.conversationId]) return;
+    const agent = m.author.id, id = m.id;
+    if (waits(m)) {
+      const all = questions(m);
+      if (!all.length) return;
+      asked.set(id, m);
+      shown.set(id, m.text || "");
+      if (shown.size > 60) shown.delete(shown.keys().next().value);
+      if (!first(id)) return;
+      const card = { type: "question", id, agent, ...cut(m.text || "", 1200), questions: all };
+      if (bytes(JSON.stringify(card)) > FITS) card.text = "", card.more = true;
+      return send(bytes(JSON.stringify(card)) > FITS ? { type: "open_app", id, agent, text: cut(all[0].text, 600).text } : card);
+    }
+    if (!OVER[r.status] || !some(told, `e ${id}`)) return;
+    remember(r.endedAt || m.at);
+    if (r.noNews) return send({ type: "ended", agent, status: "done" });
+    if (r.status === "done") {
+      if (open(m)) proposal(m);
+      for (const x of r.routineIds || []) routine(routines.get(x), agent);
+      if (shown.get(id) === (m.text || "")) return; // its words went with the question; the answer to it is another message
+      if ((m.text || "").trim()) return send({ type: "reply", id, agent, ...cut(m.text) });
+      return send({ type: "ended", agent, status: "done" });
+    }
+    if (r.status === "failed") return send({ type: "ended", agent, status: "failed", code: "" });
+    if (r.status === "limit_reached") return send({ type: "ended", agent, status: "waiting", code: "limit" });
+    if ((m.text || "").trim() && r.status === "paused") send({ type: "reply", id, agent, ...cut(m.text) });
+    send({ type: "ended", agent, status: "stopped" });
+  }
+
+  // A new agent that Tuca proposes is decided on the gadget; the other changes to the workspace, in the app.
+  const others = (r) => [...(r.proposals || []), ...(r.proposal ? [r.proposal] : [])].filter((p) => !p.state);
+  const open = (m) => !!(m.run && ((m.run.agentDraft && !m.run.agentDraft.state) || others(m.run).length));
+  function proposal(m) {
+    const d = m.run.agentDraft, agent = m.author.id;
+    asked.set(m.id, m);
+    if (d && !d.state) {
+      const card = { type: "proposal", id: m.id, agent, name: d.name, role: d.role, why: d.reason || "", gets: Object.entries(d.grants || {}).map(([name, level]) => ({ name, level })), instructions: d.instructions, decide: true };
+      // What does not fit whole cannot be accepted there.
+      if (bytes(JSON.stringify(card)) > FITS) Object.assign(card, { gets: [], instructions: cut(d.instructions, 1200).text, decide: false });
+      return send(card);
+    }
+    send({ type: "open_app", id: m.id, agent, text: cut(others(m.run).map((p) => p.reason).filter(Boolean).join("\n"), 800).text });
+  }
+
+  function approval(a) {
+    if (a.state !== "pending") {
+      if (approvals.delete(a.id)) send({ type: "decided", id: a.id });
+      return;
+    }
+    approvals.set(a.id, a);
+    if (!kept.here[a.conversationId] || !first(a.id)) return;
+    const said = Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
+    const body = [a.why, a.checked, ...said].filter(Boolean).join("\n");
+    const card = { type: "approval", id: a.id, agent: a.agentId, title: a.tool.replace(/[_-]+/g, " "), detail: a.account ? `${a.connectorName}, ${a.account}` : a.connectorName, body, decide: true };
+    if (a.highRisk) card.risk = true;
+    if (bytes(JSON.stringify(card)) > FITS || bytes(body) > TEXT) card.decide = false, card.body = "";
+    pockon.send(card, { ttl: Math.max(60, Math.min(6 * 3600, Math.round((a.expiresAt - Date.now()) / 1000) || 3600)) });
+  }
+
+  // ---------------------------------------------------------------- routines
+
+  const WORDS = {
+    en: { days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], every: "Every day", work: "Monday to Friday", once: "Once", month: (d) => `Every month, day ${d}`, at: "at", and: "and" },
+    "pt-BR": { days: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], every: "Todo dia", work: "De segunda a sexta", once: "Uma vez", month: (d) => `Todo mês, dia ${d}`, at: "às", and: "e" },
+  };
+  function when(s, w) {
+    const times = s.times && s.times.length ? s.times : [s.time], days = [...s.days].sort();
+    const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} ${w.and} ${a[a.length - 1]}` : a[0] || "");
+    const which = s.once ? w.once : s.monthDay ? w.month(s.monthDay) : days.length === 7 ? w.every : days.join() === "1,2,3,4,5" ? w.work : list(days.map((d) => w.days[d]));
+    return `${which}, ${w.at} ${list(times)}`;
+  }
+  const DAY = 86400000;
+  // The hour of the schedule is the person's, and `nextAt` is the world's: the difference is where the person is.
+  function next(r) {
+    const times = r.schedule.times && r.schedule.times.length ? r.schedule.times : [r.schedule.time], of = r.nextAt % DAY;
+    const far = times.map((t) => (((Number(t.slice(0, 2)) * 60 + Number(t.slice(3))) * 60000 - of + 1.5 * DAY) % DAY) - DAY / 2);
+    // With several hours, the one that gives a whole quarter of an hour, as every place in the world has.
+    const zone = far.find((z) => Math.abs(z) % 900000 < 60000) || far[0];
+    const there = new Date(r.nextAt + zone), days = Math.floor((r.nextAt + zone) / DAY) - Math.floor((Date.now() + zone) / DAY);
+    const two = (n) => String(n).padStart(2, "0");
+    return { in: days, d: there.getUTCDate(), m: there.getUTCMonth() + 1, weekday: there.getUTCDay(), time: `${two(there.getUTCHours())}:${two(there.getUTCMinutes())}` };
+  }
+  async function routine(r, agent) {
+    if (!r || !r.enabled || r.trigger || !r.nextAt || !some(told, `r ${r.id} ${r.nextAt}`)) return;
+    for (const g of await pockon.gadgets())
+      pockon.send({ type: "routine", id: r.id, agent, title: cut(r.name, 200).text, when: when(r.schedule, WORDS[g.language] || WORDS.en), next: next(r), decide: true }, { gadget: g.id });
+  }
+
+  // ---------------------------------------------------------------- what happens there
+
+  function on(e) {
+    if (e.type === "message") message(e.message);
+    else if (e.type === "approval") approval(e.approval);
+    else if (e.type === "routine") routines.set(e.routine.id, e.routine);
+    else if (e.type === "routine_removed") routines.delete(e.id) && send({ type: "decided", id: e.id });
+    else if (e.type === "agent" || e.type === "agent_removed") {
+      const id = e.type === "agent" ? e.agent.id : e.id, before = agents.get(id), after = e.type === "agent" ? slim(e.agent) : null;
+      after ? agents.set(id, after) : agents.delete(id);
+      if (JSON.stringify(before) !== JSON.stringify(after || undefined)) send({ type: "agents" }, "agents");
+    }
+  }
+
+  // ---------------------------------------------------------------- what the plugin asks (main.c)
+
+  const place = async (agent) => {
+    const a = agents.get(agent);
+    if (!a) throw new Error("no such agent");
+    return a.tuca ? (await live("ensureTuca", {})).conversationId : live("openDm", { agentId: agent });
+  };
+  function here(conversation, agent) {
+    mine.set(conversation, Date.now() + 15000);
+    delete kept.here[conversation]; // the newest goes last, and the oldest leaves
+    kept.here[conversation] = agent;
+    for (const old of Object.keys(kept.here).slice(0, -60)) delete kept.here[old];
+    remember(Date.now());
+  }
+  const ops = {
+    async agents() {
+      if (!ready) await live("snapshot");
+      await ready;
+      return list();
+    },
+    async say({ agent, key, text }) {
+      if (key && !some(keys, key)) return {};
+      try {
+        const conversationId = await place(agent);
+        here(conversationId, agent);
+        await live("sendMessage", { conversationId, text });
+      } catch (e) {
+        keys.delete(key); // it may be said again
+        throw e;
+      }
+      return {};
+    },
+    async stop({ agent }) {
+      const s = await live("snapshot"), at = s.messages.filter((m) => m.author.id === agent && kept.here[m.conversationId] && m.run && !OVER[m.run.status]);
+      // The engine may take a while to let go: for the person it is over now.
+      for (const m of at) some(told, `e ${m.id}`), await live("stopRun", { messageId: m.id });
+      send({ type: "ended", agent, status: "stopped" });
+      return {};
+    },
+    async decide({ id, yes }) {
+      await live("decideApproval", { id, decision: yes ? "approved" : "refused" });
+      return {};
+    },
+    async create({ id, yes }) {
+      if (yes) await live("createFromDraft", { messageId: id });
+      else await live("settleDraft", { messageId: id });
+      return {};
+    },
+    // A routine that is already on: yes is "fine", no turns it off.
+    async card({ id, yes }) {
+      const r = routines.get(id);
+      if (!yes && r) await live("saveRoutine", { routine: { ...r, enabled: false } });
+      return {};
+    },
+    async answer({ id, answers }) {
+      const m = asked.get(id), kinds = m ? questionsOf(m) : [];
+      if (!m) throw new Error("the question is over");
+      here(m.conversationId, m.author.id);
+      for (let index = 0; index < answers.length; index++) {
+        const a = answers[index], text = kinds[index] === "text";
+        const answer = a.text !== undefined ? (text ? { text: a.text } : { chosen: [], other: a.text }) : { chosen: a.picks || [a.pick] };
+        await live("answerDecision", { messageId: id, index, answer });
+      }
+      asked.delete(id);
+      await live("submitDecisions", { messageId: id });
+      return {};
+    },
+    async last({ agent }) {
+      const conversationId = await place(agent);
+      const { messages } = await live("olderMessages", { conversationId, before: Date.now() + 60000 });
+      const all = messages.filter((m) => m.conversationId === conversationId).sort((a, b) => a.at - b.at);
+      const mineAt = all.map((m) => m.author.kind).lastIndexOf("person"), q = all[mineAt];
+      const a = all.slice(mineAt + 1).reverse().find((m) => m.author.kind === "agent" && (m.text || "").trim());
+      if (!q && !a) return {};
+      const ahead = 60000 * (await pockon.offset(zone, (a || q).at)), at = new Date((a || q).at + ahead);
+      const two = (n) => String(n).padStart(2, "0");
+      return {
+        ...(q ? { asked: cut(q.text, 700).text } : {}),
+        ...(a ? cut(a.text) : {}),
+        at: { in: Math.floor(at / DAY) - Math.floor((Date.now() + ahead) / DAY), d: at.getUTCDate(), m: at.getUTCMonth() + 1, weekday: at.getUTCDay(), time: `${two(at.getUTCHours())}:${two(at.getUTCMinutes())}` },
+      };
+    },
+    async face({ agent }) {
+      const a = agents.get(agent);
+      // The gadget draws a plain face when the outline is more than it takes.
+      return { path: a && bytes(a.path) < FITS - 50 ? a.path : "" };
+    },
+  };
+  const questionsOf = (m) => (m.run.questions && m.run.questions.length ? m.run.questions.map((q) => q.kind) : ["text"]);
+
+  pockon.plugin({
+    start(state) {
+      if (state && state.here) kept = { told: [], ...state };
+      connect(0);
+    },
+    async ask(data, gadget) {
+      const op = data && Object.prototype.hasOwnProperty.call(ops, data.op) && ops[data.op];
+      if (!op) throw new Error("unknown op");
+      return op(data, gadget);
+    },
+    async speakers() {
+      await ready;
+      return present().slice(0, 64).map(({ id, name }) => ({ id, name: name.slice(0, 80) }));
+    },
+  });
+})();

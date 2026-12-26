@@ -14,6 +14,7 @@
     "@anthropic-ai/sdk": "^1.25.0",
     "@better-auth/mcp": "^1.7.31",
     "@better-auth/oauth-provider": "^1.7.31",
+    "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "better-auth": "^1.7.31",
@@ -21,6 +22,7 @@
     "hono": "^5.0.4",
     "libopus-wasm": "^0.5.2",
     "oauth4webapi": "^3.8.9",
+    "quickjs-emscripten-core": "0.32.0",
     "standardwebhooks": "^1.4.2",
     "zod": "^4.6.7"
   },

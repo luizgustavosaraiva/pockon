@@ -1,0 +1,79 @@
+# Translators
+
+**English** · [Português](translators.pt-BR.md)
+
+For a platform that has a way in for apps already, and nothing made for Pockon. Its plugin brings a file, `translator.js`,
+that turns what the platform says into what the plugin draws, and back. It runs in Pockon's service, sealed. The person
+installs the plugin, gives the address of their platform and connects: there is nothing else to install, and the platform
+changes nothing.
+
+A platform that speaks the plugin's words itself needs none: see [Connecting a platform](connecting-a-platform.md).
+
+## An example
+
+```js
+pockon.plugin({
+  start() {
+    pockon.stream("/events", (name, data) => {
+      if (name === "order") pockon.send({ title: JSON.parse(data).title });
+    });
+  },
+  async ask({ order }) {
+    const r = await pockon.http(`/orders/${order}`);
+    return { state: JSON.parse(r.body).state };
+  },
+});
+```
+
+## What it has
+
+It is plain JavaScript (no modules, no Node, no browser), up to 128 KB, with `pockon` and nothing else:
+
+| Call | What it does |
+|---|---|
+| `pockon.plugin({ start, ask, speakers })` | What the service calls. `start(kept)` when it begins; `ask(data, gadget)` when the plugin on the gadget calls `ask`, and what it returns is the answer (4096 bytes at most, in 15 seconds); `speakers()` for [who speaks](connecting-a-platform.md#who-speaks) |
+| `pockon.http(path, { method, json })` | A request to the platform; gives `{ status, body }`, the body as text. 16 at once |
+| `pockon.stream(path, on)` | Server-sent events: `on(name, data)` for each one, and `on("closed")` at the end. It does not come back by itself. 4 at once |
+| `pockon.send(data, { gadget, key, ttl })` | A message for the plugin, up to 4096 bytes, with the rules of [an event](connecting-a-platform.md#events) |
+| `pockon.gadgets()` | The person's gadgets with the plugin on: `[{ id, name, language }]` |
+| `pockon.keep(state)` | Up to 16 KB that `start` gets back when the service starts again |
+| `pockon.wait(ms)`, `pockon.offset(zone, at)`, `pockon.log(text)` | A wait; the minutes a time zone is ahead of UTC; a line in the service's log |
+
+## The box
+
+- It runs in QuickJS inside WebAssembly, in a thread apart. It reaches no file, no secret, no other plugin and no network:
+  only the calls above, which the service makes for it.
+- Requests go only to the server the person connected. A redirect is refused.
+- **The login never goes in.** The service adds it to each request.
+- 32 MB of memory and half a second a turn. One that goes past them is closed, and starts again later each time.
+- A newer version of the plugin brings its translator with it. One without a signature never takes the place of a signed one.
+
+## The login
+
+With OAuth, as in [Connecting a platform](connecting-a-platform.md); `path` is not used. Or by a code that the platform
+shows and the person types, in `connect.code`:
+
+```json
+"connect": {
+  "server": "http://192.168.1.10:7337",
+  "own_server": true,
+  "code": {
+    "path": "/pair",
+    "send": { "code": "{code}", "name": "Pockon" },
+    "key": "key",
+    "header": "cookie",
+    "value": "session={key}"
+  }
+}
+```
+
+The service sends `send` by `POST` to `path`, with the code in the place of `{code}`, and keeps, encrypted, the field `key`
+of the answer. It goes in `header` (`authorization`, `cookie` or `x-api-key`) as `value` says. The person may type the code
+or paste a link with `?code=` in it.
+
+A 401 ends the connection, and the person is asked to connect again.
+
+## What the service must reach
+
+The address has to answer to the service. One at `pockon.cubo.company` does not reach a platform that is only on the
+person's computer; a service of the person's own, in the same network, does.

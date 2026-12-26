@@ -70,7 +70,7 @@ nesta ordem (decisão 120).
 
 | Plataforma | Como o Pockon falaria com ela | O que falta |
 |---|---|---|
-| Tucano | um módulo dentro do próprio Tucano, com o protocolo que o do agentes.chat fala; a pessoa informa o endereço | o módulo, proposto na [issue 1128 deles](https://github.com/eduwxyz/tucano/issues/1128); no desktop, o Tucano precisa ligar para fora, e o serviço ainda não tem nada para isso |
+| Tucano | um [tradutor](translators.pt-BR.md) no plugin, pela entrada que o aplicativo de celular do próprio Tucano usa; a pessoa informa o endereço e um código de conexão | o campo do código no painel; as duas placas; um Tucano que está só no computador da pessoa, que o serviço não alcança |
 | Orca | um ajudante pequeno no computador, pareado como o app de celular | o ajudante; o protocolo não é uma API pública |
 | T3 Code | um ajudante pequeno no computador, pela conexão local | o ajudante; eles não aceitam funcionalidades de fora |
 | OpenBot (por último) | o servidor MCP dele com a chave da pessoa: listar, mandar, esperar, parar | aprovar, e ser avisado do que acontece |

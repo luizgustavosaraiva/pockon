@@ -9,17 +9,19 @@ import { Webhook } from "standardwebhooks";
 import { z } from "zod";
 import type { Session } from "../auth";
 import { db } from "../db";
-import { device, platformEvent, platformLink, pluginSetting } from "../db/schema";
+import { device, platformEvent, platformLink, platformTranslator, pluginSetting } from "../db/schema";
 import { env } from "../env";
 import { gadgetOf } from "../gadget";
+import { newer } from "../releases";
 import { sealer } from "../seal";
-import type { Connect, Package } from "./package";
+import { Away, callIt, isRunning, run, stop } from "../translator/run";
+import { type Connect, type Package, translatorOf } from "./package";
 
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
 const { seal, open } = sealer("platform");
 type Link = typeof platformLink.$inferSelect;
 type Device = typeof device.$inferSelect;
-type Tokens = { access: string; refresh?: string; until?: number };
+type Tokens = { access: string; refresh?: string; until?: number; header?: string }; // header: a login by code, whole
 
 const ASK_MAX = 2048, DATA_MAX = 4096; // as in the gadget: gadget/include/pockon/ask.h
 const BODY_MAX = 32 * 1024;
@@ -71,13 +73,14 @@ async function discover(server: string) {
 
 // ---------------------------------------------------------------- "Conectar"
 
-type Login = { userId: string; about: Package; connect: Connect; server: string; as: oauth.AuthorizationServer; client: oauth.Client; verifier: string; at: number };
+type Translator = { code: string; version: string; signed: boolean };
+type Login = { userId: string; about: Package; translator: Translator | null; connect: Connect; server: string; as: oauth.AuthorizationServer; client: oauth.Client; verifier: string; at: number };
 const logins = new Map<string, Login>(); // by `state`; one that is not finished in time, or across a restart, starts again
 
 const speak = (host: string) => `${host} não aceitou a conexão. Confira se é o endereço certo e se ele já tem o Pockon.`;
 
 /** Where to send the person's browser. Throws words to show. */
-async function begin(userId: string, about: Package, server: string): Promise<string> {
+async function begin(userId: string, about: Package, translator: Translator | null, server: string): Promise<string> {
   const host = new URL(server).host;
   try {
     const as = await discover(server);
@@ -100,7 +103,7 @@ async function begin(userId: string, about: Package, server: string): Promise<st
     );
     const verifier = oauth.generateRandomCodeVerifier(), state = oauth.generateRandomState();
     for (const [k, l] of logins) if (Date.now() - l.at > LOGIN_FOR_MS || (l.userId === userId && l.about.id === about.id)) logins.delete(k);
-    logins.set(state, { userId, about, connect: about.connect!, server, as, client, verifier, at: Date.now() });
+    logins.set(state, { userId, about, translator, connect: about.connect!, server, as, client, verifier, at: Date.now() });
     const to = new URL(as.authorization_endpoint);
     const ask = { client_id: client.client_id, redirect_uri: redirectUri(), response_type: "code", state, code_challenge: await oauth.calculatePKCECodeChallenge(verifier), code_challenge_method: "S256", ...(scope ? { scope } : {}) };
     for (const [k, v] of Object.entries(ask)) to.searchParams.set(k, v);
@@ -117,6 +120,54 @@ const tokensOf = (t: oauth.TokenEndpointResponse, before?: Tokens): Tokens => ({
   ...(t.expires_in ? { until: Date.now() + t.expires_in * 1000 } : {}),
 });
 const bound = (userId: string, plugin: string) => `${userId}:${plugin}`;
+
+/** Puts a connection in the place of the one before, which it gives back. */
+const replace = (userId: string, plugin: string, id: string | null, row?: typeof platformLink.$inferInsert, t?: Translator) =>
+  db.transaction(async (tx) => {
+    const same = and(eq(platformLink.userId, userId), eq(platformLink.pluginId, plugin), id ? eq(platformLink.id, id) : undefined);
+    const before = await tx.delete(platformLink).where(same).returning();
+    if (row) await tx.insert(platformLink).values(row);
+    if (row && t) await tx.insert(platformTranslator).values({ linkId: row.id, ...t });
+    for (const b of before) stop(b.id);
+    return before[0];
+  });
+
+async function translated(row: typeof platformLink.$inferInsert, t: Translator) {
+  await replace(row.userId, row.pluginId, null, row, t);
+  await startTranslator(row.id);
+}
+
+/** A login by the code that the platform shows (package.ts, CodeLogin). Throws words to show. */
+async function byCode(userId: string, about: Package, t: Translator, server: string, typed: string) {
+  const host = new URL(server).host, how = about.connect!.code!;
+  // The person may paste the whole link that the platform shows, with the code in it.
+  const code = (URL.canParse(typed) && new URL(typed).searchParams.get("code")) || typed;
+  let r: Response, key: unknown;
+  try {
+    r = await fetch(server + how.path, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(PATIENCE_MS),
+      headers: { "content-type": "application/json", origin: server },
+      body: JSON.stringify(Object.fromEntries(Object.entries(how.send).map(([k, v]) => [k, v === "{code}" ? code : v]))),
+    });
+    key = r.ok ? (asJson((await readUpTo(r.body, BODY_MAX))?.toString("utf8") ?? "") as Record<string, unknown> | null)?.[how.key] : null;
+  } catch (e) {
+    console.error(`platform: ${host}: ${(e as Error).message}`);
+    throw new Error(`${host} não respondeu. Confira o endereço e se ele está ligado.`);
+  }
+  if (!r.ok && r.status < 500) throw new Error("O código não foi aceito. Ele vale uma vez e por pouco tempo: gere outro e tente de novo.");
+  if (typeof key !== "string" || !/^[\x21-\x7e]{1,2000}$/.test(key)) throw new Error(speak(host));
+  const at = bound(userId, about.id);
+  await translated(
+    {
+      id: crypto.randomUUID(), userId, pluginId: about.id, server, path: about.connect!.path, name: about.names["pt-BR"] ?? about.names.en!,
+      clientId: "", // no OAuth here
+      tokens: seal(JSON.stringify({ access: how.value.replace("{key}", () => key as string), header: how.header } satisfies Tokens), at), secret: seal("", at),
+    },
+    t,
+  );
+}
 
 /** The person came back from the platform. */
 async function finish(userId: string, url: URL): Promise<string> {
@@ -144,14 +195,8 @@ async function finish(userId: string, url: URL): Promise<string> {
   };
   // Kept before the platform hears the address: its first event may come before its answer. What waited came from the
   // connection before, and leaves with it.
-  const replace = (id: string | null, row?: typeof platformLink.$inferInsert) =>
-    db.transaction(async (tx) => {
-      const same = and(eq(platformLink.userId, userId), eq(platformLink.pluginId, l.about.id), id ? eq(platformLink.id, id) : undefined);
-      const before = await tx.delete(platformLink).where(same).returning();
-      if (row) await tx.insert(platformLink).values(row);
-      return before[0];
-    });
-  const before = await replace(null, row);
+  if (l.translator) return await translated(row, l.translator), l.about.id;
+  const before = await replace(userId, l.about.id, null, row);
   const r = await fetch(l.server + l.connect.path, {
     method: "PUT",
     redirect: "error",
@@ -160,7 +205,7 @@ async function finish(userId: string, url: URL): Promise<string> {
     body: JSON.stringify({ plugin: l.about.id, events: receives ? { url: `${env.publicUrl}/api/events/${id}`, secret } : null }),
   }).catch((e: Error) => e);
   if (r instanceof Error || !r.ok) {
-    await replace(id, before); // the one before still works
+    await replace(userId, l.about.id, id, before); // the one before still works
     console.error(`platform: ${host}: ${r instanceof Error ? r.message : `it answered ${r.status}`}`);
     throw new Error(speak(host));
   }
@@ -227,6 +272,66 @@ async function toPlatform(l: Link, method: string, body?: string): Promise<Respo
   return r.status === 401 ? lose(l) : r;
 }
 
+// ---------------------------------------------------------------- translators
+
+async function startTranslator(id: string) {
+  const [r] = await db.select().from(platformLink).innerJoin(platformTranslator, eq(platformTranslator.linkId, platformLink.id)).where(eq(platformLink.id, id));
+  if (!r || r.platform_link.lost) return;
+  const t = r.platform_translator;
+  run(id, {
+    name: `${r.platform_link.pluginId} ${t.version}`,
+    server: r.platform_link.server,
+    code: t.code,
+    kept: t.kept,
+    async login(over) {
+      const [l] = await db.select().from(platformLink).where(eq(platformLink.id, id));
+      const had = l && !l.lost ? tokensIn(l) : null;
+      if (!l || !had) return null;
+      if (had.header) return over ? lose(l) : { [had.header]: had.access };
+      const late = had.until !== undefined && had.until < Date.now() + 30_000;
+      const token = over || late ? await renew(l) : had.access;
+      return token ? { authorization: `Bearer ${token}` } : null;
+    },
+    async send(said) {
+      const e = Event.safeParse(said);
+      if (!e.success) throw new Error(`send: ${z.prettifyError(e.error)}`);
+      const [l] = await db.select().from(platformLink).where(eq(platformLink.id, id));
+      const why = l && (await deliver(l, e.data, crypto.randomUUID())).error;
+      if (why) throw new Error(`send: ${why}`);
+    },
+    async gadgets() {
+      const [l] = await db.select().from(platformLink).where(eq(platformLink.id, id));
+      return l ? (await withPlugin(l)).map((d) => ({ id: d.id, name: d.name, language: d.language })) : [];
+    },
+    async keep(state) {
+      await db.update(platformTranslator).set({ kept: state }).where(eq(platformTranslator.linkId, id));
+    },
+  });
+}
+
+/** A newer package of a connected plugin: its translator takes the place of the one that runs. One that nobody reviewed
+ *  never takes the place of a reviewed one: it would get the person's login. */
+export async function renewTranslators(about: Package, file: () => Promise<Uint8Array | undefined>, userId?: string) {
+  if (!about.translates) return;
+  const rows = await db
+    .select({ id: platformLink.id, version: platformTranslator.version, signed: platformTranslator.signed })
+    .from(platformLink)
+    .innerJoin(platformTranslator, eq(platformTranslator.linkId, platformLink.id))
+    .where(and(eq(platformLink.pluginId, about.id), userId ? eq(platformLink.userId, userId) : undefined));
+  const old = rows.filter((r) => newer(about.version, r.version) && (about.signed || !r.signed));
+  const bytes = old.length ? await file() : undefined, code = bytes && translatorOf(bytes);
+  if (!code) return;
+  for (const r of old) {
+    await db.update(platformTranslator).set({ code, version: about.version, signed: about.signed }).where(eq(platformTranslator.linkId, r.id));
+    await startTranslator(r.id);
+  }
+}
+
+/** All of them, when the service starts. */
+export async function startTranslators() {
+  for (const r of await db.select({ id: platformTranslator.linkId }).from(platformTranslator)) if (!isRunning(r.id)) await startTranslator(r.id);
+}
+
 // Reads at most `max` bytes; null past them.
 async function readUpTo(body: ReadableStream<Uint8Array> | null, max: number): Promise<Buffer | null> {
   const parts: Uint8Array[] = [];
@@ -279,6 +384,18 @@ gadgetPlatform.post("/plugin/:id", async (c) => {
   if (!l) return c.text(say.connect, 424);
   if (l.lost) return c.text(say.again, 424);
   const host = new URL(l.server).host;
+  if (isRunning(l.id))
+    try {
+      const said = await callIt(l.id, "ask", asJson(data.toString("utf8")), { id: d.id, name: d.name, language: d.language });
+      const answer = Buffer.from(typeof said === "string" ? said : JSON.stringify(said ?? null));
+      if (answer.length > DATA_MAX) return c.text(say.long(host), 502);
+      return new Response(new Uint8Array(answer), { headers: { "content-type": "application/octet-stream" } });
+    } catch (e) {
+      // Its own words are for the log: they are in no language of the person's.
+      if (!(e instanceof Away)) console.error(`translator: ${l.pluginId}: ${(e as Error).message}`);
+      const [now] = await db.select({ lost: platformLink.lost }).from(platformLink).where(eq(platformLink.id, l.id));
+      return now?.lost ? c.text(say.again, 424) : c.text(say.away(host), 502);
+    }
   try {
     const r = await toPlatform(l, "POST", JSON.stringify({ gadget: { id: d.id, name: d.name, language: d.language }, data: asJson(data.toString("utf8")) }));
     if (!r) return c.text(say.again, 424);
@@ -335,16 +452,28 @@ eventsApi.post("/:id", async (c) => {
   }
   const body = Event.safeParse(asJson(raw.toString("utf8")));
   if (!body.success) return c.json({ error: z.prettifyError(body.error) }, 400);
-  const e = body.data, data = typeof e.data === "string" ? e.data : JSON.stringify(e.data);
+  const r = await deliver(l, body.data, c.req.header("webhook-id")!.slice(0, 200));
+  if (r.error !== undefined) return c.json({ error: r.error }, r.status, r.status === 429 ? { "retry-after": "10" } : {});
+  return c.json({ gadgets: r.gadgets }, 202);
+});
+
+/** The person's gadgets that have the plugin on. */
+const withPlugin = async (l: Link) =>
+  (await db.select().from(device).where(eq(device.ownerId, l.userId))).filter((d) => d.plugins?.list.some((p) => p.id === l.pluginId && p.state === "on"));
+
+type Delivered = { gadgets: number; error?: undefined } | { error: string; status: 413 | 429 };
+
+/** Keeps an event for the person's gadgets that have the plugin on. */
+async function deliver(l: Link, e: z.infer<typeof Event>, messageId: string): Promise<Delivered> {
+  const data = typeof e.data === "string" ? e.data : JSON.stringify(e.data);
   // Whole in the gadget's hands, and escaped in the answer that takes it there (gadget/src/cloud.c, REPLY_LEN).
-  if (Buffer.byteLength(data) > DATA_MAX || Buffer.byteLength(JSON.stringify(data)) > 2 * DATA_MAX + 2) return c.json({ error: `"data" goes up to ${DATA_MAX} bytes.` }, 413);
+  if (Buffer.byteLength(data) > DATA_MAX || Buffer.byteLength(JSON.stringify(data)) > 2 * DATA_MAX + 2) return { error: `"data" goes up to ${DATA_MAX} bytes.`, status: 413 };
   const recent = (sent.get(l.id) ?? []).filter((t) => Date.now() - t < 60_000);
-  if (recent.length >= PER_MINUTE) return c.json({ error: `Up to ${PER_MINUTE} events a minute.` }, 429, { "retry-after": "10" });
+  if (recent.length >= PER_MINUTE) return { error: `Up to ${PER_MINUTE} events a minute.`, status: 429 };
   sent.set(l.id, [...recent, Date.now()]);
 
-  const mine = await db.select().from(device).where(eq(device.ownerId, l.userId));
-  const to = mine.filter((d) => (!e.gadget || d.id === e.gadget) && d.plugins?.list.some((p) => p.id === l.pluginId && p.state === "on"));
-  const messageId = c.req.header("webhook-id")!.slice(0, 200), expiresAt = new Date(Date.now() + e.ttl * 1000);
+  const to = (await withPlugin(l)).filter((d) => !e.gadget || d.id === e.gadget);
+  const expiresAt = new Date(Date.now() + e.ttl * 1000);
   for (const d of to) {
     await db.transaction(async (tx) => {
       await tx.delete(platformEvent).where(and(eq(platformEvent.deviceId, d.id), lt(platformEvent.expiresAt, new Date())));
@@ -361,8 +490,8 @@ eventsApi.post("/:id", async (c) => {
     });
     wake(d.id);
   }
-  return c.json({ gadgets: to.length }, 202);
-});
+  return { gadgets: to.length };
+}
 
 // ---------------------------------------------------------------- the dashboard's side
 
@@ -370,6 +499,10 @@ eventsApi.post("/:id", async (c) => {
 export async function askPlatform(userId: string, plugin: string): Promise<unknown> {
   const [l] = await db.select().from(platformLink).where(and(eq(platformLink.userId, userId), eq(platformLink.pluginId, plugin)));
   if (!l || l.lost) return null;
+  if (isRunning(l.id))
+    return callIt(l.id, "speakers").then((speakers) => ({ speakers }), () => {
+      throw new Error(`${new URL(l.server).host} não respondeu. Tente de novo.`);
+    });
   const host = new URL(l.server).host;
   let answer: Buffer | null;
   try {
@@ -418,12 +551,22 @@ export async function setPlugin(c: Context<Vars>, about: Package) {
   return null;
 }
 
+const Typed = z.object({ code: z.string().trim().min(1).max(500) });
+
 /** Starts it: `about` is the package whose platform it is. */
-export async function connect(c: Context<Vars>, about: Package) {
+export async function connect(c: Context<Vars>, about: Package, file: () => Promise<Uint8Array | undefined>) {
   if (!about.connect) return c.json(words("Esse plugin não se conecta a uma plataforma."), 404);
   const server = placeOf(about.connect, about.id, await serversOf(c.get("user")!.id));
+  const userId = c.get("user")!.id;
   try {
-    return c.json({ url: await begin(c.get("user")!.id, about, server) });
+    const bytes = about.translates ? await file() : undefined, js = bytes && translatorOf(bytes);
+    if (about.translates && !js) throw new Error("Esse plugin não está mais no painel.");
+    const t = js ? { code: js, version: about.version, signed: about.signed } : null;
+    if (!about.connect.code) return c.json({ url: await begin(userId, about, t, server) });
+    const typed = Typed.safeParse(await c.req.json().catch(() => null));
+    if (!typed.success) return c.json(words("Digite o código que aparece na plataforma.", "NEEDS_CODE"), 400);
+    await byCode(userId, about, t!, server, typed.data.code);
+    return c.json({ url: `/plugins?conectado=${about.id}` });
   } catch (e) {
     return c.json(words((e as Error).message, "NOT_CONNECTED"), 502);
   }
@@ -444,10 +587,13 @@ export async function connected(c: Context<Vars>) {
 export async function disconnect(userId: string, plugin: string) {
   const [l] = await db.delete(platformLink).where(and(eq(platformLink.userId, userId), eq(platformLink.pluginId, plugin))).returning();
   if (!l) return;
+  const translated = isRunning(l.id);
+  stop(l.id);
   const t = tokensIn(l);
-  if (!t) return;
+  if (!t || !l.clientId) return; // a login by code has nowhere to be given back: the person takes it out there
+
   try {
-    await fetch(l.server + l.path, { method: "DELETE", redirect: "error", signal: AbortSignal.timeout(PATIENCE_MS), headers: { authorization: `Bearer ${t.access}` } });
+    if (!translated) await fetch(l.server + l.path, { method: "DELETE", redirect: "error", signal: AbortSignal.timeout(PATIENCE_MS), headers: { authorization: `Bearer ${t.access}` } });
     const as = await discover(l.server);
     if (as.revocation_endpoint) await oauth.processRevocationResponse(await oauth.revocationRequest(as, { client_id: l.clientId }, oauth.None(), t.refresh ?? t.access, http()));
   } catch (e) {

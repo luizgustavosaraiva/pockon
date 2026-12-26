@@ -1,0 +1,152 @@
+// The translator against a real Tucano, through the whole service: the package, the pairing code, the box and the gadget's
+// own requests. It needs a Tucano with TUCANO_FAKE_ENGINES=1 in a container (TUCANO_CONTAINER) and the service's test
+// database. From service/server: bun test ../../plugins/tucano/tests/translator.e2e.ts
+import { beforeAll, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { app } from "../../../service/server/src/app";
+import { migrateDb } from "../../../service/server/src/db";
+import { call, ORIGIN, ownerCookie } from "../../../service/server/test/helpers";
+
+const BOX = process.env.TUCANO_CONTAINER ?? "pockon-tucano", AT = process.env.TUCANO_URL ?? "http://127.0.0.1:7337";
+const file = readFileSync(`${import.meta.dir}/../build/tucano.pockon`);
+let cookie = "", gadget = { id: "", token: "" }, taken: string | undefined, tuca = "", lia = "", agents: any[] = [];
+const got: any[] = [];
+const code = () => Bun.spawnSync(["docker", "exec", BOX, "node", "out/main/server.js", "pair"]).stdout.toString().match(/[?&]code=([\w-]{16,64})/)![1]!;
+const api = (path: string, init: Parameters<typeof call>[1] = {}) => call(path, { cookie, ...init });
+const status = async (extra = {}) => (await call("/api/device/status", { token: gadget.token, body: { version: "0.4.0", model: "waveshare-154", language: "pt-BR", ...extra } })).json() as any;
+async function ask(data: unknown) {
+  const r = await app.fetch(new Request(`${ORIGIN}/api/device/plugin/tucano`, { method: "POST", headers: { authorization: `Bearer ${gadget.token}` }, body: JSON.stringify(data) }));
+  const text = await r.text();
+  if (!r.ok) throw new Error(`${r.status} ${text}`);
+  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(4096);
+  return JSON.parse(text);
+}
+/** The next message for the plugin that fits, as the gadget takes them: one by one. */
+async function until(fits: (m: any) => boolean, ms = 8_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(100)) {
+    const s = await status({ event: taken ?? "" }), e = s.event;
+    if (!e || e.id === taken) continue;
+    taken = e.id;
+    const m = JSON.parse(e.data);
+    got.push(m);
+    if (fits(m)) return m;
+  }
+  throw new Error(`it did not come; there came ${JSON.stringify(got.slice(-6)).slice(0, 1500)}`);
+}
+
+beforeAll(async () => {
+  await migrateDb();
+  cookie = await ownerCookie();
+  gadget = (await (await call("/api/device/register", { body: { board: "b", model: "waveshare-154", version: "0.4.0" } })).json()) as typeof gadget;
+  expect((await api("/api/devices/pair", { body: { code: (await status({ wantCode: true })).code } })).status).toBe(200);
+  await call("/api/device/plugins", { token: gadget.token, body: { chip: 9, api: [0, 9], free: 7e6, largest: 7e6, list: [{ id: "tucano", version: "0.1.0", name: "Tucano", state: "on", signed: false, size: 9000 }] } });
+}, 30_000);
+
+test("a wrong code is refused, the right one connects", async () => {
+  const r = (await (await app.fetch(new Request(`${ORIGIN}/api/plugins`, { method: "POST", headers: { origin: ORIGIN, cookie }, body: file }))).json()) as any;
+  await api("/api/plugins/settings/tucano", { method: "PUT", body: { server: AT } });
+  expect((await api(`/api/plugins/${r.added}/connect`, { method: "POST" })).status).toBe(400);
+  expect((await api(`/api/plugins/${r.added}/connect`, { body: { code: "x".repeat(24) } })).status).toBe(502);
+  expect((await api(`/api/plugins/${r.added}/connect`, { body: { code: `${AT}/?code=${code()}` } })).status).toBe(200);
+}, 40_000);
+
+test("who they are, Tuca first", async () => {
+  agents = (await ask({ op: "agents" })).agents;
+  console.log(agents.map((a) => `${a.name} (${a.look.finish})`).join(", "));
+  expect(agents[0].look.finish).toBe("tuca");
+  tuca = agents[0].id, lia = agents[1].id; // Tuca keeps to his script with the fake engine; the others follow the test phrases
+}, 30_000);
+
+test("a talk: said once, answered once", async () => {
+  const say = { op: "say", agent: tuca, key: "k1", text: "Oi, tudo bem?" };
+  await ask(say), await ask(say);
+  const m = await until((m) => m.type === "reply");
+  console.log(JSON.stringify(m).slice(0, 300));
+  expect(m.agent).toBe(tuca);
+  const last = await ask({ op: "last", agent: tuca });
+  expect(last).toMatchObject({ asked: "Oi, tudo bem?", text: m.text, at: { in: 0 } });
+}, 60_000);
+
+test("a question, answered on the gadget, wakes the agent", async () => {
+  await ask({ op: "say", agent: lia, key: "k2", text: "me ajuda a decidir" });
+  const q = await until((m) => m.type === "question");
+  console.log(JSON.stringify(q).slice(0, 900));
+  await ask({ op: "answer", id: q.id, answers: q.questions.map((x: any) => (x.choices.length ? (x.many ? { picks: [0] } : { pick: 0 }) : { text: "Pode ser" })) });
+  const m = await until((m) => m.type === "reply" || m.type === "ended");
+  console.log(JSON.stringify(m).slice(0, 400));
+  expect(m.type).toBe("reply");
+}, 60_000);
+
+/** A device of the person's beside the gadget: their Tucano's own app. */
+async function app2() {
+  const { key } = (await (await fetch(`${AT}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: code(), name: "e2e", platform: "test" }) })).json()) as { key: string };
+  const headers = { cookie: `tucano=${key}` }, stream = (await fetch(`${AT}/events`, { headers })).body!.getReader(), text = new TextDecoder();
+  const waits = new Map<number, (m: any) => void>();
+  let id = "", left = "", n = 0;
+  void (async () => {
+    for (let r = await stream.read(); !r.done; r = await stream.read()) {
+      const parts = (left + text.decode(r.value, { stream: true })).split("\n\n");
+      left = parts.pop()!;
+      for (const p of parts) {
+        const data = p.split("\n").filter((l) => l.startsWith("data: ")).map((l) => l.slice(6)).join("\n");
+        if (p.startsWith("event: hello")) id = data;
+        else if (data) { const m = JSON.parse(data); waits.get(m.id)?.(m); }
+      }
+    }
+  })().catch(() => {});
+  while (!id) await Bun.sleep(20);
+  return (method: string, params: unknown = {}) =>
+    new Promise<any>((yes, no) => {
+      waits.set(++n, (m) => (m.error ? no(new Error(m.error)) : yes(m.result)));
+      void fetch(`${AT}/rpc?c=${id}`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ id: n, method, params }) });
+    });
+}
+
+test("an approval of a real tool, refused and then accepted", async () => {
+  const rpc = await app2();
+  expect(Bun.spawnSync(["docker", "cp", `${import.meta.dir}/fake-tasks.cjs`, `${BOX}:/tmp/fake-tasks.cjs`]).exitCode).toBe(0);
+  let s = await rpc("snapshot");
+  const connector = s.connectors.find((c: any) => c.name === "Tarefas")?.id ?? (await rpc("addConnector", { input: { name: "Tarefas", kind: "stdio", command: "node", args: ["/tmp/fake-tasks.cjs"] } }));
+  s = await rpc("snapshot");
+  await rpc("saveAgent", { agent: { ...s.agents.find((a: any) => a.id === lia), grants: { [connector]: "read_write" } }, channelIds: [] });
+  for (const yes of [false, true]) {
+    await ask({ op: "say", agent: lia, key: `ap${yes}`, text: "apague a tarefa 7, conferindo" });
+    const card = await until((m) => m.type === "approval");
+    console.log(JSON.stringify(card).slice(0, 500));
+    expect(card).toMatchObject({ agent: lia, decide: true });
+    await ask({ op: "decide", id: card.id, yes });
+    await until((m) => m.type === "decided" && m.id === card.id);
+    expect((await rpc("snapshot")).approvals.find((a: any) => a.id === card.id)?.state ?? "gone").not.toBe("pending");
+  }
+}, 60_000);
+
+test("a routine that the agent set up, turned off on the gadget", async () => {
+  const rpc = await app2(), name = `Resumo ${Date.now() % 1e6}`;
+  await ask({ op: "say", agent: tuca, key: "k5", text: `chame schedule_routine com ${JSON.stringify({ name, request: "Resuma as vendas", days: ["mon", "tue", "wed", "thu", "fri"], time: "09:00" })}` });
+  const card = await until((m) => m.type === "routine");
+  console.log(JSON.stringify(card));
+  expect(card).toMatchObject({ title: name, when: "De segunda a sexta, às 09:00", next: { time: "09:00" }, decide: true });
+  const enabled = async () => (await rpc("snapshot")).routines.find((r: any) => r.id === card.id).enabled;
+  expect(await enabled()).toBe(true);
+  await ask({ op: "card", id: card.id, yes: false });
+  expect(await enabled()).toBe(false);
+}, 40_000);
+
+test("stopping", async () => {
+  await ask({ op: "say", agent: lia, key: "k3", text: "demore 20 s" });
+  await Bun.sleep(1500);
+  await ask({ op: "stop", agent: lia });
+  expect((await until((m) => m.type === "ended", 10_000)).status).toBe("stopped");
+}, 40_000);
+
+test("connected again, nothing old comes twice", async () => {
+  const before = got.length;
+  const p = ((await (await api("/api/plugins")).json()) as any).packages.find((x: any) => x.plugin === "tucano");
+  expect(p.connect).toMatchObject({ code: true, own: true });
+  expect((await api(`/api/plugins/${p.id}/connect`, { body: { code: code() } })).status).toBe(200);
+  expect((await ask({ op: "agents" })).agents.length).toBe(agents.length);
+  await expect(until(() => true, 2000)).rejects.toThrow();
+  expect(got.length).toBe(before);
+  const voices = (await (await api("/api/plugins/voices/tucano")).json()) as any;
+  expect(voices.speakers[0]).toMatchObject({ id: tuca });
+}, 20_000);

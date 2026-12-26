@@ -67,8 +67,8 @@ platform ── events ──▶ Pockon service ──▶ gadget ──▶ plugi
    not know what the event means.
 3. The event reaches the plugin in the format that the plugin declared. There are two ways:
    - **straight:** the platform already sends in that format, and nothing is translated;
-   - **with a map** (planned): the package brings a file that says which field becomes which. The service applies it, as data.
-     It never runs code from a package.
+   - **with a translator:** the package brings a small program that turns one into the other. The service runs it sealed: it
+     reaches only the server the person connected, and never sees the login. See [Translators](translators.md).
 4. The plugin on the gadget knows what it means and draws it.
 
 What the platform implements, step by step: [Connecting a platform](connecting-a-platform.md).

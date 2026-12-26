@@ -130,7 +130,7 @@ describe("connecting", () => {
     const set = (plugin: string, server: unknown, who = cookie) => call(`/api/plugins/settings/${plugin}`, { method: "PUT", cookie: who, body: { server } });
     const place = async (plugin: string) => ((await (await api("/api/plugins")).json()) as any).packages.find((p: any) => p.plugin === plugin).connect;
     expect((await set("talker", "https://evil.example")).status).toBe(400);
-    expect(await place("talker")).toEqual({ server: HOST, standard: HOST, own: false });
+    expect(await place("talker")).toEqual({ server: HOST, standard: HOST, own: false, code: false });
     // What the request says is not asked: only the settings choose.
     const r = await api(`/api/plugins/${id}/connect`, { body: { server: "https://evil.example" } });
     expect(new URL(((await r.json()) as any).url).origin).toBe(HOST);
@@ -141,7 +141,7 @@ describe("connecting", () => {
     expect(await connect()).toBe(502);
     for (const bad of ["http://example.com", "x", 7]) expect((await set("own", bad)).status).toBe(400);
     expect((await set("own", ` ${HOST}/some/page `)).status).toBe(200);
-    expect(await place("own")).toEqual({ server: HOST, standard, own: true });
+    expect(await place("own")).toEqual({ server: HOST, standard, own: true, code: false });
     expect(await connect()).toBe(200);
 
     // A newer version of the plugin keeps it; the package's own address, or nothing, goes back to the package's.

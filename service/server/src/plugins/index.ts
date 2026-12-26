@@ -14,7 +14,7 @@ import { BadLink, fromLink, readLink } from "./link";
 import { NotAPackage, type Package, PACKAGE_MAX, readPackage } from "./package";
 import { permission } from "./permissions";
 import { newer } from "../releases";
-import { connect, connected, connectionsOf, disconnect, placeOf, serversOf, setPlugin } from "./platform";
+import { connect, connected, connectionsOf, disconnect, placeOf, renewTranslators, serversOf, setPlugin } from "./platform";
 import { speakersApi } from "./speakers";
 import { store, storeFile } from "./store";
 
@@ -202,6 +202,7 @@ async function state(c: Context<Vars>) {
           server: placeOf(about.connect, about.id, servers),
           standard: new URL(about.connect.server).origin,
           own: about.connect.own_server,
+          code: !!about.connect.code, // the person types a code of the platform, in place of its login page
         },
       })),
     connections: await connectionsOf(me),
@@ -249,6 +250,7 @@ async function keep(userId: string, about: Package, file: Uint8Array, source: st
       set: { about, file, source, createdAt: new Date() },
     })
     .returning({ id: pluginPackage.id });
+  await renewTranslators(about, async () => file, userId);
   return row!.id;
 }
 
@@ -280,7 +282,7 @@ pluginsApi.get("/connected", connected);
 pluginsApi.post("/:id/connect", async (c) => {
   const p = (await packagesOf(c.get("user")!.id)).find((p) => p.id === c.req.param("id"));
   if (!p) return c.json(words("Esse plugin não está mais no painel."), 404);
-  return connect(c, p.about);
+  return connect(c, p.about, () => fileOf(p.id, c.get("user")!.id));
 });
 
 pluginsApi.put("/settings/:plugin", async (c) => {
@@ -317,7 +319,10 @@ export async function refreshLinks() {
 
 const LINKS_EVERY_MS = 6 * 60 * 60 * 1000; // GitHub answers 60 questions an hour to who has no account
 export function startLinks() {
-  const run = () => void refreshLinks().catch((e) => console.error(`plugins: ${(e as Error).message}`));
+  const translators = async () => {
+    for (const { id, about } of shelf()) await renewTranslators(about, () => fileOf(id, ""));
+  };
+  const run = () => void refreshLinks().then(translators).catch((e) => console.error(`plugins: ${(e as Error).message}`));
   run();
   setInterval(run, LINKS_EVERY_MS).unref();
 }

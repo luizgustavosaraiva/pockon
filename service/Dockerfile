@@ -9,12 +9,13 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN cd web && bun run build
 # The server and everything it imports in one file: the final image needs no node_modules.
-RUN bun build server/src/index.ts --target bun --minify-syntax --minify-whitespace --outfile /out/server.js
+RUN bun build server/src/index.ts --target bun --minify-syntax --minify-whitespace --outfile /out/server.js \
+ && bun build server/src/translator/worker.ts --target bun --minify-syntax --minify-whitespace --outfile /out/worker.js
 
 FROM oven/bun:1.5.0-slim
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 WEB_DIR=/app/web MIGRATIONS_DIR=/app/drizzle LIBRARY_DIR=/app/library
-COPY --from=build /out/server.js server.js
+COPY --from=build /out/server.js /out/worker.js ./
 COPY --from=build /app/server/drizzle drizzle
 COPY --from=build /app/server/library library
 COPY --from=build /app/web/dist web

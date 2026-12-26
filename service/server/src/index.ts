@@ -3,6 +3,7 @@ import { startBrain } from "./brain/run";
 import { migrateDb } from "./db";
 import { env } from "./env";
 import { startLinks } from "./plugins";
+import { startTranslators } from "./plugins/platform";
 import { startStore } from "./plugins/store";
 import { startRecordings } from "./recordings";
 import { startReleases } from "./releases";
@@ -11,6 +12,7 @@ await migrateDb();
 startReleases();
 startStore();
 startLinks();
+void startTranslators().catch((e) => console.error(`translator: ${(e as Error).message}`));
 startBrain();
 startRecordings();
 // A gadget's status request waits at the service for news (devices.ts, WAIT_MAX_S), and an approval asked through the

@@ -28,7 +28,7 @@ typedef struct {
 } pk_package_t;
 
 typedef enum { PK_PART_CODE = 1, PK_PART_TEXT, PK_PART_ICON, PK_PART_ASSET, PK_PART_PERMISSION,
-               PK_PART_CONNECT, PK_PART_PICTURE } pk_part_kind_t;
+               PK_PART_CONNECT, PK_PART_PICTURE, PK_PART_TRANSLATOR /* only the service runs it */ } pk_part_kind_t;
 
 typedef struct {
   uint32_t kind;

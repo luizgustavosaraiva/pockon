@@ -68,8 +68,8 @@ plataforma ── eventos ───▶ serviço do Pockon ──▶ gadget ─�
    evento quer dizer.
 3. O evento chega ao plugin no formato que o plugin declarou. Há dois jeitos:
    - **direto:** a plataforma já manda nesse formato, e nada é traduzido;
-   - **com um mapa** (planejado): o pacote traz um arquivo que diz qual campo vira qual. O serviço aplica, como dado. Ele nunca roda
-     código de um pacote.
+   - **com um tradutor:** o pacote traz um programa pequeno que transforma um no outro. O serviço o roda isolado: ele só alcança
+     o servidor que a pessoa conectou, e nunca vê o login. Veja [Tradutores](translators.pt-BR.md).
 4. O plugin no gadget sabe o que significa e desenha.
 
 O que a plataforma implementa, passo a passo: [Conectar uma plataforma](connecting-a-platform.pt-BR.md).

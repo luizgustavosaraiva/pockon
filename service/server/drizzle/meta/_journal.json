@@ -148,6 +148,13 @@
       "when": 1798232579966,
       "tag": "0020_plain_naoko",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798303645343,
+      "tag": "0021_translators",
+      "breakpoints": true
     }
   ]
 }

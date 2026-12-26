@@ -69,7 +69,7 @@ Each one a plugin of its own, under [the plugin model](plugin-model.md). Studied
 
 | Platform | How Pockon would talk to it | What is missing |
 |---|---|---|
-| Tucano | a module inside Tucano itself, with the protocol the agentes.chat one speaks; the person gives its address | the module, proposed in [their issue 1128](https://github.com/eduwxyz/tucano/issues/1128); on a desktop, Tucano has to call out, for which the service has nothing yet |
+| Tucano | a [translator](translators.md) in the plugin, over the way in that Tucano's own phone app uses; the person gives the address and a pairing code | the code's field in the dashboard; both boards; a Tucano that is only on the person's computer, which the service does not reach |
 | Orca | a small helper on the computer, paired as its phone app | the helper; its protocol is not a public API |
 | T3 Code | a small helper on the computer, through its local connection | the helper; they take no features from outside |
 | OpenBot (last) | its MCP server with the person's key: list, send, wait, stop | approving, and being told of events |
