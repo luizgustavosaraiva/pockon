@@ -976,6 +976,7 @@ int main(int argc, char **argv) {
     rec_now.state = PK_REC_IDLE, pk_ui_tick(g += 100), draw(&fb, g);
     cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .linked = true, .talks = true, .hears = true}, rec_starts = 0;
     cloud.records = true;
+    rec_now.pending = rec_now.away = true, SHOT("rec-last-waits"), rec_now.pending = rec_now.away = false;
     SHOT("rec"), rec_refuses = TX_REC_NO_ROOM, PRESS(OK_BTN), SHOT("rec-no-room"), PRESS(OK_BTN);
     rec_refuses = TX_NONE, PRESS(OK_BTN);
     EXPECT(rec_starts == 1, "it did not start");

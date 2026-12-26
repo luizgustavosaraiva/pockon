@@ -61,7 +61,19 @@ para a primeira e o texto para a segunda, e para mais ninguém.
 - O núcleo do gravador no computador, com Opus de verdade: queda de energia em 40 momentos diferentes, sem internet, flash
   cheia, 2 horas, apagado no painel ([teste](../gadget/tests/test_rec.c)).
 - O caminho todo no simulador de cada placa com o serviço de verdade, e substitutos para quem ouve e quem escreve.
-- **Ainda não numa placa de verdade:** a memória, a bateria, se uma escrita na flash corta o som, e quantos minutos cabem de
-  fato. Nem com uma voz ou um modelo reais.
+- Na placa quadrada, em 25/12/2026, com as contas de voz e de modelo do próprio dono:
+
+  | O quê | Medido |
+  |---|---|
+  | Som perdido, com internet, sem internet e enquanto uma gravação anterior é entregue | nenhum: 0 ms atrás do relógio em cada gravação de 40 a 75 s |
+  | Uma parte de meio minuto | 51 a 52 KB, entregue em 1,0 a 2,3 s |
+  | Apagar 4 KB da flash | 11 a 15 ms; o microfone aguenta 40 ms. Visto só com o gravador parado, quando ele prepara os lugares usados |
+  | RAM interna enquanto grava | 74 KB livres; o menor valor, 39,8 KB, é da conexão, não do gravador |
+  | Espaço sem internet, com um plugin instalado | 60 minutos, como diz a tela; não foi enchido na placa |
+  | Corte de energia após um minuto sem internet | os dois meios minutos fechados foram entregues quando a internet voltou |
+
+- Chiado não é fala. Uma sala vazia sai do microfone do gadget num nível constante, e um modelo que recebia só isso inventava
+  palavras. Agora o serviço exige algo que se destaque da sala antes de mandar o som a alguém.
+- **Ainda não:** a bateria, a placa redonda, e a ata de uma conversa longa entre várias pessoas.
 - Um pacote instalado durante a gravação pode custar um instante de som. Com um plugin no lugar do Início, a marca vermelha
   aparece só na tela de bloqueio.

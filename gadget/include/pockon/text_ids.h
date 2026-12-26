@@ -299,6 +299,7 @@ typedef enum {
   TX_REC_WRITING_NOTICE,  // A notice comes when they are ready.
   TX_REC_WAITING,  // The recording is here
   TX_REC_WAITING_HELP,  // It goes to the dashboard when the internet is back, and the minutes follow.
+  TX_REC_LAST_WAITS,  // The last one waits for the internet.
   TX_REC_MINUTES_TITLE,  // MINUTES
   TX_REC_TODAY,  // Today, {hour}:{minute} · {n} min
   TX_REC_DAY,  // {month}/{day}, {hour}:{minute} · {n} min

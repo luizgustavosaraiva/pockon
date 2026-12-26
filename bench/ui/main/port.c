@@ -336,7 +336,11 @@ int pk_port_stream_read(uint8_t *out, size_t len) {
 }
 
 void pk_port_stream_close(void) {
-  if (streaming) esp_http_client_close(stream);
+  if (streaming) {
+    esp_http_client_close(stream);
+    // What was not read of this answer would come out in front of the next one.
+    esp_http_client_clear_response_buffer(stream);
+  }
   streaming = false;
 }
 

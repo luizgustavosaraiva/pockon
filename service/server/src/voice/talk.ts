@@ -15,7 +15,7 @@ import { gadgetOf } from "../gadget";
 import { speakingAs } from "../plugins/speakers";
 import { forGadget } from "../messages";
 import { minutesAloud } from "../recordings";
-import { decode, level, opusOut, packetReader, wav, HEARD_RATE } from "./audio";
+import { decode, level, opusOut, packetReader, spoken, wav, HEARD_RATE } from "./audio";
 import { hear, speak } from "./providers";
 import { type Voice, voiceOf } from "./settings";
 import { say, whyWords } from "./words";
@@ -157,7 +157,7 @@ async function listening(d: Gadget, v: Voice, packets: Uint8Array[] | "long", si
   if (packets === "long") return { why: say(d.language, "long") };
   const pcm = await decode(packets);
   if (pcm.length > SPEECH_MAX_S * HEARD_RATE) return { why: say(d.language, "long") };
-  const loud = pcm.length < HEARD_RATE / 4 ? null : level(pcm);
+  const loud = pcm.length < HEARD_RATE / 4 || !spoken(pcm) ? null : level(pcm);
   const words = loud ? await hear(v.hear.access, v.hear.model, wav(loud, HEARD_RATE), d.language, signal) : "";
   return words ? { words } : { why: say(d.language, "nothing") };
 }

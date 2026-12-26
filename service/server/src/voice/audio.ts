@@ -43,6 +43,23 @@ export async function decode(packets: Uint8Array[]): Promise<Int16Array> {
   }
 }
 
+const STEP = HEARD_RATE / 25; // 40 ms
+const OVER = 2; // a voice is this many times (6 dB) over the room; the hiss of a gadget's microphone stays under 1.5
+const LOUD_ROOM = 300; // over this it may as well be somebody who never pauses
+
+/** Somebody speaks in it: for 120 ms or more it stands out from the room. A model given only hiss makes up words. */
+export function spoken(pcm: Int16Array): boolean {
+  const loud: number[] = [];
+  for (let at = 0; at + STEP <= pcm.length; at += STEP) {
+    let sum = 0;
+    for (let i = at; i < at + STEP; i++) sum += pcm[i]! ** 2;
+    loud.push(Math.sqrt(sum / STEP));
+  }
+  const room = [...loud].sort((a, b) => a - b)[Math.floor(loud.length / 10)] ?? 0;
+  const least = OVER * Math.min(LOUD_ROOM, Math.max(10, room));
+  return loud.filter((v) => v > least).length >= 3;
+}
+
 /** Brings a quiet recording up to a level that speech recognition hears well; one of only silence is null. */
 export function level(pcm: Int16Array): Int16Array | null {
   let peak = 0;

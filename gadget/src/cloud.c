@@ -462,7 +462,6 @@ static uint32_t send_status(void) {
   if (!nstops) take_works(cJSON_GetObjectItem(j, "works"));
   if (m_id[0] && !strcmp(m_id, minutes_did.id) && m_what == minutes_did.what) minutes_did.id[0] = 0;
   if (!minutes_did.id[0]) take_minutes(cJSON_GetObjectItem(j, "rec"));
-  if (cloud.state == PK_CLOUD_PAIRED) cloud.records = cJSON_IsObject(cJSON_GetObjectItem(j, "rec"));
   take_order(cJSON_GetObjectItem(j, "order"));
   bool order_here = order_step == ORDER_HERE, tell_now = order_step == ORDER_DONE || nstops || minutes_did.id[0];
   bool told = failed[0] && !strcmp(failed, report_failed);
@@ -504,6 +503,7 @@ static uint32_t send_status(void) {
     snprintf(cloud.find_id, sizeof cloud.find_id, "%s", str(find, "id"));
     snprintf(cloud.find_by, sizeof cloud.find_by, "%s", str(find, "by"));
     cloud.talks = cJSON_IsTrue(cJSON_GetObjectItem(j, "voice")), cloud.hears = cJSON_IsTrue(cJSON_GetObjectItem(j, "hears"));
+    cloud.records = cJSON_IsObject(cJSON_GetObjectItem(j, "rec"));
   } else {
     cloud.state = PK_CLOUD_UNPAIRED, cloud.owner[0] = cloud.name[0] = cloud.find_id[0] = 0;
     inbox_n = 0, cloud.messages = 0, cloud.message_head[0] = 0;
