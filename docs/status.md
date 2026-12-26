@@ -6,9 +6,9 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.12, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.13, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
-- **Recording with minutes, ready for 0.3.13, not released** ([Recorder](recorder.md), decisions 118 and 119): in the core and in the dashboard's
+- **Recording with minutes, in 0.3.13** ([Recorder](recorder.md), decisions 118 and 119): in the core and in the dashboard's
   **Gravações**, approved by the owner on 2026-12-25. Tested on the computer, in the simulator of both screens, and on the square board with real accounts:
   no sound lost, a power cut survived ([measures](recorder.md#what-was-tested)). The board showed three defects, fixed: listening to the minutes could fail
   right after a recording was sent, an empty room became made-up words, and after a restart the recorder said for up to half a minute that the service was old.
