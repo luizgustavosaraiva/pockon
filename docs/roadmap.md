@@ -61,7 +61,7 @@ the gadget's part are done, and so are the services it connects to: see [The bra
 
 ## 10. The agentes.chat plugin
 
-The Charm's whole interface in one package, and one small pull request on their side that sends the events.
+The Charm's whole interface in one package, which speaks to agentes.chat by its official MCP: nothing changes on their side (decision 123).
 
 ## 11. Other platforms
 

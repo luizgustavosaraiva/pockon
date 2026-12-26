@@ -61,7 +61,7 @@ parte do gadget estão feitos, e também os serviços que ele conecta: veja [O c
 
 ## 10. O plugin do agentes.chat
 
-A interface inteira do Charm num pacote, e um pull request pequeno do lado deles que manda os eventos.
+A interface inteira do Charm num pacote, que fala com o agentes.chat pelo MCP oficial dele: nada muda do lado deles (decisão 123).
 
 ## 11. Outras plataformas
 

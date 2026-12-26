@@ -73,8 +73,7 @@ platform ── events ──▶ Pockon service ──▶ gadget ──▶ plugi
 
 What the platform implements, step by step: [Connecting a platform](connecting-a-platform.md).
 
-A platform with nothing to send events needs a change of its own, on its side. For agentes.chat it is one small pull
-request (below).
+A platform that sends no events may still be asked now and then: the agentes.chat plugin does so, by its official MCP (below).
 
 ## Installing
 
@@ -103,9 +102,7 @@ installing. The sample loads in under 5 ms.
 - **Its package** (`agentes-chat.pockon`) has all that is only theirs in the Agentes Charm's firmware: the bots with body,
   animation and expressions, the conversation, the cards, menus and sounds. It stays apart from the rest, ready to
   move to a repository of its own.
-- **On their side, one pull request** instead of the five of the Charm: events of the conversation (answer, thinking,
-  working, cards) sent outside, and the decisions back, after the person accepts it on a permission screen. Not
-  called "Devices" (there it means computers and phones), nor "Plugins" or "Extensions" (both names are taken or
-  proposed there).
+- **On their side, nothing.** Its [translator](translators.md) uses the official MCP of agentes.chat, after the person allows it on
+  the platform's own page ([decision 123](decisions.md)). What that way does not show whole is decided in the app.
 - **What the Charm did there and is general** (reminders, recording with minutes, hands-free call) becomes a function of
   Pockon for any plugin ([decision 13](decisions.md)).

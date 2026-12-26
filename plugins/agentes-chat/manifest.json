@@ -1,10 +1,10 @@
 {
   "$schema": "../../schemas/manifest.schema.json",
   "id": "agentes-chat",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "Pockon",
   "license": "AGPL-3.0-only",
   "permissions": ["messages:send", "messages:receive", "talk:answer", "voice:play", "notices:show", "background:run"],
-  "connect": { "server": "https://agentes.chat", "path": "/api/pockon", "scopes": ["read", "write", "manage"], "own_server": true },
+  "connect": { "server": "https://agentes.chat", "scopes": ["read", "write", "manage"], "own_server": true },
   "ram_kb": 1536
 }

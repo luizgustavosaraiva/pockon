@@ -121,16 +121,8 @@ messages (approvals, state) for the bridge active on each gadget.
 
 ## The agentes.chat client
 
-It only uses what the official agentes.chat offers today:
-
-| Needs | How on the official agentes.chat | Status |
-|---|---|---|
-| connect the account | an integration app with an `agi_` token | to check |
-| list agents | the integration app's API | to check |
-| talk to an agent | post as the app in a conversation | to check; shows as the app, not the person |
-| receive replies | the app's signed webhook | to check |
-| gadget tools for the agent | the Pockon `/mcp` registered as a connector | to check |
-| decide approvals | doesn't exist today | small device-interface PR |
+Built as a plugin with a [translator](translators.md), over the platform's official MCP: see [the state](status.md) and
+[what is done where](charm-parity.md).
 
 ## Generic client: API and MCP
 

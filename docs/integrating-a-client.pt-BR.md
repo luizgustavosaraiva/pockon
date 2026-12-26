@@ -123,16 +123,8 @@ O serviço transforma o que chega no `ClientSink` em mensagens do core (fala, av
 
 ## O client do agentes.chat
 
-Usa só o que o agentes.chat oficial oferece hoje:
-
-| Precisa | Como faz no agentes.chat oficial | Situação |
-|---|---|---|
-| conectar a conta | um app de integração com token `agi_` | a conferir |
-| listar agentes | a API do app de integração | a conferir |
-| falar com um agente | postar como o app numa conversa | a conferir; aparece como o app, não como a pessoa |
-| receber respostas | o webhook assinado do app | a conferir |
-| ferramentas do gadget para o agente | o `/mcp` do Pockon cadastrado como conector | a conferir |
-| decidir aprovações | não existe hoje | PR pequeno de interface de dispositivo |
+Feito como um plugin com [tradutor](translators.pt-BR.md), pelo MCP oficial da plataforma: veja [o estado](status.pt-BR.md) e
+[o que é feito onde](charm-parity.pt-BR.md).
 
 ## Client genérico: API e MCP
 

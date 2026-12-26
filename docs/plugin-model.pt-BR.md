@@ -74,8 +74,7 @@ plataforma ── eventos ───▶ serviço do Pockon ──▶ gadget ─�
 
 O que a plataforma implementa, passo a passo: [Conectar uma plataforma](connecting-a-platform.pt-BR.md).
 
-Uma plataforma que não manda eventos para fora precisa de uma mudança do lado dela. No agentes.chat é um pull request
-pequeno (abaixo).
+A uma plataforma que não manda eventos ainda se pode perguntar de tempos em tempos: o plugin do agentes.chat faz isso, pelo MCP oficial dela (abaixo).
 
 ## Instalar
 
@@ -104,9 +103,7 @@ instalar. O de exemplo carrega em menos de 5 ms.
 - **O pacote dele** (`agentes-chat.pockon`) tem tudo que é só dele no firmware do Agentes Charm: os bots com corpo,
   animação e expressões, a conversa, os cartões, os menus e os sons. Fica separado do resto, pronto para ir para um
   repositório próprio.
-- **Do lado deles, um pull request** no lugar dos cinco do Charm: eventos da conversa (resposta, pensando, trabalhando,
-  cartões) enviados para fora, e as decisões de volta, depois que a pessoa aceita numa tela de permissões. O nome não é
-  "Dispositivos" (lá são computadores e celulares), nem "Plugins" ou "Extensões" (lá esses nomes já são usados ou estão
-  propostos).
+- **Do lado deles, nada.** O [tradutor](translators.pt-BR.md) usa o MCP oficial do agentes.chat, depois que a pessoa permite na página
+  da própria plataforma ([decisão 123](decisions.pt-BR.md)). O que esse caminho não mostra inteiro é decidido no app.
 - **O que o Charm fazia lá e é geral** (lembretes, gravação com ata, ligação sem segurar) vira função do Pockon para
   qualquer plugin ([decisão 13](decisions.pt-BR.md)).

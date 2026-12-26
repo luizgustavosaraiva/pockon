@@ -122,8 +122,13 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 ## Próximos passos, em ordem
 
-1. **O módulo de eventos do lado do agentes.chat**: escrito, com os testes dele passando, fora deste repositório, e
-   enviado a eles em 26/12/2026 num pull request só, [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693), à espera de revisão: conversa, aprovações, agentes propostos, perguntas e cartões de escolha, execuções que param, parar uma, e um visual novo. Também a última conversa, votos, eventos, missões, equipes e configurações. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
+1. **O plugin do agentes.chat 0.5.0, pelo MCP oficial da plataforma** (decisão 123): escrito, não publicado. O [tradutor](translators.pt-BR.md) dele entra com
+   OAuth e faz os agentes com o visual deles, a conversa, perguntas, cartões de escolha, votos, aprovações, eventos, parar, a última conversa, e o que é
+   respondido no app nesse meio-tempo. Testado com um agentes.chat de verdade neste computador, sem mudança nele, por `plugins/agentes-chat/tests/translator.e2e.ts`
+   e, com o simulador, `tests/live.ts`; só os modelos eram substitutos. Não testado: uma placa, uma IA de verdade, a nuvem do próprio agentes.chat, um dia inteiro de uso e uma conexão feita antes com um servidor que tem o módulo.
+   Precisa do próximo firmware (API 0.10). Faltas conhecidas: o que o MCP não mostra é decidido no app, um chamado de um agente chega até 30 segundos
+   depois, e a cor de destaque de um workspace não é informada (os agentes ficam no azul de sempre). A ideia do módulo foi recusada por enquanto
+   na issue #3464 deles, e o [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693) está aberto, sem revisão; nada depende dele.
 2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 1.0.0 e a loja.
 3. **[Tudo o que o Agentes Charm fazia](charm-parity.pt-BR.md)**, desacoplado e em módulo (decisão 103): a lista diz o que já
    existe e o que falta.

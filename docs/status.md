@@ -121,9 +121,13 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
-1. **The event module on agentes.chat's side**: written, with its tests passing, apart from this repository, and
-   sent to them on 2026-12-26 as one pull request, [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693), waiting for review: talk, approvals, proposed agents, questions and choice cards, runs that stop, stopping one, and a new look. The last conversation, votes, events,
-   missions, teams and settings too. It ran for real on this computer, with the service and the simulator (`plugins/agentes-chat/tests/live.ts`).
+1. **The agentes.chat plugin 0.5.0, by the platform's official MCP** (decision 123): written, not published. Its [translator](translators.md) logs in with
+   OAuth and does the agents with their looks, a talk, questions, choice cards, votes, approvals, events, stopping, the last conversation, and what is
+   answered in the app meanwhile. Tested against a real agentes.chat on this computer, unchanged, by `plugins/agentes-chat/tests/translator.e2e.ts`
+   and, with the simulator, `tests/live.ts`; only the models were stand-ins. Not tried: a board, a real AI, agentes.chat's own cloud, a whole day of use, and a connection made before to a server with the module.
+   It needs the next firmware (API 0.10). Known gaps: what the MCP does not show is decided in the app, a call from an agent comes up to 30 seconds
+   late, and the accent color of a workspace is not told (the agents keep the usual blue). The module's idea was declined for now
+   in their issue #3464, and [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693) is open without a review; nothing depends on it.
 2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 1.0.0 and the store.
 3. **[Everything Agentes Charm did](charm-parity.md)**, decoupled and as a module (decision 103): the list says what exists
    and what is missing.

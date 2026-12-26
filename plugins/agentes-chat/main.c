@@ -218,11 +218,18 @@ static request_t *request(ask_t what, bool yes, const char *agent) {
   return r;
 }
 
+// The end of a request, with the gadget's clock: the hours shown are the ones of its place, and the platform may be in another.
+static void with_clock(request_t *r, int n) {
+  pk_clock_t c;
+  if (api->clock(&c)) n += snprintf(r->body + n, sizeof r->body - n, ",\"clock\":%d", (c.weekday * 24 + c.hour) * 60 + c.min);
+  snprintf(r->body + n, sizeof r->body - n, "}");
+}
+
 static void ask_agents(void) {
   for (int i = 0; i < nrequests; i++)
     if (requests[i].what == ASK_AGENTS) return;
   request_t *r = request(ASK_AGENTS, false, NULL);
-  if (r) snprintf(r->body, sizeof r->body, "{\"op\":\"agents\"}"), pump();
+  if (r) with_clock(r, snprintf(r->body, sizeof r->body, "{\"op\":\"agents\"")), pump();
 }
 
 static bool ask_say(const agent_t *a, const char *words) {
@@ -244,7 +251,7 @@ static void ask_yes_no(ask_t what, const char *op, const char *id, bool yes, con
 
 static void ask_last(const agent_t *a) {
   request_t *r = request(ASK_LAST, false, a->id);
-  if (r) snprintf(r->body, sizeof r->body, "{\"op\":\"last\",\"agent\":\"%s\"}", a->id), pump();
+  if (r) with_clock(r, snprintf(r->body, sizeof r->body, "{\"op\":\"last\",\"agent\":\"%s\"", a->id)), pump();
 }
 
 static uint32_t take_end(const char *value) {
@@ -674,10 +681,13 @@ static void day_of(const moment_t *m, char *out, size_t room) {
 // Under a vote: how many voted, and until when it takes one.
 static void vote_says(card_t *c) {
   const char *vote = json_get(c->raw, "vote");
-  int n = number(json_get(vote, "voted"));
+  if (json_get(vote, "voted")) {
+    int n = number(json_get(vote, "voted"));
+    snprintf(piece, sizeof piece, T(n == 0 ? "voted_none" : n == 1 ? "voted_one" : "voted"), n), add(c, QUIET, piece);
+  }
+  if (!json_get(vote, "until")) return;
   moment_t m = moment(json_get(vote, "until"));
   char hour[16], day[32];
-  snprintf(piece, sizeof piece, T(n == 0 ? "voted_none" : n == 1 ? "voted_one" : "voted"), n), add(c, QUIET, piece);
   hour_of(&m, hour, sizeof hour), day_of(&m, day, sizeof day);
   if (m.in) snprintf(piece, sizeof piece, T("until_day"), day, hour);
   else snprintf(piece, sizeof piece, T("until"), hour);
