@@ -136,6 +136,12 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 After that: development channel, signed images, AI limits, Bluetooth, Alarm, notices with a voice.
 
+Asked by the owner on 2026-12-26, for when the Tucano plugin works end to end: the store as a real app store, with a banner and a
+description of each plugin, apart from what is installed.
+
+**Known fault:** when several plugins call at once, one takes the screen, one more waits as a notice, and a third is dropped by the
+gadget (`notice_of_plugin` in `gadget/src/ui.c` holds one). Its card stays inside the plugin. The core needs a queue for all of them.
+
 ## Waiting for the owner
 
 - The plugin screens (21 to 21i), Memory (23), Working (24 to 24d) and the dashboard's Plugins: built already, to be approved or changed.

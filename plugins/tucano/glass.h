@@ -31,4 +31,5 @@ typedef struct {
 void glass_begin(glass_t *g, void *mem, int n, const shape_t *s, uint32_t color, dot_t *out, int8_t *depth, int size, float yaw, float pitch);
 bool glass_step(glass_t *g);  // a little more, about a millisecond; false when it is done
 // The light on a bead let into the glass, 0..1: lx, ly are -1..1 across it.
-float glass_shine(float lx, float ly, float yaw, float pitch);
+float glass_shine(const float view[9], float lx, float ly);
+void glass_view(float view[9], float yaw, float pitch);  // how it is turned, once for all its points

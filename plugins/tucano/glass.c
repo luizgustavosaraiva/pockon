@@ -180,11 +180,15 @@ static float softbox(const lamp_t *l, v3 d) {
   return 1 - smoothstep(-l->soft, l->soft, out);
 }
 
-float glass_shine(float lx, float ly, float yaw, float pitch) {
+void glass_view(float view[9], float yaw, float pitch) {
+  float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);
+  const float to[9] = {cy, 0, sy, sy * sp, cp, -cy * sp, -sy * cp, sp, cy * cp};
+  memcpy(view, to, sizeof to);
+}
+
+float glass_shine(const float view[9], float lx, float ly) {
   static lamp_t bead;
   if (bead.power == 0) hang(&bead, (v3){-.52f, -.68f, .52f}, .22f, .28f, .10f, -.35f, 1);
-  float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);
-  const float view[9] = {cy, 0, sy, sy * sp, cp, -cy * sp, -sy * cp, sp, cy * cp};
   v3 n = turn3(view, unit3((v3){lx, ly, sqrtf(maxf(.04f, 1 - lx * lx - ly * ly))}));
   return softbox(&bead, (v3){2 * n.z * n.x, 2 * n.z * n.y, 2 * n.z * n.z - 1});
 }

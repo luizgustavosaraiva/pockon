@@ -136,6 +136,13 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Bluetooth, Alarme, avisos com voz.
 
+Pedido do dono em 26/12/2026, para quando o plugin do Tucano funcionar de ponta a ponta: a loja com cara de loja de aplicativos, com
+banner e descrição de cada plugin, separada do que está instalado.
+
+**Defeito conhecido:** quando vários plugins chamam ao mesmo tempo, um ocupa a tela, mais um espera como aviso, e o terceiro é
+descartado pelo gadget (`notice_of_plugin`, em `gadget/src/ui.c`, guarda um só). O cartão dele continua dentro do plugin. O core
+precisa de uma fila para todos.
+
 ## Esperando o dono
 
 - As telas de plugins (21 a 21i), a Memória (23), o Trabalhando (24 a 24d) e os Plugins do painel: já construídas, para aprovar ou mudar.

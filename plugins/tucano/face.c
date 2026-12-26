@@ -30,8 +30,9 @@ struct face_t {
   float to[2];
   int slice, first, line, edges;  // where it is
   // What is left to do.
-  enum { NOTHING, UNPACK, TRACE } todo;
+  enum { NOTHING, UNPACK, TRACE, BOUND, LIGHT } todo;
   uint32_t *next;   // the picture on its way
+  int16_t *fresh;   // of its rows
   art_t coming;
   unpack_t unpack;
   void *work;
@@ -377,9 +378,11 @@ static bool unpack_some(face_t *f) {
   return true;
 }
 
-static void rows_of(art_t *a, int16_t *ends) {  // the first and the last with something, and of each the same
-  a->y0 = a->h, a->y1 = 0;
-  for (int y = 0; y < a->h; y++) {
+// The first and the last row with something, and of each the same: from the row `y` on, some of them. True at the end.
+static bool rows_of(art_t *a, int16_t *ends, int y, int rows) {
+  if (!y) a->y0 = a->h, a->y1 = 0;
+  int end = y + rows < a->h ? y + rows : a->h;
+  for (; y < end; y++) {
     const uint32_t *p = a->px + y * a->w;
     int x0 = 0, x1 = a->w;
     while (x0 < x1 && !p[x0]) x0++;
@@ -389,20 +392,22 @@ static void rows_of(art_t *a, int16_t *ends) {  // the first and the last with s
     if (y < a->y0) a->y0 = y;
     a->y1 = y + 1;
   }
+  if (end < a->h) return false;
   a->ends = ends;
   if (a->y0 > a->y1) a->y0 = a->y1 = 0;
   if (a->y0) a->y0--;
   if (a->y1 < a->h) a->y1++;
+  return true;
 }
 
 // On a screen that is off where it is black, black eyes in clear glass would not be seen: it has a light of its color
 // behind it, as when Tucano shows it on a light page.
-static void light_glass(face_t *f) {
-  const art_t *a = &f->art;
-  for (int y = a->y0; y < a->y1; y++) {
+static void light_glass(face_t *f, int from, int to) {
+  const art_t *a = &f->coming;
+  for (int y = from; y < to; y++) {
     float k = .42f + .30f * (float)(y - a->y0) / (float)(a->y1 - a->y0);
     uint32_t back = 0xFF000000 | mixed(shade_of(f->look.color, k), 0xFFFFFF, .10f);
-    for (uint32_t *p = (uint32_t *)f->px + y * a->w, *end = p + a->w; p < end; p++) {
+    for (uint32_t *p = f->next + y * a->w + a->ends[y * 2], *end = f->next + y * a->w + a->ends[y * 2 + 1]; p < end; p++) {
       uint32_t c = *p, in = c >> 24;
       if (!in) continue;
       uint32_t whole = in * 5 > 224 ? 224 : in * 5;  // its edge is as thin as the glass's
@@ -446,7 +451,7 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
     f->coming.h = f->coming.w, f->coming.unit = (float)p->size * p->unit / (float)f->coming.w;
     f->next = lend->alloc((size_t)(f->coming.w * f->coming.h) * 4), f->work = lend->alloc(UNPACK_MEM(p->size)), f->sums = lend->alloc((size_t)f->coming.w * 16);
     if (!f->next || !f->work || !f->sums || !unpack_open(&f->unpack, p, len, f->work)) return face_close(f), NULL;
-    if (!(f->ends = lend->alloc((size_t)f->coming.h * 4))) return face_close(f), NULL;
+    if (!(f->fresh = lend->alloc((size_t)f->coming.h * 4))) return face_close(f), NULL;
     f->coming.px = f->next, colors_of(f, p), f->todo = UNPACK;
     return f;
   }
@@ -469,7 +474,7 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
   f->turn = lend->alloc(sizeof(raster_t) + RASTER_MEM(f->art.w, f->art.h, (size_t)edges));
   if (!f->turn) return face_close(f), NULL;
   raster_init(f->turn, f->turn + 1, f->art.w, f->art.h, edges);
-  f->finish = FLAT, f->yaw = 9;
+  f->finish = FLAT, f->yaw = 9, f->slice = -1;
   f->coming = (art_t){.w = side, .h = side, .unit = grid(side)};
   if (look->finish == GLASS && f->work && (f->next = lend->alloc((size_t)(side * side) * 4)) && (f->glass = lend->alloc(sizeof(glass_t)))) {
     f->coming.px = f->next;
@@ -487,36 +492,59 @@ static void tidy(face_t *f) {  // what the work took
 void face_close(face_t *f) {
   if (!f) return;
   const lender_t *lend = f->lend;
-  tidy(f), drop(f, f->next), drop(f, f->px), drop(f, f->shape), drop(f, f->turn), drop(f, f->other), drop(f, f->ends), drop(f, f->others), lend->free(f);
+  tidy(f), drop(f, f->next), drop(f, f->fresh), drop(f, f->px), drop(f, f->shape), drop(f, f->turn), drop(f, f->other), drop(f, f->ends), drop(f, f->others), lend->free(f);
   if (!--desk.users && desk.mem) lend->free(desk.mem), desk.mem = NULL;
 }
 
 bool face_step(face_t *f) {
-  if (f->todo == NOTHING) return false;
-  if (f->todo == TRACE) {
-    if (glass_step(f->glass)) return true;
-    for (int i = 0; i < f->coming.w * f->coming.h; i++) {
-      dot_t d = ((dot_t *)f->next)[i];
-      f->next[i] = (uint32_t)d.a << 24 | (uint32_t)d.r << 16 | (uint32_t)d.g << 8 | d.b;
-    }
-    int16_t *ends = f->lend->alloc((size_t)f->coming.h * 4);
-    if (!ends) return tidy(f), drop(f, f->next), f->next = NULL, false;  // it stays flat
-    drop(f, f->shape), drop(f, f->turn), drop(f, f->other), drop(f, f->others), drop(f, f->ends);
-    f->shape = NULL, f->turn = NULL, f->other = NULL, f->others = NULL, f->ends = ends;
-  } else {
-    if (unpack_some(f)) return true;
-    float *s = (float *)f->sums;
-    if (f->coming.w != f->unpack.head->size && f->row < f->coming.h)
-      for (int x = 0; x < f->coming.w; x++, s += 4) f->next[f->row * f->coming.w + x] = s[3] < .5f ? 0 : (uint32_t)(s[3] + .5f) << 24 | (uint32_t)(s[0] + .5f) << 16 | (uint32_t)(s[1] + .5f) << 8 | (uint32_t)(s[2] + .5f);
+  if (f->finish == FLAT && f->shape && f->yaw > 8) {  // the first picture of a flat one
+    if (f->slice < 0) turn_to(f, YAW, PITCH);
+    turn_some(f, 700, 24);
+    return f->yaw > 8 || f->todo != NOTHING;
   }
-  drop(f, f->px);
-  f->px = f->next, f->next = NULL, f->art = f->coming, f->finish = f->look.finish;
-  rows_of(&f->art, f->ends), tidy(f);
-  if (f->finish == GLASS) light_glass(f);
+  switch (f->todo) {
+    case NOTHING: return false;
+    case TRACE:
+      if (glass_step(f->glass)) return true;
+      if (!(f->fresh = f->lend->alloc((size_t)f->coming.h * 4))) return tidy(f), drop(f, f->next), f->next = NULL, false;  // it stays flat
+      f->row = 0, f->todo = BOUND;
+      return true;
+    case UNPACK: {
+      if (unpack_some(f)) return true;
+      float *s = (float *)f->sums;
+      if (f->coming.w != f->unpack.head->size && f->row < f->coming.h)
+        for (int x = 0; x < f->coming.w; x++, s += 4) f->next[f->row * f->coming.w + x] = s[3] < .5f ? 0 : (uint32_t)(s[3] + .5f) << 24 | (uint32_t)(s[0] + .5f) << 16 | (uint32_t)(s[1] + .5f) << 8 | (uint32_t)(s[2] + .5f);
+      f->row = 0, f->todo = BOUND;
+      return true;
+    }
+    case BOUND: {
+      int w = f->coming.w, rows = f->coming.h - f->row < 24 ? f->coming.h - f->row : 24;
+      if (f->glass)  // its bytes, in the order of the others
+        for (uint32_t *p = f->next + f->row * w, *end = p + rows * w; p < end; p++) {
+          dot_t d;
+          memcpy(&d, p, 4);
+          *p = (uint32_t)d.a << 24 | (uint32_t)d.r << 16 | (uint32_t)d.g << 8 | d.b;
+        }
+      bool all = rows_of(&f->coming, f->fresh, f->row, rows);
+      f->row += rows;
+      if (!all) return true;
+      f->row = f->coming.y0, f->todo = LIGHT;
+      return true;
+    }
+    case LIGHT: break;
+  }
+  if (f->look.finish == GLASS && f->row < f->coming.y1) {
+    int to = f->row + 8 < f->coming.y1 ? f->row + 8 : f->coming.y1;
+    light_glass(f, f->row, to), f->row = to;
+    return true;
+  }
+  drop(f, f->shape), drop(f, f->turn), drop(f, f->other), drop(f, f->others), drop(f, f->ends), drop(f, f->px);
+  f->shape = NULL, f->turn = NULL, f->other = NULL, f->others = NULL, f->ends = f->fresh, f->fresh = NULL;
+  f->px = f->next, f->next = NULL, f->art = f->coming, f->finish = f->look.finish, tidy(f);
   return false;
 }
 
-bool face_ready(const face_t *f) { return f->finish == PLAIN || f->finish == TUCA || f->shape || f->px; }
+bool face_ready(const face_t *f) { return f->finish == PLAIN || f->finish == TUCA || (f->shape ? f->yaw < 8 : f->px != NULL); }
 finish_t face_finish(const face_t *f) { return f->finish; }
 uint32_t face_seed(const face_t *f) { return f->body.seed; }
 
@@ -585,6 +613,8 @@ static void glass_eyes(const face_t *f, const canvas_t *on, mat_t root, const po
   if (m.arc) a = m.half + m.stroke / 2, b = (m.stroke + m.rise * .3f) / 2;
   else a = m.w / 2 * 1.02f, b = m.open / 2 * (.8f - .175f * clampf(m.open / m.w - 1, 0, 1)) * 1.02f;
   float mid = m.arc ? -.03f * m.rise : m.shift;
+  float view[9];
+  glass_view(view, YAW + p->yaw, PITCH + p->pitch);
   pt_t line[9];
   for (int i = 0; i < 9 && m.arc; i++) line[i] = bow(&m, (float)i / 8);
   for (int e = 0; e < 2; e++) {
@@ -620,7 +650,7 @@ static void glass_eyes(const face_t *f, const canvas_t *on, mat_t root, const po
         }
         float black = 1 - smoothstep(-soft, soft, d);
         if (black < .01f) continue;
-        float shine = glass_shine(clampf(lx * .9f, -.96f, .96f), clampf(ly * .9f, -.96f, .96f), YAW + p->yaw, PITCH + p->pitch), l = .0099f + 1.45f * shine;
+        float shine = glass_shine(view, clampf(lx * .9f, -.96f, .96f), clampf(ly * .9f, -.96f, .96f)), l = .0099f + 1.45f * shine;
         uint32_t g = (uint32_t)(255 * pow_of(minf(1, l / (1 + .4f * l)), .4545f)), k = (uint32_t)(black * 256);
         lay(o, times(0xFF000000 | g << 16 | g << 8 | g, k), x, y);
       }

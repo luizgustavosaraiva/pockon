@@ -229,7 +229,8 @@ static void prepare_sides(void) {
 static void paint_rough(int slot) {
   who_t who = agents[side[slot].page].is;
   if (who.finish > FLAT) who.finish = FLAT;
-  if (made(&near, &who, HERO)) paint_in(&near, slot);
+  while (!made(&near, &who, HERO) && near.face) {}  // whole, at once: it is on its way in
+  if (near.face) paint_in(&near, slot);
   side[slot].rough = true, fig_drop(&near);
 }
 
