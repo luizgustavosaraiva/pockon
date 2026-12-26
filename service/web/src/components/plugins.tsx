@@ -37,7 +37,8 @@ export type Package = {
   size: number;
   signed: boolean;
   permissions: { id: string; words: string }[];
-  connect: { server: string; standard: string; own: boolean } | null; // standard: the package's own server
+  // standard: the package's own server; code: a code of the platform in place of its login page; help: where it shows it.
+  connect: { server: string; standard: string; own: boolean; code: boolean; help?: string } | null;
 };
 export type Connection = { plugin: string; name: string; server: string; lost: boolean; at: string };
 type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number; update: string | null };
@@ -410,8 +411,101 @@ function AccountRow({
   );
 }
 
+// What the link that a platform shows to connect an app has in it: the address and the code.
+function inLink(text: string) {
+  if (!URL.canParse(text.trim())) return null;
+  const u = new URL(text.trim()), code = u.searchParams.get("code"), at = u.searchParams.get("url") ?? (/^https?:$/.test(u.protocol) ? u.origin : null);
+  return code ? { code, server: at && URL.canParse(at) ? new URL(at).origin : null } : null;
+}
+
+export const ConnectDialog = (p: { pkg: Package | null; onClose: () => void }) => (p.pkg?.connect?.code ? <CodeDialog key={p.pkg.id} pkg={p.pkg} onClose={p.onClose} /> : <LoginDialog {...p} />);
+
+// The platform shows a link or a code, and the person brings it here.
+function CodeDialog({ pkg, onClose }: { pkg: Package; onClose: () => void }) {
+  const place = pkg.connect!;
+  const [typed, setTyped] = useState("");
+  const [address, setAddress] = useState(place.server === place.standard ? "" : shown(place.server));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const json = { "content-type": "application/json" };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form
+          className="grid gap-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true), setError("");
+            try {
+              if (place.own) await api(`/api/plugins/settings/${pkg.plugin}`, { method: "PUT", headers: json, body: JSON.stringify({ server: address }) });
+              const code = inLink(typed)?.code ?? typed.trim();
+              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg.id)}/connect`, { method: "POST", headers: json, body: JSON.stringify({ code }) });
+              window.location.assign(url);
+            } catch (x) {
+              setError((x as Error).message), setBusy(false);
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Conectar {pkg.name}</DialogTitle>
+            <DialogDescription>{place.help ?? `Copie o link ou o código que o ${pkg.name} mostra para conectar um aplicativo.`}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor="code">Link ou código</Label>
+            <Input
+              id="code"
+              value={typed}
+              required
+              autoFocus
+              maxLength={500}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                const server = inLink(e.target.value)?.server;
+                if (server && place.own) setAddress(shown(server));
+              }}
+            />
+          </div>
+          {place.own && (
+            <div className="grid gap-2">
+              <Label htmlFor="address">Endereço</Label>
+              <Input
+                id="address"
+                value={address}
+                required
+                maxLength={200}
+                placeholder={shown(place.standard)}
+                inputMode="url"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby="address-help"
+                onChange={(e) => setAddress(e.target.value)}
+              />
+              <p id="address-help" className="text-xs text-silver">
+                Vem preenchido quando você cola o link.
+              </p>
+            </div>
+          )}
+          <p role="alert" className="text-sm text-red empty:hidden">
+            {error}
+          </p>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button disabled={busy}>{busy ? "Conectando…" : "Conectar"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // The person signs in and permits on the platform's own page, and comes back here.
-export function ConnectDialog({ pkg, onClose }: { pkg: Package | null; onClose: () => void }) {
+function LoginDialog({ pkg, onClose }: { pkg: Package | null; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {

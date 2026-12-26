@@ -104,5 +104,6 @@
   "set_instructions": "Instructions",
   "set_role": "Role",
   "set_wiki": "Wiki",
-  "set_permissions": "Permissions"
+  "set_permissions": "Permissions",
+  "connect_help": "In Tucano: Settings, People, Connect a phone. Copy the link there and paste it here."
 }

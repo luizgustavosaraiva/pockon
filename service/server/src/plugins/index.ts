@@ -203,6 +203,7 @@ async function state(c: Context<Vars>) {
           standard: new URL(about.connect.server).origin,
           own: about.connect.own_server,
           code: !!about.connect.code, // the person types a code of the platform, in place of its login page
+          ...(about.help ? { help: about.help["pt-BR"] ?? about.help.en } : {}),
         },
       })),
     connections: await connectionsOf(me),

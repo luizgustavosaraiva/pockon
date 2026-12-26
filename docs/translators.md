@@ -69,7 +69,7 @@ shows and the person types, in `connect.code`:
 
 The service sends `send` by `POST` to `path`, with the code in the place of `{code}`, and keeps, encrypted, the field `key`
 of the answer. It goes in `header` (`authorization`, `cookie` or `x-api-key`) as `value` says. The person may type the code
-or paste a link with `?code=` in it.
+or paste a link with `?code=` in it. The text `connect_help` of the translations says where the platform shows it.
 
 A 401 ends the connection, and the person is asked to connect again.
 

@@ -130,8 +130,8 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
    plugin do Tucano estão escritos (`plugins/tucano`) e foram aprovados pelo dono em 26/12/2026. O [tradutor](translators.pt-BR.md)
    dele fala com um Tucano 0.9.1 de verdade pelo serviço: conexão, agentes, conversa, pergunta, aprovação, rotina e parar, por
    `plugins/tucano/tests/translator.e2e.ts`, com o motor de teste do Tucano no lugar de uma IA e um substituto no lugar do gadget. Não
-   experimentado: o caminho inteiro numa placa, um agente novo proposto pelo Tuca, uma IA de verdade. Falta: o campo do código no painel (a
-   desenhar e aprovar), e alcançar um Tucano que está só no computador da pessoa. As telas foram experimentadas no simulador e na placa
+   experimentado: o caminho inteiro numa placa, um agente novo proposto pelo Tuca, uma IA de verdade. Falta: a palavra do dono sobre a janela do código no painel
+   (escrita, e conectada àquele Tucano), e alcançar um Tucano que está só no computador da pessoa. As telas foram experimentadas no simulador e na placa
    redonda. Na placa redonda, antes de desenhar: 6 a 13 ms por quadro em repouso, 16 a 30 pensando, acima da meta de 20 ms na pelúcia e
    no vidro, com picos isolados de até 148 ms quando chega um rosto de vidro. Memória, no computador: no máximo 1,5 MB na redonda e
    0,5 MB na quadrada. Não foi experimentado na placa quadrada, nem medido o gasto de bateria. Orca, T3 Code e OpenBot foram só

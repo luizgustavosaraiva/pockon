@@ -39,6 +39,7 @@ export type Package = {
   version: string;
   author: string;
   names: Record<string, string>; // by language; "en" is always there
+  help?: Record<string, string>; // by language: where the platform shows the code to connect (the text "connect_help")
   icon: string; // 16 rows of 16 letters, or a picture as a data: address
   permissions: string[];
   connect?: Connect;
@@ -77,7 +78,7 @@ export function readPackage(bytes: Uint8Array): Package {
   if (crc32(head) !== f.readUInt32LE(12)) throw new NotAPackage();
   for (let at = STEP; at < f.length; at += STEP) if (f.toString("latin1", at, at + 4) === "PKON") throw new NotAPackage();
 
-  const names: Record<string, string> = {}, permissions: string[] = [];
+  const names: Record<string, string> = {}, help: Record<string, string> = {}, permissions: string[] = [];
   let icon = "", connect: Connect | undefined, translates = false;
   for (let i = 0; i < entries; i++) {
     const p = f.subarray(HEAD + i * PART, HEAD + (i + 1) * PART);
@@ -88,6 +89,8 @@ export function readPackage(bytes: Uint8Array): Package {
       const words = body.toString("utf8").split("\0");
       const k = words.findIndex((w, n) => n % 2 === 0 && w === "name");
       if (k >= 0 && words[k + 1]) names[name] = words[k + 1]!;
+      const h = words.findIndex((w, n) => n % 2 === 0 && w === "connect_help");
+      if (h >= 0 && words[h + 1]) help[name] = words[h + 1]!.slice(0, 300);
     } else if (kind === 3 && len === 256) icon = body.toString("latin1").replace(/[^.#dsyorkg]/g, ".");
     else if (kind === 7 && name === "png") {
       if (len > PICTURE_MAX || body.toString("latin1", 0, 8) !== PNG) throw new NotAPackage();
@@ -113,6 +116,7 @@ export function readPackage(bytes: Uint8Array): Package {
     id, version, names, icon, permissions,
     ...(connect ? { connect } : {}),
     ...(translates ? { translates } : {}),
+    ...(connect?.code && Object.keys(help).length ? { help } : {}),
     author: text(f.subarray(96, 124)),
     chip: f.readUInt16LE(20),
     api: [f.readUInt16LE(16), f.readUInt16LE(18)],

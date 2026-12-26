@@ -69,7 +69,7 @@ plataforma mostra e a pessoa digita, em `connect.code`:
 
 O serviço manda `send` por `POST` para `path`, com o código no lugar de `{code}`, e guarda, cifrado, o campo `key` da resposta.
 Ele vai em `header` (`authorization`, `cookie` ou `x-api-key`) como `value` diz. A pessoa pode digitar o código ou colar um
-link com `?code=` nele.
+link com `?code=` nele. O texto `connect_help` das traduções diz onde a plataforma o mostra.
 
 Um 401 encerra a conexão, e a pessoa é chamada a conectar de novo.
 
