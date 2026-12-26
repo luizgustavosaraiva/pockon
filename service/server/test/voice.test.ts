@@ -413,10 +413,10 @@ describe("the pieces", () => {
   const hiss = (seconds: number, rate: number) =>
     Int16Array.from({ length: seconds * rate }, () => 105 * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()));
 
-  test("the hiss of an empty room is nobody, a word over it is somebody", async () => {
+  test("the hiss of an empty room is nobody, a quiet word over it is somebody", async () => {
     expect(somebody(hiss(60, 16_000))).toBe(false);
     const word = hiss(60, 16_000);
-    for (let i = 0; i < 4800; i++) word[400_000 + i]! += 500 * Math.sin((2 * Math.PI * 220 * i) / 16_000);
+    for (let i = 0; i < 4800; i++) word[400_000 + i]! += 220 * Math.sin((2 * Math.PI * 220 * i) / 16_000);
     expect(somebody(word)).toBe(true);
     fake.calls = [];
     const r = await talk(await spoken(2, hiss(2, RATE)));

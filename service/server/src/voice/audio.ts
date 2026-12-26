@@ -44,7 +44,7 @@ export async function decode(packets: Uint8Array[]): Promise<Int16Array> {
 }
 
 const STEP = HEARD_RATE / 25; // 40 ms
-const OVER = 2; // a voice is this many times (6 dB) over the room; the hiss of a gadget's microphone stays under 1.5
+const OVER = 1.7; // a voice is this many times over the room; measured, the hiss of a gadget's microphone reaches 1.56
 const LOUD_ROOM = 300; // over this it may as well be somebody who never pauses
 
 /** Somebody speaks in it: for 120 ms or more it stands out from the room. A model given only hiss makes up words. */
