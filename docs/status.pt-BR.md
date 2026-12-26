@@ -119,12 +119,15 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 ## Próximos passos, em ordem
 
-1. **O módulo de eventos do lado do agentes.chat**: escrito, com os testes dele passando, fora deste repositório e ainda
-   não enviado: conversa, aprovações, agentes propostos, perguntas e cartões de escolha, execuções que param, parar uma, e um visual novo. Também a última conversa, votos, eventos, missões, equipes e configurações. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
+1. **O módulo de eventos do lado do agentes.chat**: escrito, com os testes dele passando, fora deste repositório, e
+   enviado a eles em 26/12/2026 num pull request só, [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693), à espera de revisão: conversa, aprovações, agentes propostos, perguntas e cartões de escolha, execuções que param, parar uma, e um visual novo. Também a última conversa, votos, eventos, missões, equipes e configurações. Rodou de verdade neste computador, com o serviço e o simulador (`plugins/agentes-chat/tests/live.ts`).
 2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 1.0.0 e a loja.
 3. **[Tudo o que o Agentes Charm fazia](charm-parity.pt-BR.md)**, desacoplado e em módulo (decisão 103): a lista diz o que já
    existe e o que falta.
-4. **O pull request para o agentes.chat**, depois que o dono testar no gadget.
+   Achado em 26/12/2026 pelo teste de ponta a ponta: com a IA dele fora do ar, um agente deixava o gadget em "Pensando…" da segunda
+   pergunta em diante, e o motivo da espera nunca chegava. Corrigido no módulo e visto na tela simulada; não numa placa.
+4. **Outras plataformas, cada uma um plugin próprio:** Tucano, OpenBot, Orca e T3 Code foram estudados no código em 26/12/2026, nada
+   foi experimentado ainda. Veja o [roadmap](roadmap.pt-BR.md#11-outras-plataformas).
 
 Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Bluetooth, Alarme, avisos com voz.
 

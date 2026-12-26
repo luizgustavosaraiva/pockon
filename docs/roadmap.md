@@ -63,6 +63,19 @@ the gadget's part are done, and so are the services it connects to: see [The bra
 
 The Charm's whole interface in one package, and one small pull request on their side that sends the events.
 
+## 11. Other platforms
+
+Each one a plugin of its own, under [the plugin model](plugin-model.md). Studied in their code on 2026-12-26; nothing was tried yet.
+
+| Platform | How Pockon would talk to it | What is missing |
+|---|---|---|
+| Tucano | as one of its apps: pairing code, live events, approvals; a server or its cloud | an install on a desktop is only reached from its own network |
+| Orca | a small helper on the computer, paired as its phone app | the helper; its protocol is not a public API |
+| T3 Code | a small helper on the computer, through its local connection | the helper; they take no features from outside |
+| OpenBot | its MCP server with the person's key: list, send, wait, stop | approving, and being told of events |
+
+Orca and T3 Code could share the helper. A platform's logo needs its owner's permission.
+
 ## Later: people and workspaces (an idea, not started)
 
 Today one person takes care of every gadget of a service. The idea: a **workspace** people are invited to, with
