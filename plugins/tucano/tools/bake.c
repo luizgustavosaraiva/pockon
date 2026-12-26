@@ -153,7 +153,35 @@ static int fur(char **v) {
   return 0;
 }
 
+// flat <id> <path> <x> <y> <spacing> <scale> <out>
+static int flat(char **a) {
+  eyes_t e = {(float)atof(a[2]), (float)atof(a[3]), (float)atof(a[4]), (float)atof(a[5])};
+  const char *why = NULL;
+  shape_t *s = shape_make(malloc(SHAPE_KEEP), malloc(SHAPE_WORK), a[0], a[1], &e, &why);
+  if (!s) return fprintf(stderr, "%s: %s\n", a[0], why), 1;
+  // Only the loops that the slices draw, in their order.
+  flat_t h = {.magic = FLAT_MAGIC, .of = seed_of(a[1]), .slices = (uint16_t)s->slices, .body = s->b};
+  static loop_t loop[SHAPE_LOOPS];
+  static int16_t pt[SHAPE_POINTS][2];
+  for (int i = 0; i < s->slices; i++) {
+    int from = s->slice[i].loop;
+    s->slice[i].loop = h.loops;
+    for (int l = from; l < from + s->slice[i].loops; l++) {
+      loop[h.loops++] = (loop_t){h.pts, s->loop[l].n};
+      for (int k = 0; k < s->loop[l].n; k++) {
+        pt_t q = s->pt[s->loop[l].first + k];
+        pt[h.pts][0] = (int16_t)lrintf(q.x * FLAT_ONE), pt[h.pts++][1] = (int16_t)lrintf(q.y * FLAT_ONE);
+      }
+    }
+  }
+  FILE *f = fopen(a[6], "wb");
+  bool ok = f && fwrite(&h, sizeof h, 1, f) && fwrite(s->slice, sizeof(slice_t), h.slices, f) == h.slices && fwrite(loop, sizeof(loop_t), h.loops, f) == h.loops && fwrite(pt, 4, h.pts, f) == h.pts;
+  printf("%s %ld\n", a[6], f ? ftell(f) : 0);
+  return ok && !fclose(f) ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 9 && !strcmp(argv[1], "flat")) return flat(argv + 2);
   if (argc == 9 && !strcmp(argv[1], "glass")) return glass(argv + 2);
   if (argc == 6 && !strcmp(argv[1], "fur")) return fur(argv + 2);
   if (argc == 3 && !strcmp(argv[1], "check")) {

@@ -240,21 +240,20 @@ static bool is_hole(const shape_t *s, int l, int all, pt_t *probe) {
 
 static float edge2(const pt_t *a, const pt_t *b, float x, float y) {
   float ex = b->x - a->x, ey = b->y - a->y, px = x - a->x, py = y - a->y, len = ex * ex + ey * ey;
-  float t = len > 0 ? (px * ex + py * ey) / len : 0;
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  px -= t * ex, py -= t * ey;
+  float t = px * ex + py * ey;
+  if (t >= len) px -= ex, py -= ey;  // mostly one of its ends: no division
+  else if (t > 0) t /= len, px -= t * ex, py -= t * ey;
   return px * px + py * py;
 }
 
 void shape_distances(const shape_t *s, const part_t *p, float x0, float y0, float step, int nx, int ny, float *sd, uint16_t *near) {
-  // Edge k goes from point k to the next of its loop. The loops of a part are one after another in `pt`.
-  int first = s->loop[p->loop].first, last = s->loop[p->loop + p->loops - 1].first + s->loop[p->loop + p->loops - 1].n;
-#define NEXT(k) ({ int l_ = p->loop; while (k >= s->loop[l_].first + s->loop[l_].n) l_++; k + 1 < s->loop[l_].first + s->loop[l_].n ? k + 1 : s->loop[l_].first; })
+  // Edge k goes from point k to the next one: the loops of a part end where they start.
   float *end = sd;  // the squares while it works
   for (int i = 0; i < nx * ny; i++) end[i] = 1e9f, near[i] = 0xFFFF;
   // The nearest edge of the points beside each edge, then from neighbor to neighbor, twice over.
-  for (int k = first; k < last; k++) {
-    const pt_t *a = &s->pt[k], *b = &s->pt[NEXT(k)];
+  for (int l = p->loop; l < p->loop + p->loops; l++)
+   for (int k = s->loop[l].first; k < s->loop[l].first + s->loop[l].n - 1; k++) {
+    const pt_t *a = &s->pt[k], *b = a + 1;
     int i0 = floori((minf(a->x, b->x) - x0) / step), i1 = floori((maxf(a->x, b->x) - x0) / step) + 1;
     int j0 = floori((minf(a->y, b->y) - y0) / step), j1 = floori((maxf(a->y, b->y) - y0) / step) + 1;
     for (int j = j0 < 0 ? 0 : j0; j <= j1 && j < ny; j++)
@@ -278,13 +277,12 @@ void shape_distances(const shape_t *s, const part_t *p, float x0, float y0, floa
             if (from[q] < 0) continue;
             uint16_t k = near[from[q]];
             if (k == 0xFFFF || k == near[at]) continue;
-            float d = edge2(&s->pt[k], &s->pt[NEXT(k)], x, y);
+            float d = edge2(&s->pt[k], &s->pt[k + 1], x, y);
             if (d < end[at]) end[at] = d, near[at] = k;
           }
         }
       }
   }
-#undef NEXT
   for (int j = 0; j < ny; j++) {
     float y = y0 + (float)j * step, cross[64];
     int8_t way[64];
@@ -309,7 +307,7 @@ void shape_distances(const shape_t *s, const part_t *p, float x0, float y0, floa
 
 // ---------------------------------------------------------------- the volume
 
-typedef struct { float *sd, *field; uint16_t *near; float *radius; uint8_t *seen; } work_t;
+typedef struct { float *sd, *field, *deep, *share; uint16_t *near; float *radius; uint8_t *seen; } work_t;
 #define PROFILE 600
 
 // Half the width of the part along lines across `axis`, when each crosses it once and about the middle: a turned object.
@@ -429,7 +427,7 @@ static bool contour(shape_t *s, const field_t *f, uint8_t *seen, uint8_t *keep, 
         if (ci == i && cj == j && in == 0) break;
         if (ci < 0 || cj < 0 || ci >= f->nx - 1 || cj >= f->ny - 1) break;
       }
-      int n = simplify(s->pt + first, s->pts - first, .05f, keep);
+      int n = simplify(s->pt + first, s->pts - first, LOOSE, keep);
       if (n < 3 || s->loops == SHAPE_LOOPS) {
         s->pts = first;
         continue;
@@ -446,6 +444,12 @@ static bool cut_part(shape_t *s, part_t *p, work_t *w, float step, int nx, int n
   int least = p->kind == INFLATE ? 4 : 5, most = p->kind == INFLATE ? 14 : 18;
   steps = steps < least ? least : steps > most ? most : steps;
   field_t f = {w->sd, nx, ny, x0, y0, step, 0};
+  if (p->kind != INFLATE)  // what every level of it takes from here
+    for (int j = 0, at = 0; j < ny; j++)
+      for (int i = 0; i < nx; i++, at++) {
+        float x = x0 + (float)i * step, y = y0 + (float)j * step, r = radius_at(p, w->radius, x, y), t = p->kind == REVOLVE_X ? y - p->axis : x - p->axis;
+        w->deep[at] = r * r - t * t, w->share[at] = .5f / maxf(r, .5f);
+      }
   if (s->slices == SLICES) return false;
   s->slice[s->slices++] = (slice_t){p->loop, p->loops, 0, 0};
   for (int k = p->kind != INFLATE; k < steps; k++) {
@@ -455,12 +459,8 @@ static bool cut_part(shape_t *s, part_t *p, work_t *w, float step, int nx, int n
       float u = clampf((level - flat) / p->rz, 0, 1);
       f.level = inset = p->rxy * (1 - sqrtf(maxf(0, 1 - u * u)));
     } else {  // as deep as the level where the half width is that much: over twice the half width, about a distance
-      for (int j = 0; j < ny; j++)
-        for (int i = 0; i < nx; i++) {
-          float x = x0 + (float)i * step, y = y0 + (float)j * step, sd = w->sd[j * nx + i];
-          float r = radius_at(p, w->radius, x, y), t = p->kind == REVOLVE_X ? y - p->axis : x - p->axis;
-          w->field[j * nx + i] = minf((r * r - t * t - level * level) / (2 * maxf(r, .5f)), sd);
-        }
+      float up = level * level;
+      for (int k = 0; k < nx * ny; k++) w->field[k] = minf((w->deep[k] - up) * w->share[k], w->sd[k]);
       f.v = w->field;
     }
     if (s->slices == SLICES) return false;
@@ -547,7 +547,8 @@ shape_t *shape_make(void *keep, void *work, const char *id, const char *path, co
   memset(s, 0, sizeof *s);
   s->pt = (pt_t *)(s + 1), s->slice = (slice_t *)(s->pt + SHAPE_POINTS), s->loop = (loop_t *)(s->slice + SLICES);
   work_t w = {.sd = work};
-  w.field = w.sd + SHAPE_GRID * SHAPE_GRID, w.radius = w.field + SHAPE_GRID * SHAPE_GRID, w.near = (uint16_t *)(w.radius + PROFILE);
+  w.field = w.sd + SHAPE_GRID * SHAPE_GRID, w.deep = w.field + SHAPE_GRID * SHAPE_GRID, w.share = w.deep + SHAPE_GRID * SHAPE_GRID;
+  w.radius = w.share + SHAPE_GRID * SHAPE_GRID, w.near = (uint16_t *)(w.radius + PROFILE);
   w.seen = (uint8_t *)w.near;
   pen_t pen = {.s = s, .c = path};
   if (!read_path(&pen)) {
@@ -575,10 +576,11 @@ shape_t *shape_make(void *keep, void *work, const char *id, const char *path, co
     for (int h = -1; h < read; h++) {
       int from = h < 0 ? l : h;
       if (h >= 0 && (!hole[h] || !winding(s, l, 1, probe[h].x, probe[h].y))) continue;
-      if (s->pts + s->loop[from].n > SHAPE_POINTS) return why ? *why = "it has too many curves" : 0, NULL;
+      if (s->pts + s->loop[from].n + 1 > SHAPE_POINTS) return why ? *why = "it has too many curves" : 0, NULL;
       memcpy(s->pt + s->pts, s->pt + s->loop[from].first, s->loop[from].n * sizeof(pt_t));
       s->loop[at] = (loop_t){(uint16_t)s->pts, s->loop[from].n}, s->pts += s->loop[from].n;
-      turn_to(s, at++, h < 0), p->loops++;
+      turn_to(s, at, h < 0);
+      s->pt[s->pts++] = s->pt[s->loop[at].first], s->loop[at++].n++, p->loops++;
     }
     p->box = box_of(s, p->loop, 1);
   }
@@ -631,5 +633,25 @@ shape_t *shape_make(void *keep, void *work, const char *id, const char *path, co
                            (height_at(s, p, w.radius, x, y + d) - height_at(s, p, w.radius, x, y - d)) / (2 * d), top};
     }
   }
+  return s;
+}
+
+// ---------------------------------------------------------------- already made
+
+shape_t *shape_read(void *keep, const void *file, size_t len, const char *path) {
+  const flat_t *h = file;
+  if (len < sizeof *h || h->magic != FLAT_MAGIC || h->of != seed_of(path) || h->slices > SLICES || h->loops > SHAPE_LOOPS || h->pts > SHAPE_POINTS) return NULL;
+  if (len < sizeof *h + h->slices * sizeof(slice_t) + h->loops * sizeof(loop_t) + h->pts * 4u) return NULL;
+  shape_t *s = keep;
+  memset(s, 0, sizeof *s);
+  s->b = h->body, s->slices = h->slices, s->loops = h->loops, s->pts = h->pts;
+  s->slice = (slice_t *)(s + 1), s->loop = (loop_t *)(s->slice + h->slices), s->pt = (pt_t *)(s->loop + h->loops);
+  memcpy(s->slice, h + 1, h->slices * sizeof(slice_t) + h->loops * sizeof(loop_t));
+  const int16_t *q = (const int16_t *)((const char *)(h + 1) + h->slices * sizeof(slice_t) + h->loops * sizeof(loop_t));
+  for (int i = 0; i < s->pts; i++) s->pt[i] = (pt_t){(float)q[i * 2] / FLAT_ONE, (float)q[i * 2 + 1] / FLAT_ONE};
+  for (int i = 0; i < s->loops; i++)
+    if (s->loop[i].first + s->loop[i].n > s->pts) return NULL;
+  for (int i = 0; i < s->slices; i++)
+    if (s->slice[i].loop + s->slice[i].loops > s->loops) return NULL;
   return s;
 }

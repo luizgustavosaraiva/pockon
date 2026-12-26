@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes assets/<id>.glass, assets/<id>.fur and assets/plush.eye again, from tools/characters.json and Tucano's own pictures:
+# Makes assets/<id>.flat, assets/<id>.glass, assets/<id>.fur and assets/plush.eye again, from tools/characters.json and Tucano's own pictures:
 #   plugins/tucano/tools/bake.sh <a checkout of eduwxyz/tucano>        It takes ffmpeg and jq.
 set -euo pipefail
 felt=$(cd "$1/src/renderer/src/assets/felt" && pwd)
@@ -14,6 +14,7 @@ for size in 48:88 24:44 12:22; do
 done > assets/plush.eye
 jq -r '.[] | [.id, .path, .eyes.x, .eyes.y, .eyes.spacing, .eyes.scale] | @tsv' tools/characters.json |
   while IFS=$'\t' read -r id path x y spacing scale; do
+    "$work/bake" flat "$id" "$path" "$x" "$y" "$spacing" "$scale" "assets/$id.flat"
     "$work/bake" glass "$id" "$path" "$x" "$y" "$spacing" "$scale" "assets/$id.glass" &
     (ffmpeg -nostdin -loglevel error -i "$felt/$id.webp" -f rawvideo -pix_fmt rgba "$work/$id.rgba"
       "$work/bake" fur "$id" "$path" "$work/$id.rgba" "assets/$id.fur") &

@@ -7,7 +7,8 @@
 #define BLACK 0x121212
 #define YAW -.3f    // how a body rests
 #define PITCH .2f
-#define EDGES 9000
+#define EDGES 9000   // of a body made here
+#define MARKS 200    // of anything else
 #define ROWS_A_STEP 6
 
 struct face_t {
@@ -20,6 +21,12 @@ struct face_t {
   uint32_t *px;     // the body
   art_t art;
   float yaw, pitch; // how the picture of a flat one is turned
+  float last[2];    // and how it was asked for the last time
+  // The next picture of a flat one, turned a little more: it is drawn over a few frames.
+  raster_t *turn;
+  uint32_t *other;
+  float to[2];
+  int slice, first, line, edges;  // where it is
   // What is left to do.
   enum { NOTHING, UNPACK, TRACE } todo;
   uint32_t *next;   // the picture on its way
@@ -33,7 +40,7 @@ struct face_t {
 };
 
 // One of each for all the faces: they are drawn one at a time.
-static struct { raster_t r; void *mem; int w, h, users; uint8_t *cover, *clip; } desk;
+static struct { raster_t r; void *mem; int w, h, users; uint8_t *cover; } desk;
 
 static uint32_t mixed(uint32_t a, uint32_t b, float k) {
   uint32_t o = 0;
@@ -71,10 +78,10 @@ static inline uint32_t times(uint32_t c, uint32_t k) {  // k: 0..256
 static bool desk_for(const lender_t *lend, int w, int h) {
   if (desk.mem && desk.w >= w && desk.h >= h) return true;
   if (desk.mem) lend->free(desk.mem);
-  desk.mem = lend->alloc(RASTER_MEM(w, h, EDGES) + (size_t)w * 2);
+  desk.mem = lend->alloc(RASTER_MEM(w, h, MARKS) + (size_t)w);
   if (!desk.mem) return false;
-  raster_init(&desk.r, desk.mem, desk.w = w, desk.h = h, EDGES);
-  desk.cover = (uint8_t *)desk.mem + RASTER_MEM(w, h, EDGES), desk.clip = desk.cover + w;
+  raster_init(&desk.r, desk.mem, desk.w = w, desk.h = h, MARKS);
+  desk.cover = (uint8_t *)desk.mem + RASTER_MEM(w, h, MARKS);
   return true;
 }
 static void start(const canvas_t *on) { desk.r.w = on->w, desk.r.h = on->h, raster_begin(&desk.r); }
@@ -160,42 +167,74 @@ static mat_t turned(const body_t *b, float yaw, float pitch, float z) {  // a sl
   return (mat_t){cy, sy * sp, 0, cp, mx - cy * mx + sy * z, my - cp * my - sy * sp * mx - cy * sp * z};
 }
 
-// The flat body as it is seen from there: all the slices of its volume, in one color.
-static void draw_flat(face_t *f, float yaw, float pitch) {
+static void turn_to(face_t *f, float yaw, float pitch) {
+  f->to[0] = yaw, f->to[1] = pitch, f->slice = f->first = 0, f->line = -1;
+  raster_begin(f->turn);
+}
+
+// Some more of the flat body as it is seen from there: all the slices of its volume, in one color. True when it is done.
+static bool turn_some(face_t *f, int points, int rows) {
   const shape_t *s = f->shape;
-  int w = f->art.w, h = f->art.h;
-  float k = 1 / f->art.unit, shift = absf(sinf(yaw)) * k, sink = absf(sinf(pitch)) * k;
-  mat_t to = {k, 0, 0, k, -f->art.x0 * k, -f->art.y * k};
-  desk.r.w = w, desk.r.h = h, raster_begin(&desk.r);
-  for (int i = 0, first = 0; i < s->slices; i++) {
-    const slice_t *c = &s->slice[i];
-    if (c->at == 0 || (i && c->at < s->slice[i - 1].at)) first = i;
-    // A slice too near the one before it to be told from it is left out, the last of each part never.
-    bool last = i == s->slices - 1 || s->slice[i + 1].at <= c->at;
-    if (i > first && !last) {
-      float by = (s->slice[i + 1].at - s->slice[first].at) * maxf(shift, sink), in = absf(s->slice[i + 1].inset - s->slice[first].inset) * k;
-      if (by < .7f && in < .7f) continue;
+  int w = f->art.w, h = f->art.h, i = f->slice;
+  if (f->line < 0) {
+    float k = 1 / f->art.unit, moves = maxf(absf(sinf(f->to[0])), absf(sinf(f->to[1]))) * k;
+    mat_t to = {k, 0, 0, k, -f->art.x0 * k, -f->art.y * k};
+    for (; i < s->slices && points > 0; i++) {
+      const slice_t *c = &s->slice[i];
+      if (c->at == 0 || (i && c->at < s->slice[i - 1].at)) f->first = i;
+      // A slice too near the one before it to be told from it is left out, the last of each part never.
+      if (i > f->first && i < s->slices - 1 && s->slice[i + 1].at > c->at) {
+        float by = (s->slice[i + 1].at - s->slice[f->first].at) * moves, in = absf(s->slice[i + 1].inset - s->slice[f->first].inset) * k;
+        if (by < .7f && in < .7f) continue;
+      }
+      f->first = i;
+      for (int way = c->at > 0 ? -1 : 1; way < 2; way += 2) {
+        mat_t m = mat_mul(to, turned(&f->body, f->to[0], f->to[1], (float)way * c->at));
+        for (int l = 0; l < c->loops; l++) {
+          loop_t o = s->loop[c->loop + l];
+          raster_add(f->turn, s->pt + o.first, o.n, m), points -= o.n;
+        }
+      }
     }
-    first = i;
-    for (int way = c->at > 0 ? -1 : 1; way < 2; way += 2) {
-      mat_t m = mat_mul(to, turned(&f->body, yaw, pitch, (float)way * c->at));
-      for (int l = 0; l < c->loops; l++) raster_add(&desk.r, s->pt + s->loop[c->loop + l].first, s->loop[c->loop + l].n, m);
-    }
+    f->slice = i;
+    if (i < s->slices) return false;
+    f->line = f->turn->y0, f->edges = f->turn->edges;
+    memset(f->other, 0, (size_t)(w * h) * 4);
+    if (rows < h) return false;
   }
-  if (f->art.y1 > f->art.y0) memset(f->px + f->art.y0 * w, 0, (size_t)((f->art.y1 - f->art.y0) * w) * 4);
   uint32_t c = 0xFF000000 | f->look.color;
-  int y0 = desk.r.y0, y1 = desk.r.y1;
-  for (int y = y0; y < y1; y++) {
+  for (; f->line < f->turn->y1 && rows > 0; f->line++, rows--) {
     int x0, x1;
-    raster_row(&desk.r, y, desk.cover, &x0, &x1);
-    uint32_t *o = f->px + y * w;
+    raster_row(f->turn, f->line, desk.cover, &x0, &x1);
+    uint32_t *o = f->other + f->line * w;
     for (int x = x0; x < x1; x++) {
       uint32_t q = desk.cover[x];
       o[x] = q == 255 ? c : q ? times(c, q + (q >> 7)) : 0;
     }
   }
-  f->art.y0 = y0 > 0 ? y0 - 1 : 0, f->art.y1 = y1 < h ? y1 + 1 : h;
-  f->yaw = yaw, f->pitch = pitch;
+  if (f->line < f->turn->y1) return false;
+  uint32_t *shown = f->px;
+  f->px = f->other, f->other = shown, f->art.px = f->px, f->edges = 0;
+  f->art.y0 = f->turn->y0 > 0 ? f->turn->y0 - 1 : 0, f->art.y1 = f->turn->y1 < h ? f->turn->y1 + 1 : h;
+  f->yaw = f->to[0], f->pitch = f->to[1], f->slice = -1;
+  return true;
+}
+
+// Keeps the picture of a flat one near how it is turned. It moves as a picture until it is off by half a point.
+static void keep_up(face_t *f, float yaw, float pitch, float side) {
+  float by = .5f / (15 * side / 100), dy = yaw - f->last[0], dp = pitch - f->last[1];
+  f->last[0] = yaw, f->last[1] = pitch;
+  if (f->yaw > 8) {  // the first one
+    turn_to(f, yaw, pitch);
+    while (!turn_some(f, 1 << 20, 1 << 20)) {}
+    return;
+  }
+  if (f->slice < 0) {
+    if (absf(yaw - f->yaw) <= by && absf(pitch - f->pitch) <= by) return;
+    if (absf(dy) > .1f || absf(dp) > .1f) dy = dp = 0;
+    turn_to(f, yaw + 2 * dy, pitch + 2 * dp);  // it will be there when this is done
+  }
+  turn_some(f, 700, f->edges ? 8 + 50000 / f->edges : 0);
 }
 
 static float grid(int side) { return 100 / (float)side; }
@@ -261,8 +300,7 @@ static inline uint32_t color_at(const face_t *f, int x) {
 static bool unpack_some(face_t *f) {
   const packed_t *p = f->unpack.head;
   int w = f->coming.w;
-  uint32_t scale = (uint32_t)((float)w / (float)p->size * 65536), whole = 65536 / scale + 1;
-  (void)whole;
+  uint32_t scale = (uint32_t)((float)w / (float)p->size * 65536);
   for (int n = 0; n < ROWS_A_STEP; n++) {
     int y = f->unpack.y;
     if (!unpack_row(&f->unpack)) return false;
@@ -369,10 +407,25 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
   // Not one of Tucano's: its volume is worked out here, and its light too when there is memory for it.
   if (look->finish == PLUSH) f->look.finish = f->finish = FLAT;
   int n = side < 90 ? 48 : 72;
-  if (!make_shape(f, look->finish == GLASS ? GLASS_MEM(n) : 0) && !make_shape(f, 0)) return face_close(f), NULL;
-  if (!art_room(f, 6, &f->px, &f->art)) return face_close(f), NULL;
-  f->finish = FLAT;
-  f->yaw = 9;
+  char name[48];
+  size_t letters = strlen(look->id);
+  const flat_t *flat = NULL;
+  if (f->finish == FLAT && letters + sizeof ".flat" <= sizeof name) {
+    memcpy(name, look->id, letters), memcpy(name + letters, ".flat", sizeof ".flat");
+    flat = lend->asset(name, &len);
+  }
+  if (flat && len > sizeof *flat && flat->magic == FLAT_MAGIC && (f->shape = lend->alloc(SHAPE_KEPT(flat)))) {
+    if (shape_read(f->shape, flat, len, look->path)) f->body = f->shape->b;
+    else drop(f, f->shape), f->shape = NULL;
+  }
+  if (!f->shape && !make_shape(f, look->finish == GLASS ? GLASS_MEM(n) : 0) && !make_shape(f, 0)) return face_close(f), NULL;
+  if (!art_room(f, 6, &f->other, &f->art) || !art_room(f, 6, &f->px, &f->art)) return face_close(f), NULL;
+  int edges = EDGES;
+  if (flat && f->shape->pts * 2 < EDGES) edges = f->shape->pts * 2 + 8;  // each one in front and at the back
+  f->turn = lend->alloc(sizeof(raster_t) + RASTER_MEM(f->art.w, f->art.h, (size_t)edges));
+  if (!f->turn) return face_close(f), NULL;
+  raster_init(f->turn, f->turn + 1, f->art.w, f->art.h, edges);
+  f->finish = FLAT, f->yaw = 9;
   if (look->finish == GLASS && f->work && art_room(f, 0, &f->next, &f->coming) && (f->glass = lend->alloc(sizeof(glass_t)))) {
     glass_begin(f->glass, f->work, n, f->shape, look->color, (dot_t *)f->next, NULL, f->coming.w, YAW, PITCH);
     f->todo = TRACE;
@@ -388,7 +441,7 @@ static void tidy(face_t *f) {  // what the work took
 void face_close(face_t *f) {
   if (!f) return;
   const lender_t *lend = f->lend;
-  tidy(f), drop(f, f->next), drop(f, f->px), drop(f, f->shape), lend->free(f);
+  tidy(f), drop(f, f->next), drop(f, f->px), drop(f, f->shape), drop(f, f->turn), drop(f, f->other), lend->free(f);
   if (!--desk.users && desk.mem) lend->free(desk.mem), desk.mem = NULL;
 }
 
@@ -400,7 +453,7 @@ bool face_step(face_t *f) {
       dot_t d = ((dot_t *)f->next)[i];
       f->next[i] = (uint32_t)d.a << 24 | (uint32_t)d.r << 16 | (uint32_t)d.g << 8 | d.b;
     }
-    drop(f, f->shape), f->shape = NULL;
+    drop(f, f->shape), drop(f, f->turn), drop(f, f->other), f->shape = NULL, f->turn = NULL, f->other = NULL;
   } else {
     if (unpack_some(f)) return true;
     float *s = (float *)f->sums;
@@ -759,11 +812,7 @@ void face_draw(face_t *f, const canvas_t *on, float x, float y, float side, cons
   const body_t *b = &f->body;
   mat_t root = mat_mul(box, about((b->box.x0 + b->box.x1) / 2, b->box.y1, p->roll, p->sx, p->sy));
   root.f += p->lift * k;
-  if (f->finish == FLAT && f->shape) {
-    // Only when it has turned by about a point at its deepest: in between it moves as a picture.
-    float deep = 15, by = .5f / (deep * side / 100);
-    if (absf(p->yaw + YAW - f->yaw) > by || absf(p->pitch + PITCH - f->pitch) > by) draw_flat(f, p->yaw + YAW, p->pitch + PITCH);
-  }
+  if (f->finish == FLAT && f->shape) keep_up(f, p->yaw + YAW, p->pitch + PITCH, side);
   if (!f->px) return;
   ribbons(f, on, box, p, false);
   lay_art(on, &f->art, root);
