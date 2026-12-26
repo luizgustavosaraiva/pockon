@@ -118,13 +118,16 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
-1. **The event module on agentes.chat's side**: written, with its tests passing, apart from this repository and not
-   sent yet: talk, approvals, proposed agents, questions and choice cards, runs that stop, stopping one, and a new look. The last conversation, votes, events,
+1. **The event module on agentes.chat's side**: written, with its tests passing, apart from this repository, and
+   sent to them on 2026-12-26 as one pull request, [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693), waiting for review: talk, approvals, proposed agents, questions and choice cards, runs that stop, stopping one, and a new look. The last conversation, votes, events,
    missions, teams and settings too. It ran for real on this computer, with the service and the simulator (`plugins/agentes-chat/tests/live.ts`).
 2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 1.0.0 and the store.
 3. **[Everything Agentes Charm did](charm-parity.md)**, decoupled and as a module (decision 103): the list says what exists
    and what is missing.
-4. **The pull request to agentes.chat**, after the owner tries it on the gadget.
+   Found on 2026-12-26 by the end-to-end test: spoken to while its AI was down, an agent left the gadget on "Thinking…" from the
+   second question on, and the reason of a wait never arrived. Fixed in the module and seen on the simulated screen; not on a board.
+4. **Other platforms, each a plugin of its own:** Tucano, OpenBot, Orca and T3 Code were studied in their code on 2026-12-26, nothing
+   tried yet. See the [roadmap](roadmap.md#11-other-platforms).
 
 After that: development channel, signed images, AI limits, Bluetooth, Alarm, notices with a voice.
 

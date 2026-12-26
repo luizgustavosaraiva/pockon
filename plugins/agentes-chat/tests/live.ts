@@ -273,10 +273,13 @@ await step("held and spoken to, the agent answers: the words reach agentes.chat 
   await Bun.sleep(700);
   await shot("listening");
   await held;
+  const let_go = Date.now();
   await until("the question at the model", () => asked, (l) => l.some((a) => a.words.includes("Como está o relatório")), 20000);
+  console.log(`     let go to the model: ${Date.now() - let_go} ms`);
   await Bun.sleep(600);
   await shot("thinking");
   await until("the answer's voice", () => voices.calls, (l) => l.some((c) => c.path.endsWith("/audio/speech") && JSON.stringify(c.body).includes("sábado")), 25000);
+  console.log(`     let go to the voice asked for: ${Date.now() - let_go} ms`);
   await Bun.sleep(700);
   await shot("answer");
   const spoken = JSON.stringify(voices.calls.filter((c) => c.path.endsWith("/audio/speech")).map((c) => c.body?.input));
