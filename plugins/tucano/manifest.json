@@ -1,0 +1,25 @@
+{
+  "$schema": "../../schemas/manifest.schema.json",
+  "id": "tucano",
+  "version": "0.1.0",
+  "author": "Pockon",
+  "license": "Apache-2.0",
+  "permissions": [
+    "messages:send",
+    "messages:receive",
+    "talk:answer",
+    "voice:play",
+    "notices:show",
+    "background:run"
+  ],
+  "connect": {
+    "server": "http://127.0.0.1:7337",
+    "path": "/api/pockon",
+    "scopes": [
+      "read",
+      "write"
+    ],
+    "own_server": true
+  },
+  "ram_kb": 2048
+}

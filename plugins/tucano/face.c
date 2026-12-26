@@ -275,14 +275,15 @@ static void keep_up(face_t *f, float yaw, float pitch, float side) {
 
 static float grid(int side) { return 100 / (float)side; }
 
-static const packed_t *file_of(face_t *f, const char *kind, size_t *len) {
-  char name[48];
-  size_t n = strlen(f->look.id), k = strlen(kind);
-  if (n + k + 1 > sizeof name) return NULL;
-  memcpy(name, f->look.id, n), memcpy(name + n, kind, k + 1);
-  const packed_t *p = f->lend->asset(name, len);
-  // Another definition may have the same name as one of Tucano's.
-  return p && *len > sizeof *p && p->magic == PACKED_MAGIC && p->of == f->look.of ? p : NULL;
+// The drawing of who has this outline, in one of the collections of the package: by its outline and not by its name,
+// for another definition may have the name of one of Tucano's.
+static const void *drawing_of(const lender_t *lend, const char *collection, uint32_t of, size_t *len) {
+  size_t all = 0;
+  const pack_t *p = lend->asset(collection, &all);
+  if (!p || all < sizeof *p || p->magic != PACK_MAGIC || p->count > (all - sizeof *p) / sizeof *p->one) return NULL;
+  for (uint32_t i = 0; i < p->count; i++)
+    if (p->one[i].of == of && p->one[i].at <= all && p->one[i].len <= all - p->one[i].at) return *len = p->one[i].len, (const char *)p + p->one[i].at;
+  return NULL;
 }
 
 static void colors_of(face_t *f, const packed_t *p) {
@@ -426,8 +427,8 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
   if (!desk_for(lend, room, room)) return face_close(f), NULL;
   if (look->finish == PLAIN || look->finish == TUCA) return f;
   size_t len = 0;
-  const packed_t *p = look->finish == FLAT ? NULL : file_of(f, look->finish == GLASS ? ".glass" : ".fur", &len);
-  if (p) {
+  const packed_t *p = look->finish == FLAT ? NULL : drawing_of(lend, look->finish == GLASS ? "glass.pack" : "fur.pack", look->of, &len);
+  if (p && len > sizeof *p && p->magic == PACKED_MAGIC) {
     f->body = p->body;
     f->coming = (art_t){.w = (int)((float)p->size * p->unit / grid(side) + .5f), .x0 = p->x0, .y = p->y0};
     f->coming.h = f->coming.w, f->coming.unit = (float)p->size * p->unit / (float)f->coming.w;
@@ -440,13 +441,7 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
   // Not one of Tucano's: its volume is worked out here, and its light too when there is memory for it.
   if (look->finish == PLUSH) f->look.finish = f->finish = FLAT;
   int n = side < 90 ? 48 : 72;
-  char name[48];
-  size_t letters = strlen(look->id);
-  const flat_t *flat = NULL;
-  if (f->finish == FLAT && letters + sizeof ".flat" <= sizeof name) {
-    memcpy(name, look->id, letters), memcpy(name + letters, ".flat", sizeof ".flat");
-    flat = lend->asset(name, &len);
-  }
+  const flat_t *flat = f->finish == FLAT ? drawing_of(lend, "flat.pack", look->of, &len) : NULL;
   if (flat && len > sizeof *flat && flat->magic == FLAT_MAGIC && (f->shape = lend->alloc(SHAPE_KEPT(flat)))) {
     if (shape_read(f->shape, flat, len, look->of)) f->body = f->shape->b;
     else drop(f, f->shape), f->shape = NULL;

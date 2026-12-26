@@ -180,7 +180,29 @@ static int flat(char **a) {
   return ok && !fclose(f) ? 0 : 1;
 }
 
+// pack <out> <file>...: of flat or of packed ones
+static int pack(int n, char **a) {
+  static uint8_t out[4 << 20];
+  pack_t *p = (pack_t *)out;
+  uint32_t at = (uint32_t)(sizeof *p + (size_t)n * sizeof *p->one);
+  p->magic = PACK_MAGIC, p->count = (uint32_t)n;
+  for (int i = 0; i < n; i++) {
+    FILE *f = fopen(a[1 + i], "rb");
+    if (!f) return perror(a[1 + i]), 1;
+    size_t len = fread(out + at, 1, sizeof out - at, f);
+    fclose(f);
+    uint32_t of = *(uint32_t *)(out + at) == FLAT_MAGIC ? ((flat_t *)(out + at))->of : ((packed_t *)(out + at))->of;
+    p->one[i].of = of, p->one[i].at = at, p->one[i].len = (uint32_t)len;
+    at = (at + (uint32_t)len + 15) & ~15u;
+  }
+  FILE *f = fopen(a[0], "wb");
+  bool ok = f && fwrite(out, 1, at, f) == at;
+  printf("%s %u\n", a[0], at);
+  return ok && !fclose(f) ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
+  if (argc > 3 && !strcmp(argv[1], "pack")) return pack(argc - 3, argv + 2);
   if (argc == 9 && !strcmp(argv[1], "flat")) return flat(argv + 2);
   if (argc == 9 && !strcmp(argv[1], "glass")) return glass(argv + 2);
   if (argc == 6 && !strcmp(argv[1], "fur")) return fur(argv + 2);

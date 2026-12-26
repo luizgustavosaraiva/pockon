@@ -45,3 +45,7 @@ static inline int rice(int sum) {  // from 16 times the usual difference
   return k;
 }
 #define RICE_MOST 12  // ones in a row after which the difference comes as it is
+
+// Several drawings in one file, each at a multiple of 16.
+typedef struct { uint32_t magic, count, unused[2]; struct { uint32_t of, at, len, unused; } one[]; } pack_t;
+#define PACK_MAGIC 0x314B5046u  // "FPK1"

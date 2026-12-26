@@ -13,7 +13,10 @@
 #include "pockon/sha256.h"
 #include "pockon/signing_key.h"
 
-static _Alignas(16) uint8_t area[40 * PK_PACKAGE_STEP];
+#ifndef T_AREA
+#define T_AREA 40  // steps of flash for packages; a test with a bigger one says so before this file
+#endif
+static _Alignas(16) uint8_t area[T_AREA * PK_PACKAGE_STEP];
 static struct { char key[16]; uint8_t v[600]; size_t len; } kv[64];
 static int64_t clock_us;
 static bool restarted, hangs, trial;  // `hangs`: the next event does not return in time
