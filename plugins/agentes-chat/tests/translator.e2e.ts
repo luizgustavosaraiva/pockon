@@ -90,13 +90,26 @@ test("a question with options, answered by its name", async () => {
   expect((await until(is("reply"))).agent).toBe(lodi);
 }, 40_000);
 
+test("a question left with no answer closes in the app", async () => {
+  await say("Publica a versão nova");
+  const m = await until(is("question"));
+  expect(m.drop).toBe(true);
+  await ask({ op: "drop", id: m.id });
+  const waiting = (await w.tool("read_workspace", { what: "notifications", query: "waiting" })).notifications.items;
+  expect(waiting.some((n: any) => n.source.messageId === m.id)).toBe(false);
+  await expect(ask({ op: "drop", id: m.id })).rejects.toThrow();
+  expect((await until(is("reply"))).agent).toBe(lodi); // it goes on without the answer
+}, 40_000);
+
 test("words said here just after an answer in the app are not lost", async () => {
   await say("Publica a versão nova");
   const m = await until(is("question"));
   const n = (await w.tool("read_workspace", { what: "notifications", query: "waiting" })).notifications.items.find((n: any) => n.source.messageId === m.id);
   await w.tool("approvals", { action: "answer_question", question_id: n.source.questionId, choice: "Sim" });
   await ask({ op: "answer", id: m.id, answers: [{ text: "Como está o relatório?" }] });
-  await until((m) => m.type === "reply" && m.text.includes("pronto"));
+  // They may go into the work that is already on, and one answer be for both.
+  await until(is("reply"));
+  expect((await ask({ op: "last", agent: lodi })).asked).toBe("Como está o relatório?");
 }, 40_000);
 
 test("several choices at once, the suggested one told", async () => {

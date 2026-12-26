@@ -135,7 +135,7 @@
 
   function question(n, agent) {
     const { questionId, messageId } = n.source, text = n.latest.text.untrusted_text;
-    const data = { type: "question", text: "", questions: [{ text, choices: n.latest.suggestions || [] }] };
+    const data = { type: "question", text: "", questions: [{ text, choices: n.latest.suggestions || [] }], drop: true };
     if (size(data) > FITS - 100) return inApp(messageId, agent, text);
     card(messageId, { kind: "question", agent, question: questionId, questions: data.questions }, data);
   }
@@ -414,6 +414,15 @@
     async card({ id, yes }) {
       await tool("work", { action: yes ? "event_confirm" : "event_dismiss", fields: { id } });
       open.delete(id);
+      return {};
+    },
+    // Nobody answers it: it closes in the app too, and the agent goes on without it.
+    async drop({ id }) {
+      const c = open.get(id);
+      if (!c || c.kind !== "question") throw new Error("the question is over");
+      await tool("approvals", { action: "dismiss_question", question_id: c.question });
+      open.delete(id);
+      if (kept.here[c.agent]) kept.here[c.agent].at = Date.now(), again(c.agent);
       return {};
     },
     async answer({ id, answers }) {

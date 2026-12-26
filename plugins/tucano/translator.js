@@ -189,7 +189,7 @@
       shown.set(id, m.text || "");
       if (shown.size > 60) shown.delete(shown.keys().next().value);
       if (!first(id)) return;
-      const card = { type: "question", id, agent, ...cut(m.text || "", 1200), questions: all };
+      const card = { type: "question", id, agent, ...cut(m.text || "", 1200), questions: all, drop: true };
       if (bytes(JSON.stringify(card)) > FITS) card.text = "", card.more = true;
       return send(bytes(JSON.stringify(card)) > FITS ? { type: "open_app", id, agent, text: cut(all[0].text, 600).text } : card);
     }
@@ -426,6 +426,12 @@
       }
       asked.delete(id);
       await live("submitDecisions", { messageId: id });
+      return {};
+    },
+    // Nobody answers it: it closes in the app too, and does not wake the agent.
+    async drop({ id }) {
+      await live("cancelQuestion", { messageId: id });
+      asked.delete(id);
       return {};
     },
     async last({ agent, clock }) {

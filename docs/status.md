@@ -146,7 +146,8 @@ down to 65.2 KB, for the network's buffers, and comes back.
    There the package had come by the cable, and the hour of the last conversation, now the gadget's own, was tried only in the service's test.
    Since the same day each agent comes in with its own face when the person swipes: the others are made ahead and kept packed. Tried on
    the round board in every finish (flat 0.1 s, fur 0.4 s, glass 0.7 s to make ready), and a color or a finish changed in Tucano came
-   to both boards in seconds. An own shape is flat in fur, as in Tucano; its glass takes some 15 s on the round board, flat until then.
+   to both boards in seconds. An own shape is flat in fur, as in Tucano; its glass takes 1.5 s of work on the square board, made ahead for the agents beside, and some 4 s flat when the app opens right on it (more just after the gadget starts; not timed again on the round board).
+   What an agent asks shows on that agent only, a task can be stopped whatever waits, and a question can be left with no answer: the x in its card closes it in Tucano, and in agentes.chat, too. Tried on 2026-12-26 on the square board with that Tucano; in the agentes.chat plugin on the simulator, and its translator with a real agentes.chat; the x waits for the owner's approval.
    Not tried: many agents, and an own shape with the gadget offline since it was turned on (the plain face stands in).
    The dashboard's dialog for the code is written and approved. Missing: reaching a Tucano that is only on the person's computer. The screens were tried on the simulator and the round board. On the
    round board, before drawing: 6 to 13 ms a picture at rest, 16 to 30 while thinking, over the 20 ms guideline for fur and glass.

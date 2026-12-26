@@ -292,6 +292,19 @@ static void somebody_else(void) {
   for (int k = 0; k < 2; k++) drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000);  // back to the first
 }
 
+// A question that the person does not want to answer: the x, and a second touch to be sure.
+static void left_alone(void) {
+  event("{\"type\":\"question\",\"id\":\"d9\",\"agent\":\"" TUCA "\",\"text\":\"Os testes passaram.\",\"more\":false,\"drop\":true,\"questions\":[" ONE "]}"), pass(600), shot("26y-x");
+  tap(at(208, 336), at(38, 90)), pass(300), shot("26y-sure"), CHECK(!t_asked[0]), left_button(), pass(300), shot("26y-back"), CHECK(!t_asked[0]);
+  tap(at(208, 336), at(38, 90)), pass(300), right_button(), CHECK(asked("\"op\":\"drop\"") && asked("\"d9\"")), answer("{\"ok\":true}", true), pass(300), shot("26y-gone"), pass(3500), shot("26y-home"), CHECK(!t_asked[0]);
+  // It asks while the person waits for it: put aside, it says so, and a touch opens the question again.
+  speak("Oi", NULL), CHECK(asked("\"op\":\"say\"")), answer("{\"ok\":true}", true), pass(500);
+  event("{\"type\":\"question\",\"id\":\"d8\",\"agent\":\"" TUCA "\",\"text\":\"\",\"more\":false,\"drop\":true,\"questions\":[" ONE "]}"), pass(600);
+  pk_ui_button(PK_BTN_BACK, now_ms), pass(900), shot("26x-aside"), CHECK(!t_asked[0]), tap(at(120, 233), at(100, 200)), pass(600), shot("26x-again");
+  left_button(), CHECK(asked("\"d8\"")), answer("{\"ok\":true}", true), pass(300);
+  event("{\"type\":\"ended\",\"agent\":\"" TUCA "\",\"status\":\"done\"}"), pass(500);
+}
+
 static void last_words(void) {
 #define WHEN(in, d, m, week, time) "{\"in\":" #in ",\"d\":" #d ",\"m\":" #m ",\"weekday\":" #week ",\"time\":\"" time "\"}"
 #define LAST "{\"asked\":\"Como está o relatório\\nde vendas?\",\"text\":\"O **relatório** está pronto. As vendas subiram 12% e o melhor dia foi sábado, com 340 pedidos. Quer que eu mande para a equipe?\",\"more\":false,\"at\":" WHEN(0, 20, 12, 6, "14:32") "}"
@@ -522,7 +535,7 @@ int main(int argc, char **argv) {
   tap(at(120, 233), at(203, 325)), pass(900), shot("nina-answers");
   CHECK(!strcmp(spoken, "Achei!"));
 
-  talk.state = PK_TALK_DONE, pass(12000), questions(), somebody_else(), decisions();
+  talk.state = PK_TALK_DONE, pass(12000), questions(), somebody_else(), left_alone(), decisions();
 
   last_words();
 

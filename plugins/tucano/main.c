@@ -17,7 +17,7 @@ const pk_api_t *api;
 
 enum { S_MAIN, S_AGENTS, S_CARD, S_OPTIONS, S_LAST };   // its screens
 enum { T_FRAME = 1, T_ASK };                    // its timers
-enum { B_ROW = 0, B_NO = 100, B_YES, B_OK };  // its buttons; the rows of a list are 0 to 23
+enum { B_ROW = 0, B_NO = 100, B_YES, B_OK, B_DROP };  // its buttons; the rows of a list are 0 to 23
 #define FRAME_MS 40
 #define AGENTS 24
 #define CARDS 6
@@ -55,6 +55,7 @@ typedef struct {
   bool decide, seen;
   bool many;         // QUESTION: more than one of its options
   bool away;         // its answer does not go on in this conversation: nothing to wait for here
+  bool drops;        // QUESTION: it can be left with no answer
   char note[64];     // under the agent's name, when it is not the usual
   char day[16], date[4], when[64], with[96];  // ROUTINE: when it runs next, how often
   who_t faces[FACES];                         // TEAM
@@ -67,7 +68,7 @@ typedef struct {
 
 typedef enum { ARRIVING, HOME, LISTENING, THINKING, STOPPING, REPLY, MOOD, ASLEEP, LOADING, TROUBLE } mode_t;
 
-typedef enum { ASK_AGENTS, ASK_SAY, ASK_DECIDE, ASK_CREATE, ASK_STOP, ASK_ANSWER, ASK_CARD, ASK_LAST, ASK_FACE } ask_t;  // CREATE: who the agents are changes
+typedef enum { ASK_AGENTS, ASK_SAY, ASK_DECIDE, ASK_CREATE, ASK_STOP, ASK_ANSWER, ASK_DROP, ASK_CARD, ASK_LAST, ASK_FACE } ask_t;  // CREATE: who the agents are changes
 typedef struct { ask_t what; bool yes; char agent[40]; char body[2048]; } request_t;
 #define REQUESTS 4
 
@@ -215,20 +216,19 @@ static bool less(void) { return stills_less(far_from_here); }
 
 // Who is on the screen gets ready; true when it can be drawn.
 static bool own_glass(const who_t *who) { return who->finish == GLASS && who->path; }
-static int settled = -1;  // the page from which everybody else was made ready
 static bool big_is(const who_t *who) {
-  // The glass of an own shape takes many seconds and most of the memory: flat until the others are ready for a swipe.
+  // The glass of an own shape takes seconds: it comes in flat when nobody could make its picture before, and is made next.
   static who_t flat;
   const agent_t *a = &agents[cur];
-  if (own_glass(who) && settled != cur && !(a->lit && still_has(&a->is))) flat = *who, flat.finish = FLAT, who = &flat;
+  int slot = slot_of(cur);
+  bool shown = slot >= 0 && side[slot].hero.w, begun = big.face && who_same(&big.who, who);
+  if (own_glass(who) && !begun && !(a->lit && still_has(&a->is)) && !(mode == HOME && shown)) flat = *who, flat.finish = FLAT, who = &flat;
   bool other = !big.face || !who_same(&big.who, who);
   if (other) fig_drop(&near);  // the memory of one is for the other
   fig_short = other ? less : NULL, fig_is(&big, who, HERO), fig_short = NULL;  // the glass of an own shape takes 1.3 MB while it is made
-  int slot = slot_of(cur);
   if (other && slot >= 0 && side[slot].hero.w && (who == &flat || who_same(who, &agents[cur].is))) fig_from(&big, &side[slot].pose);  // from the picture of it on the glass
   // With a picture of it on the glass there is time; with nothing there, all the time goes to it.
-  bool shown = slot >= 0 && side[slot].hero.w;
-  bool ready = fig_work(&big, shown ? 2 * WORK_MS : 3 * WORK_MS);
+  bool ready = fig_work(&big, shown && !own_glass(who) ? 2 * WORK_MS : 3 * WORK_MS);
   static int64_t lacks_at;
   if (other || !fig_lacks(&big)) lacks_at = now();
   if (fig_lacks(&big) && now() - lacks_at < 3000) return false;  // its drawing is on its way: not the face of somebody else before
@@ -263,7 +263,7 @@ static bool prepare(int page, bool glass) {
   fig_is(&near, &who, HERO);
   if (near.poor) return fig_drop(&near), a->poor = cur + 1, false;  // when it is nearer there will be memory: nobody's face is better than another's
   if (fig_lacks(&near) && !who.path) return fig_drop(&near), a->lacks = true;
-  if (!fig_work(&near, 2 * WORK_MS) || face_step(near.face)) return true;  // who is here did not move in this frame: there is time
+  if (!fig_work(&near, (own_glass(&who) ? 3 : 2) * WORK_MS) || face_step(near.face)) return true;  // who is here did not move in this frame: there is time
   if (glass && face_finish(near.face) != GLASS) return fig_drop(&near), a->poor = cur + 1, false;
   int beside = slot_of(page), slot = slot_for(beside >= 0 ? page : cur ? cur - 1 : cur + 1);  // painted in the place of a neighbor, who comes back from its own
   fig_does(&near, REST), side[slot].hero.w = 0;
@@ -275,12 +275,16 @@ static bool prepare(int page, bool glass) {
   return ok;
 }
 
-// Everybody else ready for a swipe: the nearest first, a little in each frame. True while there is work.
-static bool prepare_others(void) {
-  for (int i = 2; i < 2 * count; i++) {
+// The pictures of who is `from` to `to` steps of the way from here, a step to each side in turn.
+static bool prepare_some(int from, int to, bool glass) {
+  for (int i = from; i < to; i++) {
     int page = i & 1 ? cur - i / 2 : cur + i / 2;
     if (page < 0 || page >= count) continue;
     agent_t *a = &agents[page];
+    if (glass) {
+      if (own_glass(&a->is) && still_has(&a->is) && !a->lit && a->poor != cur + 1 && prepare(page, true)) return true;
+      continue;
+    }
     if (a->lacks && !a->is.path) {
       ask_face(a);
       continue;
@@ -294,12 +298,13 @@ static bool prepare_others(void) {
     int beside = slot_of(page);
     if (i < 4 && (beside < 0 || !side[beside].hero.w)) return from_still(slot_for(page));
   }
-  if (settled != cur) return settled = cur, true;  // and now the glass of who is here, when it is of an own shape
-  for (int page = cur ? cur - 1 : 1; page <= cur + 1 && page < count; page += 2) {  // then of the two beside
-    agent_t *a = &agents[page];
-    if (own_glass(&a->is) && still_has(&a->is) && !a->lit && a->poor != cur + 1 && prepare(page, true)) return true;
-  }
   return false;
+}
+
+// Everybody else ready for a swipe, a little in each frame: the two beside first, whole, then the others. The glass of an
+// own shape is made here, so that it is there when the person comes. True while there is work.
+static bool prepare_others(void) {
+  return prepare_some(2, 4, false) || prepare_some(2, 4, true) || prepare_some(4, 2 * count, false) || prepare_some(4, 2 * count, true);
 }
 
 // ---------------------------------------------------------------- the platform
@@ -492,6 +497,7 @@ static void took_agents(const char *data) {
 
 // ---------------------------------------------------------------- what is on the main screen
 
+static bool dropping;   // a question the person may take back: are they sure?
 static bool card_over;  // the one on the screen: its screens, which may be two, leave
 static bool asks(void) { return ncards && !card_over && cards[0].kind == QUESTION && !mood_card && (shows(S_CARD) || shows(S_OPTIONS)); }
 
@@ -677,7 +683,7 @@ static void routine_fits(card_t *c) {
 static void open_card(void) {
   if (!ncards) return;
   card_t *c = &cards[0];
-  card_over = false, c->seen = true, mood_card = false, stage.w = 0;
+  card_over = dropping = false, c->seen = true, mood_card = false, stage.w = 0;
   if (c->kind == QUESTION) load_question(c);
   // What fits as a question is one; anything longer is read in the box, whole.
   bool question = c->kind == QUESTION;
@@ -947,6 +953,7 @@ static void on_card(kind_t kind, const char *data) {
   else if (kind == QUESTION) {
     size_t n = strlen(data) + 1;
     for (const char *q = json_first(json_get(data, "questions")); q; q = json_next(q)) c->of++;
+    c->drops = json_true(json_get(data, "drop"));
     c->raw = api->alloc(n), c->answers = api->alloc(ANSWERS_MAX), c->decide = true;
     if (!c->of || !c->raw || !c->answers) return card_gone(ncards - 1);
     memcpy(c->raw, data, n), c->answers[0] = 0;
@@ -959,7 +966,10 @@ static void on_card(kind_t kind, const char *data) {
   }
   int i = find(c->agent);
   bool holds = kind <= QUESTION && !c->away;  // the others do not stop it: it goes on, and tells when it is over
-  if (holds && i >= 0 && agents[i].does == WORKING) agents[i].does = CALM;
+  if (holds && i >= 0 && agents[i].does == WORKING) {
+    agents[i].does = CALM;
+    if (i == cur && (mode == THINKING || mode == STOPPING)) settle();  // put aside, it says that it waits, not that it thinks
+  }
   if (open[0] && ncards == before && !strcmp(open, c->id)) {  // it takes the place of the one the person had there
     front(ncards - 1);
     api->play("chama.wav"), picked = -1;
@@ -1105,6 +1115,13 @@ static void on_answer(bool ok, const char *data) {
 // ---------------------------------------------------------------- what the person does
 
 // An answer to the question on the screen: one of its options, or the person's words. All go together after the last.
+// Nobody answers it: it leaves the platform too.
+static void drop_question(void) {
+  request_t *r = request(ASK_DROP, false, cards[0].agent);
+  if (!r) return api->toast(T("failed"));
+  snprintf(r->body, sizeof r->body, "{\"op\":\"drop\",\"id\":\"%s\"}", cards[0].id), pump();
+  api->play("discard.wav"), api->toast(T("dropped")), card_next();
+}
 static void take_answer(int pick, const char *words) {
   card_t *c = &cards[0];
   size_t n = strlen(c->answers), left = (size_t)(c->of - c->at);
@@ -1135,6 +1152,7 @@ static void take_answer(int pick, const char *words) {
     } else if (i >= 0) {  // it goes on with its work, and the person sees it
       agents[i].note[0] = 0, agents[i].does = WORKING, agents[i].since = now();
       if (i != cur) cur = i, api->pages(S_MAIN, count, cur), keep_agent();
+      settle();
     }
   }
   picked = -1;
@@ -1208,7 +1226,10 @@ static void on_action(uint16_t screen, uint16_t id) {
     else if (cards[0].many && id == B_YES && chosen) take_answer(0, NULL);
     else if (id < noptions) picked = id, picked_at = now(), api->redraw();
   } else if (screen == S_CARD && asks()) {
-    if (id == B_OK) list_at = 0, api->push(S_OPTIONS);
+    if (id == B_DROP) dropping = !dropping, api->redraw();
+    else if (dropping && id == B_YES) drop_question();
+    else if (dropping) dropping = false, api->redraw();
+    else if (id == B_OK) list_at = 0, api->push(S_OPTIONS);
     else if (id == B_NO || id == B_YES) take_answer(id == B_YES, NULL);
   } else if (screen == S_CARD) {
     if (id == B_NO) decide(false);
@@ -1780,12 +1801,19 @@ static void draw_options(void) {
 // Who, in the plate of the header, and what for.
 static void draw_head(const who_t *who, const char *name, const char *note) {
   char text[64];
+  bool drops = shows(S_CARD) && asks() && cards[0].drops;
+  int wide = drops ? 108 : 140;
   int x = ROUND ? CX - sc(0, 42) : sc(78, 0);
   rect_t h = HEAD_PLATE;
   api->rect((int16_t)un(h.x), (int16_t)un(h.y), (int16_t)un(h.w), (int16_t)un(h.h), true, api->tone(PK_TONE_GRAPHITE));
   pic_show(&stage);
-  write_(PK_SIZE_STRONG, x, sc(37, 87), PK_ALIGN_LEFT, PAPER, words_fit(text, sizeof text, PK_SIZE_STRONG, 140, name));
-  write_(PK_SIZE_SMALL, x, sc(54, 108), PK_ALIGN_LEFT, light(who), words_fit(text, sizeof text, PK_SIZE_SMALL, 140, note));
+  write_(PK_SIZE_STRONG, x, sc(37, 87), PK_ALIGN_LEFT, PAPER, words_fit(text, sizeof text, PK_SIZE_STRONG, wide, name));
+  write_(PK_SIZE_SMALL, x, sc(54, 108), PK_ALIGN_LEFT, light(who), words_fit(text, sizeof text, PK_SIZE_SMALL, wide, note));
+  if (!drops) return;
+  rect_t x_ = {sc(179, 303), sc(0, 58), sc(61, 70), sc(66, 66)};  // a finger's width, with the corner of the screen
+  bool held = api->area((int16_t)un(x_.x), (int16_t)un(x_.y), (int16_t)un(x_.w), (int16_t)un(x_.h), B_DROP);
+  int dot_ = sc(2, 3);
+  api->icon(dropping ? "back" : "close", (int16_t)un(sc(198, 326)), (int16_t)un(sc(31, 78)), (uint8_t)dot_, held ? PAPER : SILVER);
 }
 
 static void draw_last(void) {
@@ -1849,6 +1877,11 @@ static void draw_card(void) {
     if (c->of > 1) snprintf(which, sizeof which, T("question_of"), c->at + 1, c->of);
     else snprintf(which, sizeof which, "%s", T("question"));
     draw_head(card_look(c), card_agent(c), c->note[0] ? c->note : c->kind == QUESTION ? which : c->long_ ? c->title : T("needs_you"));
+  }
+  if (dropping && asks()) {
+    middle(PK_SIZE_HEAD, 98, 196, PAPER, T("drop_ask"));
+    for (int i = 0; i < 2; i++) middle(PK_SIZE_BODY, 124 + i * 20, 236 + i * 28, SILVER, T(i ? "drop_help_2" : "drop_help"));
+    return draw_plain(button_left(), T("back"), true, B_NO), draw_act(card_look(c), button_right(), T("drop"), B_YES);
   }
   if (c->long_) {
     draw_box(box_of(c), card_look(c));

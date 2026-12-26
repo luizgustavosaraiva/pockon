@@ -92,6 +92,15 @@ test("a question, answered on the gadget, wakes the agent", async () => {
   expect(m.type).toBe("reply");
 }, 60_000);
 
+test("a question left with no answer closes in the app, and calls nobody", async () => {
+  await ask({ op: "say", agent: lia, key: "k2b", text: "me ajuda a decidir" });
+  const q = await until((m) => m.type === "question");
+  expect(q.drop).toBe(true);
+  await ask({ op: "drop", id: q.id });
+  await expect(ask({ op: "answer", id: q.id, answers: [{ pick: 0 }] })).rejects.toThrow();
+  await expect(until((m) => m.type === "reply", 5_000)).rejects.toThrow();
+}, 60_000);
+
 /** A device of the person's beside the gadget: their Tucano's own app. */
 async function app2() {
   const { key } = (await (await fetch(`${AT}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: code(), name: "e2e", platform: "test" }) })).json()) as { key: string };
