@@ -33,7 +33,7 @@ small part inside agentes.chat).
 | Getting the agent ready while the person still speaks | plugin and module | missing |
 | Reminders that ring on the gadget | Pockon | partly: Pockon's brain has its own; an agent can't set one yet |
 | A hands-free call that the agent ends | Pockon, plugin and module | missing |
-| A recording with minutes | Pockon | done, in the core ([Recorder](recorder.md)); not on a real board yet |
+| A recording with minutes | Pockon | done, in the core ([Recorder](recorder.md)); measured on the square board |
 | A list, a choice or a card the agent puts on the screen | plugin and module | missing |
 | Notices from a routine | plugin and module | missing |
 | Focus, places and the morning summary | Pockon | missing |

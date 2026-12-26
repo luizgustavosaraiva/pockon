@@ -2375,7 +2375,7 @@ static void rec_start(pk_fb_t *fb, const pk_ui_status_t *st) {
   title_bar(fb, T(REC_TITLE), true, NULL);
   art_mid(fb, pk_app("recorder"), ALT(P(42), P(78)), D(4), C(PAPER));
   line_mid(fb, T(REC_HEAD), ALT(P(128), P(172)), FONT(18_650), C(PAPER));
-  line_mid(fb, T(REC_HELP), ALT(P(150), P(196)), FONT(14_500), C(SILVER));
+  line_mid(fb, rec.pending && rec.away ? T(REC_LAST_WAITS) : T(REC_HELP), ALT(P(150), P(196)), FONT(14_500), C(SILVER));
   one(fb, T(BUTTON_BEGIN), B_PRIMARY, A_REC, 0);
 }
 

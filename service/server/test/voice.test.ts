@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { createDecoder } from "libopus-wasm";
 import { app } from "../src/app";
 import { client, migrateDb } from "../src/db";
-import { level, opusOut, packetReader } from "../src/voice/audio";
+import { level, opusOut, packetReader, spoken as somebody } from "../src/voice/audio";
 import { CATALOGUE as LEVELS, forget } from "../src/voice/efforts";
 import { MODELS } from "../src/voice/models";
 import { BASES } from "../src/voice/providers";
@@ -407,6 +407,21 @@ describe("the pieces", () => {
     expect(cut("Oi! Tudo cer")).toEqual([]);
     expect(cut("to por aqui. E v")).toEqual(["Oi! Tudo certo por aqui."]);
     expect(cut("ocê, **bem**?", true)).toEqual(["E você, bem?"]);
+  });
+
+  // The microphone of the square gadget in an empty room, measured: about 105 all the time, with peaks near 500.
+  const hiss = (seconds: number, rate: number) =>
+    Int16Array.from({ length: seconds * rate }, () => 105 * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()));
+
+  test("the hiss of an empty room is nobody, a word over it is somebody", async () => {
+    expect(somebody(hiss(60, 16_000))).toBe(false);
+    const word = hiss(60, 16_000);
+    for (let i = 0; i < 4800; i++) word[400_000 + i]! += 500 * Math.sin((2 * Math.PI * 220 * i) / 16_000);
+    expect(somebody(word)).toBe(true);
+    fake.calls = [];
+    const r = await talk(await spoken(2, hiss(2, RATE)));
+    expect(r.text.f![0]).toContain("Não ouvi nada");
+    expect(fake.calls).toEqual([]);
   });
 
   test("a quiet voice is brought up, silence is not", () => {

@@ -287,6 +287,7 @@
   "rec.writing_notice": "Um aviso chega quando ela estiver pronta.",
   "rec.waiting": "A gravação está aqui",
   "rec.waiting_help": "Ela vai para o painel quando a internet voltar, e a ata é feita.",
+  "rec.last_waits": "A última espera a internet.",
   "rec.minutes_title": "ATA",
   "rec.today": "Hoje, {hour}h{minute} · {n} min",
   "rec.day": "{day}/{month}, {hour}h{minute} · {n} min",

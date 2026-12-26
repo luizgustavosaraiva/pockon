@@ -12,7 +12,7 @@ import { type Keep, recorder, recording, recordingPart } from "./db/schema";
 import { gadgetOf } from "./gadget";
 import { forGadget } from "./messages";
 import { VoiceError } from "./voice/ask";
-import { decode, HEARD_RATE, level, packetReader, wav } from "./voice/audio";
+import { decode, HEARD_RATE, level, packetReader, spoken, wav } from "./voice/audio";
 import { answerJson } from "./voice/models";
 import { ogg, packetMs } from "./voice/ogg";
 import { hear } from "./voice/providers";
@@ -177,7 +177,8 @@ async function heardNext(r: Recording, signal: AbortSignal): Promise<"more" | "w
   const v = await voiceOf(r.userId);
   if (!v.hear) throw new Final(say(r.language, "unheard"));
   const parts = await db.select({ audio: recordingPart.audio }).from(recordingPart).where(and(eq(recordingPart.recordingId, r.id), inArray(recordingPart.seq, seqs))).orderBy(asc(recordingPart.seq));
-  const pcm = level(await decode(parts.flatMap((p) => (p.audio ? packetReader()(p.audio) : []))));
+  const all = await decode(parts.flatMap((p) => (p.audio ? packetReader()(p.audio) : [])));
+  const pcm = spoken(all) ? level(all) : null;
   const said = pcm ? await hear(v.hear.access, v.hear.model, wav(pcm, HEARD_RATE), r.language, signal) : "";
   await db.update(recordingPart).set({ words: sql`case when ${recordingPart.seq} = ${seqs[0]!} then ${said} else '' end` }).where(and(eq(recordingPart.recordingId, r.id), inArray(recordingPart.seq, seqs)));
   return "more";

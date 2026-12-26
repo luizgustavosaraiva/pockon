@@ -62,7 +62,19 @@ goes to the first and the text to the second, and to nobody else.
 - The recorder's core on the computer, with real Opus: a power cut at 40 different moments, no internet, a full flash, 2
   hours, erased in the dashboard ([test](../gadget/tests/test_rec.c)).
 - The whole way in the simulator of each board against the real service, with stand-ins for who hears and who writes.
-- **Not yet on a real board:** the memory, the battery, whether a write to the flash cuts the sound, and how many minutes
-  really fit. Nor with a real voice or model.
+- On the square board, on 2026-12-25, with the owner's own voice and model accounts:
+
+  | What | Measured |
+  |---|---|
+  | Sound lost, online, offline and while an older recording is delivered | none: 0 ms behind the clock in each run of 40 to 75 s |
+  | One half-minute part | 51 to 52 KB, delivered in 1.0 to 2.3 s |
+  | Erasing 4 KB of flash | 11 to 15 ms; the microphone holds 40 ms. Seen only with the recorder at rest, when it makes the used places ready |
+  | Internal RAM while it records | 74 KB free; the least ever, 39.8 KB, is from the connection, not from the recorder |
+  | Room without internet, with one plugin installed | 60 minutes, as the screen says; not filled up on the board |
+  | Power cut after a minute offline | both closed half-minutes were delivered when the internet came back |
+
+- Hiss is not speech. An empty room comes out of the gadget's microphone at a steady level, and a model given only that made
+  up words. The service now asks for something that stands out from the room before it sends sound to anybody.
+- **Not yet:** the battery, the round board, and minutes of a long conversation between several people.
 - A package installed during a recording may cost a moment of sound. With a plugin in the place of Home, the red mark is
   only on the lock screen.

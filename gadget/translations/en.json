@@ -287,6 +287,7 @@
   "rec.writing_notice": "A notice comes when they are ready.",
   "rec.waiting": "The recording is here",
   "rec.waiting_help": "It goes to the dashboard when the internet is back, and the minutes follow.",
+  "rec.last_waits": "The last one waits for the internet.",
   "rec.minutes_title": "MINUTES",
   "rec.today": "Today, {hour}:{minute} · {n} min",
   "rec.day": "{month}/{day}, {hour}:{minute} · {n} min",
