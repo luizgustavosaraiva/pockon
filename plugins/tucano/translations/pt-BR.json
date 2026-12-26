@@ -4,6 +4,7 @@
   "hold": "Segure e fale",
   "needs_you": "Precisa de você",
   "needs_hint": "Toque: precisa de você",
+  "other_needs": "%s chamou",
   "let_go": "Solte para enviar",
   "let_go_cancel": "Solte para cancelar",
   "sends_in": "Envia em %d s",

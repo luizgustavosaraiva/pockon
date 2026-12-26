@@ -72,6 +72,8 @@ static int count, cur;
 static bool listed;       // the platform answered who they are
 static card_t *cards;     // CARDS of them, the oldest first
 static int ncards;
+#define FREE_MS 15000
+static int64_t hand_at = -FREE_MS;  // when the person last did something here: long after it, who needs them may take the screen
 static request_t *requests;
 static int nrequests;
 static bool asking;
@@ -362,7 +364,8 @@ static void took_agents(const char *data) {
 
 // ---------------------------------------------------------------- what is on the main screen
 
-static bool asks(void) { return ncards && cards[0].kind == QUESTION && !mood_card && (shows(S_CARD) || shows(S_OPTIONS)); }
+static bool card_over;  // the one on the screen: its screens, which may be two, leave
+static bool asks(void) { return ncards && !card_over && cards[0].kind == QUESTION && !mood_card && (shows(S_CARD) || shows(S_OPTIONS)); }
 
 // Where holding the screen is speaking: to the agent here, or in answer to its question.
 static void hear_here(void) {
@@ -451,6 +454,30 @@ static void card_gone(int i) {
   if (ncards) memset(&cards[--ncards], 0, sizeof *cards);
   for (int k = 0; k < ncards; k++) look_of(&cards[k].look, &cards[k].is);
 }
+// Of whom a card is; one of nobody on the list is anybody's, or nobody would see it.
+static bool card_of(const card_t *c, const agent_t *a) { return a && (!strcmp(c->agent, a->id) || find(c->agent) < 0); }
+static void front(int i) {  // the card at 0 is the one on the screen
+  card_t c = cards[i];
+  for (; i > 0; i--) cards[i] = cards[i - 1];
+  cards[0] = c;
+  for (int k = 0; k < ncards; k++) look_of(&cards[k].look, &cards[k].is);
+}
+static bool front_of(const agent_t *a) {
+  for (int i = 0; i < ncards; i++)
+    if (card_of(&cards[i], a)) return front(i), true;
+  return false;
+}
+static void open_card(void);
+// The card on the screen is over: the next one of the same agent, or back to where the person was.
+static void card_next(void) {
+  char whose[40];
+  memcpy(whose, cards[0].agent, sizeof whose);
+  card_gone(0);
+  int i = find(whose);
+  card_over = i < 0 || !front_of(&agents[i]);
+  if (!card_over && shows(S_CARD)) open_card();
+  else picked = -1, api->pop();
+}
 
 static const bot_look_t *card_look(const card_t *c) {
   int i = find(c->agent);
@@ -530,7 +557,7 @@ static void event_fits(card_t *c) {
 static void open_card(void) {
   if (!ncards) return;
   card_t *c = &cards[0];
-  c->seen = true, plated = false, mood_card = false, stage.w = 0;
+  card_over = false, c->seen = true, plated = false, mood_card = false, stage.w = 0;
   if (c->kind == QUESTION) load_question(c);
   // What fits as a question is one; anything longer is read in the box, whole.
   bool question = c->kind == QUESTION;
@@ -855,12 +882,14 @@ static void on_card(kind_t kind, const char *data) {
   bool holds = kind <= QUESTION && !c->away;  // the others do not stop it: it goes on, and tells when it is over
   if (holds && i >= 0 && agents[i].does == WORKING) agents[i].does = CALM;
   if (open[0] && ncards == before && !strcmp(open, c->id)) {  // it takes the place of the one the person had there
+    front(ncards - 1);
     api->play("attention.wav"), picked = -1;
     if (shows(S_OPTIONS)) api->pop();  // which opens the card under it
     else open_card();
     return;
   }
   if (nup) return;  // the main screen opens it, once the person is free
+  front(ncards - 1), c = &cards[0];
   api->sound_for(PK_WHEN_NOTICE, "attention.wav");
   if (api->show(S_CARD)) api->play("attention.wav");
   else api->notice(card_agent(c), c->title);
@@ -873,12 +902,8 @@ static void on_decided(const char *data) {
     if (strcmp(cards[i].id, id)) continue;
     if (!i && mood_card) return;  // decided here: it goes with its picture
     bool here = !i && (shows(S_CARD) || shows(S_OPTIONS));
-    card_gone(i);
-    if (!here) return;
-    api->toast(T("over"));
-    if (ncards && shows(S_CARD)) open_card();
-    else picked = -1, api->pop();
-    return;
+    if (!here) return card_gone(i);
+    return api->toast(T("over")), card_next();
   }
 }
 
@@ -1010,7 +1035,6 @@ static void take_answer(int pick, const char *words) {
     int i = find(c->agent);
     snprintf(r->body, sizeof r->body, "{\"op\":\"answer\",\"id\":\"%s\",\"answers\":[%s]}", c->id, c->answers), pump();
     bool away = c->away;
-    card_gone(0);
     if (away) {
       api->toast(T("sent"));
     } else if (i >= 0) {  // it goes on with its work, and the person sees it
@@ -1019,11 +1043,13 @@ static void take_answer(int pick, const char *words) {
     }
   }
   picked = -1;
-  if (ncards && shows(S_CARD)) open_card();
-  else api->pop();  // from the list, to the next question or out
+  if (last) card_next();
+  else if (shows(S_CARD)) open_card();
+  else api->pop();  // from the list, to the next question
 }
 
 static void on_heard(bool ok, const char *words) {
+  hand_at = now();
   if (asks()) {
     if (ok && words[0]) take_answer(-1, words);
     else api->toast(ok ? T("not_heard") : words);
@@ -1067,9 +1093,7 @@ static void decide(bool yes) {
   else if (kind == APPROVAL) ask_yes_no(ASK_DECIDE, "decide", c->id, yes, c->agent);
   else ask_yes_no(kind == TEAM || kind == SETTINGS ? ASK_CREATE : ASK_CARD, "card", c->id, yes, c->agent);
   if (!yes) {
-    api->play("discard.wav"), api->toast(T(SAYS[kind].refused)), card_gone(0);
-    if (ncards) open_card();
-    else api->pop();
+    api->play("discard.wav"), api->toast(T(SAYS[kind].refused)), card_next();
     return;
   }
   api->play("approved.wav");
@@ -1081,6 +1105,7 @@ static void decide(bool yes) {
 static bool may_accept(void) { return ncards && cards[0].decide && (!cards[0].long_ || api->scroll_rest() == 0); }
 
 static void on_action(uint16_t screen, uint16_t id) {
+  hand_at = now();
   if (screen == S_AGENTS && id < count) {
     api->pop(), to_agent(id);
   } else if (screen == S_OPTIONS) {
@@ -1092,9 +1117,7 @@ static void on_action(uint16_t screen, uint16_t id) {
     if (id == B_NO) decide(false);
     else if (id == B_YES && may_accept()) decide(true);
     else if (id == B_OK && ncards) {
-      card_gone(0);
-      if (ncards) open_card();
-      else api->pop();
+      card_next();
     }
   } else if (screen == S_LAST) {
     pk_voice_t v;
@@ -1109,22 +1132,19 @@ static void on_action(uint16_t screen, uint16_t id) {
   }
 }
 
-static bool waits(void) {  // a card the person put aside
+static bool waits(const agent_t *a) {  // a card of its own that the person put aside
   for (int i = 0; i < ncards; i++)
-    if (cards[i].seen) return true;
+    if (cards[i].seen && card_of(&cards[i], a)) return true;
   return false;
 }
 
 static void on_tap(uint16_t screen, int y) {
+  hand_at = now();
   if (screen != S_MAIN) return;
   switch (mode) {
-    case THINKING:
-      if (!waits()) {
-        set_mode(STOPPING);
-        break;
-      }  // fall through
+    case THINKING: set_mode(STOPPING); break;
     case HOME:
-      if (waits()) open_card(), api->push(S_CARD);
+      if (waits(me())) front_of(me()), api->push(S_CARD);
       else if (count && y >= un(sc(166, 330))) list_at = 0, api->push(S_AGENTS);  // its name: who else there is
       else if (count) api->push(S_LAST);
       break;
@@ -1219,10 +1239,24 @@ static void frame_main(void) {
   if (mode == HOME && list_failed_at && since(list_failed_at) > (float)list_wait && !nrequests) {
     list_failed_at = 0, list_wait = list_wait < 30 ? list_wait * 2 : 60, ask_agents();
   }
-  if (a && (mode == HOME || mode == STOPPING || mode == THINKING || mode == ASLEEP) && ncards && !cards[0].seen) {
-    api->play("attention.wav"), open_card(), api->push(S_CARD);
-    return;
-  }
+  if (a && (mode == HOME || mode == STOPPING || mode == THINKING || mode == ASLEEP))
+    for (int i = 0; i < ncards; i++) {
+      if (cards[i].seen) continue;
+      int whose = find(cards[i].agent);
+      if (whose >= 0 && whose != cur && now() - hand_at >= FREE_MS) {  // nobody is at it: straight to who needs them
+        if (mode != HOME) continue;  // once this one has answered
+        cur = whose, api->pages(S_MAIN, count, cur), keep_agent();
+      }
+      api->play("attention.wav");
+      if (card_of(&cards[i], me())) {
+        front(i), api->push(S_CARD);
+      } else {  // somebody else's: said, and the person stays where they are. The list of agents says it too
+        char name[48], says[96];
+        snprintf(says, sizeof says, T("other_needs"), words_fit(name, sizeof name, PK_SIZE_BODY, 90, agents[whose].name));
+        cards[i].seen = true, api->toast(says);
+      }
+      return;
+    }
   switch (mode) {
     case ARRIVING:
       if (t > 1.14f) set_mode(HOME);
@@ -1261,7 +1295,7 @@ static void frame_main(void) {
       bool painted = paint_hero(slot, mode == HOME ? since(side[slot].at) : 0);
       if (mode == HOME) prepare_sides();
       static int said_was;  // the words under it
-      int says = cur * 8 + (int)a->does * 2 + waits();
+      int says = cur * 8 + (int)a->does * 2 + waits(a);
       if (painted || says != said_was) {
         said_was = says;
         break;
@@ -1390,15 +1424,13 @@ static void frame_card(void) {
     const card_t *c = &cards[0];
     int size = sc(190, 340);
     if (t > 1.9f) {
-      mood_card = false, mood = NULL, card_gone(0), set_mode(me() && me()->does == WORKING ? THINKING : me() ? HOME : LOADING);
-      if (ncards) open_card();
-      else api->pop();
+      mood_card = false, mood = NULL, set_mode(me() && me()->does == WORKING ? THINKING : me() ? HOME : LOADING), card_next();
       return;
     }
     paint_sticker(card_look(c), mood, t, CX - size / 2, sc(4, 44), size), api->redraw();
     return;
   }
-  if (!ncards) return api->pop();
+  if (!ncards || card_over) return api->pop();
   if (frame_talk()) return;
   const card_t *c = &cards[0];
   const bot_look_t *look = card_look(c);
@@ -1523,8 +1555,8 @@ static void draw_page(int page) {
   api->status();
   if (mode == ARRIVING && page == cur) return;
   middle(PK_SIZE_DISPLAY, 186, 354, PAPER, words_fit(name, sizeof name, PK_SIZE_DISPLAY, 190, a->name));
-  bool needs = page == cur && waits();
-  middle(PK_SIZE_BODY, 206, 382, needs ? light_of(&a->look) : SILVER, a->does == WORKING && !needs ? T("thinking") : T(needs ? "needs_hint" : "hold"));
+  bool needs = a->does != WORKING && waits(a);
+  middle(PK_SIZE_BODY, 206, 382, needs ? light_of(&a->look) : SILVER, a->does == WORKING ? T("thinking") : T(needs ? "needs_hint" : "hold"));
 }
 
 static void draw_trouble(int title_y, int title_yr) {
@@ -1755,7 +1787,7 @@ static void draw_card(void) {
     pic_show(&stage), middle(PK_SIZE_LEAD, 220, 422, PAPER, mood_words);
     return;
   }
-  if (!ncards) return;
+  if (!ncards || card_over) return;
   const card_t *c = &cards[0];
   pk_voice_t v;
   if (talks(&v)) return draw_talk(&v, T("hearing"));
@@ -1808,7 +1840,7 @@ static void opened(uint16_t s) {
   }
   if (nup < 6) up[nup++] = s;
   if (s == S_MAIN) {
-    mood = NULL, api->pages(S_MAIN, count, cur);
+    hand_at = -FREE_MS, mood = NULL, api->pages(S_MAIN, count, cur);
     if (me() && me()->does != CALM) settle();
     else set_mode(me() ? ARRIVING : LOADING);
   }
@@ -1828,7 +1860,7 @@ static void closed(uint16_t s) {
   if (nup) nup--;
   if (s == S_CARD || s == S_LAST) mood_card = false, plated = false, stage.w = strip.w = 0;
   if (s == S_LAST) pic_drop(&act[0]), pic_drop(&act[1]);
-  if (s == S_OPTIONS && shows(S_CARD)) picked = -1, open_card();
+  if (s == S_OPTIONS && shows(S_CARD) && !card_over) picked = -1, open_card();
   back = shows(S_MAIN) && mode != THINKING;  // at the next picture: the core stops the voice of the screen that closes after this
   if (nup) return;
   api->timer_stop(T_FRAME);
@@ -1857,7 +1889,7 @@ static void on_event(const pk_event_t *ev) {
       else if (ev->screen == S_LAST) draw_last();
       else draw_options();
       break;
-    case PK_EV_PAGE: to_agent(ev->id); break;
+    case PK_EV_PAGE: hand_at = now(), to_agent(ev->id); break;
     case PK_EV_ACTION: on_action(ev->screen, ev->id); break;
     case PK_EV_TAP: on_tap(ev->screen, ev->y); break;
     case PK_EV_TIMER:

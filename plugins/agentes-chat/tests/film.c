@@ -187,6 +187,7 @@ static void questions(void) {
 #define ONE "{\"text\":\"Publico a versão nova hoje?\",\"choices\":[\"Sim\",\"Agora não\"]}"
 #define MANY "{\"text\":\"Qual versão vai para a loja?\",\"choices\":[\"A 2.4, que já está testada\",\"A 2.5, com o carrinho novo e o pagamento por Pix\",\"Nenhuma\",\"Espera a semana que vem\"],\"suggested\":0}"
 #define OPEN "{\"text\":\"Qual nome você quer dar para a campanha?\",\"choices\":[]}"
+  for (int k = 0; k < 2; k++) drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000);  // to who asks
   played[0] = 0, event(ASK("q1", "Os testes passaram.", ONE));
   pass(600), shot("26-ask"), left_button(), CHECK(asked("\"op\":\"answer\"") && asked("\"q1\"") && asked("[{\"pick\":0}]") && sounds("attention.wav send.wav "));
   answer("{\"ok\":true}", true), pass(600), shot("26-answered");
@@ -228,6 +229,19 @@ static void questions(void) {
 }
 
 // The last words with an agent: read, heard again, and answered by voice.
+// Somebody else asks while the person is with an agent: they are told, and what they touch is about who they are with.
+static void somebody_else(void) {
+  drag(at(200, 400), at(100, 200), at(40, 66), at(100, 200)), pass(700), drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000), played[0] = 0;
+  event("{\"type\":\"question\",\"id\":\"b1\",\"agent\":\"3\",\"text\":\"\",\"more\":false,\"questions\":[" ONE "]}"), pass(400), shot("26z-told"), CHECK(sounds("attention.wav ")), pass(3500), shot("26z-home");
+  tap(at(120, 233), at(100, 200)), pass(400), CHECK(asked("\"op\":\"last\"") && asked(LODI)), answer("{\"asked\":\"\",\"text\":\"\",\"more\":false,\"at\":null}", true), pass(300);
+  speak("Oi", NULL), CHECK(asked("\"op\":\"say\"") && asked(LODI)), answer("{\"ok\":true}", true), pass(500);
+  tap(at(120, 233), at(100, 200)), pass(400), shot("26z-stop"), tap(at(180, 306), at(197, 340)), CHECK(asked("\"op\":\"stop\"") && asked(LODI)), answer("{\"ok\":true}", true), pass(500);
+  tap(at(120, 233), at(190, 350)), pass(400), shot("26z-list"), tap(at(120, 233), at(204, 345)), pass(900), shot("26z-asker");
+  tap(at(120, 233), at(100, 200)), pass(600), shot("26z-asks"), left_button(), CHECK(asked("\"b1\"")), answer("{\"ok\":true}", true), pass(300);
+  event("{\"type\":\"ended\",\"agent\":\"3\",\"status\":\"done\"}"), pass(500), shot("26z-over");
+  for (int k = 0; k < 2; k++) drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000);  // back to the first
+}
+
 static void last_words(void) {
 #define WHEN(in, d, m, week, time) "{\"in\":" #in ",\"d\":" #d ",\"m\":" #m ",\"weekday\":" #week ",\"time\":\"" time "\"}"
 #define LAST "{\"asked\":\"Como está o relatório\\nde vendas?\",\"text\":\"O **relatório** está pronto. As vendas subiram 12% e o melhor dia foi sábado, com 340 pedidos. Quer que eu mande para a equipe?\",\"more\":false,\"at\":" WHEN(0, 20, 12, 6, "14:32") "}"
@@ -407,7 +421,7 @@ int main(int argc, char **argv) {
   tap(at(120, 233), at(203, 325)), pass(900), shot("nina-answers");
   CHECK(!strcmp(spoken, "Achei!"));
 
-  talk.state = PK_TALK_DONE, pass(12000), questions(), decisions();
+  talk.state = PK_TALK_DONE, pass(12000), questions(), somebody_else(), decisions();
 
   last_words();
 

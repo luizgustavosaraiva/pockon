@@ -4,6 +4,7 @@
   "hold": "Hold and speak",
   "needs_you": "Needs you",
   "needs_hint": "Tap: it needs you",
+  "other_needs": "%s called you",
   "let_go": "Let go to send",
   "let_go_cancel": "Let go to cancel",
   "sends_in": "Sends in %d s",
