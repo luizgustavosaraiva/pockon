@@ -6,9 +6,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.12, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.13, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
-- **Gravação com ata, pronta para a 0.3.13, não publicada** ([Gravador](recorder.pt-BR.md), decisões 118 e 119): no core e na página **Gravações** do
+- **Gravação com ata, na 0.3.13** ([Gravador](recorder.pt-BR.md), decisões 118 e 119): no core e na página **Gravações** do
   painel, aprovada pelo dono em 25/12/2026. Testada no computador, no simulador das duas telas e na placa quadrada com contas de verdade:
   nenhum som perdido, e um corte de energia sem perda do que já estava guardado ([medidas](recorder.pt-BR.md#o-que-foi-testado)). A placa mostrou três defeitos, corrigidos: ouvir a ata podia
   falhar logo depois de enviar uma gravação, uma sala vazia virava palavras inventadas, e após religar o gravador dizia por até meio minuto que o serviço era antigo.
