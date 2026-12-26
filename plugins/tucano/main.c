@@ -127,18 +127,9 @@ static const back_t BLACK = {0};
 
 static pk_color_t light(const who_t *who) { return color_of(light_of(who->color)); }
 
-typedef struct { float x, y, side; } spot_t;
-// The drawn ones and the glass leave room around them in their box: here the box grows, so that all look as big.
-static spot_t roomy(const who_t *who, spot_t s) {
-  if (who->finish != FLAT && who->finish != GLASS) return s;
-  float more = s.side * .2f;
-  return (spot_t){s.x - more / 2, s.y - more * .55f, s.side + more};
-}
 static spot_t spot(int x, int y, int side_) { return (spot_t){(float)x, (float)y, (float)side_}; }
-static spot_t hero_spot(const who_t *who) {
-  int size = sc(116, 196);
-  return roomy(who, spot(CX - size / 2, sc(154, 306) - size, size));
-}
+#define HERO sc(116, 196)
+static spot_t hero_spot(const fig_t *f) { return fig_spot(f, spot(CX - HERO / 2, sc(154, 306) - HERO, HERO)); }
 #define SMALL sc(84, 160)
 
 static void drop_crowd(void) {
@@ -149,20 +140,20 @@ static void drop_all(void) {
   fig_drop(&big), fig_drop(&small), fig_drop(&near), drop_crowd(), pic_drop(&stage), pic_drop(&strip);
 }
 
-static bool made(fig_t *f, const who_t *who, spot_t at) {
-  fig_is(f, who, ceili(roomy(who, at).side));
+static bool made(fig_t *f, const who_t *who, int size) {
+  fig_is(f, who, size);
   return fig_work(f, WORK_MS);
 }
 
 // In a header, or smaller than when it is all there is. Until its picture is ready the big one of the same agent does.
 static void paint_small(const who_t *who, act_t act, spot_t at, int size, float loud, const back_t *back) {
   static fig_t *shown;
-  bool ok = made(&small, who, spot(0, 0, size));
+  bool ok = made(&small, who, size);
   fig_t *f = ok ? &small : big.face && who_same(&big.who, who) ? &big : NULL;
   if (!f || !pic_room(&stage, sc(240, 400), sc(170, 310))) return;
   if (f == &small && shown == &big && who_same(&big.who, who)) fig_from(f, &big.pose);
   shown = f;
-  at = roomy(who, at);
+  at = fig_spot(f, at);
   fig_does(f, act), fig_paint(f, &stage, at.x, at.y, at.side, loud, back);
 }
 
@@ -196,7 +187,7 @@ static int slot_for(int page) {
 }
 
 static bool paint_in(fig_t *f, int slot) {
-  spot_t s = hero_spot(&agents[side[slot].page].is);
+  spot_t s = hero_spot(f);
   if (!pic_room(&side[slot].hero, sc(170, 310), sc(170, 320))) return false;
   bool painted = fig_paint(f, &side[slot].hero, s.x, s.y, s.side, 0, &BLACK);
   side[slot].pose = f->pose;
@@ -207,7 +198,7 @@ static bool paint_in(fig_t *f, int slot) {
 static bool big_is(const who_t *who) {
   bool other = !big.face || !who_same(&big.who, who);
   if (other) fig_drop(&near);  // the memory of one is for the other
-  fig_is(&big, who, ceili(hero_spot(who).side));
+  fig_is(&big, who, HERO);
   int slot = slot_of(cur);
   if (other && slot >= 0 && side[slot].hero.w && who_same(who, &agents[cur].is)) fig_from(&big, &side[slot].pose);  // from the picture of it on the glass
   return fig_work(&big, slot >= 0 && side[slot].hero.w ? WORK_MS : 2 * WORK_MS);
@@ -227,7 +218,7 @@ static void prepare_sides(void) {
     int page = cur + d, slot = slot_of(page);
     if (page < 0 || page >= count || (slot >= 0 && side[slot].hero.w && !side[slot].rough)) continue;
     slot = slot_for(page);
-    if (!made(&near, &agents[page].is, hero_spot(&(who_t){.finish = PLAIN}))) return;
+    if (!made(&near, &agents[page].is, HERO)) return;
     fig_does(&near, REST), side[slot].hero.w = 0, side[slot].rough = false, paint_in(&near, slot);
     fig_drop(&near);
     return;
@@ -238,7 +229,7 @@ static void prepare_sides(void) {
 static void paint_rough(int slot) {
   who_t who = agents[side[slot].page].is;
   if (who.finish > FLAT) who.finish = FLAT;
-  if (made(&near, &who, hero_spot(&(who_t){.finish = PLAIN}))) paint_in(&near, slot);
+  if (made(&near, &who, HERO)) paint_in(&near, slot);
   side[slot].rough = true, fig_drop(&near);
 }
 
@@ -862,6 +853,7 @@ static void on_card(kind_t kind, const char *data) {
     if (!c->of || !c->raw || !c->answers) return card_gone(ncards - 1);
     memcpy(c->raw, data, n), c->answers[0] = 0;
     take_text(json_get(json_first(json_get(data, "questions")), "text"), c->title, sizeof c->title);  // for a notice
+    if (!c->title[0]) return card_gone(ncards - 1);
   } else {
     snprintf(c->title, sizeof c->title, "%s", T("open_app"));
     json_text(json_get(data, "text"), scratch, sizeof scratch), words_plain(scratch), api->readable(scratch, sizeof scratch, scratch);
@@ -1001,7 +993,7 @@ static void on_answer(bool ok, const char *data) {
     else if (what == ASK_AGENTS && (mode == LOADING || mode == TROUBLE)) trouble_is(T("no_link"), why), set_mode(TROUBLE);
     else if (what != ASK_AGENTS && what != ASK_FACE) api->toast(why);
     if (what == ASK_LAST && shows(S_LAST) && !last.here) api->pop();
-  } else if (what == ASK_AGENTS) {
+  } else if (what == ASK_AGENTS && json_get(data, "agents")) {
     list_failed_at = 0, list_wait = 5, took_agents(data);
   } else if (what == ASK_LAST) {
     if (me() && !strcmp(me()->id, agent)) took_last(data);
@@ -1198,7 +1190,7 @@ static void paint_bars(const pk_voice_t *v, const who_t *look) {
 // All there is on the screen: the agent, doing something.
 static void paint_big(const who_t *who, act_t act, float loud) {
   if (!big_is(who) || !pic_room(&stage, sc(240, 400), sc(170, 310))) return;
-  spot_t s = hero_spot(who);
+  spot_t s = hero_spot(&big);
   fig_does(&big, act), fig_paint(&big, &stage, s.x, s.y, s.side, loud, &BLACK);
 }
 
@@ -1208,7 +1200,7 @@ static void paint_talk(const who_t *who, const pk_voice_t *v, float t) {
   paint_big(who, hears ? LISTEN : WORK, hears ? (float)v->level[PK_VOICE_LEVELS - 1] / 100 : 0);
   if (hears) return paint_bars(v, who);
   paint_blocks((int)(t * 4) % 3, sc(182, 350), who);
-  if (big.moved && me() && who == &me()->is) made(&small, who, spot(0, 0, SMALL));  // the answer comes with a smaller one
+  if (big.moved && me() && who == &me()->is) made(&small, who, SMALL);  // the answer comes with a smaller one
 }
 
 // The same over a question or the last words: true while the person speaks.
@@ -1347,9 +1339,9 @@ static void paint_head(const who_t *who, act_t act) {
 static void paint_team(const card_t *c) {
   int n = c->team < FACES ? c->team : FACES, size = sc(56, 92), step = sc(68, 112), y = sc(12, 62);
   for (int i = 0; i < n; i++) {
-    if (!made(&crowd[i], &c->faces[i], spot(0, 0, size)) || !pic_room(&rows[i], size * 3 / 2, size * 3 / 2)) continue;
+    if (!made(&crowd[i], &c->faces[i], size) || !pic_room(&rows[i], size * 3 / 2, size * 3 / 2)) continue;
     if (!crowd[i].act_at) fig_arrive(&crowd[i]);
-    spot_t at = roomy(&c->faces[i], spot(CX - size / 2 + (2 * i - n + 1) * step / 2, y, size));
+    spot_t at = fig_spot(&crowd[i], spot(CX - size / 2 + (2 * i - n + 1) * step / 2, y, size));
     fig_paint(&crowd[i], &rows[i], at.x, at.y, at.side, 0, &BLACK);
   }
 }
@@ -1398,14 +1390,14 @@ static void frame_agents(void) {
     fig_t *f = &crowd[i % 5];
     agent_t *a = &agents[i];
     if (f->face && !who_same(&f->who, &a->is)) rows[i % 5].w = 0;
-    fig_is(f, &a->is, ceili(roomy(&a->is, spot(0, 0, size)).side));
+    fig_is(f, &a->is, size);
     if (!(face_ready(f->face) || (now() - start < 2 * WORK_MS && fig_work(f, 2 * WORK_MS)))) continue;  // one after the other
     if (fig_lacks(f)) ask_face(a);
     // Painted as if the row were at the top of the panel: the core moves it with the list.
     const back_t back = {.plate = {r.x + dot(3) * 2, 0, size * 3 / 2, r.h}, .color = api->tone(PK_TONE_GRAPHITE), .inside = true};
     if (!pic_room(&rows[i % 5], size * 3 / 2 + 4, r.h + 4)) continue;
     fig_does(f, a->does == WORKING ? WORK : REST);
-    spot_t at = roomy(&a->is, spot(r.x + sc(12, 16), (r.h - size) / 2, size));
+    spot_t at = fig_spot(f, spot(r.x + sc(12, 16), (r.h - size) / 2, size));
     fig_paint(f, &rows[i % 5], at.x, at.y, at.side, 0, &back);
     row_page[i % 5] = i;
   }

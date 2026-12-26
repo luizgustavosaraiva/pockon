@@ -77,11 +77,14 @@ static void write_out(const char *name) {
 }
 
 // Time passes as on the gadget: the loop every 10 ms, a picture every 40.
+static uint32_t most;  // memory it has held at once
 static void pass(int ms) {
+  pk_plugin_info_t info;
   for (int k = 0; k < ms; k += 10) {
     now_ms += 10, clock_us = now_ms * 1000LL;
     pk_ui_tick(now_ms);
     if (now_ms % 40) continue;
+    if (pk_plugins_get(0, &info) && info.memory > most) most = info.memory;
     pk_ui_wake(now_ms), pk_ui_draw(&fb, now_ms);
     if (!frames) continue;
     char name[24];
@@ -188,7 +191,7 @@ static void make_agents(char *out, const char *first) {
   static const struct { const char *id, *name, *role, *finish, *color, *drawing; } WHO[] = {
       {LIA, "Lia", "Pesquisa", "plush", "#8b5cf6", "bunny"},   {"3", "Nina", "Atende os clientes", "glass", "#e5557a", "ghost"},
       {"4", "Rui", "Programa", "flat", "#22a35a", "cat"},      {"5", "Téo", "Escreve", "plain", "#e3a008", ""},
-      {"6", "Bento", "Finanças", "plush", "#3b9eea", "cloud"}, {"7", "Ada", "Dados", "glass", "#14a3a3", "wizard-hat"},
+      {"6", "Bento", "Finanças", "plush", "#3b9eea", "cloud"}, {"7", "Ada", "Dados", "glass", "#14a3a3", "witch-hat"},
       {"8", "Tri", "Feito em casa", "flat", "#5b6cf0", "minha-forma"}};
   int n = sprintf(out, "{\"agents\":[{\"id\":\"" TUCA "\",\"name\":\"Tuca\",\"role\":\"Braço direito\",\"look\":%s}", first);
   for (size_t i = 0; i < sizeof WHO / sizeof *WHO; i++)
@@ -452,10 +455,27 @@ int main(int argc, char **argv) {
                                     "{\"type\":\"question\",\"id\":\"x\",\"agent\":\"3\"}", "{\"type\":\"question\",\"id\":\"x\",\"agent\":\"3\",\"questions\":[7]}"};
   for (size_t i = 0; i < sizeof ODD / sizeof *ODD; i++) pk_plugins_message(0, ODD[i], strlen(ODD[i])), pass(60);
   CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && pk_plugins_get(0, &info) && info.state == PK_PLUGIN_ON);
+  if (asked("\"op\":\"agents\"")) answer(AGENTS, true), pass(200);
+  // One with a drawing of the person's own: a plain face until its outline comes, which is asked for once.
+  tap(at(120, 233), at(190, 350)), pass(400);
+  for (int k = 0; k < 6; k++) drag(at(120, 233), at(200, 380), at(120, 233), at(60, 130));
+  pass(1500), shot("30-list-end"), CHECK(asked("\"op\":\"face\"") && asked("\"8\""));
+  tap(at(120, 233), at(190, 300)), pass(1500), shot("30-own-waits"), answer("{\"path\":\"M50 8L92 88H8Z\"}", true), pass(1500), shot("30-own"), CHECK(!t_asked[0]);
+  static char glass[3600];
+  make_agents(glass, look("tuca", "#FF8C24", ""));
+  memcpy(strstr(glass, "\"flat\",\"color\":\"#5b6cf0\"") + 1, "tuca", 4), event("{\"type\":\"agents\"}"), answer(glass, true), pass(1500);
+  char *own = strstr(glass, "\"tuca\",\"color\":\"#5b6cf0\"");
+  memmove(own + 7, own + 6, strlen(own + 6) + 1), memcpy(own, "\"glass\"", 7), event("{\"type\":\"agents\"}"), answer(glass, true), pass(200);
+  if (asked("\"op\":\"face\"")) answer("{\"path\":\"M50 8L92 88H8Z\"}", true);
+  pass(9000), shot("30-own-glass");
+  event("{\"type\":\"agents\"}"), answer(AGENTS, true), pass(500);
+  if (t_asked[0]) answer("{\"path\":\"M50 8L92 88H8Z\"}", true);
+  pass(1500);
   // Closed, an answer opens it by itself, on who answered.
   if (t_asked[0]) answer(AGENTS, true);
   pk_ui_open("home", now_ms), pass(500), spoken[0] = 0;
   event("{\"type\":\"reply\",\"id\":\"m9\",\"agent\":\"" LIA "\",\"text\":\"Cheguei\",\"more\":false}"), pass(800);
   CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && !strcmp(spoken, "Cheguei")), shot("opened-by-answer");
+  printf("%s: %u KB at most\n", dir, (unsigned)(most / 1024)), CHECK(most < 1950 * 1024);
   return bad ? 1 : 0;
 }

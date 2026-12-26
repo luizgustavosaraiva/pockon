@@ -34,7 +34,10 @@ typedef struct {
 } back_t;
 
 bool who_same(const who_t *a, const who_t *b);
-void fig_is(fig_t *f, const who_t *who, int side);  // nothing when it already is
+void fig_is(fig_t *f, const who_t *who, int side);  // nothing when it already is; to be drawn in the place that fig_spot gives
+typedef struct { float x, y, side; } spot_t;
+// The drawn ones and the glass leave room around them in their box: here the box grows, so that all look as big.
+spot_t fig_spot(const fig_t *f, spot_t s);
 void fig_drop(fig_t *f);
 bool fig_work(fig_t *f, int ms);         // gets its picture ready, for up to `ms`; true when it can be drawn as it is
 void fig_arrive(fig_t *f);

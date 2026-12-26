@@ -15,12 +15,25 @@ bool who_same(const who_t *a, const who_t *b) {
   return a->finish == b->finish && a->color == b->color && a->of == b->of && a->path == b->path && !strcmp(a->id, b->id) && !memcmp(&a->eyes, &b->eyes, sizeof a->eyes);
 }
 
+#define ROOMY 1.2f
+static bool roomy(finish_t finish) { return finish == FLAT || finish == GLASS; }
+spot_t fig_spot(const fig_t *f, spot_t s) {
+  if (!f->face || !roomy(face_finish(f->face))) return s;
+  float more = s.side * (ROOMY - 1);
+  return (spot_t){s.x - more / 2, s.y - more * .55f, s.side + more};
+}
+
 void fig_is(fig_t *f, const who_t *who, int side) {
   if (f->face && f->side == side && who_same(&f->who, who)) return;
   fig_drop(f);
   f->who = *who, f->side = side;
-  const look_t look = {.finish = who->finish, .color = who->color, .id = f->who.id, .of = who->of, .path = who->path, .eyes = who->eyes};
-  f->face = face_open(lender(), &look, side);
+  look_t look = {.finish = who->finish, .color = who->color, .id = f->who.id, .of = who->of, .path = who->path, .eyes = who->eyes};
+  int grown = ceili((float)side * ROOMY);
+  f->face = face_open(lender(), &look, roomy(who->finish) ? grown : side);
+  if (f->face && who->finish == PLUSH && face_finish(f->face) == FLAT) {  // no fur of it here: flat, and as big as those
+    face_close(f->face), look.finish = FLAT;
+    f->face = face_open(lender(), &look, grown);
+  }
   if (!f->face) {  // as Tucano shows who has no character: until its drawing comes, or when there is no memory for it
     const look_t plain = {.finish = PLAIN, .color = who->color, .id = f->who.id};
     f->face = face_open(lender(), &plain, side);
@@ -94,6 +107,7 @@ bool fig_paint(fig_t *f, pic_t *p, float x, float y, float side, float loud, con
     if (x1 > r->x + r->w) x1 = r->x + r->w;
     if (y1 > r->y + r->h) y1 = r->y + r->h;
   }
+  if (r->w && !back->inside && x0 < r->x + 2 * dot(3)) x0 = r->x + 2 * dot(3);  // not over the cut of its corners
   while ((x1 - x0) * (y1 - y0) > p->room && x1 - x0 > 8 && y1 - y0 > 8) x0++, x1--, y0++;
   if (!pic_at(p, x0, y0, x1 - x0, y1 - y0, back->inside ? back->color : back->ground)) return false;
   if (r->w && !back->inside) pic_rect(p, r->x, r->y, r->w, r->h, back->color);

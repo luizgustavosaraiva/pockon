@@ -179,18 +179,30 @@ static void lay_art(const canvas_t *on, const art_t *a, mat_t m) {
       }
       continue;
     }
+    // Between two rows a column at a time: the right one of a point is the left one of the next.
+    uint32_t rb0 = 0, ag0 = 0, rb1 = 0, ag1 = 0;
+    const uint8_t *dither = BAYER[y & 3];
+    int column = -2;
     for (; x < x1; x++, u += du, v += dv) {
-      const uint32_t *s = a->px + (v >> 16) * w + (u >> 16);
-      uint32_t c00 = s[0], c01 = s[1], c10 = s[w], c11 = s[w + 1];
-      if (!(c00 | c01 | c10 | c11)) continue;
-      uint32_t c = c00;
-      if (c00 != c01 || c10 != c11 || c00 != c10) {
-        uint32_t fx = u >> 8 & 255, fy = v >> 8 & 255, w11 = fx * fy >> 8, w01 = fx - w11, w10 = fy - w11, w00 = 256 - fx - fy + w11;
-        uint32_t rb = ((c00 & 0xFF00FF) * w00 + (c01 & 0xFF00FF) * w01 + (c10 & 0xFF00FF) * w10 + (c11 & 0xFF00FF) * w11) >> 8 & 0xFF00FF;
-        uint32_t ag = ((c00 >> 8 & 0xFF00FF) * w00 + (c01 >> 8 & 0xFF00FF) * w01 + (c10 >> 8 & 0xFF00FF) * w10 + (c11 >> 8 & 0xFF00FF) * w11) & 0xFF00FF00;
-        c = rb | ag;
+      int c = u >> 16;
+      if (c != column) {
+        const uint32_t *s = a->px + (v >> 16) * w + c;
+        uint32_t fy = v >> 8 & 255, up = 256 - fy;
+        if (c == column + 1) rb0 = rb1, ag0 = ag1;
+        else rb0 = ((s[0] & 0xFF00FF) * up + (s[w] & 0xFF00FF) * fy) >> 8 & 0xFF00FF, ag0 = ((s[0] >> 8 & 0xFF00FF) * up + (s[w] >> 8 & 0xFF00FF) * fy) >> 8 & 0xFF00FF;
+        rb1 = ((s[1] & 0xFF00FF) * up + (s[w + 1] & 0xFF00FF) * fy) >> 8 & 0xFF00FF, ag1 = ((s[1] >> 8 & 0xFF00FF) * up + (s[w + 1] >> 8 & 0xFF00FF) * fy) >> 8 & 0xFF00FF;
+        column = c;
       }
-      lay(&p[x], c, x, y);
+      if (!(ag0 | ag1)) continue;
+      uint32_t fx = u >> 8 & 255, left = 256 - fx;
+      uint32_t rb = (rb0 * left + rb1 * fx) >> 8 & 0xFF00FF, ag = (ag0 * left + ag1 * fx) >> 8 & 0xFF00FF;
+      if (ag < 252u << 16 && p[x]) {
+        lay(&p[x], ag << 8 | rb, x, y);
+        continue;
+      }
+      uint32_t d = dither[x & 3], g = ag & 255;
+      rb = rb - (rb >> 5 & 0x70007) + d * 0x10001;
+      p[x] = (uint16_t)((rb >> 19) << 11 | (g - (g >> 6) + (d >> 1)) >> 2 << 5 | (rb >> 3 & 31));
     }
   }
 }
