@@ -44,6 +44,7 @@ the command caused is on the panel, so a screenshot right after shows it.
 | `press plus [ms]` / `press boot [ms]` | The buttons that move through the screens; 600 ms or more is a hold | `OK press` |
 | `battery` | Where the battery went since the cable last came off ([Saving power](power.md#where-the-battery-goes)) | a line for each 5%, then `OK battery` |
 | `perf` | What the screen cost since the last `perf`: pictures a second, the time of each, and how much of the time the main loop was at work (waiting for the touch chip and the panel counts too) | a line, then `OK perf` |
+| `server http://192.168.1.10:8765` | Links the gadget to another service, such as one running on your computer. It asks for a new code there; `server default` goes back, and asks again | `OK server` |
 | `state` | Which screen is shown and whether it is lit | `STATE settings on 466x466` (`on`, `dim` or `off`) |
 
 Touches and buttons go the same way as real ones: with the screen off the first one only lights it, a touch stops the

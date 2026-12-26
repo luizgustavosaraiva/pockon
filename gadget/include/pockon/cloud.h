@@ -28,6 +28,7 @@ void pk_cloud_found(const char *find_id, const char *how);
 // Install the update the service offered (pk_cloud_t.update_version): download, check, write, restart.
 void pk_cloud_update_start(void);
 // A screen is waiting on the service (Atualizar): ask every few seconds instead of waiting at it.
+void pk_cloud_retry(void);  // after an exchange that failed: tries again now, and not at its time
 void pk_cloud_attentive(bool on);
 // Notices and approvals (docs/api.md): the first open one, and what the person did with it (an option's index, or -1
 // for a notice seen). The service is told at once.

@@ -232,6 +232,7 @@ typedef struct {
   bool (*message)(pk_msg_t *out);
   void (*message_done)(const char *id, int choice);
   // Talking to the Assistant (pockon/talk.h).
+  void (*retry)(void);  // the person wants the service, and the last exchange failed: again now
   void (*talk_begin)(bool voice);
   void (*talk_end)(bool send);
   void (*talk_stop)(void);

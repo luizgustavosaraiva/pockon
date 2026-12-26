@@ -427,6 +427,12 @@ static void run_command(char *line) {
   char word[12] = "", arg[24] = "";
   int n = sscanf(line, "%11s %23s", word, arg);
   if (n < 1) return;
+  if (!strcmp(word, "server") && n == 2) {
+    pk_tx_t why;
+    bool ok = pk_cloud_set_server(!strcmp(strchr(line, ' ') + 1, "default") ? "" : strchr(line, ' ') + 1, &why);
+    printf(ok ? "OK server\n" : "ERR server: %s\n", ok ? "" : pk_t(why));
+    return;
+  }
   if (!strcmp(word, "shot")) {
     c.op = 'h';
   } else if (!strcmp(word, "open") && n == 2) {
@@ -454,7 +460,7 @@ static void run_command(char *line) {
   } else if (!strcmp(word, "perf")) {
     c.op = 'f';
   } else {
-    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state, battery, perf\n", line);
+    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state, battery, perf, server <address|default>\n", line);
     return;
   }
   if (xQueueSend(cmds, &c, 0) != pdTRUE) printf("ERR busy: wait for the last answer\n");
@@ -722,7 +728,7 @@ static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_bri
                                   .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found,
                                   .message = pk_cloud_message, .message_done = pk_cloud_message_done,
                                   .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive,
-                                  .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk_read = pk_talk_read,
+                                  .retry = pk_cloud_retry, .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk_read = pk_talk_read,
                                   .work = pk_cloud_work, .work_stop = pk_cloud_work_stop,
                                   .order = pk_cloud_order, .order_done = pk_cloud_order_done,
                                   .talk = pk_talk_status, .talk_hear = pk_talk_hear, .talk_say = pk_talk_say,

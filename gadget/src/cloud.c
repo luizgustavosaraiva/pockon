@@ -320,6 +320,14 @@ void pk_cloud_event_done(void) {
   pk_port_cloud_wake();
 }
 
+// How long to wait after an exchange that failed. The service is away for seconds while it is updated: soon at first, then
+// once a minute, which the battery bears.
+static int misses;  // in a row
+static uint32_t retry_in(void) {
+  static const uint8_t soon[] = {2, 5, 15, 30};
+  return misses < (int)sizeof soon ? soon[misses++] * 1000u : RETRY_MS;
+}
+
 // Sends the status and reads what the service wants; returns how long to wait for the next exchange.
 static uint32_t send_status(void) {
   if (!reply || !inbox) {
@@ -442,8 +450,9 @@ static uint32_t send_status(void) {
     if (code > 0) pk_note(&why, TX_CLOUD_ERROR, PK_NUM(code));
     else if (!why.id) pk_note_plain(&why, TX_CLOUD_NO_MEMORY);
     set(PK_CLOUD_FAILED, &why);
-    return RETRY_MS;
+    return retry_in();
   }
+  misses = 0;
   cJSON *j = cJSON_Parse(out);
   cJSON *every = cJSON_GetObjectItem(j, "statusEvery");
   uint32_t next = cJSON_IsNumber(every) ? (uint32_t)every->valueint * 1000 : 60000;
@@ -788,7 +797,7 @@ uint32_t pk_cloud_step(void) {
   pk_note_t why = {0};
   if (!token[0] && !do_register(&why)) {
     set(PK_CLOUD_FAILED, &why);
-    return RETRY_MS;
+    return retry_in();
   }
   if (cloud.state == PK_CLOUD_PAIRED) (void)tell_plugins();  // when it fails, the status below says why on the screen
   uint32_t next = send_status();
@@ -828,6 +837,10 @@ void pk_cloud_found(const char *find_id, const char *how) {
   if (!strcmp(cloud.find_id, find_id)) cloud.find_id[0] = 0;
   pk_port_cloud_unlock();
   pk_port_cloud_wake();
+}
+
+void pk_cloud_retry(void) {
+  if (cloud.state == PK_CLOUD_FAILED) pk_port_cloud_wake();
 }
 
 void pk_cloud_attentive(bool on) {

@@ -242,6 +242,7 @@ static void entering(screen_t s) {
   if (s == S_WIFI_ADD) set_wifi(true);  // it needs the radio
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(true);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(true);
+  if ((s == S_TALK || s == S_PLUGIN_APP) && host && host->retry) host->retry();
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(true);
   if (s == S_PLUGIN_APP) part.goal = -1;
   if (s == S_PLUGIN_APP) pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_OPEN, .screen = plug.screen});
@@ -3078,6 +3079,7 @@ static void hear_begin(void) {
     host->talk_hear(), host->talk(&tk);
     return;
   }
+  if (host->retry) host->retry();
   const char *head;
   char buf[160];
   const char *body = cl->state == PK_CLOUD_PAIRED && !recording() ? T(TALK_SETUP_HEAR) : talk_not(status_now(), &head, buf, sizeof buf);
