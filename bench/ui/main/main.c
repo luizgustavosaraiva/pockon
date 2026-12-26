@@ -46,6 +46,7 @@
 #include "pockon/talk.h"
 #include "port.h"
 #include "qrcode.h"
+#include "remote.h"
 
 // The version is the release's (CMakeLists.txt: POCKON_VERSION at build time); the board's name and id come from
 // board_<id>.c.
@@ -394,26 +395,49 @@ static void b64_line(const uint8_t *p, int n) {
   line[k++] = '\n';
   // Straight to the driver, a whole line at once: no log line lands inside it, and none is lost when the computer
   // reads slowly (printf gives up after 50 ms). A computer that stopped reading costs at most this wait a line.
-  usb_serial_jtag_write_bytes(line, k, pdMS_TO_TICKS(200));
+  if (remote_here()) remote_send(line, k);
+  else usb_serial_jtag_write_bytes(line, k, pdMS_TO_TICKS(200));
+}
+
+static void b64_put(const uint8_t *p, size_t left) {
+  while (left) {
+    size_t take = sizeof b64.left - b64.n < left ? sizeof b64.left - b64.n : left;
+    memcpy(b64.left + b64.n, p, take);
+    b64.n += take, p += take, left -= take;
+    if (b64.n == sizeof b64.left) b64_line(b64.left, b64.n), b64.n = 0;
+  }
+}
+
+// Over the Wi-Fi a picture goes packed: a byte n under 128 and n + 1 pixels as they are, or n and one pixel that comes
+// n - 126 times.
+static void b64_pack(const uint16_t *p, size_t n) {
+  for (size_t i = 0, from = 0; i <= n;) {
+    size_t run = 1;
+    while (i + run < n && run < 129 && p[i + run] == p[i]) run++;
+    if (i < n && run < 2 && i - from < 128) {
+      i++;
+      continue;
+    }
+    if (i > from) b64_put(&(uint8_t){(uint8_t)(i - from - 1)}, 1), b64_put((const uint8_t *)(p + from), (i - from) * 2);
+    if (i == n) break;
+    if (run > 1) b64_put(&(uint8_t){(uint8_t)(run + 126)}, 1), b64_put((const uint8_t *)(p + i), 2), i += run;
+    from = i;
+  }
 }
 
 // What the panel shows, drawn again strip by strip (no whole picture is kept) and printed.
 static void dump_screen(uint32_t now) {
   ui_paint_t u = {.now = now};
   pk_fb_init(&u.fb, strip, LCD_W, LCD_H);
-  printf("SHOT %d %d\n", LCD_W, LCD_H);
+  bool pack = remote_here();
+  printf("SHOT %d %d%s\n", LCD_W, LCD_H, pack ? " packed" : "");
   fflush(stdout);
   b64.n = 0;
   for (int y = 0; y < LCD_H; y += strip_rows) {
     int rows = y + strip_rows < LCD_H ? strip_rows : LCD_H - y;
     paint_ui(strip, y, rows, &u);
-    const uint8_t *p = (const uint8_t *)strip;
-    for (size_t left = rows * LCD_W * sizeof *strip; left;) {
-      size_t take = sizeof b64.left - b64.n < left ? sizeof b64.left - b64.n : left;
-      memcpy(b64.left + b64.n, p, take);
-      b64.n += take, p += take, left -= take;
-      if (b64.n == sizeof b64.left) b64_line(b64.left, b64.n), b64.n = 0;
-    }
+    if (pack) b64_pack(strip, rows * LCD_W);
+    else b64_put((const uint8_t *)strip, rows * LCD_W * sizeof *strip);
   }
   if (b64.n) b64_line(b64.left, b64.n);
   printf("SHOT END\n");
@@ -460,10 +484,15 @@ static void run_command(char *line) {
   } else if (!strcmp(word, "perf")) {
     c.op = 'f';
   } else {
-    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state, battery, perf, server <address|default>\n", line);
+    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state, battery, perf, server <address|default>, remote\n", line);
     return;
   }
   if (xQueueSend(cmds, &c, 0) != pdTRUE) printf("ERR busy: wait for the last answer\n");
+}
+
+static void cable_command(char *line) {
+  if (!strcmp(line, "remote")) remote_start(run_command);  // only from the cable: who holds the gadget
+  else run_command(line);
 }
 
 static void console_task(void *arg) {
@@ -474,7 +503,7 @@ static void console_task(void *arg) {
     if (usb_serial_jtag_read_bytes(&ch, 1, portMAX_DELAY) != 1) continue;
     if (ch == '\n' || ch == '\r') {
       line[n] = 0;
-      if (n) run_command(line);
+      if (n) cable_command(line);
       n = 0;
     } else if (n < (int)sizeof line - 1) {
       line[n++] = (char)ch;

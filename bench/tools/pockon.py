@@ -14,10 +14,12 @@ after the frame it caused is on the panel.
   press plus|boot [ms]        the buttons that move through the screens; 600 ms or more is a hold
   state                       prints the screen shown, whether it is lit (on, dim or off) and the panel's size
   wait <ms>                   a pause
+  remote                      lets the computer in over the Wi-Fi, without the cable: prints the address and the code,
+                              for --port tcp:<address>:<port>:<code>
 
 Example: python3 pockon.py "open settings; scroll down; shot settings.png 2; tap 120 150; state"
 Needs pyserial (the ESP-IDF Python has it). A release build has no console: it answers nothing (docs/debug.md)."""
-import pathlib, sys, time
+import pathlib, socket, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from screenshot import rgb565_to_ppm, shot_on, write_image  # noqa: E402
@@ -32,7 +34,54 @@ DRAGS = {  # in parts of the screen's width and height
 }
 
 
+class Remote:
+    """The console over the Wi-Fi, used as a serial port: "tcp:<address>:<port>:<code>", as "remote" said on the cable."""
+
+    def __init__(self, port):
+        _, host, number, code = port.split(":")
+        self.s, self.buf = socket.create_connection((host, int(number)), timeout=20), b""
+        self.write((code + "\n").encode())
+        ask(self, None, 20)
+
+    in_waiting = 4096
+
+    def _more(self):
+        self.s.settimeout(0.2)
+        try:
+            got = self.s.recv(65536)
+        except TimeoutError:
+            return
+        if not got:
+            sys.exit("The gadget closed the connection: is the code right, and is it still on?")
+        self.buf += got
+
+    def read(self, n):
+        if not self.buf:
+            self._more()
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def readline(self):
+        end = time.time() + 0.2
+        while b"\n" not in self.buf and time.time() < end:
+            self._more()
+        line, mark, rest = self.buf.partition(b"\n")
+        if not mark:
+            return b""
+        self.buf = rest
+        return line + mark
+
+    def write(self, data):
+        self.s.settimeout(20)
+        self.s.sendall(data)
+
+    def close(self):
+        self.s.close()
+
+
 def open_port(port):
+    if port.startswith("tcp:"):
+        return Remote(port)
     import serial
     # RTS down first: RTS high with DTR low resets the ESP32-S3 (see screenshot.py).
     s = serial.Serial(port, 115200, timeout=0.2)
@@ -44,7 +93,8 @@ def open_port(port):
 
 def ask(s, line, timeout=8):
     """Sends a command and returns its answer: the first line starting with OK, ERR or STATE."""
-    s.write((line + "\n").encode())
+    if line:
+        s.write((line + "\n").encode())
     end = time.time() + timeout
     while time.time() < end:
         got = s.readline().decode(errors="replace").strip()
@@ -63,7 +113,7 @@ def run(port, commands):
             if words[0] == "shot":
                 if len(words) < 2:
                     sys.exit("shot needs a file: shot out.png [scale]")
-                raw, size = shot_on(s)
+                raw, size = shot_on(s, 90 if port.startswith("tcp:") else 20)
                 print(write_image(rgb565_to_ppm(raw, *size), pathlib.Path(words[1]),
                                   int(words[2]) if len(words) > 2 else 1))
                 continue
@@ -75,11 +125,13 @@ def run(port, commands):
             if key in DRAGS:
                 size = size or tuple(map(int, ask(s, "state").split()[-1].split("x")))
                 line = "drag %d %d %d %d" % tuple(round(p * size[i % 2]) for i, p in enumerate(DRAGS[key]))
-            answer = ask(s, line)
+            answer = ask(s, line, 30 if port.startswith("tcp:") else 8)
             if answer.startswith("ERR"):
                 sys.exit(f"{cmd}: {answer[4:]}")
             if answer.startswith("STATE"):
                 print(answer[6:])
+            if answer.startswith("OK remote"):
+                print("tcp:" + ":".join(answer.split()[2:]))
     finally:
         s.close()
 

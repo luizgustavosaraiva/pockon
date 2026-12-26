@@ -42,10 +42,24 @@ def read_shot(port, screen=None, timeout=20):
         s.close()
 
 
+def unpacked(data):
+    """The pixels of a picture that came over the Wi-Fi (b64_pack in bench/ui/main/main.c)."""
+    out, i = bytearray(), 0
+    while i < len(data):
+        n, i = data[i], i + 1
+        if n < 128:
+            out += data[i:i + 2 * (n + 1)]
+            i += 2 * (n + 1)
+        else:
+            out += data[i:i + 2] * (n - 126)
+            i += 2
+    return bytes(out)
+
+
 def shot_on(s, timeout=20):
     """Asks an open port for a screenshot; returns the RGB565 bytes and (width, height)."""
     s.write(b"shot\n")
-    end, size, lines, buf = time.time() + timeout, None, [], b""
+    end, size, lines, buf, packed = time.time() + timeout, None, [], b"", False
     while time.time() < end:
         while b"\n" not in buf and time.time() < end:  # in big pieces: line by line pyserial is slower than the USB
             buf += s.read(max(1, s.in_waiting))
@@ -55,14 +69,16 @@ def shot_on(s, timeout=20):
             break
         if line.startswith("SHOT "):
             w, h = map(int, line.split()[1:3])
-            size, lines = (w, h), []
+            size, lines, packed = (w, h), [], line.endswith(" packed")
         elif size and re.fullmatch(r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?", line):
             total = -(-size[0] * size[1] * 2 // 3) * 4  # the picture's characters: 96 a line, then the rest
-            if len(line) == min(96, total - 96 * len(lines)):  # else a log line that came in between
+            if packed or len(line) == min(96, total - 96 * len(lines)):  # else a log line that came in between
                 lines.append(line)
     if not size:
         sys.exit("No answer: is a debug build of bench/ui running on the gadget, and the port right?")
     raw = base64.b64decode("".join(lines))
+    if packed:
+        raw = unpacked(raw)
     if len(raw) != size[0] * size[1] * 2:
         sys.exit(f"Incomplete picture: {len(raw)} of {size[0] * size[1] * 2} bytes. Try again.")
     return raw, size

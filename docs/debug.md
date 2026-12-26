@@ -45,11 +45,20 @@ the command caused is on the panel, so a screenshot right after shows it.
 | `battery` | Where the battery went since the cable last came off ([Saving power](power.md#where-the-battery-goes)) | a line for each 5%, then `OK battery` |
 | `perf` | What the screen cost since the last `perf`: pictures a second, the time of each, and how much of the time the main loop was at work (waiting for the touch chip and the panel counts too) | a line, then `OK perf` |
 | `server http://192.168.1.10:8765` | Links the gadget to another service, such as one running on your computer. It asks for a new code there; `server default` goes back, and asks again | `OK server` |
+| `remote` | Lets a computer in over the Wi-Fi, until the gadget restarts (below) | `OK remote <address> <port> <code>` |
 | `state` | Which screen is shown and whether it is lit | `STATE settings on 466x466` (`on`, `dim` or `off`) |
 
 Touches and buttons go the same way as real ones: with the screen off the first one only lights it, a touch stops the
 ringing, and the screen time starts again. One difference on the Waveshare: its touch chip has no interrupt, so a real
 finger on a dark screen is not read; the console's tap is, as the core's rules say.
+
+## Without the cable
+
+For a gadget that has to be somewhere else, such as beside the router. With the cable on, `remote` starts to listen and
+gives a code, a new one each time the gadget starts. Then take the cable off and use the same tool with
+`--port tcp:<address>:<port>:<code>`. Only debug builds have it, only the cable turns it on, one computer gets in at a time,
+and five wrong codes end it. What goes through is not encrypted: use it on your own network. Pictures go packed: 60 KB for a
+round screen that took 434 KB.
 
 ## The tool
 

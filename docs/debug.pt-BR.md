@@ -46,11 +46,20 @@ quadro causado pelo comando está no painel, então um print logo depois já mos
 | `battery` | Para onde foi a bateria desde que o cabo saiu pela última vez ([Economia de energia](power.pt-BR.md#para-onde-vai-a-bateria)) | uma linha a cada 5%, depois `OK battery` |
 | `perf` | O que a tela custou desde o último `perf`: imagens por segundo, o tempo de cada uma, e quanto do tempo o laço principal trabalhou (esperar o chip de toque e o painel conta também) | uma linha, depois `OK perf` |
 | `server http://192.168.1.10:8765` | Liga o gadget a outro serviço, como um rodando no seu computador. Ele pede um código novo lá; `server default` volta, e pede de novo | `OK server` |
+| `remote` | Deixa um computador entrar pelo Wi-Fi, até o gadget reiniciar (abaixo) | `OK remote <endereço> <porta> <código>` |
 | `state` | Qual tela está aberta e se está acesa | `STATE settings on 466x466` (`on`, `dim` ou `off`) |
 
 Toques e botões seguem o mesmo caminho dos de verdade: com a tela apagada o primeiro só acende, um toque para o som de
 encontrar, e o tempo de tela recomeça. Uma diferença na Waveshare: o chip de toque dela não tem interrupção, então um
 dedo de verdade na tela apagada não é lido; o toque do console é, como as regras do core dizem.
+
+## Sem o cabo
+
+Para um gadget que precisa estar em outro lugar, como perto do roteador. Com o cabo ligado, `remote` começa a escutar e dá um
+código, novo a cada vez que o gadget liga. Depois tire o cabo e use a mesma ferramenta com
+`--port tcp:<endereço>:<porta>:<código>`. Só versões de desenvolvimento têm isso, só o cabo liga, entra um computador por vez,
+e cinco códigos errados encerram. O que passa não é cifrado: use na sua própria rede. As imagens vão compactadas: 60 KB
+numa tela redonda que ocupava 434 KB.
 
 ## A ferramenta
 
