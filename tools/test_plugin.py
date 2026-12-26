@@ -187,5 +187,26 @@ class Install(unittest.TestCase):
         self.assertEqual(self.have(), [(0, "a", "2.0.0")])
 
 
+
+class Addresses(unittest.TestCase):
+    """An address past the end of a section would be put in a wrong place by the gadget's loader."""
+
+    def elf(self, value):
+        # A section of 16 bytes at 0x100, whose first word is the address to fix, and its table of what to fix.
+        body, table = struct.pack("<4I", value, 0, 0, 0), struct.pack("<IIi", 0x100, 5, 0)
+        head = bytearray(52)
+        struct.pack_into("<I", head, 32, 80), struct.pack_into("<HH", head, 46, 40, 3)
+        section = lambda kind, flags, at, offset, size: struct.pack("<10I", 0, kind, flags, at, offset, size, 0, 0, 4, 0)
+        return bytes(head) + body + table + section(0, 0, 0, 0, 0) + section(1, 3, 0x100, 52, 16) + section(4, 2, 0x20, 68, 12)
+
+    def test_inside_and_past_the_end(self):
+        self.assertEqual(plugin.stray_addresses(self.elf(0x10C)), [])
+        self.assertEqual(plugin.stray_addresses(self.elf(0x110)), [0x110])
+
+    def test_there_is_room_after_each_section(self):
+        for name in (".rodata", ".data.rel.ro", ".data", ".bss"):
+            self.assertIn(f'"{name}.zz_last"', plugin.ROOM_AFTER)
+
+
 if __name__ == "__main__":
     unittest.main()

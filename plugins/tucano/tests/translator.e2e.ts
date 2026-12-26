@@ -54,6 +54,14 @@ test("who they are, Tuca first", async () => {
   agents = (await ask({ op: "agents" })).agents;
   console.log(agents.map((a) => `${a.name} (${a.look.finish})`).join(", "));
   expect(agents[0].look.finish).toBe("tuca");
+  // Tucano writes an outline again when it saves the agent: its drawing in the package has to be found all the same.
+  const known = new Set(JSON.parse(readFileSync(`${import.meta.dir}/../tools/characters.json`, "utf8")).map((c: any) => c.id));
+  const PACKS: Record<string, string> = { flat: "flat", glass: "glass", plush: "fur" };
+  for (const { name, look } of agents.filter((a) => known.has(a.look.id))) {
+    const pack = readFileSync(`${import.meta.dir}/../assets/${PACKS[look.finish]}.pack`), has: number[] = [];
+    for (let i = 0; i < pack.readUInt32LE(4); i++) has.push(pack.readUInt32LE(16 + 16 * i));
+    expect(has.includes(look.of) || `${name}: ${look.id} is not in the package`).toBe(true);
+  }
   tuca = agents[0].id, lia = agents[1].id; // Tuca keeps to his script with the fake engine; the others follow the test phrases
 }, 30_000);
 

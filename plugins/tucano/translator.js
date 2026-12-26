@@ -107,12 +107,32 @@
     for (const c of unescape(encodeURIComponent(text))) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
     return h;
   }
+  // An outline as Tucano writes it when somebody saves the agent: lines with both numbers, two places after the point. The
+  // package's drawings go by this text, and one that was never saved may have it in another form.
+  const TAKES = { M: 2, L: 2, H: 1, V: 1, C: 6, Q: 4, A: 7, Z: 0 };
+  function outline(path) {
+    let x = 0, y = 0, x0 = 0, y0 = 0, out = "";
+    for (const [, c, rest] of path.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+      const n = (rest.match(/[-+]?(?:\d+\.?\d*|\.\d+)/g) || []).map(Number), takes = TAKES[c];
+      if (takes === undefined || (takes ? !n.length || n.length % takes : n.length)) return path;
+      if (c === "Z") { out += "Z", x = x0, y = y0; continue; }
+      for (let i = 0; i < n.length; i += takes) {
+        let to = n.slice(i, i + takes), as = c === "M" && i ? "L" : c;
+        if (c === "H") to = [to[0], y], as = "L";
+        if (c === "V") to = [x, to[0]], as = "L";
+        [x, y] = to.slice(-2);
+        if (as === "M") x0 = x, y0 = y;
+        out += as + to.map((v) => String(Math.round(v * 100) / 100 || 0)).join(" ");
+      }
+    }
+    return out || path;
+  }
   function look(a) {
     const color = a.customColor || COLORS[a.color] || COLORS.sky, v = a.avatar;
     if (a.kind === "tuca") return { finish: "tuca", color: "#FF8C24" };
     if (a.picture || !v || (!a.avatarFinish && v.id === "tucano-face")) return { finish: "plain", color };
     const finish = a.avatarFinish === "felt" ? "plush" : a.avatarFinish === "glass" ? "glass" : "flat", e = v.eyes;
-    return { finish, color, id: String(v.id).slice(0, 30), of: seed(v.body.path), eyes: [e.x, e.y, e.spacing, e.scale] };
+    return { finish, color, id: String(v.id).slice(0, 30), of: seed(outline(v.body.path)), eyes: [e.x, e.y, e.spacing, e.scale] };
   }
   const slim = (a) => ({
     id: a.id, name: a.name, role: a.role || "", gone: !!(a.archived || a.deleted), tuca: a.kind === "tuca", look: look(a), path: (a.avatar && a.avatar.body.path) || "",

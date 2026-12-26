@@ -3,9 +3,15 @@
 
 #include "num.h"
 
+bool (*fig_short)(void);
+static void *lend(size_t bytes) {
+  void *p = api->alloc(bytes);
+  return p || !fig_short || !fig_short() ? p : api->alloc(bytes);
+}
+
 static const lender_t *lender(void) {
   static lender_t l;
-  if (!l.alloc) l = (lender_t){api->alloc, api->free, api->asset};
+  if (!l.alloc) l = (lender_t){lend, api->free, api->asset};
   return &l;
 }
 

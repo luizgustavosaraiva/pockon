@@ -579,7 +579,7 @@ shape_t *shape_make(void *keep, void *work, const char *id, const char *path, co
       if (s->pts + s->loop[from].n + 1 > SHAPE_POINTS) return why ? *why = "it has too many curves" : 0, NULL;
       memcpy(s->pt + s->pts, s->pt + s->loop[from].first, s->loop[from].n * sizeof(pt_t));
       s->loop[at] = (loop_t){(uint16_t)s->pts, s->loop[from].n}, s->pts += s->loop[from].n;
-      turn_to(s, at, h < 0);
+      turn_to(s, at, h >= 0);  // as `contour` leaves them: two slices the other way round would cancel out
       s->pt[s->pts++] = s->pt[s->loop[at].first], s->loop[at++].n++, p->loops++;
     }
     p->box = box_of(s, p->loop, 1);

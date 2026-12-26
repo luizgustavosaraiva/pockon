@@ -43,6 +43,33 @@ def permissions():
 
 # ---------------------------------------------------------------- building
 
+# The loader on the gadget (espressif/elf_loader) puts each section in a place of its own, and turns an address past the
+# last thing of one, which is where a loop over it ends, into 0 or into another section. Room at the end of each one keeps
+# such an address inside it: the compiler may go one whole item past the end.
+ROOM_AFTER = "".join(f'__attribute__((section("{s}.zz_last"), aligned(4))) {c}int pk_last_{i}[{n}] = {{{v}}};\n' for i, (s, c, n, v) in enumerate(
+    ((".rodata", "const ", 64, 1), (".data.rel.ro", "", 64, 1), (".data", "", 64, 1), (".bss", "", 256, 0))))
+
+
+def stray_addresses(elf):
+    """The addresses that the loader would have to fix and that are in no section (see ROOM_AFTER)."""
+    at, entry, n = struct.unpack_from("<I", elf, 32)[0], *struct.unpack_from("<HH", elf, 46)
+    sections = [struct.unpack_from("<10I", elf, at + i * entry) for i in range(n)]
+    placed = [s for s in sections if s[2] & 2 and s[5]]  # SHF_ALLOC
+    inside = lambda a: next((s for s in placed if s[3] <= a < s[3] + s[5]), None)
+    bad = []
+    for _, kind, _, _, offset, size, *_ in sections:
+        if kind != 4:  # SHT_RELA
+            continue
+        for where, info, _ in struct.iter_unpack("<IIi", elf[offset:offset + size]):
+            if info & 255 != 5:  # R_XTENSA_RELATIVE
+                continue
+            s = inside(where)
+            value = struct.unpack_from("<I", elf, s[4] + where - s[3])[0] if s and s[1] != 8 else -1
+            if not inside(value):
+                bad.append(value)
+    return bad
+
+
 def compile_code(folder, chip, out):
     sources = sorted(folder.glob("*.c"))
     if not sources:
@@ -54,7 +81,11 @@ def compile_code(folder, chip, out):
         return
     tool = "xtensa-esp32s3-elf-"
     try:
-        subprocess.run([tool + "gcc", *flags, "-mlongcalls", "-nostartfiles", "-nostdlib", *sources, "-o", out], check=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            last = Path(tmp) / "last.c"
+            last.write_text(ROOM_AFTER)
+            keep = [f"-Wl,-u,pk_last_{i}" for i in range(ROOM_AFTER.count("\n"))]
+            subprocess.run([tool + "gcc", *flags, "-mlongcalls", "-nostartfiles", "-nostdlib", *sources, last, *keep, "-o", out], check=True)
     except FileNotFoundError:
         raise Refused("the compiler is not here: run `. $IDF_PATH/export.sh` first")
     # The gadget resolves only what the core lends: anything else is found out here and not on it.
@@ -65,6 +96,8 @@ def compile_code(folder, chip, out):
         raise Refused(f"it calls {', '.join(missing)}, which the core does not lend (pockon/plugin_lent.h)")
     cut = [f"--remove-section={s}" for s in (".comment", ".dynamic", ".xt.lit", ".xt.prop", ".xtensa.info")]
     subprocess.run([tool + "strip", "--strip-unneeded", *cut, out], check=True)
+    if stray_addresses(Path(out).read_bytes()):
+        raise Refused("its code has an address that the gadget's loader cannot place")
 
 
 def texts(folder):

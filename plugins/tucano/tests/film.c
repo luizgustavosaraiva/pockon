@@ -78,11 +78,13 @@ static void write_out(const char *name) {
 
 // Time passes as on the gadget: the loop every 10 ms, a picture every 40.
 static uint32_t most;  // memory it has held at once
+static bool no_faces = true;  // the platform cannot give the outlines yet: they are asked for again
 static void pass(int ms) {
   pk_plugin_info_t info;
   for (int k = 0; k < ms; k += 10) {
     now_ms += 10, clock_us = now_ms * 1000LL;
     pk_ui_tick(now_ms);
+    if (no_faces && strstr(t_asked, "\"op\":\"face\"")) t_answer = (pk_answer_t){.id = "tucano", .data = "x", .len = 1};
     if (now_ms % 40) continue;
     if (pk_plugins_get(0, &info) && info.memory > most) most = info.memory;
     pk_ui_wake(now_ms), pk_ui_draw(&fb, now_ms);
@@ -166,11 +168,13 @@ static void answer(const char *json, bool ok) {
 #define TUCA "11111111-1111-4111-8111-111111111111"
 #define LIA "22222222-2222-4222-8222-222222222222"
 static char AGENTS[3600], OTHER[3600], face_path[] = "M50 8L92 88H8Z";
+static char outline[8000];  // of the last one looked up
 // Their faces come as Tucano has them: the name of the drawing, which outline it is, and where its eyes go.
 static const char *look(const char *finish, const char *color, const char *id) {
   static char out[4][200], text[60000];
   static int n;
-  char *o = out[n++ % 4], outline[8000] = "";
+  char *o = out[n++ % 4];
+  outline[0] = 0;
   float e[4] = {50, 60, 16, 1};
   FILE *f = fopen("plugins/tucano/tools/characters.json", "rb");
   text[fread(text, 1, sizeof text - 1, f)] = 0, fclose(f);
@@ -343,8 +347,28 @@ static size_t file(const char *path, char *out, size_t room) {
   return fclose(f), n;
 }
 
+// All the slices of a body go round the same way, or two of them cancel out and leave a hole in its tips.
+static void slices(void) {
+  static const char *const WHICH[] = {"minha-forma", "star", "cat", "barbell", "mug"};
+  void *keep = malloc(SHAPE_KEEP), *work = malloc(SHAPE_WORK);
+  for (size_t w = 0; w < sizeof WHICH / sizeof *WHICH; w++) {
+    look("flat", "#000000", WHICH[w]);
+    eyes_t eyes = {50, 50, 20, 1};
+    const shape_t *s = shape_make(keep, work, WHICH[w], w ? outline : "M50 10L62 34L88 38L69 57L73 84L50 71L27 84L31 57L12 38L38 34Z", &eyes, NULL);
+    CHECK(s);
+    for (int i = 0; s && i < s->slices; i++) {
+      const loop_t o = s->loop[s->slice[i].loop];
+      float a = 0;
+      for (int k = 0, j = o.n - 1; k < o.n; j = k++) a += s->pt[o.first + j].x * s->pt[o.first + k].y - s->pt[o.first + k].x * s->pt[o.first + j].y;
+      CHECK(a < .1f);
+    }
+  }
+  free(keep), free(work);
+}
+
 int main(int argc, char **argv) {
   if (argc < 6) return 2;
+  slices();
   dir = argv[1], panel = !strcmp(argv[2], "round") ? &ROUND : &SQUARE, frames = argc > 6;
   for (int i = 0; i < PK_LANGS; i++)
     if (!strcmp(argv[3], pk_language_codes[i])) saved_lang = i;
@@ -481,9 +505,9 @@ int main(int argc, char **argv) {
   CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && pk_plugins_get(0, &info) && info.state == PK_PLUGIN_ON);
   if (asked("\"op\":\"agents\"")) answer(AGENTS, true), pass(200);
   // One with a drawing of the person's own: a plain face until its outline comes, which is asked for once.
-  tap(at(120, 233), at(190, 350)), pass(400);
+  no_faces = false, tap(at(120, 233), at(190, 350)), pass(400);
   for (int k = 0; k < 6; k++) drag(at(120, 233), at(200, 380), at(120, 233), at(60, 130));
-  pass(1500), shot("30-list-end"), CHECK(asked("\"op\":\"face\"") && asked("\"8\""));
+  pass(5500), shot("30-list-end"), CHECK(asked("\"op\":\"face\"") && asked("\"8\""));
   tap(at(120, 233), at(190, 300)), pass(1500), shot("30-own-waits"), answer("{\"path\":\"M50 8L92 88H8Z\"}", true), pass(1500), shot("30-own"), CHECK(!t_asked[0]);
   static char glass[3600];
   make_agents(glass, look("tuca", "#FF8C24", ""));

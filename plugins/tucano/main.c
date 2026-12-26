@@ -10,6 +10,7 @@
 #include "json.h"
 #include "num.h"
 #include "scene.h"
+#include "stills.h"
 #include "words.h"
 
 const pk_api_t *api;
@@ -34,7 +35,10 @@ typedef enum { CALM, WORKING, ANSWERED } does_t;
 typedef struct {
   char id[40], name[40], role[72];
   who_t is;
-  bool asked;        // for its drawing, which is not in the package
+  bool lit;          // the picture kept of it is of its glass
+  bool lacks;        // its drawing is not in the package, and has not come
+  bool asked;        // for it
+  int64_t ask_at;    // not again before this, when it did not come
   does_t does;
   int64_t since;
   char note[72];     // WORKING: what it says it is doing
@@ -114,7 +118,7 @@ static int find(const char *id) {
 // ---------------------------------------------------------------- pictures
 
 // The agent here and the ones beside it. The one on the screen is alive; the others are a picture, ready for a swipe.
-static struct { pic_t hero, dots; int page; pose_t pose; bool on, rough; } side[3];
+static struct { pic_t hero, dots; int page; pose_t pose; bool on; } side[3];
 static fig_t big, small, near;  // who is on the screen, the same or another in a header, and who is being made ready
 static fig_t crowd[5];          // of a list, or of a card with several
 static int64_t slid_at;         // two pages were drawn: the person is between them, and the agents hold still
@@ -137,7 +141,7 @@ static void drop_crowd(void) {
 }
 static void drop_all(void) {
   for (int i = 0; i < 3; i++) pic_drop(&side[i].hero), pic_drop(&side[i].dots), side[i].on = false;
-  fig_drop(&big), fig_drop(&small), fig_drop(&near), drop_crowd(), pic_drop(&stage), pic_drop(&strip);
+  fig_drop(&big), fig_drop(&small), fig_drop(&near), drop_crowd(), pic_drop(&stage), pic_drop(&strip), stills_drop();
 }
 
 static bool made(fig_t *f, const who_t *who, int size) {
@@ -181,7 +185,7 @@ static int slot_for(int page) {
     int d = !side[i].on ? 1000 : side[i].page > cur ? side[i].page - cur : cur - side[i].page;
     if (d > far) far = d, s = i;
   }
-  side[s].on = true, side[s].page = page, side[s].rough = false, side[s].hero.w = 0;
+  side[s].on = true, side[s].page = page, side[s].hero.w = 0;
   paint_dots(&side[s].dots, page);
   return s;
 }
@@ -198,40 +202,73 @@ static bool paint_in(fig_t *f, int slot) {
 static bool big_is(const who_t *who) {
   bool other = !big.face || !who_same(&big.who, who);
   if (other) fig_drop(&near);  // the memory of one is for the other
-  fig_is(&big, who, HERO);
+  fig_short = other ? stills_drop : NULL, fig_is(&big, who, HERO), fig_short = NULL;  // the glass of an own shape takes 1.3 MB while it is made
   int slot = slot_of(cur);
   if (other && slot >= 0 && side[slot].hero.w && who_same(who, &agents[cur].is)) fig_from(&big, &side[slot].pose);  // from the picture of it on the glass
-  return fig_work(&big, slot >= 0 && side[slot].hero.w ? WORK_MS : 2 * WORK_MS);
+  // With a picture of it on the glass there is time; with nothing there, all the time goes to it.
+  bool shown = slot >= 0 && side[slot].hero.w;
+  bool ready = fig_work(&big, shown ? 2 * WORK_MS : 3 * WORK_MS);
+  static int64_t lacks_at;
+  if (other || !fig_lacks(&big)) lacks_at = now();
+  if (fig_lacks(&big) && now() - lacks_at < 3000) return false;  // its drawing is on its way: not the face of somebody else before
+  return ready && !face_step(big.face);  // never half made
+}
+
+// How many swipes away it is.
+static int far_from_here(const who_t *who) {
+  int least = AGENTS;
+  for (int i = 0; i < count; i++) {
+    int d = i > cur ? i - cur : cur - i;
+    if (d < least && who_same(who, &agents[i].is)) least = d;
+  }
+  return least;
 }
 
 // False when it would look the same as it is: each picture painted costs battery.
 static bool paint_hero(int slot) {
   if (!big_is(&agents[side[slot].page].is)) return false;
   if (mode != ARRIVING) fig_does(&big, REST);
-  side[slot].rough = false;
-  return paint_in(&big, slot);
+  if (mode == HOME && !side[slot].hero.w && !big.moved) fig_arrive(&big);  // the person was here before its picture
+  if (!paint_in(&big, slot)) return false;
+  // An own shape is flat in the picture kept of it, for there is no memory to make its glass beside this one: here it is.
+  agent_t *a = &agents[side[slot].page];
+  if (a->is.path && a->is.finish == GLASS && face_finish(big.face) == GLASS && !(a->lit && still_has(&a->is)))
+    a->lit = still_keep(&a->is, &side[slot].hero, &side[slot].pose, far_from_here);
+  return true;
 }
 
-// The ones beside it, still, ready for a swipe: a little in each frame.
-static void prepare_sides(void) {
-  for (int d = 1; d >= -1; d -= 2) {
-    int page = cur + d, slot = slot_of(page);
-    if (page < 0 || page >= count || (slot >= 0 && side[slot].hero.w && !side[slot].rough)) continue;
-    slot = slot_for(page);
-    if (!made(&near, &agents[page].is, HERO)) return;
-    fig_does(&near, REST), side[slot].hero.w = 0, side[slot].rough = false, paint_in(&near, slot);
-    fig_drop(&near);
-    return;
+// The picture of who is on a page, from the ones kept.
+static bool from_still(int slot) {
+  return pic_room(&side[slot].hero, sc(170, 310), sc(170, 320)) && still_get(&agents[side[slot].page].is, &side[slot].hero, &side[slot].pose);
+}
+
+// Everybody else, at rest, ready for a swipe: the nearest first, a little in each frame. True while there is work.
+static void ask_face(agent_t *a);
+static bool prepare_others(void) {
+  for (int i = 2; i < 2 * count; i++) {
+    int page = i & 1 ? cur - i / 2 : cur + i / 2;
+    if (page < 0 || page >= count) continue;
+    agent_t *a = &agents[page];
+    int beside = slot_of(page);
+    if (a->lacks && !a->is.path) {
+      ask_face(a);
+      continue;
+    }
+    if (!still_has(&a->is)) {
+      if (!still_room(&a->is, far_from_here)) return false;
+      fig_is(&near, &a->is, HERO);
+      if (fig_lacks(&near) && !a->is.path) return fig_drop(&near), a->lacks = true;
+      if (!fig_work(&near, 2 * WORK_MS) || face_step(near.face)) return true;  // who is here did not move in this frame: there is time
+      int slot = slot_for(beside >= 0 ? page : cur ? cur - 1 : cur + 1);  // painted in the place of a neighbor, who comes back from its own
+      fig_does(&near, REST), side[slot].hero.w = 0;
+      bool ok = paint_in(&near, slot) && still_keep(&a->is, &side[slot].hero, &side[slot].pose, far_from_here);
+      fig_drop(&near);
+      if (beside < 0) side[slot].hero.w = 0;
+      return ok;
+    }
+    if (i < 4 && (beside < 0 || !side[beside].hero.w)) return from_still(slot_for(page));
   }
-}
-
-// A swipe faster than it was made ready: its drawing, flat, which is there at once.
-static void paint_rough(int slot) {
-  who_t who = agents[side[slot].page].is;
-  if (who.finish > FLAT) who.finish = FLAT;
-  while (!made(&near, &who, HERO) && near.face) {}  // whole, at once: it is on its way in
-  if (near.face) paint_in(&near, slot);
-  side[slot].rough = true, fig_drop(&near);
+  return false;
 }
 
 // ---------------------------------------------------------------- the platform
@@ -276,7 +313,7 @@ static void ask_yes_no(ask_t what, const char *op, const char *id, bool yes, con
 
 // Its drawing: only who is not one of Tucano's own needs it.
 static void ask_face(agent_t *a) {
-  if (a->asked) return;
+  if (a->asked || now() < a->ask_at || nrequests >= REQUESTS / 2) return;  // the person's own go first
   request_t *r = request(ASK_FACE, false, a->id);
   if (r) a->asked = true, snprintf(r->body, sizeof r->body, "{\"op\":\"face\",\"agent\":\"%s\"}", a->id), pump();
 }
@@ -401,7 +438,8 @@ static void took_agents(const char *data) {
     take_text(json_get(v, "name"), a->name, sizeof a->name), take_text(json_get(v, "role"), a->role, sizeof a->role);
     take_look(json_get(v, "look"), &is);
     if (is.of == a->is.of) is.path = a->is.path;
-    else api->free(a->is.path), a->asked = false;
+    else api->free(a->is.path), a->lacks = a->asked = false, a->ask_at = 0;
+    if (!who_same(&is, &a->is)) a->lit = false;
     other |= !strcmp(id, here) && !who_same(&is, &a->is);
     a->is = is;
   }
@@ -992,6 +1030,7 @@ static void on_answer(bool ok, const char *data) {
     take_text(NULL, why, sizeof why), api->readable(why, sizeof why, data);
     int i = find(agent);
     if (what == ASK_AGENTS) list_failed_at = now();
+    if (what == ASK_FACE && i >= 0) agents[i].asked = false, agents[i].ask_at = now() + 5000;
     bool said_ = what == ASK_SAY || what == ASK_ANSWER;
     if (said_ && i >= 0) agents[i].does = CALM;
     if (said_ && i == cur && (mode == THINKING || mode == STOPPING)) api->play("error.wav"), trouble_is(T("failed"), why), set_mode(ASLEEP);
@@ -1263,7 +1302,7 @@ static void frame_main(void) {
     return;
   }
   if (slid_at && now() - slid_at < 120 && (mode == HOME || mode == ARRIVING || stage.w)) return;  // a swipe: all the time there is goes to moving them
-  if (fig_lacks(&big) && who_same(&big.who, &a->is)) ask_face(a);
+  if (fig_lacks(&big) && !a->is.path && who_same(&big.who, &a->is)) a->lacks = true, ask_face(a);
   switch (mode) {
     case ARRIVING:
     case HOME: {
@@ -1273,7 +1312,7 @@ static void frame_main(void) {
         arrives = false, mode_at = now(), fig_arrive(&big);
       }
       bool painted = paint_hero(slot);
-      if (mode == HOME && !painted && !face_step(big.face)) prepare_sides();
+      if (mode == HOME && !painted && !face_step(big.face)) prepare_others();
       static int said_was;  // the words under it
       int says = cur * 8 + (int)a->does * 2 + waits();
       if (painted || says != said_was) {
@@ -1463,7 +1502,7 @@ static void draw_page(int page) {
   const agent_t *a = &agents[page];
   char name[48];
   int s = slot_for(page);
-  if (!side[s].hero.w && !(mode == ARRIVING && page == cur)) paint_rough(s);
+  if (!side[s].hero.w && !(mode == ARRIVING && page == cur)) from_still(s);
   pic_show(&side[s].hero), api->fixed(true), pic_show(&side[s].dots), api->fixed(false);
   api->status();
   if (mode == ARRIVING && page == cur) return;
