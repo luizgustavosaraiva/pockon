@@ -503,8 +503,8 @@ static float reach(const shape_t *s, int loops, const eyes_t *e, float scale, fl
 // The line that every part is centered on and the same above and under, for a body wider than tall: a barbell.
 static bool turned(const shape_t *s, const bool *hole, int loops, float *axis) {
   int outlines = 0, filled = 0, off = 0;
-  float mid = (s->box.y0 + s->box.y1) / 2;
-  if (s->box.x1 - s->box.x0 < 1.1f * (s->box.y1 - s->box.y0)) return false;
+  float mid = (s->b.box.y0 + s->b.box.y1) / 2;
+  if (s->b.box.x1 - s->b.box.x0 < 1.1f * (s->b.box.y1 - s->b.box.y0)) return false;
   for (int l = 0; l < loops; l++) {
     if (hole[l]) continue;
     box_t b = box_of(s, l, 1);
@@ -512,13 +512,34 @@ static bool turned(const shape_t *s, const bool *hole, int loops, float *axis) {
     if (absf((b.y0 + b.y1) / 2 - mid) > 1.5f) return false;
   }
   if (outlines < 2) return false;
-  for (float y = s->box.y0 + 1; y < mid; y += 2)
-    for (float x = s->box.x0 + 1; x < s->box.x1; x += 2) {
+  for (float y = s->b.box.y0 + 1; y < mid; y += 2)
+    for (float x = s->b.box.x0 + 1; x < s->b.box.x1; x += 2) {
       bool a = winding(s, 0, loops, x, y) != 0, b = winding(s, 0, loops, x, 2 * mid - y) != 0;
       filled += a || b, off += a != b;
     }
   *axis = mid;
   return filled && off * 50 < filled;
+}
+
+// How far the body goes from its middle along the hoop, in every lean it takes while it works.
+static float ring_of(const shape_t *s, int loops) {
+  static const float LEAN[] = {2.4f, 4.5f, 6.6f};
+  float a = HOOP_ROLL(s->b.seed), ux = cosf(a), uy = sinf(a), far = 0;
+  float cx = (s->b.box.x0 + s->b.box.x1) / 2, cy = (s->b.box.y0 + s->b.box.y1) / 2, by = s->b.box.y1;
+  for (int k = 0; k < 3; k++) {
+    float c = cosf(LEAN[k] * PI / 180), n = sinf(LEAN[k] * PI / 180);
+    for (int l = 0; l < loops; l++)
+      for (int i = 0, m = s->loop[l].n, j = m - 1; i < m; j = i++) {
+        pt_t p = s->pt[s->loop[l].first + j], q = s->pt[s->loop[l].first + i];
+        float px = 1.01f * (c * (p.x - cx) - n * (p.y - by)), py = by - cy + n * (p.x - cx) + c * (p.y - by);
+        float qx = 1.01f * (c * (q.x - cx) - n * (q.y - by)), qy = by - cy + n * (q.x - cx) + c * (q.y - by);
+        float d0 = px * uy - py * ux, d1 = qx * uy - qy * ux;
+        if ((d0 < 0) == (d1 < 0)) continue;
+        float t = d0 / (d0 - d1);
+        far = maxf(far, absf(mixf(px, qx, t) * ux + mixf(py, qy, t) * uy));
+      }
+  }
+  return far + 2;
 }
 
 shape_t *shape_make(void *keep, void *work, const char *id, const char *path, const eyes_t *eyes, const char **why) {
@@ -533,13 +554,13 @@ shape_t *shape_make(void *keep, void *work, const char *id, const char *path, co
     if (why) *why = pen.why;
     return NULL;
   }
-  s->seed = seed_of(id);
+  s->b.seed = seed_of(id);
 
   // Each outline with what is cut out of it, one after another and wound so that they add up.
   int read = s->loops;
   bool hole[SUBPATHS];
   pt_t probe[SUBPATHS];
-  s->box = box_of(s, 0, read);
+  s->b.box = box_of(s, 0, read);
   for (int l = 0; l < read; l++) hole[l] = is_hole(s, l, read, &probe[l]);
   float line = 0;
   bool about = turned(s, hole, read, &line);
@@ -564,15 +585,17 @@ shape_t *shape_make(void *keep, void *work, const char *id, const char *path, co
   s->loops = at;
 
   // The eyes, over the body as it is filled.
-  s->eye_scale = eyes->scale;
+  s->b.eye_scale = eyes->scale;
   static const float MORE[] = {EYE_MOST, 1.38f, 1.3f, 1.22f, 1.15f, 1.08f};
   for (int i = 0; i < 6; i++)
     if (eyes_fit(s, read, eyes, eyes->scale * MORE[i], 0, 0, EYE_PAD)) {
-      s->eye_scale = eyes->scale * MORE[i];
+      s->b.eye_scale = eyes->scale * MORE[i];
       break;
     }
-  s->gaze_left = reach(s, read, eyes, s->eye_scale, -1, 0), s->gaze_right = reach(s, read, eyes, s->eye_scale, 1, 0);
-  s->gaze_up = reach(s, read, eyes, s->eye_scale, 0, -1), s->gaze_down = reach(s, read, eyes, s->eye_scale, 0, 1);
+  s->b.gaze_left = reach(s, read, eyes, s->b.eye_scale, -1, 0), s->b.gaze_right = reach(s, read, eyes, s->b.eye_scale, 1, 0);
+  s->b.gaze_up = reach(s, read, eyes, s->b.eye_scale, 0, -1), s->b.gaze_down = reach(s, read, eyes, s->b.eye_scale, 0, 1);
+
+  s->b.ring = ring_of(s, read);
 
   float best = -1;
   for (int i = 0; i < s->parts; i++) {
@@ -603,8 +626,8 @@ shape_t *shape_make(void *keep, void *work, const char *id, const char *path, co
       float x = eyes->x + (e ? .5f : -.5f) * eyes->spacing, y = eyes->y, d = .75f, top = 0;
       for (int u = -1; u < 2; u++)
         for (int v = -1; v < 2; v++)
-          top = maxf(top, height_at(s, p, w.radius, x + (float)u * (EYE_W / 2 + GAZE_X) * s->eye_scale, y + (float)v * (EYE_H / 2 + GAZE_Y) * s->eye_scale));
-      s->eye[e] = (seat_t){x, y, height_at(s, p, w.radius, x, y), (height_at(s, p, w.radius, x + d, y) - height_at(s, p, w.radius, x - d, y)) / (2 * d),
+          top = maxf(top, height_at(s, p, w.radius, x + (float)u * (EYE_W / 2 + GAZE_X) * s->b.eye_scale, y + (float)v * (EYE_H / 2 + GAZE_Y) * s->b.eye_scale));
+      s->b.eye[e] = (seat_t){x, y, height_at(s, p, w.radius, x, y), (height_at(s, p, w.radius, x + d, y) - height_at(s, p, w.radius, x - d, y)) / (2 * d),
                            (height_at(s, p, w.radius, x, y + d) - height_at(s, p, w.radius, x, y - d)) / (2 * d), top};
     }
   }

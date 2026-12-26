@@ -30,18 +30,24 @@ typedef struct {
 typedef struct { uint16_t loop, loops; float at, inset; } slice_t;  // the solid cut at depth `at`, and at -at
 typedef struct { float x, y, z, dzdx, dzdy, top; } seat_t;          // where an eye sits on the body
 
+// What is left of the body once it is drawn: enough to put the eyes, the ribbons and the movement on its picture.
 typedef struct {
+  box_t box;
+  float eye_scale;
+  seat_t eye[2];
+  float gaze_left, gaze_right, gaze_up, gaze_down;  // how far the eyes may go each way, 0..1
+  float ring;     // how far from its middle the ribbons start
+  uint32_t seed;  // of what it does by itself, from its id
+} body_t;
+
+typedef struct {
+  body_t b;
   pt_t *pt;
   loop_t *loop;
   slice_t *slice;
   int pts, loops, slices;
   part_t part[PARTS];
   int parts;
-  box_t box;
-  float eye_scale;
-  seat_t eye[2];
-  float gaze_left, gaze_right, gaze_up, gaze_down;  // how far the eyes may go each way, 0..1
-  uint32_t seed;           // of what it does by itself, from its id
 } shape_t;
 
 typedef struct { float x, y, spacing, scale; } eyes_t;
@@ -51,7 +57,7 @@ typedef struct { float x, y, spacing, scale; } eyes_t;
 
 // The memory that shape_make takes, while it works and to keep; `keep` stays with the shape.
 #define SHAPE_KEEP (sizeof(shape_t) + SHAPE_POINTS * sizeof(pt_t) + SHAPE_LOOPS * sizeof(loop_t) + SLICES * sizeof(slice_t))
-#define SHAPE_GRID 172
+#define SHAPE_GRID 100
 #define SHAPE_WORK (SHAPE_GRID * SHAPE_GRID * (sizeof(float) * 2 + sizeof(uint16_t)) + 1200 * sizeof(float) + 2 * SHAPE_GRID)
 // Reads the outline and works out the volume. NULL when it is not one: `why`, when given, says what is wrong with it.
 shape_t *shape_make(void *keep, void *work, const char *id, const char *path, const eyes_t *eyes, const char **why);
@@ -60,3 +66,4 @@ shape_t *shape_make(void *keep, void *work, const char *id, const char *path, co
 void shape_distances(const shape_t *s, const part_t *p, float x0, float y0, float step, int nx, int ny, float *sd, uint16_t *near);
 uint32_t seed_of(const char *text);
 float noise(uint32_t seed, int n);  // 0..1, always the same
+#define HOOP_ROLL(seed) (.157f + (noise(seed, 450) - .5f) * .24f)  // of the hoop that the ribbons go round
