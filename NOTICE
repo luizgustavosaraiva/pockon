@@ -7,3 +7,31 @@ license.
 plugins/agentes-chat/bot.c, bot.h and bot_art.h are a port of the drawing of the agents in agentes.chat
 (packages/ui/src/agent/engine.js and stickers.ts), copyright the agentes.chat contributors, under the GNU AGPL-3.0:
 plugins/agentes-chat/LICENSE. They go only in that plugin's package, never in the firmware, the service or the dashboard.
+
+plugins/tucano draws the agents of Tucano (https://github.com/eduwxyz/tucano), under the Apache License 2.0: the fur, the eyes, the
+drawing of the Tuca, the sounds chama.wav and pronto.wav and the icon come from there, changed to fit the gadget. The outlines of the
+characters, their glass and their movements follow open-bot-avatar, under the MIT License. They go only in that plugin's package.
+
+The license of open-bot-avatar:
+
+MIT License
+
+Copyright (c) 2026 Dominik Scholz
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

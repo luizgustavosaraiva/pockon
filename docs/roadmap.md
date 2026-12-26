@@ -65,16 +65,16 @@ The Charm's whole interface in one package, and one small pull request on their 
 
 ## 11. Other platforms
 
-Each one a plugin of its own, under [the plugin model](plugin-model.md). Studied in their code on 2026-12-26; nothing was tried yet.
+Each one a plugin of its own, under [the plugin model](plugin-model.md). Studied in their code on 2026-12-26, and made in this order (decision 120).
 
 | Platform | How Pockon would talk to it | What is missing |
 |---|---|---|
-| Tucano | as one of its apps: pairing code, live events, approvals; a server or its cloud | an install on a desktop is only reached from its own network |
+| Tucano | a module inside Tucano itself, with the protocol the agentes.chat one speaks; the person gives its address | the module, proposed in [their issue 1128](https://github.com/eduwxyz/tucano/issues/1128); on a desktop, Tucano has to call out, for which the service has nothing yet |
 | Orca | a small helper on the computer, paired as its phone app | the helper; its protocol is not a public API |
 | T3 Code | a small helper on the computer, through its local connection | the helper; they take no features from outside |
-| OpenBot | its MCP server with the person's key: list, send, wait, stop | approving, and being told of events |
+| OpenBot (last) | its MCP server with the person's key: list, send, wait, stop | approving, and being told of events |
 
-Orca and T3 Code could share the helper. A platform's logo needs its owner's permission.
+Orca and T3 Code could share the helper. A platform's logo is used only as its plugin's icon and in a video that shows the integration.
 
 ## Later: people and workspaces (an idea, not started)
 

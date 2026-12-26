@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The plugin inside the core's real screens, on the computer, with a stand-in for its platform: every screen it has, as
 // the gadget draws it, to PPM files, and what it asks of the platform, checked. tests/run.sh builds and runs it.
-// Usage: film <out dir> square|round pt-BR|en <texts of each language> [frames]: with "frames", all of them, 25 a second.
+// Usage: film <out dir> square|round pt-BR|en <texts of each language> [frames]: with "frames", the reel, every picture of it, 25 a second.
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -313,6 +313,29 @@ static void decisions(void) {
   event("{\"type\":\"routine\",\"id\":\"o1\",\"agent\":\"" TUCA "\"}"), pass(600), shot("28-broken"), tap(at(120, 233), at(197, 345)), pass(600);
 }
 
+// With "frames": the plugin in one go, for a video.
+static void next_agent(int stay) { drag(at(200, 400), at(100, 200), at(40, 66), at(100, 200)), pass(stay); }
+static void reel(void) {
+  frame_n = 0, pass(2600);
+  for (int k = 0; k < 6; k++) next_agent(k < 2 ? 2200 : 1700);
+  for (int k = 0; k < 4; k++) drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(k < 3 ? 250 : 1200);  // back to the one in glass
+  speak("Como foram as vendas?", NULL), answer("{\"ok\":true}", true), pass(700);
+  event("{\"type\":\"progress\",\"id\":\"m1\",\"agent\":\"3\",\"text\":\"Lendo #vendas\"}"), pass(3600);
+  event("{\"type\":\"reply\",\"id\":\"m2\",\"agent\":\"3\",\"text\":\"As vendas subiram 12% e o melhor dia foi sábado, com 340 pedidos. 🎉\",\"more\":false}");
+  for (int k = 1; k <= 100; k++) talk.said = k, talk.loud = 20 + k * 31 % 70, pass(45);
+  talk.state = PK_TALK_DONE, pass(4600);
+  event("{\"type\":\"question\",\"id\":\"q3\",\"agent\":\"" LIA "\",\"text\":\"\",\"more\":false,\"questions\":[{\"text\":\"Qual versão vai para a loja?\",\"choices\":[\"A 2.4, que já está testada\",\"A 2.5, com o carrinho novo\",\"Nenhuma\"]}]}");
+  pass(2400), left_button(), pass(1500), tap(at(120, 233), at(150, 250)), pass(900), answer("{\"ok\":true}", true), pass(2600);
+  event("{\"type\":\"ended\",\"agent\":\"" LIA "\",\"status\":\"done\",\"code\":null}"), pass(1200);
+  event("{\"type\":\"approval\",\"id\":\"a1\",\"agent\":\"" TUCA "\",\"title\":\"Enviar o relatório?\",\"detail\":\"Vai para a equipe de vendas, hoje, às 9h.\",\"body\":\"\",\"decide\":true}");
+  pass(2400), right_button(), answer("{\"ok\":true}", true), pass(3000);
+  event("{\"type\":\"routine\",\"id\":\"e1\",\"agent\":\"4\",\"title\":\"Resumo das vendas\",\"when\":\"Dias úteis, às 9h\",\"next\":{\"in\":1,\"d\":21,\"m\":12,\"weekday\":0,\"time\":\"09:00\"},\"decide\":true}");
+  pass(2600), right_button(), answer("{\"ok\":true}", true), pass(3000);
+  tap(at(120, 233), at(190, 350)), pass(1500);
+  for (int k = 0; k < 2; k++) drag(at(120, 233), at(200, 360), at(120, 233), at(80, 170)), pass(500);
+  pass(1500);
+}
+
 static size_t file(const char *path, char *out, size_t room) {
   FILE *f = fopen(path, "rb");
   if (!f) return perror(path), exit(1), 0;
@@ -359,6 +382,7 @@ int main(int argc, char **argv) {
   CHECK(asked("\"op\":\"agents\""));
   answer("sem rede", false), pass(60), shot("0-no-link");
   tap(at(120, 233), at(120, 233)), pass(100), CHECK(asked("\"op\":\"agents\""));
+  if (frames) return answer(AGENTS, true), reel(), 0;
   answer(AGENTS, true), pass(500), shot("25a-arriving"), pass(900), shot("25-agent"), CHECK(strstr(played, "pronto.wav"));
 
   stays_while_swiping();
