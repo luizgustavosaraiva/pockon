@@ -14,12 +14,16 @@ typedef struct {
   finish_t finish;
   uint32_t color;    // 0xRRGGBB
   const char *id;    // FLAT, GLASS, PLUSH: the definition, as Tucano keeps it
-  const char *path;
+  uint32_t of;       // seed_of its path: enough for one of Tucano's own, whose drawings came with the package
+  const char *path;  // NULL when it is not known (yet)
   eyes_t eyes;
 } look_t;
 
 typedef struct {  // a picture with its own light: each color times its alpha already
   const uint32_t *px;  // 0xAARRGGBB
+  const uint8_t *in;   // or, without px, only how much of each point it takes, all of it in `color`
+  uint32_t color;
+  const int16_t *ends; // the first and the last with something of each row; NULL: all of them
   int w, h, y0, y1;    // the rows that have something
   float x0, y, unit;   // where its corner is in the box of 100 x 100, and how much of it a point takes
 } art_t;
@@ -36,10 +40,12 @@ typedef struct {
 typedef struct face_t face_t;  // about 60 KB for a list, 0.3 MB for a big one
 
 // Ready for a side of up to `side` points. It can be drawn at once, flat while the rest is on its way.
+// NULL when there is no memory, or when it is neither one of Tucano's nor has a path that can be read.
 face_t *face_open(const lender_t *lend, const look_t *look, int side);
 void face_close(face_t *f);
 // A little more of the work that is left, a few milliseconds; false when there is none.
 bool face_step(face_t *f);
+bool face_ready(const face_t *f);  // there is something to draw
 finish_t face_finish(const face_t *f);  // how it is drawn: a plush that has no fur here is flat, as in Tucano
 uint32_t face_seed(const face_t *f);
 // Its box has the top left corner at x, y and the side `side`. What it does may go out of it: see face_reach.

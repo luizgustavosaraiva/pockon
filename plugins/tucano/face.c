@@ -18,13 +18,15 @@ struct face_t {
   body_t body;
   int side;
   shape_t *shape;   // while it is needed: for a flat one, always
-  uint32_t *px;     // the body
+  void *px;         // the body: `art` in words; of a flat one, in bytes
+  int16_t *ends;    // of its rows
   art_t art;
   float yaw, pitch; // how the picture of a flat one is turned
   float last[2];    // and how it was asked for the last time
   // The next picture of a flat one, turned a little more: it is drawn over a few frames.
   raster_t *turn;
-  uint32_t *other;
+  uint8_t *other;
+  int16_t *others;
   float to[2];
   int slice, first, line, edges;  // where it is
   // What is left to do.
@@ -124,26 +126,59 @@ static void lay_art(const canvas_t *on, const art_t *a, mat_t m) {
   if (a->y1 <= a->y0) return;
   mat_t in = inverse(m);
   float k = 1 / a->unit;
-  float ys[4], ux[2] = {a->x0, a->x0 + (float)a->w * a->unit}, uy[2] = {a->y + (float)a->y0 * a->unit, a->y + (float)a->y1 * a->unit}, lo = 1e9f, hi = -1e9f;
-  for (int i = 0; i < 4; i++) ys[i] = m.b * ux[i & 1] + m.d * uy[i >> 1] + m.f, lo = minf(lo, ys[i]), hi = maxf(hi, ys[i]);
+  float ux[2] = {a->x0, a->x0 + (float)a->w * a->unit}, uy[2] = {a->y + (float)a->y0 * a->unit, a->y + (float)a->y1 * a->unit}, lo = 1e9f, hi = -1e9f;
+  for (int i = 0; i < 4; i++) {
+    float y = m.b * ux[i & 1] + m.d * uy[i >> 1] + m.f;
+    lo = minf(lo, y), hi = maxf(hi, y);
+  }
   int y0 = floori(lo), y1 = ceili(hi) + 1, w = a->w;
-  int32_t du = (int32_t)(in.a * k * 65536), dv = (int32_t)(in.b * k * 65536);
+  float step[2] = {in.a * k, in.b * k}, most[2] = {(float)w - 1.01f, (float)a->y1 - 1.01f}, least[2] = {0, (float)a->y0};
+  int32_t du = (int32_t)(step[0] * 65536), dv = (int32_t)(step[1] * 65536);
+  uint32_t whole = 0xFF000000 | a->color;
   for (int y = y0 < 0 ? 0 : y0; y < y1 && y < on->h; y++) {
-    float u0 = (in.a * .5f + in.c * ((float)y + .5f) + in.e - a->x0) * k - .5f, v0 = (in.b * .5f + in.d * ((float)y + .5f) + in.f - a->y) * k - .5f;
-    // The stretch of the row where all four points it reads are in the picture.
-    float from = 0, to = (float)on->w, step[2] = {in.a * k, in.b * k}, at[2] = {u0, v0}, most[2] = {(float)w - 1.01f, (float)a->y1 - 1.01f}, least[2] = {0, (float)a->y0};
-    for (int q = 0; q < 2; q++) {
-      if (absf(step[q]) < 1e-6f) {
-        if (at[q] < least[q] || at[q] > most[q]) to = 0;
-        continue;
+    float at[2] = {(in.a * .5f + in.c * ((float)y + .5f) + in.e - a->x0) * k - .5f, (in.b * .5f + in.d * ((float)y + .5f) + in.f - a->y) * k - .5f};
+    // The stretch of the row where all four points it reads are in the picture; again without the empty ends of its rows.
+    float from = 0, to = (float)on->w;
+    for (int again = 0; again < 2; again++) {
+      float l[2] = {least[0], least[1]}, h[2] = {most[0], most[1]};
+      if (again) {
+        if (!a->ends || from >= to) break;
+        int v0 = floori(minf(at[1] + step[1] * from, at[1] + step[1] * to)), v1 = floori(maxf(at[1] + step[1] * from, at[1] + step[1] * to)) + 1;
+        v0 = v0 < a->y0 ? a->y0 : v0, v1 = v1 >= a->y1 ? a->y1 - 1 : v1;
+        int16_t e0 = (int16_t)w, e1 = 0;
+        for (int v = v0; v <= v1; v++) {
+          if (a->ends[v * 2] < e0) e0 = a->ends[v * 2];
+          if (a->ends[v * 2 + 1] > e1) e1 = a->ends[v * 2 + 1];
+        }
+        l[0] = maxf(l[0], (float)e0 - 1), h[0] = minf(h[0], (float)e1);
       }
-      float s = (least[q] - at[q]) / step[q], e = (most[q] - at[q]) / step[q];
-      from = maxf(from, minf(s, e)), to = minf(to, maxf(s, e));
+      for (int q = 0; q < 2; q++) {
+        if (absf(step[q]) < 1e-6f) {
+          if (at[q] < l[q] || at[q] > h[q]) to = 0;
+          continue;
+        }
+        float s = (l[q] - at[q]) / step[q], e = (h[q] - at[q]) / step[q];
+        from = maxf(from, minf(s, e)), to = minf(to, maxf(s, e));
+      }
     }
     int x = ceili(from), x1 = floori(to) + 1;
     if (x1 > on->w) x1 = on->w;
-    int32_t u = (int32_t)((u0 + step[0] * (float)x) * 65536), v = (int32_t)((v0 + step[1] * (float)x) * 65536);
+    int32_t u = (int32_t)((at[0] + step[0] * (float)x) * 65536), v = (int32_t)((at[1] + step[1] * (float)x) * 65536);
     uint16_t *p = on->px + y * on->w;
+    if (!a->px) {
+      for (; x < x1; x++, u += du, v += dv) {
+        const uint8_t *s = a->in + (v >> 16) * w + (u >> 16);
+        uint32_t c00 = s[0], c01 = s[1], c10 = s[w], c11 = s[w + 1], c = c00;
+        if (!(c00 | c01 | c10 | c11)) continue;
+        if ((c00 & c01 & c10 & c11) != 255) {
+          uint32_t fx = u >> 8 & 255, fy = v >> 8 & 255;
+          c = (((256 - fx) * c00 + fx * c01) * (256 - fy) + ((256 - fx) * c10 + fx * c11) * fy) >> 16;
+        }
+        if (c >= 254) p[x] = to565(a->color, x, y);
+        else lay(&p[x], times(whole, c + (c >> 7)), x, y);
+      }
+      continue;
+    }
     for (; x < x1; x++, u += du, v += dv) {
       const uint32_t *s = a->px + (v >> 16) * w + (u >> 16);
       uint32_t c00 = s[0], c01 = s[1], c10 = s[w], c11 = s[w + 1];
@@ -199,23 +234,24 @@ static bool turn_some(face_t *f, int points, int rows) {
     f->slice = i;
     if (i < s->slices) return false;
     f->line = f->turn->y0, f->edges = f->turn->edges;
-    memset(f->other, 0, (size_t)(w * h) * 4);
+    memset(f->other, 0, (size_t)(w * h));
     if (rows < h) return false;
   }
-  uint32_t c = 0xFF000000 | f->look.color;
   for (; f->line < f->turn->y1 && rows > 0; f->line++, rows--) {
     int x0, x1;
     raster_row(f->turn, f->line, desk.cover, &x0, &x1);
-    uint32_t *o = f->other + f->line * w;
-    for (int x = x0; x < x1; x++) {
-      uint32_t q = desk.cover[x];
-      o[x] = q == 255 ? c : q ? times(c, q + (q >> 7)) : 0;
-    }
+    if (x1 > x0) memcpy(f->other + f->line * w + x0, desk.cover + x0, (size_t)(x1 - x0));
+    f->others[f->line * 2] = (int16_t)x0, f->others[f->line * 2 + 1] = (int16_t)x1;
   }
   if (f->line < f->turn->y1) return false;
-  uint32_t *shown = f->px;
-  f->px = f->other, f->other = shown, f->art.px = f->px, f->edges = 0;
-  f->art.y0 = f->turn->y0 > 0 ? f->turn->y0 - 1 : 0, f->art.y1 = f->turn->y1 < h ? f->turn->y1 + 1 : h;
+  uint8_t *shown = f->px;
+  int16_t *ends = f->ends;
+  f->px = f->other, f->other = shown, f->ends = f->others, f->others = ends, f->edges = 0;
+  int y0 = f->turn->y0 > 0 ? f->turn->y0 - 1 : 0, y1 = f->turn->y1 < h ? f->turn->y1 + 1 : h;
+  if (y1 <= y0) y0 = y1 = 0;
+  for (int y = y0; y < y1; y++)
+    if (y < f->turn->y0 || y >= f->turn->y1) f->ends[y * 2] = (int16_t)w, f->ends[y * 2 + 1] = 0;
+  f->art.in = f->px, f->art.ends = f->ends, f->art.y0 = y0, f->art.y1 = y1;
   f->yaw = f->to[0], f->pitch = f->to[1], f->slice = -1;
   return true;
 }
@@ -239,14 +275,6 @@ static void keep_up(face_t *f, float yaw, float pitch, float side) {
 
 static float grid(int side) { return 100 / (float)side; }
 
-static bool art_room(face_t *f, float margin, uint32_t **px, art_t *a) {
-  int w = ceili((100 + 2 * margin) / grid(f->side));
-  *px = f->lend->alloc((size_t)w * (size_t)w * 4);
-  if (*px) memset(*px, 0, (size_t)w * (size_t)w * 4);
-  *a = (art_t){.px = *px, .w = w, .h = w, .x0 = -margin, .y = -margin, .unit = grid(f->side)};
-  return *px != NULL;
-}
-
 static const packed_t *file_of(face_t *f, const char *kind, size_t *len) {
   char name[48];
   size_t n = strlen(f->look.id), k = strlen(kind);
@@ -254,7 +282,7 @@ static const packed_t *file_of(face_t *f, const char *kind, size_t *len) {
   memcpy(name, f->look.id, n), memcpy(name + n, kind, k + 1);
   const packed_t *p = f->lend->asset(name, len);
   // Another definition may have the same name as one of Tucano's.
-  return p && *len > sizeof *p && p->magic == PACKED_MAGIC && p->of == seed_of(f->look.path) ? p : NULL;
+  return p && *len > sizeof *p && p->magic == PACKED_MAGIC && p->of == f->look.of ? p : NULL;
 }
 
 static void colors_of(face_t *f, const packed_t *p) {
@@ -336,15 +364,19 @@ static bool unpack_some(face_t *f) {
   return true;
 }
 
-static void rows_of(art_t *a) {  // the first and the last with something
+static void rows_of(art_t *a, int16_t *ends) {  // the first and the last with something, and of each the same
   a->y0 = a->h, a->y1 = 0;
-  for (int y = 0; y < a->h; y++)
-    for (int x = 0; x < a->w; x++)
-      if (a->px[y * a->w + x]) {
-        if (y < a->y0) a->y0 = y;
-        a->y1 = y + 1;
-        break;
-      }
+  for (int y = 0; y < a->h; y++) {
+    const uint32_t *p = a->px + y * a->w;
+    int x0 = 0, x1 = a->w;
+    while (x0 < x1 && !p[x0]) x0++;
+    while (x1 > x0 && !p[x1 - 1]) x1--;
+    ends[y * 2] = (int16_t)(x1 > x0 ? x0 : a->w), ends[y * 2 + 1] = (int16_t)(x1 > x0 ? x1 : 0);
+    if (x1 == x0) continue;
+    if (y < a->y0) a->y0 = y;
+    a->y1 = y + 1;
+  }
+  a->ends = ends;
   if (a->y0 > a->y1) a->y0 = a->y1 = 0;
   if (a->y0) a->y0--;
   if (a->y1 < a->h) a->y1++;
@@ -357,7 +389,7 @@ static void light_glass(face_t *f) {
   for (int y = a->y0; y < a->y1; y++) {
     float k = .42f + .30f * (float)(y - a->y0) / (float)(a->y1 - a->y0);
     uint32_t back = 0xFF000000 | mixed(shade_of(f->look.color, k), 0xFFFFFF, .10f);
-    for (uint32_t *p = f->px + y * a->w, *end = p + a->w; p < end; p++) {
+    for (uint32_t *p = (uint32_t *)f->px + y * a->w, *end = p + a->w; p < end; p++) {
       uint32_t c = *p, in = c >> 24;
       if (!in) continue;
       uint32_t whole = in * 5 > 224 ? 224 : in * 5;  // its edge is as thin as the glass's
@@ -376,7 +408,7 @@ static void drop(face_t *f, void *p) {
 static bool make_shape(face_t *f, size_t extra) {
   f->shape = f->lend->alloc(SHAPE_KEEP);
   void *work = f->shape ? f->lend->alloc(SHAPE_WORK > extra ? SHAPE_WORK : extra) : NULL;
-  bool ok = work && shape_make(f->shape, work, f->look.id, f->look.path, &f->look.eyes, NULL);
+  bool ok = work && f->look.path && shape_make(f->shape, work, f->look.id, f->look.path, &f->look.eyes, NULL);
   if (ok) f->body = f->shape->b;
   if (ok && extra) f->work = work;
   else drop(f, work);
@@ -401,6 +433,7 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
     f->coming.h = f->coming.w, f->coming.unit = (float)p->size * p->unit / (float)f->coming.w;
     f->next = lend->alloc((size_t)(f->coming.w * f->coming.h) * 4), f->work = lend->alloc(UNPACK_MEM(p->size)), f->sums = lend->alloc((size_t)f->coming.w * 16);
     if (!f->next || !f->work || !f->sums || !unpack_open(&f->unpack, p, len, f->work)) return face_close(f), NULL;
+    if (!(f->ends = lend->alloc((size_t)f->coming.h * 4))) return face_close(f), NULL;
     f->coming.px = f->next, colors_of(f, p), f->todo = UNPACK;
     return f;
   }
@@ -415,18 +448,24 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
     flat = lend->asset(name, &len);
   }
   if (flat && len > sizeof *flat && flat->magic == FLAT_MAGIC && (f->shape = lend->alloc(SHAPE_KEPT(flat)))) {
-    if (shape_read(f->shape, flat, len, look->path)) f->body = f->shape->b;
+    if (shape_read(f->shape, flat, len, look->of)) f->body = f->shape->b;
     else drop(f, f->shape), f->shape = NULL;
   }
   if (!f->shape && !make_shape(f, look->finish == GLASS ? GLASS_MEM(n) : 0) && !make_shape(f, 0)) return face_close(f), NULL;
-  if (!art_room(f, 6, &f->other, &f->art) || !art_room(f, 6, &f->px, &f->art)) return face_close(f), NULL;
+  int w = ceili(112 / grid(side));
+  f->art = (art_t){.color = look->color, .w = w, .h = w, .x0 = -6, .y = -6, .unit = grid(side)};
+  f->px = lend->alloc((size_t)(w * w)), f->other = lend->alloc((size_t)(w * w));
+  f->ends = lend->alloc((size_t)w * 4), f->others = lend->alloc((size_t)w * 4);
+  if (!f->px || !f->other || !f->ends || !f->others) return face_close(f), NULL;
   int edges = EDGES;
   if (flat && f->shape->pts * 2 < EDGES) edges = f->shape->pts * 2 + 8;  // each one in front and at the back
   f->turn = lend->alloc(sizeof(raster_t) + RASTER_MEM(f->art.w, f->art.h, (size_t)edges));
   if (!f->turn) return face_close(f), NULL;
   raster_init(f->turn, f->turn + 1, f->art.w, f->art.h, edges);
   f->finish = FLAT, f->yaw = 9;
-  if (look->finish == GLASS && f->work && art_room(f, 0, &f->next, &f->coming) && (f->glass = lend->alloc(sizeof(glass_t)))) {
+  f->coming = (art_t){.w = side, .h = side, .unit = grid(side)};
+  if (look->finish == GLASS && f->work && (f->next = lend->alloc((size_t)(side * side) * 4)) && (f->glass = lend->alloc(sizeof(glass_t)))) {
+    f->coming.px = f->next;
     glass_begin(f->glass, f->work, n, f->shape, look->color, (dot_t *)f->next, NULL, f->coming.w, YAW, PITCH);
     f->todo = TRACE;
   }
@@ -441,7 +480,7 @@ static void tidy(face_t *f) {  // what the work took
 void face_close(face_t *f) {
   if (!f) return;
   const lender_t *lend = f->lend;
-  tidy(f), drop(f, f->next), drop(f, f->px), drop(f, f->shape), drop(f, f->turn), drop(f, f->other), lend->free(f);
+  tidy(f), drop(f, f->next), drop(f, f->px), drop(f, f->shape), drop(f, f->turn), drop(f, f->other), drop(f, f->ends), drop(f, f->others), lend->free(f);
   if (!--desk.users && desk.mem) lend->free(desk.mem), desk.mem = NULL;
 }
 
@@ -453,7 +492,10 @@ bool face_step(face_t *f) {
       dot_t d = ((dot_t *)f->next)[i];
       f->next[i] = (uint32_t)d.a << 24 | (uint32_t)d.r << 16 | (uint32_t)d.g << 8 | d.b;
     }
-    drop(f, f->shape), drop(f, f->turn), drop(f, f->other), f->shape = NULL, f->turn = NULL, f->other = NULL;
+    int16_t *ends = f->lend->alloc((size_t)f->coming.h * 4);
+    if (!ends) return tidy(f), drop(f, f->next), f->next = NULL, false;  // it stays flat
+    drop(f, f->shape), drop(f, f->turn), drop(f, f->other), drop(f, f->others), drop(f, f->ends);
+    f->shape = NULL, f->turn = NULL, f->other = NULL, f->others = NULL, f->ends = ends;
   } else {
     if (unpack_some(f)) return true;
     float *s = (float *)f->sums;
@@ -462,11 +504,12 @@ bool face_step(face_t *f) {
   }
   drop(f, f->px);
   f->px = f->next, f->next = NULL, f->art = f->coming, f->finish = f->look.finish;
-  rows_of(&f->art), tidy(f);
+  rows_of(&f->art, f->ends), tidy(f);
   if (f->finish == GLASS) light_glass(f);
   return false;
 }
 
+bool face_ready(const face_t *f) { return f->finish == PLAIN || f->finish == TUCA || f->shape || f->px; }
 finish_t face_finish(const face_t *f) { return f->finish; }
 uint32_t face_seed(const face_t *f) { return f->body.seed; }
 

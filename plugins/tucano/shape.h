@@ -68,7 +68,7 @@ typedef struct { uint32_t magic, of; uint16_t slices, loops, pts, unused; body_t
 #define FLAT_MAGIC 0x31464C46u  // "FLF1"
 #define FLAT_ONE 256
 #define SHAPE_KEPT(h) (sizeof(shape_t) + (h)->slices * sizeof(slice_t) + (h)->loops * sizeof(loop_t) + (h)->pts * sizeof(pt_t))
-shape_t *shape_read(void *keep, const void *file, size_t len, const char *path);
+shape_t *shape_read(void *keep, const void *file, size_t len, uint32_t of);
 #define LOOSE .1f  // how far an outline may be from where it should: a tenth of a point on the screen
 
 // The distance from every point of a grid to the outline of `part`, positive inside. `near` is work: nx * ny.

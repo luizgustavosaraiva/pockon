@@ -638,9 +638,9 @@ shape_t *shape_make(void *keep, void *work, const char *id, const char *path, co
 
 // ---------------------------------------------------------------- already made
 
-shape_t *shape_read(void *keep, const void *file, size_t len, const char *path) {
+shape_t *shape_read(void *keep, const void *file, size_t len, uint32_t of) {
   const flat_t *h = file;
-  if (len < sizeof *h || h->magic != FLAT_MAGIC || h->of != seed_of(path) || h->slices > SLICES || h->loops > SHAPE_LOOPS || h->pts > SHAPE_POINTS) return NULL;
+  if (len < sizeof *h || h->magic != FLAT_MAGIC || h->of != of || h->slices > SLICES || h->loops > SHAPE_LOOPS || h->pts > SHAPE_POINTS) return NULL;
   if (len < sizeof *h + h->slices * sizeof(slice_t) + h->loops * sizeof(loop_t) + h->pts * 4u) return NULL;
   shape_t *s = keep;
   memset(s, 0, sizeof *s);
