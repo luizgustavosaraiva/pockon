@@ -66,7 +66,7 @@ sai depois que a nova está inteira. O que ele tinha guardado fica.
    para uma versão mais nova do core.
 3. O [ELF loader](https://components.espressif.com/components/espressif/elf_loader) da Espressif põe o código na memória
    externa (PSRAM). Ele só consegue chamar o que o core empresta: a [API](core-api.pt-BR.md) e algumas funções da
-   biblioteca C. O `tools/plugin.py` recusa um que precise de qualquer outra.
+   biblioteca C. O `tools/plugin.py` recusa um que precise de qualquer outra, ou com um endereço que o carregador não consegue pôr no lugar.
    Isso acontece **quando o plugin é aberto**, e a memória é devolvida logo depois que a última tela dele fecha. Só ficam o
    escolhido como Início e os que têm `background:run`. Assim, a quantidade instalada não custa RAM.
 4. Ele recebe `PK_EV_START`, e `PK_EV_STOP` antes de sair.

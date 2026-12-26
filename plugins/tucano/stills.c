@@ -19,11 +19,9 @@ static void drop(int i) {
   if (!kept[i].data) return;
   total -= kept[i].size, api->free(kept[i].data), kept[i].data = NULL;
 }
-bool stills_drop(void) {
-  bool any = total > 0;
+void stills_drop(void) {
   for (int i = 0; i < STILLS; i++) drop(i);
   biggest = 0;
-  return any;
 }
 bool still_has(const who_t *who) { return at(who) >= 0; }
 
@@ -100,4 +98,10 @@ bool still_keep(const who_t *who, const pic_t *from, const pose_t *pose, far_t f
   pack(from->px, n, kept[i].data);
   kept[i].who = *who, kept[i].pose = *pose, kept[i].as = *from, kept[i].size = size, total += size;
   return true;
+}
+
+bool stills_less(far_t far) {
+  int i = leaves(-1, far);
+  if (i < 0) return false;
+  return drop(i), true;
 }

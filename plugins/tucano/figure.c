@@ -4,9 +4,12 @@
 #include "num.h"
 
 bool (*fig_short)(void);
+static bool refused;  // some memory, since the face was asked for
 static void *lend(size_t bytes) {
   void *p = api->alloc(bytes);
-  return p || !fig_short || !fig_short() ? p : api->alloc(bytes);
+  while (!p && fig_short && fig_short()) p = api->alloc(bytes);
+  refused |= !p;
+  return p;
 }
 
 static const lender_t *lender(void) {
@@ -35,6 +38,7 @@ void fig_is(fig_t *f, const who_t *who, int side) {
   f->who = *who, f->side = side;
   look_t look = {.finish = who->finish, .color = who->color, .id = f->who.id, .of = who->of, .path = who->path, .eyes = who->eyes};
   int grown = ceili((float)side * ROOMY);
+  refused = false;
   f->face = face_open(lender(), &look, roomy(who->finish) ? grown : side);
   if (f->face && who->finish == PLUSH && face_finish(f->face) == FLAT) {  // no fur of it here: flat, and as big as those
     face_close(f->face), look.finish = FLAT;
@@ -42,7 +46,7 @@ void fig_is(fig_t *f, const who_t *who, int side) {
   }
   if (!f->face) {  // as Tucano shows who has no character: until its drawing comes, or when there is no memory for it
     const look_t plain = {.finish = PLAIN, .color = who->color, .id = f->who.id};
-    f->face = face_open(lender(), &plain, side);
+    f->poor = refused, f->face = face_open(lender(), &plain, side);
   }
 }
 
@@ -71,7 +75,7 @@ void fig_does(fig_t *f, act_t act) {
 
 void fig_from(fig_t *f, const pose_t *pose) { f->from = f->pose = *pose, f->mix_at = api->now_ms(), f->moved = false; }
 
-bool fig_lacks(const fig_t *f) { return f->face && f->who.finish >= FLAT && face_finish(f->face) == PLAIN; }
+bool fig_lacks(const fig_t *f) { return f->face && !f->poor && f->who.finish >= FLAT && face_finish(f->face) == PLAIN; }
 
 // Whether two poses would be told apart: `side` pixels.
 static bool still(const pose_t *a, const pose_t *b, float side) {

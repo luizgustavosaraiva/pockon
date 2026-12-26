@@ -135,6 +135,10 @@ down to 65.2 KB, for the network's buffers, and comes back.
    approval, the answer aloud, the question before a stop (a stand-in heard and spoke, in the place of a voice account).
    The round board did the same on 2026-12-26 beside the router, plus stopping an agent: some 21 ms a picture, and slow peaks still to look at.
    There the package had come by the cable, and the hour of the last conversation, now the gadget's own, was tried only in the service's test.
+   Since the same day each agent comes in with its own face when the person swipes: the others are made ahead and kept packed. Tried on
+   the round board in every finish (flat 0.1 s, fur 0.4 s, glass 0.7 s to make ready), and a color or a finish changed in Tucano came
+   to both boards in seconds. An own shape is flat in fur, as in Tucano; its glass takes some 15 s on the round board, flat until then.
+   Not tried: many agents, and an own shape with the gadget offline since it was turned on (the plain face stands in).
    The dashboard's dialog for the code is written and approved. Missing: reaching a Tucano that is only on the person's computer. The screens were tried on the simulator and the round board. On the
    round board, before drawing: 6 to 13 ms a picture at rest, 16 to 30 while thinking, over the 20 ms guideline for fur and glass, with
    single peaks up to 148 ms when a glass face arrives. Memory, on the computer: 1.5 MB at most on the round, 0.5 MB on the square.

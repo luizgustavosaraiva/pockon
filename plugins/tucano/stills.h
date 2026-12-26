@@ -11,4 +11,5 @@ bool still_get(const who_t *who, pic_t *to, pose_t *pose);        // paints it o
 typedef int (*far_t)(const who_t *who);
 bool still_keep(const who_t *who, const pic_t *from, const pose_t *pose, far_t far);
 bool still_room(const who_t *who, far_t far);                     // whether it is worth painting: there would be room for it
-bool stills_drop(void);  // false when there were none
+void stills_drop(void);
+bool stills_less(far_t far);  // without the farthest one; false when there is none

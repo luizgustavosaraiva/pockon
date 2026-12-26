@@ -18,6 +18,7 @@ typedef struct {
   int side;
   face_t *face;
   act_t act;
+  bool poor;  // there was no memory for its face: this one is not its own
   int64_t act_at, mix_at, born_at;  // born_at: when it began to arrive; 0 once it is here
   pose_t pose, from;
   bool moved;   // it was drawn, as `pose`

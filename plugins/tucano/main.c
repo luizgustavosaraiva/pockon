@@ -36,6 +36,7 @@ typedef struct {
   char id[40], name[40], role[72];
   who_t is;
   bool lit;          // the picture kept of it is of its glass
+  int poor;          // there was no memory for its picture, from the page before this number
   bool lacks;        // its drawing is not in the package, and has not come
   bool asked;        // for it
   int64_t ask_at;    // not again before this, when it did not come
@@ -198,22 +199,6 @@ static bool paint_in(fig_t *f, int slot) {
   return painted;
 }
 
-// Who is on the screen gets ready; true when it can be drawn.
-static bool big_is(const who_t *who) {
-  bool other = !big.face || !who_same(&big.who, who);
-  if (other) fig_drop(&near);  // the memory of one is for the other
-  fig_short = other ? stills_drop : NULL, fig_is(&big, who, HERO), fig_short = NULL;  // the glass of an own shape takes 1.3 MB while it is made
-  int slot = slot_of(cur);
-  if (other && slot >= 0 && side[slot].hero.w && who_same(who, &agents[cur].is)) fig_from(&big, &side[slot].pose);  // from the picture of it on the glass
-  // With a picture of it on the glass there is time; with nothing there, all the time goes to it.
-  bool shown = slot >= 0 && side[slot].hero.w;
-  bool ready = fig_work(&big, shown ? 2 * WORK_MS : 3 * WORK_MS);
-  static int64_t lacks_at;
-  if (other || !fig_lacks(&big)) lacks_at = now();
-  if (fig_lacks(&big) && now() - lacks_at < 3000) return false;  // its drawing is on its way: not the face of somebody else before
-  return ready && !face_step(big.face);  // never half made
-}
-
 // How many swipes away it is.
 static int far_from_here(const who_t *who) {
   int least = AGENTS;
@@ -224,6 +209,29 @@ static int far_from_here(const who_t *who) {
   return least;
 }
 
+static bool less(void) { return stills_less(far_from_here); }
+
+// Who is on the screen gets ready; true when it can be drawn.
+static int settled = -1;  // the page from which everybody else was made ready
+static bool big_is(const who_t *who) {
+  // The glass of an own shape takes many seconds and most of the memory: flat until the others are ready for a swipe.
+  static who_t flat;
+  const agent_t *a = &agents[cur];
+  if (who->finish == GLASS && who->path && settled != cur && !(a->lit && still_has(&a->is))) flat = *who, flat.finish = FLAT, who = &flat;
+  bool other = !big.face || !who_same(&big.who, who);
+  if (other) fig_drop(&near);  // the memory of one is for the other
+  fig_short = other ? less : NULL, fig_is(&big, who, HERO), fig_short = NULL;  // the glass of an own shape takes 1.3 MB while it is made
+  int slot = slot_of(cur);
+  if (other && slot >= 0 && side[slot].hero.w && (who == &flat || who_same(who, &agents[cur].is))) fig_from(&big, &side[slot].pose);  // from the picture of it on the glass
+  // With a picture of it on the glass there is time; with nothing there, all the time goes to it.
+  bool shown = slot >= 0 && side[slot].hero.w;
+  bool ready = fig_work(&big, shown ? 2 * WORK_MS : 3 * WORK_MS);
+  static int64_t lacks_at;
+  if (other || !fig_lacks(&big)) lacks_at = now();
+  if (fig_lacks(&big) && now() - lacks_at < 3000) return false;  // its drawing is on its way: not the face of somebody else before
+  return ready && !face_step(big.face);  // never half made
+}
+
 // False when it would look the same as it is: each picture painted costs battery.
 static bool paint_hero(int slot) {
   if (!big_is(&agents[side[slot].page].is)) return false;
@@ -232,7 +240,8 @@ static bool paint_hero(int slot) {
   if (!paint_in(&big, slot)) return false;
   // An own shape is flat in the picture kept of it, for there is no memory to make its glass beside this one: here it is.
   agent_t *a = &agents[side[slot].page];
-  if (a->is.path && a->is.finish == GLASS && face_finish(big.face) == GLASS && !(a->lit && still_has(&a->is)))
+  bool rests = mode == HOME && big.act == REST && since(big.born_at) > 2 && since(big.act_at) > 1;  // and not on its way in
+  if (rests && a->is.path && a->is.finish == GLASS && face_finish(big.face) == GLASS && !(a->lit && still_has(&a->is)))
     a->lit = still_keep(&a->is, &side[slot].hero, &side[slot].pose, far_from_here);
   return true;
 }
@@ -255,8 +264,13 @@ static bool prepare_others(void) {
       continue;
     }
     if (!still_has(&a->is)) {
+      if (a->poor == cur + 1) continue;
       if (!still_room(&a->is, far_from_here)) return false;
       fig_is(&near, &a->is, HERO);
+      if (near.poor) {  // when it is nearer there will be: until then nobody's face is better than one that is not its own
+        fig_drop(&near), a->poor = cur + 1;
+        continue;
+      }
       if (fig_lacks(&near) && !a->is.path) return fig_drop(&near), a->lacks = true;
       if (!fig_work(&near, 2 * WORK_MS) || face_step(near.face)) return true;  // who is here did not move in this frame: there is time
       int slot = slot_for(beside >= 0 ? page : cur ? cur - 1 : cur + 1);  // painted in the place of a neighbor, who comes back from its own
@@ -1311,8 +1325,15 @@ static void frame_main(void) {
         if (!big_is(&a->is)) return;
         arrives = false, mode_at = now(), fig_arrive(&big);
       }
+      // Who has a picture kept comes in with it at once, however fast the person swipes.
+      for (int i = cur ? cur - 1 : 0; i <= cur + 1 && i < count; i++)
+        if ((slot_of(i) < 0 || !side[slot_of(i)].hero.w) && still_has(&agents[i].is)) {
+          from_still(slot_for(i));
+          break;  // one in each frame
+        }
+      slot = slot_for(cur);
       bool painted = paint_hero(slot);
-      if (mode == HOME && !painted && !face_step(big.face)) prepare_others();
+      if (mode == HOME && !painted && !face_step(big.face) && !prepare_others()) settled = cur;
       static int said_was;  // the words under it
       int says = cur * 8 + (int)a->does * 2 + waits();
       if (painted || says != said_was) {
