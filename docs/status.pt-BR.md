@@ -127,7 +127,7 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
    Achado em 26/12/2026 pelo teste de ponta a ponta: com a IA dele fora do ar, um agente deixava o gadget em "Pensando…" da segunda
    pergunta em diante, e o motivo da espera nunca chegava. Corrigido no módulo e visto na tela simulada; não numa placa.
 4. **Outras plataformas, cada uma um plugin próprio:** na ordem Tucano, Orca, T3 Code, OpenBot. As telas e os rostos vivos do
-   plugin do Tucano estão escritos (`plugins/tucano`) e esperam a aprovação do dono. Experimentados só com agentes e respostas de
+   plugin do Tucano estão escritos (`plugins/tucano`) e foram aprovados pelo dono em 26/12/2026. Experimentados só com agentes e respostas de
    mentira, no simulador nos dois formatos e na placa redonda; ainda não há nada do lado do Tucano, então ele nunca falou com um de
    verdade. Na placa redonda, antes de desenhar: 6 a 13 ms por quadro em repouso, 16 a 30 pensando, acima da meta de 20 ms na pelúcia e
    no vidro, com picos isolados de até 148 ms quando chega um rosto de vidro. Memória, no computador: no máximo 1,5 MB na redonda e

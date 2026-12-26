@@ -127,7 +127,7 @@ down to 65.2 KB, for the network's buffers, and comes back.
    Found on 2026-12-26 by the end-to-end test: spoken to while its AI was down, an agent left the gadget on "Thinking…" from the
    second question on, and the reason of a wait never arrived. Fixed in the module and seen on the simulated screen; not on a board.
 4. **Other platforms, each a plugin of its own:** in the order Tucano, Orca, T3 Code, OpenBot. The Tucano plugin's screens and
-   living faces are written (`plugins/tucano`) and wait for the owner's approval. Tried only with made-up agents and answers, on the
+   living faces are written (`plugins/tucano`) and were approved by the owner on 2026-12-26. Tried only with made-up agents and answers, on the
    simulator in both shapes and on the round board; there is nothing on Tucano's side yet, so it has never talked to a real one. On the
    round board, before drawing: 6 to 13 ms a picture at rest, 16 to 30 while thinking, over the 20 ms guideline for fur and glass, with
    single peaks up to 148 ms when a glass face arrives. Memory, on the computer: 1.5 MB at most on the round, 0.5 MB on the square.
