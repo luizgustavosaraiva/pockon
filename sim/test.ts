@@ -507,7 +507,8 @@ const stopRecording = async () => {
   await until("a pergunta", state, (s) => s.cloud.view === "recorder-stop", 3000);
   await shot("rec-stop");
   await sim("/api/tap", SPOT.right);
-  await until("o fim", state, (s) => s.cloud.rec.state === "idle" && s.cloud.view === "recorder", 5000);
+  // The stand-ins write the minutes in an instant: their notice may cover the recorder before this looks.
+  await until("o fim", state, (s) => s.cloud.rec.state === "idle" && ["recorder", "message"].includes(s.cloud.view), 5000);
 };
 
 await step("gravar uma conversa: a ata chega num aviso, é lida, e o áudio fica se a pessoa quiser", async () => {
