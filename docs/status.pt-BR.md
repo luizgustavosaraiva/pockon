@@ -129,8 +129,10 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 4. **Outras plataformas, cada uma um plugin próprio:** na ordem Tucano, Orca, T3 Code, OpenBot. As telas e os rostos vivos do
    plugin do Tucano estão escritos (`plugins/tucano`) e foram aprovados pelo dono em 26/12/2026. O [tradutor](translators.pt-BR.md)
    dele fala com um Tucano 0.9.1 de verdade pelo serviço: conexão, agentes, conversa, pergunta, aprovação, rotina e parar, por
-   `plugins/tucano/tests/translator.e2e.ts`, com o motor de teste do Tucano no lugar de uma IA e um substituto no lugar do gadget. Não
-   experimentado: a placa redonda desse jeito, um agente novo proposto pelo Tuca, uma IA de verdade. O caminho inteiro foi experimentado
+   `plugins/tucano/tests/translator.e2e.ts`, com o motor de teste do Tucano no lugar de uma IA e um substituto no lugar do gadget. O mesmo
+   teste cobre o que o Tuca propõe: um agente novo, uma equipe, uma mudança em um agente (cada um no seu cartão) e uma rotina que ele mesmo
+   criou; um canal, pastas emprestadas e o que não cabe inteiro no gadget são decididos no Tucano. Nas duas placas uma mudança foi pedida por voz e
+   aceita em 26/12/2026; os cartões de equipe e de agente novo só foram vistos na tela simulada. Não experimentado: uma IA de verdade. O caminho inteiro foi experimentado
    na placa quadrada em 26/12/2026 com aquele Tucano, pelo Wi-Fi: instalado pelo painel, agentes e rostos, uma conversa, uma pergunta com
    opções e uma por voz, uma aprovação, a resposta em voz alta, a pergunta antes de parar (um substituto ouviu e falou, no lugar de uma
    conta de voz). A placa redonda fez o mesmo em 26/12/2026 perto do roteador, e também parou

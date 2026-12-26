@@ -60,6 +60,14 @@ test("a stream, cut anywhere, and what it keeps for the next time", async () => 
   expect(sent[4]!.data).toEqual({ n: 1 });
 });
 
+test("what it sends and keeps is written in its order, however long each takes", async () => {
+  const wrote: unknown[] = [], slow = (v: unknown, ms: number) => Bun.sleep(ms).then(() => { if (v === 2) throw new Error("no room"); wrote.push(v); });
+  run("t", { name: "t", server, code: `pockon.plugin({ start() { pockon.send(1); pockon.send(2); pockon.keep("a"); pockon.keep("b"); pockon.send(3) } })`, kept: null,
+    login: async () => null, gadgets: async () => [], send: (e) => slow(e.data, 60 / Number(e.data)), keep: (s) => slow(s, s === "a" ? 40 : 1) });
+  await until(() => wrote.length >= 4);
+  expect(wrote).toEqual([1, "a", "b", 3]);
+});
+
 test("a login that is over is renewed once, and then the person connects again", async () => {
   answer = () => new Response(null, { status: 401 });
   start(`pockon.plugin({ ask: () => pockon.http("/a").then((r) => r.status) })`, async (over) => (over ? null : { cookie: "a" }));

@@ -129,8 +129,10 @@ down to 65.2 KB, for the network's buffers, and comes back.
 4. **Other platforms, each a plugin of its own:** in the order Tucano, Orca, T3 Code, OpenBot. The Tucano plugin's screens and
    living faces are written (`plugins/tucano`) and were approved by the owner on 2026-12-26. Its [translator](translators.md) speaks with a real Tucano
    0.9.1 through the service: pairing, agents, a talk, a question, an approval, a routine and stopping, by
-   `plugins/tucano/tests/translator.e2e.ts`, with Tucano's test engine in the place of an AI and a stand-in for the gadget. Not tried: the
-   round board in this way, a new agent that Tuca proposes, a real AI. The whole path was tried on the square board on 2026-12-26 with
+   `plugins/tucano/tests/translator.e2e.ts`, with Tucano's test engine in the place of an AI and a stand-in for the gadget. The same
+   test covers what Tuca proposes: a new agent, a team, a change to an agent (each on its card), and a routine that he put in by
+   himself; a channel, lent folders and what does not fit whole on the gadget are decided in Tucano. On both boards a change was asked for by voice and accepted
+   on 2026-12-26; the cards of a team and of a new agent were seen only on the simulated screen. Not tried: a real AI. The whole path was tried on the square board on 2026-12-26 with
    that Tucano, over the Wi-Fi: installed from the dashboard, agents and faces, a talk, a question with options and one by voice, an
    approval, the answer aloud, the question before a stop (a stand-in heard and spoke, in the place of a voice account).
    The round board did the same on 2026-12-26 beside the router, plus stopping an agent: some 21 ms a picture, and slow peaks still to look at.

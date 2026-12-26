@@ -69,6 +69,7 @@ class Running {
   private again: Timer | null = null;
   private life = new AbortController();
   private open = false;
+  private written: Promise<void> = Promise.resolve();
 
   constructor(readonly id: string, public work: Work) {
     this.start();
@@ -120,6 +121,11 @@ class Running {
     });
   }
 
+  /** What it sends and keeps is written one at a time, in the order it said it. */
+  private inTurn(write: () => Promise<void>) {
+    this.written = this.written.then(write).catch((e: Error) => console.error(`translator: ${this.work.name}: ${e.message}`));
+  }
+
   private tell(m: unknown) {
     if (this.open) post({ box: this.id, in: JSON.stringify(m) });
   }
@@ -162,11 +168,11 @@ class Running {
         return void this.waits.add(t);
       }
       case "send":
-        return void this.work.send(said).catch((e: Error) => console.error(`translator: ${this.work.name}: ${e.message}`));
+        return this.inTurn(() => this.work.send(said));
       case "keep":
         if (JSON.stringify(said.state ?? null).length > KEEP_MAX) return console.error(`translator: ${this.work.name}: keep() goes up to ${KEEP_MAX} letters`);
         this.work.kept = said.state;
-        return void this.work.keep(said.state ?? null).catch((e: Error) => console.error(`translator: ${this.work.name}: ${e.message}`));
+        return this.inTurn(() => this.work.keep(said.state ?? null));
       case "log":
         return console.log(`translator: ${this.work.name}: ${String(said.text).slice(0, 500)}`);
     }

@@ -147,6 +147,75 @@ test("a routine that the agent set up, turned off on the gadget", async () => {
   expect(await enabled()).toBe(false);
 }, 40_000);
 
+test("what Tuca may change by himself is done already; access waits for the person", async () => {
+  const rpc = await app2(), nina = async () => (await rpc("snapshot")).agents.find((a: any) => a.handle === "nina");
+  await rpc("updateSettings", { patch: { tucaApplyNow: true } });
+  await rpc("saveAgent", { agent: { ...(await nina()), browser: false }, channelIds: [] });
+  for (const yes of [false, true]) {
+    await ask({ op: "say", agent: tuca, key: `br${yes}`, text: "a nina precisa de navegador" });
+    const card = await until((m) => m.type === "settings");
+    console.log(JSON.stringify(card));
+    expect(card).toMatchObject({ agent: tuca, decide: true, changes: [{ who: "Nina", field: "browser", from: { is: "off" }, to: { is: "on" } }] });
+    expect(card.id.length).toBeLessThan(40);
+    await ask({ op: "card", id: card.id, yes });
+    await until((m) => m.type === "decided" && m.id === card.id);
+    expect(!!(await nina()).browser).toBe(yes);
+  }
+  await rpc("saveAgent", { agent: { ...(await nina()), browser: false }, channelIds: [] });
+  // A routine that he put in by himself: it is on, and may be turned off. No card asks for what is done.
+  const from = got.length;
+  await ask({ op: "say", agent: tuca, key: "rd", text: "quero um resumo diário" });
+  const card = await until((m) => m.type === "routine");
+  await ask({ op: "card", id: card.id, yes: false });
+  expect((await rpc("snapshot")).routines.find((r: any) => r.id === card.id).enabled).toBe(false);
+  await rpc("removeRoutine", { id: card.id });
+  expect(got.slice(from).filter((m) => ["settings", "team", "open_app", "proposal"].includes(m.type))).toEqual([]);
+}, 60_000);
+
+test("with everything left to the person: a team, a new agent, and what only the app shows", async () => {
+  const rpc = await app2(), names = async () => (await rpc("snapshot")).agents.filter((a: any) => !a.archived && !a.deleted).map((a: any) => a.name);
+  await rpc("updateSettings", { patch: { tucaApplyNow: false } });
+  try {
+    if (!(await rpc("snapshot")).connectors.some((c: any) => c.name === "Planilha")) await rpc("addConnector", { input: { name: "Planilha", kind: "stdio", command: "node", args: ["/tmp/fake-tasks.cjs"] } });
+    const before = await names();
+    await ask({ op: "say", agent: tuca, key: "tm", text: "monte um time de conteúdo" });
+    const card = await until((m) => m.type === "team");
+    console.log(JSON.stringify(card));
+    expect(card.agents.map((a: any) => a.name)).toEqual(["Escriba", "Revisora"]);
+    expect(card.gets).toContain("Planilha");
+    const other = await until((m) => m.type === "open_app"); // the routine of one of them
+    expect(await names()).toEqual(before);
+    await ask({ op: "card", id: card.id, yes: true });
+    await until((m) => m.type === "decided" && m.id === card.id);
+    expect(await names()).toEqual([...before, "Escriba", "Revisora"]);
+    expect((await ask({ op: "agents" })).agents.map((a: any) => a.name)).toContain("Escriba");
+    await rpc("dismissProposals", { messageId: other.id.split(":")[0] });
+    await until((m) => m.type === "decided" && m.id === other.id);
+    await rpc("undoProposals", { messageId: other.id.split(":")[0] });
+    expect(await names()).toEqual(before);
+
+    let born;
+    for (let i = 0; i < 3 && !born; i++) { // he may ask something first
+      await ask({ op: "say", agent: tuca, key: `sp${i}`, text: "quero alguém para o suporte, com os tickets dos clientes" });
+      const m = await until((m) => ["proposal", "question", "reply"].includes(m.type));
+      if (m.type === "proposal") born = m;
+      if (m.type === "question") {
+        await ask({ op: "answer", id: m.id, answers: m.questions.map((x: any) => (x.choices.length ? (x.many ? { picks: [0] } : { pick: 0 }) : { text: "Pode ser" })) });
+        born = await until((m) => m.type === "proposal").catch(() => undefined);
+      }
+    }
+    console.log(JSON.stringify(born).slice(0, 900));
+    expect(born).toMatchObject({ agent: tuca, name: "Rafa", look: { finish: "plain" }, decide: true });
+    await ask({ op: "create", id: born.id, yes: true });
+    await until((m) => m.type === "decided" && m.id === born.id);
+    expect(await names()).toEqual([...before, "Rafa"]);
+    await rpc("undoProposal", { messageId: born.id, draft: true });
+    expect(await names()).toEqual(before);
+  } finally {
+    await rpc("updateSettings", { patch: { tucaApplyNow: true } });
+  }
+}, 90_000);
+
 test("stopping", async () => {
   await ask({ op: "say", agent: lia, key: "k3", text: "demore 20 s" });
   await Bun.sleep(1500);

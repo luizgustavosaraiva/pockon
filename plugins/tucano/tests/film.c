@@ -212,7 +212,7 @@ static void speak(const char *words, const char *name) {
     pass(40);
     if (k == 20 && name) shot(name);
   }
-  pk_ui_touch(false, 0, 0, now_ms), pass(300);
+  pk_ui_touch(false, 0, 0, now_ms), pass(300), CHECK(talk.state == PK_TALK_SENDING);
   snprintf(talk.heard, sizeof talk.heard, "%s", words), talk.state = PK_TALK_DONE;
   pass(40);
 }
@@ -313,6 +313,13 @@ static void decisions(void) {
   if (!panel->round) right_button(), CHECK(!t_asked[0]);  // not read to the end yet; the round one shows it all
   for (int k = 0; k < 3; k++) drag(at(120, 233), at(150, 290), at(120, 233), at(80, 150));
   right_button(), CHECK(asked("\"s2\"") && asked("true")), answer("{\"ok\":true}", true), pass(80), CHECK(asked("\"op\":\"agents\"")), answer(AGENTS, true), pass(3000);
+
+  // Every field that an agent may propose to change has its words.
+  event(CARD("settings", "s3", "\"changes\":[{\"who\":\"Nina\",\"field\":\"limit\",\"about\":\"\",\"from\":\"250k\",\"to\":\"1.5M\"},{\"who\":\"Nina\",\"field\":\"permissions\",\"about\":\"Gmail\",\"from\":{\"is\":\"read\"},\"to\":{\"is\":\"read_write\"}},"
+                                  "{\"who\":\"Nina\",\"field\":\"effort\",\"about\":\"\",\"from\":{\"is\":\"medium\"},\"to\":{\"is\":\"xhigh\"}},{\"who\":\"Nina\",\"field\":\"color\",\"about\":\"\",\"from\":{\"is\":\"rose\"},\"to\":{\"is\":\"teal\"}}]"));
+  pass(600), shot("28f-settings-many");
+  for (int k = 0; k < 6; k++) drag(at(120, 233), at(150, 290), at(120, 233), at(80, 150));
+  shot("28f-settings-many-end"), right_button(), CHECK(asked("\"s3\"")), answer("{\"ok\":true}", true), pass(80), CHECK(asked("\"op\":\"agents\"")), answer(AGENTS, true), pass(3000);
 
   event("{\"type\":\"routine\",\"id\":\"o1\",\"agent\":\"" TUCA "\"}"), pass(600), shot("28-broken"), tap(at(120, 233), at(197, 345)), pass(600);
 }
@@ -427,6 +434,12 @@ int main(int argc, char **argv) {
     if (k == 45) shot("25d-reply");
   }
   talk.state = PK_TALK_DONE, pass(2500), shot("home-again"), CHECK(sounds("") && !t_asked[0]);  // no sound over the voice, and nothing asked after it
+
+  // The person speaks over the agent's voice: it goes quiet and hears them, and letting go sends it.
+  talk_to("Oi"), answer("{\"ok\":true}", true), event("{\"type\":\"reply\",\"id\":\"m30\",\"agent\":\"" TUCA "\",\"text\":\"Uma resposta longa.\",\"more\":false}"), pass(600);
+  talk.said = 30, pass(200), CHECK(talk.state == PK_TALK_REPLY && !strcmp(spoken, "Uma resposta longa."));
+  talk_to("Espere"), CHECK(asked("\"op\":\"say\"") && asked("Espere")), answer("{\"ok\":true}", true), pass(300);
+  event("{\"type\":\"ended\",\"agent\":\"" TUCA "\",\"status\":\"done\"}"), pass(3000), played[0] = 0;
 
   // It thinks for long: the person waits, or stops it; and the platform says when it went on elsewhere.
   talk_to("Demora"), answer("{\"ok\":true}", true), pass(300), tap(at(120, 233), at(100, 200)), pass(400), shot("25e-stop"), CHECK(!t_asked[0]);

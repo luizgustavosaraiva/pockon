@@ -7,7 +7,10 @@
   const OVER = { done: 1, stopped: 1, limit_reached: 1, failed: 1, interrupted: 1, paused: 1 };
 
   const agents = new Map(), routines = new Map(), approvals = new Map();
-  const asked = new Map(); // the questions and proposals on the gadget: message id -> message
+  const asked = new Map(); // the questions on the gadget: message id -> message
+  const cards = new Map(); // the proposals on the gadget: card id -> { message: its id, open: (message) => whether it still waits }
+  const settling = new Map(); // the replies that ended with proposals a moment ago: message id -> message
+  const services = new Map(), skills = new Map(); // id -> name
   const told = new Set(), keys = new Set(); // what was already sent, and the plugin's requests already done
   const shown = new Map(); // message id -> the words that went with its question, not to be said again
   const mine = new Map(); // conversation -> until when a message of the person there is the one said on the gadget
@@ -91,7 +94,9 @@
   async function begin() {
     const s = await rpc("snapshot");
     me = s.you, zone = (s.settings && s.settings.timeZone) || s.zone || "UTC";
-    agents.clear(), routines.clear(), approvals.clear();
+    agents.clear(), routines.clear(), approvals.clear(), services.clear(), skills.clear();
+    for (const c of s.connectors || []) services.set(c.id, c.name);
+    for (const k of s.skills || []) skills.set(k.id, k.name);
     for (const a of s.agents) agents.set(a.id, slim(a));
     for (const r of s.routines) routines.set(r.id, r);
     for (const a of s.approvals) if (a.state === "pending") approvals.set(a.id, a);
@@ -173,7 +178,8 @@
       return;
     }
     const r = m.run;
-    if (asked.has(m.id) && !waits(m) && !open(m)) asked.delete(m.id), send({ type: "decided", id: m.id });
+    if (asked.has(m.id) && !waits(m)) asked.delete(m.id), send({ type: "decided", id: m.id });
+    for (const [id, c] of cards) if (c.message === m.id && !c.open(m)) cards.delete(id), send({ type: "decided", id });
     if (!r || m.author.kind !== "agent" || !kept.here[m.conversationId]) return;
     const agent = m.author.id, id = m.id;
     if (waits(m)) {
@@ -187,11 +193,25 @@
       if (bytes(JSON.stringify(card)) > FITS) card.text = "", card.more = true;
       return send(bytes(JSON.stringify(card)) > FITS ? { type: "open_app", id, agent, text: cut(all[0].text, 600).text } : card);
     }
-    if (!OVER[r.status] || !some(told, `e ${id}`)) return;
+    if (!OVER[r.status]) return;
+    if (settling.has(id)) return void settling.set(id, m);
+    if (told.has(`e ${id}`)) return;
+    if (r.status !== "done" || !waiting(m)) return over(m);
+    // Tucano says that Tuca is done, and only then puts in what he may change by himself: what still waits after it is for the person.
+    settling.set(id, m);
+    wait(SETTLES).then(() => {
+      const last = settling.get(id);
+      settling.delete(id), over(last);
+    });
+  }
+
+  function over(m) {
+    const r = m.run, agent = m.author.id, id = m.id;
+    if (!some(told, `e ${id}`)) return;
     remember(r.endedAt || m.at);
     if (r.noNews) return send({ type: "ended", agent, status: "done" });
     if (r.status === "done") {
-      if (open(m)) proposal(m);
+      proposals(m);
       for (const x of r.routineIds || []) routine(routines.get(x), agent);
       if (shown.get(id) === (m.text || "")) return; // its words went with the question; the answer to it is another message
       if ((m.text || "").trim()) return send({ type: "reply", id, agent, ...cut(m.text) });
@@ -203,19 +223,71 @@
     send({ type: "ended", agent, status: "stopped" });
   }
 
-  // A new agent that Tuca proposes is decided on the gadget; the other changes to the workspace, in the app.
-  const others = (r) => [...(r.proposals || []), ...(r.proposal ? [r.proposal] : [])].filter((p) => !p.state);
-  const open = (m) => !!(m.run && ((m.run.agentDraft && !m.run.agentDraft.state) || others(m.run).length));
-  function proposal(m) {
-    const d = m.run.agentDraft, agent = m.author.id;
-    asked.set(m.id, m);
-    if (d && !d.state) {
-      const card = { type: "proposal", id: m.id, agent, name: d.name, role: d.role, why: d.reason || "", gets: Object.entries(d.grants || {}).map(([name, level]) => ({ name, level })), instructions: d.instructions, decide: true };
-      // What does not fit whole cannot be accepted there.
-      if (bytes(JSON.stringify(card)) > FITS) Object.assign(card, { gets: [], instructions: cut(d.instructions, 1200).text, decide: false });
-      return send(card);
+  // ---------------------------------------------------------------- what an agent proposes
+
+  const SETTLES = 1200, MOST = 4; // ms; and how many cards of one reply go to the gadget
+  const draft = (m) => (m.run && m.run.agentDraft && !m.run.agentDraft.state ? m.run.agentDraft : null);
+  const proposed = (m) => (m.run && (m.run.proposals || (m.run.proposal ? [m.run.proposal] : []))) || [];
+  const waiting = (m) => !!draft(m) || proposed(m).some((p) => !p.state);
+
+  const EFFORTS = ["low", "medium", "high", "xhigh"], MODELS = { sonnet: "Sonnet", opus: "Opus", fable: "Fable", haiku: "Haiku" };
+  const level = (v) => ({ is: v === "read" || v === "read_write" ? v : "none" });
+  const words = (v) => (v ? String(v) : { is: "none" }), onOff = (v) => ({ is: v ? "on" : "off" });
+  const thousands = (n) => (n >= 1e6 && n % 1e5 === 0 ? `${n / 1e6}M` : n >= 1000 && n % 1000 === 0 ? `${n / 1000}k` : String(n));
+  // How each change to an agent is told. One that is not here is decided in the app.
+  const FIELDS = {
+    name: ["name", words], role: ["role", words], instructions: ["instructions", words], handle: ["handle", (v) => (v ? `@${v}` : { is: "none" })],
+    color: ["color", (v) => (COLORS[v] ? { is: v } : words(v))], modelId: ["model", (v) => words(MODELS[v] || v)], fallbackModelId: ["reserve", (v) => words(MODELS[v] || v)],
+    effort: ["effort", (v) => (EFFORTS.includes(v) ? { is: v } : words(v))], limit: ["limit", (v) => (typeof v === "number" ? thousands(v) : { is: "none" })],
+    web: ["web", (v) => onOff(v !== false)], computer: ["computer", onOff], browser: ["browser", onOff],
+  };
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+
+  /** The card of a change to an agent that exists, or null when the gadget cannot show all of it. */
+  function change(p) {
+    const a = agents.get(p.agentId), before = p.before || {}, changes = [];
+    if (!a) return null;
+    const row = (field, from, to, about = "") => same(from, to) || changes.push({ who: a.name, field, about, from, to });
+    for (const [key, to] of Object.entries(p.changes || {})) {
+      if (key === "grants") {
+        const was = before.grants || {};
+        for (const id of new Set([...Object.keys(was), ...Object.keys(to)])) row("permissions", level(was[id]), level(to[id]), services.get(id) || id);
+      } else if (FIELDS[key]) row(FIELDS[key][0], FIELDS[key][1](before[key]), FIELDS[key][1](to));
+      else return null;
     }
-    send({ type: "open_app", id: m.id, agent, text: cut(others(m.run).map((p) => p.reason).filter(Boolean).join("\n"), 800).text });
+    for (const x of p.skills || []) row("skill", onOff(!x.on), onOff(x.on), skills.get(x.skillId) || x.skillId);
+    // main.c keeps up to 400 bytes of a value and 80 of what it is about.
+    const fits = changes.every((c) => bytes(c.about) < 80 && [c.from, c.to].every((v) => typeof v !== "string" || bytes(v) < 400));
+    return changes.length && fits ? { type: "settings", changes } : null;
+  }
+  const fresh = (color) => ({ finish: "plain", color: COLORS[color] || COLORS.sky });
+  function team(p) {
+    const gets = new Set(p.channel ? [`#${p.channel.name}`] : []);
+    for (const a of p.agents) for (const id of Object.keys(a.grants || {})) gets.add(services.get(id) || id);
+    return { type: "team", agents: p.agents.map((a) => ({ name: a.name, does: a.role, look: fresh(a.color) })), gets: [...gets] };
+  }
+
+  // One card for each thing the person decides. What does not fit whole on the gadget is decided in the app, on one card for all of it.
+  function proposals(m) {
+    const agent = m.author.id, d = draft(m), all = proposed(m), mine = [], app = [];
+    const put = (id, card, open) => (cards.set(id, { message: m.id, open }), send({ ...card, id, agent }));
+    if (d) {
+      const card = { type: "proposal", name: d.name, role: d.role, look: fresh(d.color), why: d.reason || "", instructions: d.instructions, decide: true };
+      card.gets = Object.entries(d.grants || {}).map(([id, level]) => ({ name: services.get(id) || id, level }));
+      if (bytes(JSON.stringify(card)) > FITS - 100) Object.assign(card, { gets: [], instructions: cut(d.instructions, 1200).text, decide: false });
+      put(m.id, card, draft);
+    }
+    all.forEach((p, i) => {
+      if (p.kind === "routine" && p.state === "applied" && p.auto) routine(routines.get(p.appliedId), agent);
+      if (p.state) return;
+      const card = p.kind === "team" ? team(p) : p.kind === "agent" ? change(p) : null;
+      if (card && bytes(JSON.stringify(card)) <= FITS - 100) mine.push([i, { ...card, decide: true }]);
+      else app.push(i);
+    });
+    if (mine.length > MOST) app.push(...mine.splice(0).map(([i]) => i));
+    for (const [i, card] of mine) put(`${m.id}:${i}`, card, (now) => !(proposed(now)[i] || { state: "gone" }).state);
+    const why = app.map((i) => all[i].reason).filter(Boolean).join("\n");
+    if (app.length) put(`${m.id}:+`, { type: "open_app", text: cut(why, 800).text }, (now) => app.some((i) => proposed(now)[i] && !proposed(now)[i].state));
   }
 
   function approval(a) {
@@ -274,6 +346,8 @@
   function on(e) {
     if (e.type === "message") message(e.message);
     else if (e.type === "approval") approval(e.approval);
+    else if (e.type === "connector") services.set(e.connector.id, e.connector.name);
+    else if (e.type === "skill") skills.set(e.skill.id, e.skill.name);
     else if (e.type === "routine") routines.set(e.routine.id, e.routine);
     else if (e.type === "routine_removed") routines.delete(e.id) && send({ type: "decided", id: e.id });
     else if (e.type === "agent" || e.type === "agent_removed") {
@@ -331,9 +405,13 @@
       else await live("settleDraft", { messageId: id });
       return {};
     },
-    // A routine that is already on: yes is "fine", no turns it off.
+    // A change or a team that an agent proposed. Or a routine that is already on: yes is "fine", no turns it off.
     async card({ id, yes }) {
-      const r = routines.get(id);
+      const at = /^(.+):(\d+)$/.exec(id), r = routines.get(id);
+      if (at && !r) {
+        await live(yes ? "applyProposal" : "dismissProposal", { messageId: at[1], index: Number(at[2]) });
+        return {};
+      }
       if (!yes && r) await live("saveRoutine", { routine: { ...r, enabled: false } });
       return {};
     },

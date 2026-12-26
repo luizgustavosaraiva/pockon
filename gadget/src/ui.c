@@ -3071,7 +3071,7 @@ static void voice_tell(pk_event_kind_t kind, bool ok, const char *text) {
 static void hear_begin(void) {
   static PK_SLOW_RAM char why[200];
   const pk_cloud_t *cl = &status_now()->cloud;
-  voice_stop();
+  if (voice.on && host->talk_stop) host->talk_stop();  // it was speaking. voice_stop() would forget the finger that is down
   voice.on = true, voice.says = false, voice.i = plug.i, talk.cancel = false, toast.until = 0;
   if (cl->state == PK_CLOUD_PAIRED && cl->hears && !recording()) {
     pk_clip_t c;
