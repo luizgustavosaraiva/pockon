@@ -2,12 +2,15 @@
 
 **English** · [Português](status.pt-BR.md)
 
-Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-25.
+Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-26.
 
 ## Now
 
-- **Released:** firmware 0.3.13, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.14, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
+- **In 0.3.14:** holding the screen to speak while the agent's voice still plays no longer leaves "Release to send" stuck.
+- **Written, not released:** plugin API 0.10 (decision 122): a plugin says which rows changed, and only those are drawn. The Tucano plugin
+  uses it, so it needs the next firmware. Tried on both boards.
 - **Recording with minutes, in 0.3.13** ([Recorder](recorder.md), decisions 118 and 119): in the core and in the dashboard's
   **Gravações**, approved by the owner on 2026-12-25. Tested on the computer, in the simulator of both screens, and on the square board with real accounts:
   no sound lost, a power cut survived ([measures](recorder.md#what-was-tested)). The board showed three defects, fixed: listening to the minutes could fail
@@ -135,15 +138,17 @@ down to 65.2 KB, for the network's buffers, and comes back.
    on 2026-12-26; the cards of a team and of a new agent were seen only on the simulated screen. Not tried: a real AI. The whole path was tried on the square board on 2026-12-26 with
    that Tucano, over the Wi-Fi: installed from the dashboard, agents and faces, a talk, a question with options and one by voice, an
    approval, the answer aloud, the question before a stop (a stand-in heard and spoke, in the place of a voice account).
-   The round board did the same on 2026-12-26 beside the router, plus stopping an agent: some 21 ms a picture, and slow peaks still to look at.
+   The round board did the same on 2026-12-26 beside the router, plus stopping an agent: some 21 ms a picture then.
    There the package had come by the cable, and the hour of the last conversation, now the gadget's own, was tried only in the service's test.
    Since the same day each agent comes in with its own face when the person swipes: the others are made ahead and kept packed. Tried on
    the round board in every finish (flat 0.1 s, fur 0.4 s, glass 0.7 s to make ready), and a color or a finish changed in Tucano came
    to both boards in seconds. An own shape is flat in fur, as in Tucano; its glass takes some 15 s on the round board, flat until then.
    Not tried: many agents, and an own shape with the gadget offline since it was turned on (the plain face stands in).
    The dashboard's dialog for the code is written and approved. Missing: reaching a Tucano that is only on the person's computer. The screens were tried on the simulator and the round board. On the
-   round board, before drawing: 6 to 13 ms a picture at rest, 16 to 30 while thinking, over the 20 ms guideline for fur and glass, with
-   single peaks up to 148 ms when a glass face arrives. Memory, on the computer: 1.5 MB at most on the round, 0.5 MB on the square.
+   round board, before drawing: 6 to 13 ms a picture at rest, 16 to 30 while thinking, over the 20 ms guideline for fur and glass.
+   The peaks of 148 ms when a glass face arrived are gone: the worst picture took 42 ms on the round board and 23 ms on the square, on
+   2026-12-26. Untouched for five seconds, an agent's screen keeps the processor busy 23% (fur) to 53% (glass) of the time on the round
+   board and 22 to 28% on the square; the last conversation, 21% on both. Memory, on the computer: 1.5 MB at most on the round, 0.5 MB on the square.
    On the square board, a whole picture: 9 to 12 ms, also with a fur face that thinks. Its battery cost was not measured. Orca, T3 Code and OpenBot were only studied. See the
    [roadmap](roadmap.md#11-other-platforms).
 

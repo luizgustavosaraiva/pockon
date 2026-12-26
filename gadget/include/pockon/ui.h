@@ -263,6 +263,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now_ms);  // every poll: down
 void pk_ui_button(pk_button_t b, uint32_t now_ms);
 void pk_ui_key(pk_key_t k, bool down, uint32_t now_ms);  // when it goes down and when it comes up
 bool pk_ui_tick(uint32_t now_ms);  // true when what the screen shows changed (never while the screen is off)
+void pk_ui_rows(int *y0, int *y1);  // after a tick that gave true: the rows y0..y1 that may have changed, the others are the same
 // Something arrived that the person must see: the screen lights and stays on for the screen time.
 void pk_ui_wake(uint32_t now_ms);
 void pk_ui_draw(pk_fb_t *fb, uint32_t now_ms);

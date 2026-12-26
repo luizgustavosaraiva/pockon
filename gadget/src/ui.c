@@ -3918,7 +3918,11 @@ static uint32_t hash_note(uint32_t h, const pk_note_t *n) {
   return h;
 }
 
+static struct { int y0, y1; } fresh;  // the rows of the next picture that may differ from the last
+void pk_ui_rows(int *y0, int *y1) { *y0 = fresh.y0, *y1 = fresh.y1; }
+
 bool pk_ui_tick(uint32_t now) {
+  fresh.y0 = 0, fresh.y1 = H;
   run_clocks(now);
   hold_step(now);
   key_step(now);
@@ -3932,6 +3936,8 @@ bool pk_ui_tick(uint32_t now) {
   if (slide.on && slide.settling && now - slide.t0 >= slide.ms) slide.on = false;
   tick_now = now;
   uint32_t plugins_rev = pk_plugins_tick();
+  int y0, y1;
+  bool some = pk_plugins_rows(&y0, &y1);
   plugins_step(now);
   if (screen == S_MEMORY || (slide.on && slide.still.screen == S_MEMORY)) memory_read(now);
   const pk_ui_status_t *st = status_now();
@@ -4029,7 +4035,11 @@ bool pk_ui_tick(uint32_t now) {
   bool changed = k != last_key;
   last_key = k;
   if (lit == PK_SCREEN_OFF) return false;  // nothing to draw: the board sends nothing to a sleeping panel
-  return changed || relit;
+  if (changed || relit) return true;
+  if (!some || !plugin_shows()) return false;
+  y0 = P(y0) - 1, y1 = P(y1) + 1;  // a unit is not a whole number of pixels on every panel
+  fresh.y0 = y0 < 0 ? 0 : y0, fresh.y1 = y1 > H ? H : y1;
+  return fresh.y1 > fresh.y0;
 }
 
 // The mark at the bottom that says "drag me up": to the apps, from them to Home, or the quick access away. Everywhere

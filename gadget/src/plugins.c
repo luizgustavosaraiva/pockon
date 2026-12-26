@@ -77,6 +77,7 @@ static struct {
   const uint8_t *area;
   size_t area_size;
   uint32_t rev;              // changes with every redraw asked for
+  int rows_y0, rows_y1;      // of the ones asked for by rows
   bool waiting;              // not loaded yet: a new firmware is on trial (see pk_plugins_start)
   int broke;                 // one to show the person, or -1
   volatile size_t arrived;   // a new package is whole at arrived - 1; 0 for none
@@ -661,6 +662,17 @@ static void a_voice(pk_voice_t *out) {
 }
 
 static void a_redraw(void) { all.rev++; }
+static void a_redraw_rows(int16_t y, int16_t h) {
+  if (h <= 0) return;
+  if (all.rows_y1 <= all.rows_y0) all.rows_y0 = y, all.rows_y1 = y + h;
+  if (y < all.rows_y0) all.rows_y0 = y;
+  if (y + h > all.rows_y1) all.rows_y1 = y + h;
+}
+bool pk_plugins_rows(int *y0, int *y1) {
+  *y0 = all.rows_y0, *y1 = all.rows_y1;
+  all.rows_y0 = all.rows_y1 = 0;
+  return *y1 > *y0;
+}
 static void a_push(uint16_t screen) {
   if (cur) cur->ask = PK_ASK_PUSH, cur->ask_screen = screen;
 }
@@ -738,6 +750,7 @@ void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *screen_
   api.provide = a_provide, api.capability = a_capability, api.ask = a_ask;
   api.allowed = a_allowed, api.motion = a_motion, api.notice = a_notice;
   api.show = a_show, api.pages = a_pages, api.listen = a_listen, api.say = a_say, api.say_as = a_say_as, api.hush = a_hush, api.voice = a_voice;
+  api.redraw_rows = a_redraw_rows;
   api.play = a_play, api.sound_for = a_sound_for;
   all.area = pk_port_plugin_area(&all.area_size);
   all.broke = -1;

@@ -1281,6 +1281,17 @@ static bool talks(pk_voice_t *v) {
   api->voice(v);
   return (asks() || shows(S_LAST)) && (v->state == PK_VOICE_LISTENING || v->state == PK_VOICE_HEARING);
 }
+// Only this picture moved: the rows where it is, and where it was the last time.
+static void moved(const pic_t *p) {
+  static const pic_t *was;
+  static int y0, y1;
+  if (!p->w) return;
+  int a = p->y, b = p->y + p->h;
+  if (was != p) api->redraw();  // another one was moving: whatever that left goes too
+  else api->redraw_rows((int16_t)un(a < y0 ? a : y0), (int16_t)(un(b > y1 ? b : y1) - un(a < y0 ? a : y0) + 1));
+  was = p, y0 = a, y1 = b;
+}
+
 static bool frame_talk(void) {
   pk_voice_t v;
   if (!talks(&v)) {
@@ -1351,10 +1362,11 @@ static void frame_main(void) {
       if (mode == HOME && !painted && !face_step(big.face)) prepare_others();
       static int said_was;  // the words under it
       int says = cur * 8 + (int)a->does * 2 + waits();
-      if (painted || says != said_was) {
+      if (says != said_was) {
         said_was = says;
         break;
       }
+      if (painted) moved(&side[slot_for(cur)].hero);
       return;
     }
     case LISTENING:
@@ -1371,9 +1383,9 @@ static void frame_main(void) {
         }
       break;
     }
-    case STOPPING: paint_small(&a->is, ASK, spot(CX - sc(40, 72), sc(34, 74), sc(80, 144)), SMALL, 0, &BLACK); break;
+    case STOPPING: paint_small(&a->is, ASK, spot(CX - sc(40, 72), sc(34, 74), sc(80, 144)), SMALL, 0, &BLACK); return moved(&stage);
     case MOOD: paint_big(&a->is, CHEER, 0); break;
-    case ASLEEP: paint_small(&a->is, SLEEP, spot(CX - sc(42, 80), sc(66, 134), sc(84, 160)), SMALL, 0, &BLACK); break;
+    case ASLEEP: paint_small(&a->is, SLEEP, spot(CX - sc(42, 80), sc(66, 134), sc(84, 160)), SMALL, 0, &BLACK); return moved(&stage);
     default: break;
   }
   api->redraw();
@@ -1440,10 +1452,10 @@ static void frame_card(void) {
   if (!ncards) return api->pop();
   if (frame_talk()) return;
   const card_t *c = &cards[0];
-  if (c->kind == TEAM) paint_team(c);
-  else if (c->kind == PROPOSAL) paint_small(&c->is, REST, spot(ROUND ? CX - sc(0, 48) : sc(18, 0), sc(28, 62), sc(56, 96)), sc(56, 96), 0, &BLACK);
+  if (c->kind == TEAM) return paint_team(c), api->redraw();
+  if (c->kind == PROPOSAL) paint_small(&c->is, REST, spot(ROUND ? CX - sc(0, 48) : sc(18, 0), sc(28, 62), sc(56, 96)), sc(56, 96), 0, &BLACK);
   else paint_head(card_look(c), ASK);
-  api->redraw();
+  moved(&stage);
 }
 
 static void frame_last(void) {
@@ -1452,8 +1464,8 @@ static void frame_last(void) {
   if (frame_talk()) return;
   if (last.none) paint_big(&a->is, REST, 0);
   else paint_head(&a->is, REST);
-  if (!last.here) paint_blocks((int)(since(mode_at) * 4) % 3, sc(130, 230), &a->is);
-  api->redraw();
+  if (last.here) return moved(&stage);
+  paint_blocks((int)(since(mode_at) * 4) % 3, sc(130, 230), &a->is), api->redraw();
 }
 
 #define ROW_TOP sc(40, 98)

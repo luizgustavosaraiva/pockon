@@ -2,12 +2,15 @@
 
 [English](status.md) · **Português**
 
-Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 25/12/2026.
+Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 26/12/2026.
 
 ## Agora
 
-- **Publicado:** firmware 0.3.13, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.14, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
+- **Na 0.3.14:** segurar a tela para falar enquanto a voz do agente ainda toca não deixa mais "Solte para enviar" preso.
+- **Escrito, não publicado:** API de plugins 0.10 (decisão 122): um plugin diz quais linhas mudaram, e só elas são desenhadas. O plugin do
+  Tucano usa isso, então precisa do próximo firmware. Experimentado nas duas placas.
 - **Gravação com ata, na 0.3.13** ([Gravador](recorder.pt-BR.md), decisões 118 e 119): no core e na página **Gravações** do
   painel, aprovada pelo dono em 25/12/2026. Testada no computador, no simulador das duas telas e na placa quadrada com contas de verdade:
   nenhum som perdido, e um corte de energia sem perda do que já estava guardado ([medidas](recorder.pt-BR.md#o-que-foi-testado)). A placa mostrou três defeitos, corrigidos: ouvir a ata podia
@@ -136,14 +139,16 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
    na placa quadrada em 26/12/2026 com aquele Tucano, pelo Wi-Fi: instalado pelo painel, agentes e rostos, uma conversa, uma pergunta com
    opções e uma por voz, uma aprovação, a resposta em voz alta, a pergunta antes de parar (um substituto ouviu e falou, no lugar de uma
    conta de voz). A placa redonda fez o mesmo em 26/12/2026 perto do roteador, e também parou
-   um agente: uns 21 ms por imagem, com picos lentos ainda por ver. Nela o pacote tinha ido pelo cabo, e a hora da última conversa, que
+   um agente: uns 21 ms por imagem naquela hora. Nela o pacote tinha ido pelo cabo, e a hora da última conversa, que
    agora é a do gadget, só foi experimentada no teste do serviço. Desde o mesmo dia cada agente entra com o próprio rosto quando a pessoa desliza: os outros são feitos antes e
    guardados compactados. Experimentado na placa redonda em cada acabamento (liso 0,1 s, pelúcia 0,4 s, vidro 0,7 s para ficar pronto),
    e uma cor ou um acabamento trocado no Tucano chegou às duas placas em segundos. Uma forma própria fica lisa na pelúcia, como no
    Tucano; o vidro dela leva uns 15 s na placa redonda, lisa até lá. Não experimentado: muitos agentes, e uma forma própria com o gadget
    sem rede desde que foi ligado (fica o rosto simples). A janela do código no painel está escrita e aprovada. Falta: alcançar um Tucano que está só no computador da pessoa. As telas foram experimentadas no simulador e na placa
    redonda. Na placa redonda, antes de desenhar: 6 a 13 ms por quadro em repouso, 16 a 30 pensando, acima da meta de 20 ms na pelúcia e
-   no vidro, com picos isolados de até 148 ms quando chega um rosto de vidro. Memória, no computador: no máximo 1,5 MB na redonda e
+   no vidro. Os picos de 148 ms quando chegava um rosto de vidro acabaram: a pior imagem levou 42 ms na placa redonda e 23 ms na
+   quadrada, em 26/12/2026. Sem toque por cinco segundos, a tela de um agente ocupa o processador de 23% (pelúcia) a 53% (vidro) do
+   tempo na placa redonda e de 22 a 28% na quadrada; a última conversa, 21% nas duas. Memória, no computador: no máximo 1,5 MB na redonda e
    0,5 MB na quadrada. Na placa quadrada, um quadro inteiro: 9 a 12 ms, também com um rosto de pelúcia que pensa. O gasto de bateria não foi medido. Orca, T3 Code e OpenBot foram só
    estudados. Veja o [roadmap](roadmap.pt-BR.md#11-outras-plataformas).
 

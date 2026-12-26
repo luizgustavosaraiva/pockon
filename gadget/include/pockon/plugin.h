@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 9  // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 10 // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
@@ -242,6 +242,11 @@ typedef struct {
   // them (docs/connecting-a-platform.md, Who speaks), up to 40 of a-z A-Z 0-9 _ -. Each has the voice that the person
   // picked for them in the dashboard, or the usual one.
   bool (*say_as)(const char *utf8, const char *who);
+
+  // Since 0.10. As `redraw`, when all that changed is between the rows `y` and `y + h` of the screen, in units and where
+  // they are seen now: only those are drawn and sent, which saves battery in an animation. Several before the next
+  // picture count as one range that has them all. A PK_EV_DRAW comes as always: draw the whole screen there.
+  void (*redraw_rows)(int16_t y, int16_t h);
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

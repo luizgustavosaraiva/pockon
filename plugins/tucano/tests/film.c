@@ -79,15 +79,28 @@ static void write_out(const char *name) {
 // Time passes as on the gadget: the loop every 10 ms, a picture every 40.
 static uint32_t most;  // memory it has held at once
 static bool no_faces = true;  // the platform cannot give the outlines yet: they are asked for again
+static uint16_t before[466 * 466];
+static int rows0 = 466, rows1, some_rows, wholes;
 static void pass(int ms) {
   pk_plugin_info_t info;
   for (int k = 0; k < ms; k += 10) {
     now_ms += 10, clock_us = now_ms * 1000LL;
-    pk_ui_tick(now_ms);
+    if (pk_ui_tick(now_ms)) {
+      int y0, y1;
+      pk_ui_rows(&y0, &y1);
+      if (y0 < rows0) rows0 = y0;
+      if (y1 > rows1) rows1 = y1;
+    }
     if (no_faces && strstr(t_asked, "\"op\":\"face\"")) t_answer = (pk_answer_t){.id = "tucano", .data = "x", .len = 1};
     if (now_ms % 40) continue;
     if (pk_plugins_get(0, &info) && info.memory > most) most = info.memory;
     pk_ui_wake(now_ms), pk_ui_draw(&fb, now_ms);
+    // What the board leaves out, outside the rows that the core gives, is the same as before.
+    if (rows1 > rows0 && rows1 - rows0 < fb.h) {
+      some_rows++;
+      CHECK(!memcmp(before, pixels, (size_t)(rows0 * fb.w) * 2) && !memcmp(before + rows1 * fb.w, pixels + rows1 * fb.w, (size_t)((fb.h - rows1) * fb.w) * 2));
+    } else if (rows1 > rows0) wholes++;
+    memcpy(before, pixels, sizeof before), rows0 = fb.h, rows1 = 0;
     if (!frames) continue;
     char name[24];
     snprintf(name, sizeof name, "f%05d", frame_n++), write_out(name);
@@ -537,6 +550,6 @@ int main(int argc, char **argv) {
   pk_ui_open("home", now_ms), pass(500), spoken[0] = 0;
   event("{\"type\":\"reply\",\"id\":\"m9\",\"agent\":\"" LIA "\",\"text\":\"Cheguei\",\"more\":false}"), pass(800);
   CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && !strcmp(spoken, "Cheguei")), shot("opened-by-answer");
-  printf("%s: %u KB at most\n", dir, (unsigned)(most / 1024)), CHECK(most < 1950 * 1024);
+  printf("%s: %u KB at most; %d pictures of some rows, %d whole\n", dir, (unsigned)(most / 1024), some_rows, wholes), CHECK(most < 1950 * 1024);
   return bad ? 1 : 0;
 }

@@ -113,7 +113,7 @@ static bool same_row(const row_t *a, const row_t *b) {
 
 // Draws the picture strip by strip and sends only the rows that changed since the last one, and of them only the
 // columns that have or had something: the black around is already there. The last rows go out while the next strip is
-// drawn. `paint` draws the rows y0..y0+rows into `px`. Returns the rows sent.
+// drawn. `paint` draws the rows y0..y0+rows into `px`. Outside y0..y1 nothing changed. Returns the rows sent.
 typedef void (*paint_t)(uint16_t *px, int y0, int rows, void *arg);
 
 static int64_t paint_us;  // of the last picture, for the log
@@ -123,12 +123,14 @@ static int64_t paint_us;  // of the last picture, for the log
 static struct { int64_t since, busy, tick, frame, paint, worst; int frames, rows; } perf;
 #endif
 
-static int show(paint_t paint, void *arg, bool all) {
+static int show(paint_t paint, void *arg, bool all, int y0, int y1) {
   if (send_all) all = true, send_all = false;
+  if (all) y0 = 0, y1 = LCD_H;
+  y0 &= ~1, y1 = (y1 + 1) & ~1;  // some panels take rows in pairs
   int count = 0;
   paint_us = 0;
-  for (int top = 0; top < LCD_H; top += strip_rows) {
-    int end = top + strip_rows < LCD_H ? top + strip_rows : LCD_H;
+  for (int top = y0; top < y1; top += strip_rows) {
+    int end = top + strip_rows < y1 ? top + strip_rows : y1;
     int64_t t0 = esp_timer_get_time();
     paint(strip, top, end - top, arg);
     paint_us += esp_timer_get_time() - t0;
@@ -712,7 +714,7 @@ static void play_boot(pk_boot_mode_t mode) {
   uint32_t start = now_ms();
   for (uint32_t at = 0; at != UINT32_MAX; at = pk_boot_next_change(mode, at)) {
     while (now_ms() - start < at) vTaskDelay(1);
-    show(paint_boot, &(boot_paint_t){mode, l, at}, false);
+    show(paint_boot, &(boot_paint_t){mode, l, at}, false, 0, LCD_H);
   }
   while (now_ms() - start < pk_boot_end_ms(mode)) vTaskDelay(pdMS_TO_TICKS(10));
 }
@@ -728,7 +730,7 @@ static void power_off(void) {
   }
   backlight(brightness);
   pk_boot_layout_t l = pk_boot_layout(LCD_W, LCD_H);
-  show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, 0}, false);  // the whole logo first
+  show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, 0}, false, 0, LCD_H);  // the whole logo first
   xQueueReset(sounds), atomic_store(&to_play, 0);
   xSemaphoreTake(audio_lock, portMAX_DELAY);  // the off tones, played here in step with the picture
   if (volume && codec_on(volume)) {
@@ -740,13 +742,13 @@ static void power_off(void) {
       write_mono(mono);
       uint32_t at = now_ms() - start;
       if (next != UINT32_MAX && at >= next) {
-        show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, at}, false);
+        show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, at}, false, 0, LCD_H);
         next = pk_boot_next_change(PK_BOOT_OFF, at);
       }
     }
   }
   codec_off();
-  show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, pk_boot_end_ms(PK_BOOT_OFF)}, false);
+  show(paint_boot, &(boot_paint_t){PK_BOOT_OFF, l, pk_boot_end_ms(PK_BOOT_OFF)}, false, 0, LCD_H);
   board_off();
 }
 
@@ -801,7 +803,7 @@ void app_main(void) {
   pm_init();
   xTaskCreatePinnedToCore(sound_task, "sound", 4096, NULL, 5, NULL, 1);
 
-  show(paint_black, NULL, true);
+  show(paint_black, NULL, true, 0, LCD_H);
   set_brightness(brightness);
   fast(true);
   play_boot(PK_BOOT_ON);
@@ -869,7 +871,9 @@ void app_main(void) {
       fast(true);
       int64_t t0 = esp_timer_get_time();
       ui.now = now;
-      int rows = show(paint_ui, &ui, false);
+      int y0, y1;
+      pk_ui_rows(&y0, &y1);
+      int rows = show(paint_ui, &ui, false, y0, y1);
       fast(false);
       if (light_after_push >= 0) backlight(light_after_push), light_after_push = -1;
       if (rows > LCD_H / 2)  // big changes only: a new screen

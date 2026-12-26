@@ -121,3 +121,4 @@ pk_plugin_ask_t pk_plugins_asked(int i, uint16_t *screen);  // once: the next ca
 
 // Timers and saving, every pass of the main loop. Returns a number that changes when something asked to be drawn.
 uint32_t pk_plugins_tick(void);
+bool pk_plugins_rows(int *y0, int *y1);  // the rows (units) that a plugin asked to draw again since the last call
