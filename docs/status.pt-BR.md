@@ -133,7 +133,9 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
    experimentado: a placa redonda desse jeito, um agente novo proposto pelo Tuca, uma IA de verdade. O caminho inteiro foi experimentado
    na placa quadrada em 26/12/2026 com aquele Tucano, pelo Wi-Fi: instalado pelo painel, agentes e rostos, uma conversa, uma pergunta com
    opções e uma por voz, uma aprovação, a resposta em voz alta, a pergunta antes de parar (um substituto ouviu e falou, no lugar de uma
-   conta de voz). A janela do código no painel está escrita e aprovada. Falta: alcançar um Tucano que está só no computador da pessoa. As telas foram experimentadas no simulador e na placa
+   conta de voz). A placa redonda fez o mesmo em 26/12/2026 perto do roteador, e também parou
+   um agente: uns 21 ms por imagem, com picos lentos ainda por ver. Nela o pacote tinha ido pelo cabo, e a hora da última conversa, que
+   agora é a do gadget, só foi experimentada no teste do serviço. A janela do código no painel está escrita e aprovada. Falta: alcançar um Tucano que está só no computador da pessoa. As telas foram experimentadas no simulador e na placa
    redonda. Na placa redonda, antes de desenhar: 6 a 13 ms por quadro em repouso, 16 a 30 pensando, acima da meta de 20 ms na pelúcia e
    no vidro, com picos isolados de até 148 ms quando chega um rosto de vidro. Memória, no computador: no máximo 1,5 MB na redonda e
    0,5 MB na quadrada. Na placa quadrada, um quadro inteiro: 9 a 12 ms, também com um rosto de pelúcia que pensa. O gasto de bateria não foi medido. Orca, T3 Code e OpenBot foram só

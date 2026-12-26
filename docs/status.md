@@ -133,6 +133,8 @@ down to 65.2 KB, for the network's buffers, and comes back.
    round board in this way, a new agent that Tuca proposes, a real AI. The whole path was tried on the square board on 2026-12-26 with
    that Tucano, over the Wi-Fi: installed from the dashboard, agents and faces, a talk, a question with options and one by voice, an
    approval, the answer aloud, the question before a stop (a stand-in heard and spoke, in the place of a voice account).
+   The round board did the same on 2026-12-26 beside the router, plus stopping an agent: some 21 ms a picture, and slow peaks still to look at.
+   There the package had come by the cable, and the hour of the last conversation, now the gadget's own, was tried only in the service's test.
    The dashboard's dialog for the code is written and approved. Missing: reaching a Tucano that is only on the person's computer. The screens were tried on the simulator and the round board. On the
    round board, before drawing: 6 to 13 ms a picture at rest, 16 to 30 while thinking, over the 20 ms guideline for fur and glass, with
    single peaks up to 148 ms when a glass face arrives. Memory, on the computer: 1.5 MB at most on the round, 0.5 MB on the square.

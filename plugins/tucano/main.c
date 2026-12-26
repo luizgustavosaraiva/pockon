@@ -283,7 +283,11 @@ static void ask_face(agent_t *a) {
 
 static void ask_last(const agent_t *a) {
   request_t *r = request(ASK_LAST, false, a->id);
-  if (r) snprintf(r->body, sizeof r->body, "{\"op\":\"last\",\"agent\":\"%s\"}", a->id), pump();
+  if (!r) return;
+  int n = snprintf(r->body, sizeof r->body, "{\"op\":\"last\",\"agent\":\"%s\"", a->id);
+  pk_clock_t c;  // the hours are the ones of the gadget's place: the platform may run in another
+  if (api->clock(&c)) n += snprintf(r->body + n, sizeof r->body - n, ",\"clock\":%d", (c.weekday * 24 + c.hour) * 60 + c.min);
+  snprintf(r->body + n, sizeof r->body - n, "}"), pump();
 }
 
 // What the person asked of it stops there too, as with Stop in the app.

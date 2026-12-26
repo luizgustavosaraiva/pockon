@@ -65,6 +65,13 @@ test("a talk: said once, answered once", async () => {
   expect(m.agent).toBe(tuca);
   const last = await ask({ op: "last", agent: tuca });
   expect(last).toMatchObject({ asked: "Oi, tudo bem?", text: m.text, at: { in: 0 } });
+  // The hours are the ones of the gadget's place, wherever Tucano runs; a clock that no place has is left alone.
+  const sent = Date.now(), minutes = (ahead: number) => Math.floor(sent / 60000 + 4 * 1440 + ahead + 10080) % 10080;
+  const time = async (clock?: number) => ((await ask({ op: "last", agent: tuca, clock })) as { at: { time: string; weekday: number } }).at;
+  const base = await time(minutes(0));
+  const of = (t: { time: string }) => Number(t.time.slice(0, 2)) * 60 + Number(t.time.slice(3));
+  for (const ahead of [-180, 330, 345, 840, -600]) expect((of(await time(minutes(ahead))) - of(base) + 2880) % 1440).toBe((ahead + 1440) % 1440);
+  expect(await time(minutes(3000))).toEqual(await time());
 }, 60_000);
 
 test("a question, answered on the gadget, wakes the agent", async () => {

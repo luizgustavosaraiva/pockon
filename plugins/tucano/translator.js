@@ -226,6 +226,13 @@
     return `${which}, ${w.at} ${list(times)}`;
   }
   const DAY = 86400000;
+  // How many minutes ahead of UTC the gadget is, from its clock: minutes since Sunday. Places go by quarters of an hour.
+  function aheadOf(clock) {
+    if (!Number.isInteger(clock) || clock < 0 || clock >= 10080) return null;
+    const now = new Date(), utc = (now.getUTCDay() * 24 + now.getUTCHours()) * 60 + now.getUTCMinutes();
+    const ahead = Math.round(((((clock - utc) % 10080) + 15120) % 10080 - 5040) / 15) * 15;
+    return Math.abs(ahead) <= 840 ? ahead : null;  // else its clock is wrong
+  }
   // The hour of the schedule is the person's, and `nextAt` is the world's: the difference is where the person is.
   function next(r) {
     const times = r.schedule.times && r.schedule.times.length ? r.schedule.times : [r.schedule.time], of = r.nextAt % DAY;
@@ -323,14 +330,14 @@
       await live("submitDecisions", { messageId: id });
       return {};
     },
-    async last({ agent }) {
+    async last({ agent, clock }) {
       const conversationId = await place(agent);
       const { messages } = await live("olderMessages", { conversationId, before: Date.now() + 60000 });
       const all = messages.filter((m) => m.conversationId === conversationId).sort((a, b) => a.at - b.at);
       const mineAt = all.map((m) => m.author.kind).lastIndexOf("person"), q = all[mineAt];
       const a = all.slice(mineAt + 1).reverse().find((m) => m.author.kind === "agent" && (m.text || "").trim());
       if (!q && !a) return {};
-      const ahead = 60000 * (await pockon.offset(zone, (a || q).at)), at = new Date((a || q).at + ahead);
+      const ahead = 60000 * (aheadOf(clock) ?? (await pockon.offset(zone, (a || q).at))), at = new Date((a || q).at + ahead);
       const two = (n) => String(n).padStart(2, "0");
       return {
         ...(q ? { asked: cut(q.text, 700).text } : {}),

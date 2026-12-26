@@ -70,6 +70,8 @@ def shot_on(s, timeout=20):
         if line.startswith("SHOT "):
             w, h = map(int, line.split()[1:3])
             size, lines, packed = (w, h), [], line.endswith(" packed")
+        elif packed and (whole := re.search(r"[A-Za-z0-9+/]{96}$", line)):  # a piece of log may be stuck before it
+            lines.append(whole[0])
         elif size and re.fullmatch(r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?", line):
             total = -(-size[0] * size[1] * 2 // 3) * 4  # the picture's characters: 96 a line, then the rest
             if packed or len(line) == min(96, total - 96 * len(lines)):  # else a log line that came in between
