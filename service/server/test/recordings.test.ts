@@ -74,6 +74,8 @@ describe("a recording", () => {
     expect(r).toMatchObject({ summary: MINUTES.summary, decisions: MINUTES.decisions, tasks: [MINUTES.tasks[0], { who: null, what: "avisar a equipe" }], words: [{ at: 0, text: "Vamos lançar na sexta." }] });
     expect(Math.round((Date.parse(r.audioEnds) - Date.now()) / DAY)).toBe(7);
     expect(hears()).toHaveLength(1); // both parts at once
+    // The notice is written right after the minutes are ready.
+    await until(async () => (await db.select().from(message).where(eq(message.recordingId, id))).length);
     const s = await status({ rec: { tag: "" } });
     expect(s.messages).toMatchObject([{ kind: "notice", title: "Reunião de vendas", text: MINUTES.summary, minutes: true }]);
     expect(s.rec).toMatchObject({ id, ok: true, title: "Reunião de vendas", seconds: 2, ask: true, text: "# Decisões\nLançar a loja nova na sexta, só com Pix.\n# Tarefas\nBia: revisar os preços\navisar a equipe" });
