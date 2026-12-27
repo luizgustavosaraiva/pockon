@@ -5,7 +5,7 @@
 What the core offers to a plugin's code, and the rules that code follows. The whole API is one commented header,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); this page is the map.
 
-Version 0.10. Until version 1 it may change without notice, and a plugin made for another major version is refused.
+Version 0.11. Until version 1 it may change without notice, and a plugin made for another major version is refused.
 
 ## The shape of a plugin
 
@@ -47,7 +47,7 @@ Two of its screens are opened by the core, when the person allowed it: `PK_SCREE
 | Its texts and files | `t`, `language`, `asset` (read in the flash, with no copy) |
 | Its other half on the service | `ask` ([below](#talking-to-the-service)) |
 | The motion sensor | `motion`: gravity on the screen's axes (`motion:read`) |
-| Calling the person | `notice`, and `show`, which opens a screen of its own when the person is free (`notices:show`) |
+| Calling the person | `notify`, `notice_over` and `notice`: [the one queue](notices.md). `show`, which opens a screen of its own when the person is free (`notices:show`) |
 | Text that comes from outside | `readable` (leaves out the characters the gadget cannot draw), `text_width` |
 | More than fits | `scroll`, `scroll_end`, `scroll_rest`, `scroll_to`: a part that scrolls; `pages`: screens side by side |
 | The core's own look | `status` (time, Wi-Fi, battery), `ring` |

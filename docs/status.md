@@ -8,6 +8,10 @@ Read this first when coming back to the project, and update it in the same commi
 
 - **Released:** firmware 0.3.15, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
+- **One queue for the notices, 2026-12-27** (decision 125, [Notices](notices.md)): with several plugins calling at once, no notice is lost
+  any more. Plugin API 0.11. Tucano 0.2.0 and agentes.chat 0.6.0 use the queue, and need firmware 0.3.16. Tested on the computer, on the
+  simulator of both screens and on the square board, with the two plugins calling together. On the round one, it starts and its memory was
+  measured; the two platforms at once were not tested on it, as the Wi-Fi did not reach it well.
 - **The store looks like a store, 2026-12-27** (decision 124): a highlight, plugins by what they are for, a search, a page for each one and
   what the person has, as the owner approved. Each plugin brings its own words and pictures inside its package; the gadget gets only its own
   part. Seen in a real browser, on a computer's and a phone's width, with four plugins and pretend gadgets. Dice 1.1.1 and Level 1.0.1
@@ -169,9 +173,6 @@ After that: development channel, signed images, AI limits, Bluetooth, Alarm, not
 
 Asked by the owner on 2026-12-26, for when the Tucano plugin works end to end: the store as a real app store, with a banner and a
 description of each plugin, apart from what is installed.
-
-**Known fault:** when several plugins call at once, one takes the screen, one more waits as a notice, and a third is dropped by the
-gadget (`notice_of_plugin` in `gadget/src/ui.c` holds one). Its card stays inside the plugin. The core needs a queue for all of them.
 
 ## Waiting for the owner
 

@@ -225,11 +225,11 @@
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "1a4b3aac0973fd575d90b58bac924a07662b254c1f54cfeaf523bfe02a6be4ad"
+  "sha256": "2f25048e9b9acc9c241f2936f44a5947608feaac8680931cc22b4c11e6699ff7"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "cc247049b0ff261bbfc5d6330afe581cfb5d717179056791e1a1b0f604204fb4"
+  "sha256": "96def80ee7b8aa8e20a9959fb6dfdfa523b0fd06c85b8fecb1847580b0b6d197"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
@@ -254,6 +254,14 @@
  "Folhas/recorder-round.png": {
   "from": "design/preview/recorder-round.png",
   "sha256": "3a3eead275387afe51951a1bd65f065f4b14f7170978501ece72a8969cc5fb16"
+ },
+ "Folhas/notices-square.png": {
+  "from": "design/preview/notices-square.png",
+  "sha256": "923cce5c502b74dd665fa41dae6ad3baba01bdab6d9a49325f5555026c3f1da4"
+ },
+ "Folhas/notices-round.png": {
+  "from": "design/preview/notices-round.png",
+  "sha256": "82b4c57ea751be2697360cf7f50fc80e53e92f55c8d72c9a732aba43e81ef35a"
  },
  "Página de configuração/setup-page.png": {
   "from": "design/preview/setup-page.png",
@@ -485,7 +493,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "d28160e22af7042d9724456fc15921cc18c476d649d22b0d7bb7846a96af5f96"
+  "sha256": "c952a58a87dd6a084d912517e65cde62019bc21e8528d39b891ac5831cd5ca70"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -493,7 +501,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "241deb3c5e61d7a19cb6071bab71e22940bb5c32528367e729b9e0cba78fdc19"
+  "sha256": "022b41d709d5fb555d65c45dfc5d63228ad5372a5f084051d00c9f5910ca12f3"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -501,6 +509,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "9adade64646583b6b0ee3c9aea9655bb2ddb1d09f439c3fb67a18b0b5207fc0f"
+  "sha256": "67acda9376b8666aba844ac41faa75210f4ef44fdaa8d10f8e12756fe72afc8e"
  }
 }

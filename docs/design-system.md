@@ -294,3 +294,17 @@ Screens 29 to 29i, of the core ([Recorder](recorder.md)), approved by the owner 
 ![On the round board](../design/preview/recorder-round.png)
 
 Build: `python3 design/recorder.py`.
+
+## Notices
+
+Screens 30 to 30f, of the core ([Notices](notices.md)), approved by the owner on 2026-12-27.
+
+- One notice at a time, with the icon and the name of who sent it, and how many come after it.
+- What waits for a decision has two buttons and is yellow in the list and on Home.
+- Over what the person is using, only a band.
+
+![On the square board](../design/preview/notices-square.png)
+
+![On the round board](../design/preview/notices-round.png)
+
+Build: `python3 design/notices.py`.

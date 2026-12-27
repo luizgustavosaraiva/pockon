@@ -232,14 +232,26 @@ Aprovado em 25/12/2026 (telas 29 a 29i), em **recorder-square** e **recorder-rou
 
 ![Na placa redonda](/_blob/99a30c1871ca562e74d955fbf09ae2cc)
 
+## Os avisos
+
+Aprovado em 27/12/2026 (telas 30 a 30f), em **notices-square** e **notices-round** (Folhas). É do core: uma fila só.
+
+- Um aviso de cada vez, com o ícone e o nome de quem mandou, e quantos vêm depois.
+- O que espera uma decisão vem primeiro, tem dois botões, e fica amarelo na lista e no Início.
+- Sobre o que a pessoa está usando, só uma faixa.
+
+![Na placa quadrada](/_blob/9a3183ddd19ecd9342fba59c55c923ce)
+
+![Na placa redonda](/_blob/ba156d69a33cff94a793041b55f6a886)
+
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/ab58019b539fc8b426f96eefa80c3d41)
+![Todas as telas em 240 × 240](/_blob/513d2e4ef6963d299a445bac1d97481f)
 
-![Todas as telas na redonda](/_blob/3c648b35f67757e854e4da222b4cffe1)
+![Todas as telas na redonda](/_blob/6b4d3d699dd989ea60d8fd8e7c0d640f)
 
 ## Página de configuração do Wi-Fi
 

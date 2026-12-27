@@ -1,0 +1,61 @@
+# Notices
+
+**English** · [Português](notices.pt-BR.md)
+
+One queue for everything that calls the person: the service, the brain, the recorder and every plugin. It is a function of the core
+(decision 125), with no word about any platform.
+
+![The screens](../design/preview/notices-round.png)
+
+## The four rules
+
+1. **Nothing is lost.** Every notice waits in the queue until the person deals with it, it is taken back by who sent it, or its app is opened.
+   What asks for a decision stays until it is decided.
+2. **What needs an answer comes first:** a decision or question, then an urgent notice, then an agent's answer, then news. Within
+   each, the oldest first.
+3. **Those of one plugin join:** "Tucano: 3 answers", with the names. Decisions never join.
+4. **One sound, and it never covers what the person is doing.** What comes together sounds once.
+
+## Where a notice shows
+
+| The person | What they see |
+|---|---|
+| is using an app (touched in the last 30 seconds) | a band at the foot for 6 seconds. A tap opens it. It ignores a finger that was already on the glass |
+| is on Home, or is not at it | the notice whole, one at a time, with how many come after it |
+| pressed **Later** | a card on Home, with how many wait and how many need a decision |
+| opens **Notices** | all of them, in the same order |
+
+## From a plugin
+
+With the permission `notices:show`. `notify` takes what it is; the core decides how and when to show it:
+
+```c
+api->notify(&(pk_notice_t){
+    .id = "card-7", .kind = PK_NOTICE_ASK, .who = "Lia",
+    .title = "Send the report?", .text = "It goes to 12 customers.",
+    .option = {"No", "Yes"},  // left out: the notice has "Later" and "Open"
+});
+```
+
+- `kind`: `PK_NOTICE_NEWS`, `PK_NOTICE_REPLY` or `PK_NOTICE_ASK`.
+- `many`: the title when several answers join, with a `%d`: `"%d answers"`.
+- `notice_over(id)` takes it back, for example because it was answered elsewhere.
+- `PK_EV_NOTICE` says what the person did: `data` is the notice's id; `id` is 0 when they opened it, 1 or 2 for the option.
+
+Give options only when all the text shows in the notice: nobody should accept what they have not read. The Tucano and agentes.chat plugins
+do it up to 70 bytes, and open their own card for the rest. `notice(title, text)` still works, as news.
+
+## Limits
+
+- 12 notices of plugins at once, besides the 4 of the service. When it is full, a new one takes the place of the one that matters least. The queue is in the external memory.
+- Restarting the gadget empties the plugins' part; the service's come back. The plugin still has its own cards and says so in its screen.
+- A decision the person saw inside the plugin, and left there, is shown in the plugin only.
+
+## What was tested
+
+- On the computer: the order, joining, taking back and a full queue (`gadget/tests/test_notices.c`); every screen in both shapes
+  and languages (`render_ui.c`); both plugins; and the simulator, whole, on both boards.
+- On the real square board, 2026-12-27, with Tucano and the official agentes.chat running on the computer and a stand-in voice and model:
+  both asked at the same moment while the timer was open. One band, then one notice after the other, and approving from the notice reached the platform.
+- Internal RAM at rest, with a debug build: 83.6 KB free on the square board. On the round one, 117.5 KB after starting (116.5 KB before the queue).
+- **Not tested:** two platforms at once on the real round board, whose Wi-Fi was too weak where it was; the battery.

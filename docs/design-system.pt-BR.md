@@ -300,3 +300,17 @@ Telas 29 a 29i, do core ([Gravador](recorder.pt-BR.md)), aprovadas pelo dono em 
 ![Na placa redonda](../design/preview/recorder-round.png)
 
 Gerar: `python3 design/recorder.py`.
+
+## Avisos
+
+Telas 30 a 30f, do core ([Avisos](notices.pt-BR.md)), aprovadas pelo dono em 27/12/2026.
+
+- Um aviso de cada vez, com o ícone e o nome de quem mandou, e quantos vêm depois.
+- O que espera uma decisão tem dois botões e fica amarelo na lista e no Início.
+- Sobre o que a pessoa está usando, só uma faixa.
+
+![Na placa quadrada](../design/preview/notices-square.png)
+
+![Na placa redonda](../design/preview/notices-round.png)
+
+Gerar: `python3 design/notices.py`.

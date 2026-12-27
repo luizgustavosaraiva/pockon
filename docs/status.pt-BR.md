@@ -8,6 +8,10 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 - **Publicado:** firmware 0.3.15, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
+- **Uma fila só para os avisos, 27/12/2026** (decisão 125, [Avisos](notices.pt-BR.md)): com vários plugins chamando ao mesmo tempo, nenhum
+  aviso se perde mais. API de plugins 0.11. O Tucano 0.2.0 e o agentes.chat 0.6.0 usam a fila, e pedem o firmware 0.3.16. Testado no
+  computador, no simulador das duas telas e na placa quadrada, com os dois plugins chamando juntos. Na redonda, a versão liga e a memória
+  foi medida; as duas plataformas ao mesmo tempo não foram testadas nela, porque o Wi-Fi não chegava bem.
 - **A loja com cara de loja, 27/12/2026** (decisão 124): um destaque, os plugins pelo que servem, uma busca, uma página para cada um e o
   que a pessoa tem, como o dono aprovou. Cada plugin traz as próprias palavras e imagens dentro do pacote; o gadget recebe só a parte dele.
   Vista num navegador de verdade, na largura de computador e de celular, com quatro plugins e gadgets de mentira. O Dado 1.1.1 e o Nível
@@ -169,10 +173,6 @@ Depois disso: canal de desenvolvimento, imagens assinadas, limites da IA, Blueto
 
 Pedido do dono em 26/12/2026, para quando o plugin do Tucano funcionar de ponta a ponta: a loja com cara de loja de aplicativos, com
 banner e descrição de cada plugin, separada do que está instalado.
-
-**Defeito conhecido:** quando vários plugins chamam ao mesmo tempo, um ocupa a tela, mais um espera como aviso, e o terceiro é
-descartado pelo gadget (`notice_of_plugin`, em `gadget/src/ui.c`, guarda um só). O cartão dele continua dentro do plugin. O core
-precisa de uma fila para todos.
 
 ## Esperando o dono
 

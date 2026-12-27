@@ -400,7 +400,9 @@
     "type.png",
     "colors.png",
     "recorder-square.png",
-    "recorder-round.png"
+    "recorder-round.png",
+    "notices-square.png",
+    "notices-round.png"
    ],
    "files": {
     "board-screens.png": {
@@ -429,14 +431,14 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "ab58019b539fc8b426f96eefa80c3d41",
-     "size": 1016228,
+     "blob": "513d2e4ef6963d299a445bac1d97481f",
+     "size": 1090990,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "3c648b35f67757e854e4da222b4cffe1",
-     "size": 3510000,
+     "blob": "6b4d3d699dd989ea60d8fd8e7c0d640f",
+     "size": 3761580,
      "type": "image/png"
     },
     "icons.png": {
@@ -485,6 +487,18 @@
      "name": "recorder-round.png",
      "blob": "99a30c1871ca562e74d955fbf09ae2cc",
      "size": 328181,
+     "type": "image/png"
+    },
+    "notices-square.png": {
+     "name": "notices-square.png",
+     "blob": "9a3183ddd19ecd9342fba59c55c923ce",
+     "size": 97637,
+     "type": "image/png"
+    },
+    "notices-round.png": {
+     "name": "notices-round.png",
+     "blob": "ba156d69a33cff94a793041b55f6a886",
+     "size": 209304,
      "type": "image/png"
     }
    }

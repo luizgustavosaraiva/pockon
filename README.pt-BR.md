@@ -105,6 +105,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | [Atualização pela internet](docs/updates.pt-BR.md) | Releases por tag, como o gadget baixa, confere e volta sozinho |
 | [Voz](docs/voice.pt-BR.md) | Segurar para falar: os provedores, o codec com as medidas, e como a conversa viaja |
 | [Gravador](docs/recorder.pt-BR.md) | Uma conversa vira ata: no gadget, sem internet e no painel |
+| [Avisos](docs/notices.pt-BR.md) | Uma fila só para tudo o que chama a pessoa, e como um plugin usa |
 | [O cérebro](docs/brain.pt-BR.md) | O agente do próprio Pockon: um para todos os seus gadgets, com memória, cartões e lembretes |
 | [Roadmap](docs/roadmap.pt-BR.md) | O que vem a seguir: telas do core, Wi-Fi por QR, atualização pela internet, limites da IA |
 | [Decisões](docs/decisions.pt-BR.md) | O que foi decidido, quando e por quê |
