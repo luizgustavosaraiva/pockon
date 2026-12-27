@@ -3,6 +3,7 @@
 import { createPublicKey, verify } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { z } from "zod";
+import { readShop, type Shop, SHOP_MAX } from "./shop";
 
 // Where the plugin's platform is, from the manifest (schemas/manifest.schema.json); tools/plugin.py checks the same.
 const Path = z.string().regex(/^\/[\w\-./]*$/).max(200);
@@ -26,8 +27,10 @@ export type Connect = z.infer<typeof Connect>;
 
 const PICTURE_MAX = 64 * 1024, PNG = "\x89PNG\r\n\x1a\n"; // tools/plugin.py makes them of 128 x 128
 export const TRANSLATOR_MAX = 128 * 1024;
-const HEAD = 128, PART = 44, SIGN = 80, STEP = 4096;
+export const PART = 44;
+const HEAD = 128, SIGN = 80, STEP = 4096;
 export const PACKAGE_MAX = 0x6e0000; // the gadget's whole area for plugins
+export const FILE_MAX = PACKAGE_MAX + SHOP_MAX + SIGN; // with what only the store shows
 
 // The public half of the project's key: gadget/include/pockon/signing_key.h (a test compares the two).
 export const SIGNING_KEY =
@@ -46,20 +49,22 @@ export type Package = {
   translates?: boolean; // it brings a translator: translatorOf() reads it
   chip: number;
   api: [number, number];
-  size: number;
+  size: number; // of the gadget's part, as its SHA-256
   sha256: string;
   signed: boolean;
+  shop?: Shop; // what the store shows of it
+  whole?: string; // the SHA-256 of the whole file, when it has more than the gadget's part
 };
 
 export class NotAPackage extends Error {}
 
-const text = (b: Buffer) => {
+export const text = (b: Buffer) => {
   const end = b.indexOf(0);
   if (end < 0) throw new NotAPackage();
   return b.subarray(0, end).toString("utf8");
 };
 
-function isSigned(file: Buffer, size: number): boolean {
+export function isSigned(file: Buffer, size: number): boolean {
   const s = file.subarray(size);
   const key = Buffer.from(SIGNING_KEY, "hex");
   if (s.length !== SIGN || s.toString("latin1", 0, 4) !== "PKSG" || !s.subarray(8, 16).equals(key.subarray(0, 8))) return false;
@@ -68,8 +73,27 @@ function isSigned(file: Buffer, size: number): boolean {
   return verify("sha256", file.subarray(0, size), { key: pub, dsaEncoding: "ieee-p1363" }, s.subarray(16));
 }
 
+const buffer = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+const sha256 = (b: Uint8Array) => new Bun.CryptoHasher("sha256").update(b);
+
+/** Where the gadget's part of a file ends. What comes after it is for the store (shop.ts). */
+function gadgetEnd(all: Buffer): number {
+  if (all.length < HEAD || all.toString("latin1", 0, 4) !== "PKON" || all.readUInt16LE(4) !== 2) throw new NotAPackage();
+  return all.readUInt32LE(8) + all.readUInt32LE(124);
+}
+/** What a gadget gets of a file that readPackage took. */
+export const gadgetPart = (file: Uint8Array): Uint8Array => file.subarray(0, gadgetEnd(buffer(file)));
+/** The pictures that the store shows, of a file that readPackage took. */
+export const picturesOf = (file: Uint8Array): Map<string, Uint8Array> => shopIn(buffer(file))?.pictures ?? new Map();
+
+function shopIn(all: Buffer) {
+  const end = gadgetEnd(all);
+  return all.length > end ? readShop(all.subarray(end), sha256(all.subarray(0, all.readUInt32LE(8))).digest()) : undefined;
+}
+
 export function readPackage(bytes: Uint8Array): Package {
-  const f = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const all = buffer(bytes), f = all.subarray(0, gadgetEnd(all));
+  if (f.length > PACKAGE_MAX) throw new NotAPackage();
   if (f.length < HEAD || f.toString("latin1", 0, 4) !== "PKON" || f.readUInt16LE(4) !== 2) throw new NotAPackage();
   const entries = f.readUInt16LE(6), size = f.readUInt32LE(8), tail = f.readUInt32LE(124);
   if (entries > 64 || HEAD + entries * PART > size || size + tail !== f.length || (tail && tail !== SIGN)) throw new NotAPackage();
@@ -111,6 +135,7 @@ export function readPackage(bytes: Uint8Array): Package {
   if ((translates && !connect) || (connect?.code && !translates)) throw new NotAPackage();
   const id = text(f.subarray(24, 48)), version = text(f.subarray(48, 64));
   if (!/^[a-z][a-z0-9-]{1,22}$/.test(id) || !/^\d+\.\d+\.\d+$/.test(version)) throw new NotAPackage();
+  const more = shopIn(all);
   names.en ??= text(f.subarray(64, 96)) || id;
   return {
     id, version, names, icon, permissions,
@@ -121,8 +146,9 @@ export function readPackage(bytes: Uint8Array): Package {
     chip: f.readUInt16LE(20),
     api: [f.readUInt16LE(16), f.readUInt16LE(18)],
     size: f.length,
-    sha256: new Bun.CryptoHasher("sha256").update(f).digest("hex"),
-    signed: isSigned(f, size),
+    sha256: sha256(f).digest("hex"),
+    signed: isSigned(f, size) && (!more || more.signed), // nobody puts other words on a reviewed one
+    ...(more ? { shop: more.shop, whole: sha256(all).digest("hex") } : {}),
   };
 }
 

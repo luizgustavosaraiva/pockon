@@ -27,6 +27,7 @@ Esteja onde estiver hospedado, um plugin tem de:
    tempo de quadro, tempo de uma fala).
 6. Declarar a licença (`license` no manifest) e onde está o código (`source`).
 7. Manter código, comentários e registros em inglês.
+8. Para a loja: trazer as próprias palavras e imagens, em `store/` ([O que a loja mostra](plugin-package.pt-BR.md#o-que-a-loja-mostra)).
 
 ## Opção 1: a loja
 

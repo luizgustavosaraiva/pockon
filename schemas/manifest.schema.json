@@ -150,6 +150,28 @@
           }
         }
       }
+    },
+    "store": {
+      "description": "What the store says of the plugin. Its texts and pictures are in the folder store/ and go in the package for the service only, never to the gadget. See docs/plugin-package.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "category"
+      ],
+      "properties": {
+        "category": {
+          "description": "The part of the store it is in.",
+          "enum": [
+            "agents",
+            "games",
+            "tools",
+            "home",
+            "media",
+            "health",
+            "other"
+          ]
+        }
+      }
     }
   }
 }

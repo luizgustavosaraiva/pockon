@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { migrateDb } from "../src/db";
 import { refreshLinks } from "../src/plugins";
+import { readPackage } from "../src/plugins/package";
 import { refreshStore, storeStatus } from "../src/plugins/store";
 import { repos, setStore, spoilStore } from "./fake-github";
 import { call, ownerCookie } from "./helpers";
@@ -45,8 +46,8 @@ test("a gadget is offered the update, and gets the store's file", async () => {
   const status = (extra = {}) => call("/api/device/status", { token: g.token, body: { version: "0.3.3", model: "waveshare-154", language: "en", ...extra } });
   const { code } = await (await status({ wantCode: true })).json();
   expect((await call("/api/devices/pair", { cookie, body: { code } })).status).toBe(200);
-  const on = { id: "level", version: "1.0.0", name: "Level", state: "on", signed: false, size: 4096 };
-  const has = (p: object) => call("/api/device/plugins", { token: g.token, body: { chip: 9, api: [0, 5], free: 7_000_000, largest: 7_000_000, list: [p] } });
+  const on = { id: "level", version: readPackage(new Uint8Array(level)).version, name: "Level", state: "on", signed: false, size: 4096 };
+  const has = (p: object) => call("/api/device/plugins", { token: g.token, body: { chip: 9, api: readPackage(new Uint8Array(level)).api, free: 7_000_000, largest: 7_000_000, list: [p] } });
   await has({ ...on, signed: true }); // the store's here is not signed: no update of a reviewed one
   expect((await state()).gadgets.find((x: { id: string }) => x.id === g.id).plugins.list[0].update).toBeNull();
   await has(on);

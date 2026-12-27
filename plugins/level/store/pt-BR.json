@@ -1,0 +1,8 @@
+{
+  "$schema": "../../../schemas/store.schema.json",
+  "tagline": "Veja se está reto",
+  "about": "Um nível de bolha. Ponha o gadget na prateleira, na mesa ou no quadro e veja se está reto.",
+  "needs": [
+    "Um gadget com sensor de movimento"
+  ]
+}

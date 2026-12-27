@@ -112,5 +112,8 @@ sends to `log` comes there too. With a [debug build](debug.md), `open my-plugin`
 
 ## Sharing it
 
+To show it well in a store, give it a `store/` folder with its words and pictures
+([What the store shows](plugin-package.md#what-the-store-shows)); `python3 design/shop.py plugins/<id>` draws the banner.
+
 Put the `.pockon` in a release of your GitHub repository and give people the link, or ask for a place in the store:
 [Publishing a plugin](publishing-a-plugin.md). You sign nothing.

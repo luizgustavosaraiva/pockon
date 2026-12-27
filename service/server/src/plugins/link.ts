@@ -2,7 +2,7 @@
 // packages of its latest release come. Only GitHub is asked, and always at its API's address: a link never makes this
 // service open an address someone chose.
 import { env } from "../env";
-import { PACKAGE_MAX } from "./package";
+import { FILE_MAX } from "./package";
 
 export class BadLink extends Error {}
 export type Link = { repo: string; tag?: string };
@@ -40,7 +40,7 @@ export async function fromLink({ repo, tag }: Link, have: string[] = []): Promis
   const files: Uint8Array[] = [];
   for (const a of packages) {
     if (a.digest && have.includes(a.digest.replace("sha256:", ""))) continue;
-    if (a.size > PACKAGE_MAX) throw new BadLink(`${a.name} é maior do que o espaço de plugins de um gadget.`);
+    if (a.size > FILE_MAX) throw new BadLink(`${a.name} é maior do que o espaço de plugins de um gadget.`);
     const file = await ask(a.browser_download_url, "application/octet-stream");
     if (!file.ok) throw new BadLink(`O GitHub respondeu ${file.status}. Tente de novo daqui a pouco.`);
     files.push(new Uint8Array(await file.arrayBuffer()));

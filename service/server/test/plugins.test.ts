@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { app } from "../src/app";
 import { migrateDb } from "../src/db";
-import { NotAPackage, PACKAGE_MAX, readPackage, SIGNING_KEY } from "../src/plugins/package";
+import { FILE_MAX, gadgetPart, NotAPackage, readPackage, SIGNING_KEY } from "../src/plugins/package";
 import { known } from "../src/plugins/permissions";
 import { call, ORIGIN, ownerCookie } from "./helpers";
 
@@ -11,7 +11,7 @@ const here = import.meta.dir;
 const core = (f: string) => readFileSync(`${here}/../../../gadget/include/pockon/${f}`, "utf8");
 const bytes = (f: string) => new Uint8Array(readFileSync(f));
 const LEVEL = readdirSync(`${here}/../library`).find((f) => f.startsWith("level-"))!;
-const level = bytes(`${here}/../library/${LEVEL}`);
+const whole = bytes(`${here}/../library/${LEVEL}`), level = gadgetPart(whole); // what the store shows of it comes after
 
 // The same package under another id, nobody's signature on it.
 function unsigned(id: string, more = 0) {
@@ -20,6 +20,29 @@ function unsigned(id: string, more = 0) {
   out.fill(0, 24, 48), out.write(id, 24), out.writeUInt32LE(0, 124), out.writeUInt32LE(size + more * 4096, 8), out.writeUInt32LE(0, 12);
   out.writeUInt32LE(crc32(out.subarray(0, 128 + entries * 44)), 12);
   return new Uint8Array(out);
+}
+
+// What the store shows, put after a package as tools/plugin.py does.
+const png = (w: number, h: number) => {
+  const f = Buffer.alloc(29);
+  f.write("\x89PNG\r\n\x1a\n", 0, "latin1"), f.write("IHDR", 12), f.writeUInt32BE(w, 16), f.writeUInt32BE(h, 20);
+  return f;
+};
+const words = (more: object = {}) => Buffer.from(JSON.stringify({ tagline: "Vê o nível", about: "Um nível de bolha.", ...more }));
+type Part = [kind: number, name: string, data: Buffer];
+const shelf = (): Part[] => [[1, "", Buffer.from('{"category":"tools"}')], [2, "en", words({ tagline: "Level" })], [2, "pt-BR", words()], [3, "banner", png(1200, 500)], [3, "round-1", png(466, 466)]];
+function withShop(gadget: Uint8Array, parts: Part[] = shelf(), of = gadget) {
+  const first = 64 + parts.length * 44, head = Buffer.alloc(first), body = Buffer.concat(parts.map((p) => p[2]));
+  head.write("PKSH"), head.writeUInt16LE(1, 4), head.writeUInt16LE(parts.length, 6), head.writeUInt32LE(first + body.length, 8);
+  head.set(new Bun.CryptoHasher("sha256").update(of.subarray(0, Buffer.from(of).readUInt32LE(8))).digest(), 16);
+  let at = first;
+  parts.forEach(([kind, name, data], i) => {
+    const e = 64 + i * 44;
+    head.writeUInt32LE(kind, e), head.write(name, e + 4), head.writeUInt32LE(at, e + 32), head.writeUInt32LE(data.length, e + 36), head.writeUInt32LE(crc32(data), e + 40);
+    at += data.length;
+  });
+  head.writeUInt32LE(crc32(head), 12);
+  return new Uint8Array(Buffer.concat([gadget, head, body]));
 }
 
 let cookie = "";
@@ -33,7 +56,7 @@ const send = (file: Uint8Array) =>
 const status = (token: string, extra: Record<string, unknown> = {}) =>
   call("/api/device/status", { token, body: { version: "0.3.3", model: "waveshare-154", language: "en", ...extra } });
 const report = (token: string, extra: Record<string, unknown> = {}) =>
-  call("/api/device/plugins", { token, body: { chip: 9, api: [0, 5], free: 7_000_000, largest: 7_000_000, list: [], ...extra } });
+  call("/api/device/plugins", { token, body: { chip: 9, api: readPackage(level).api, free: 7_000_000, largest: 7_000_000, list: [], ...extra } });
 const install = (id: string, gadgets: string[]) => call(`/api/plugins/${encodeURIComponent(id)}/install`, { cookie, body: { gadgets } });
 const state = async () => (await call("/api/plugins", { cookie })).json();
 const mine = async (id: string) => (await state()).gadgets.find((g: { id: string }) => g.id === id);
@@ -79,6 +102,66 @@ describe("the package", () => {
   });
 });
 
+describe("what the store shows", () => {
+  const swap = (i: number, part: Part) => shelf().map((p, at) => (at === i ? part : p));
+
+  test("it is read beside the gadget's part, which stays the same", () => {
+    const g = unsigned("shown"), file = withShop(g), p = readPackage(file);
+    expect(p).toMatchObject({ id: "shown", size: g.length, sha256: readPackage(g).sha256, shop: { category: "tools", pictures: ["banner", "round-1"] } });
+    expect(p.shop!.words["pt-BR"]!.tagline).toBe("Vê o nível");
+    expect(p.whole).toBe(new Bun.CryptoHasher("sha256").update(file).digest("hex"));
+    expect(readPackage(g).shop).toBeUndefined();
+  });
+
+  test("nobody puts other words on a reviewed plugin, nor takes them to another one", () => {
+    expect(readPackage(level).signed).toBe(true);
+    expect(readPackage(whole)).toMatchObject({ signed: true, shop: { category: "tools" } });
+    const changed = whole.slice();
+    changed[changed.length - 1]! ^= 1; // the store's own signature
+    expect(readPackage(changed).signed).toBe(false);
+    expect(readPackage(withShop(level)).signed).toBe(false);
+    expect(() => readPackage(withShop(unsigned("one"), shelf(), unsigned("two")))).toThrow(NotAPackage);
+  });
+
+  test("a defect, a field nobody knows or a picture of another size is refused", () => {
+    const g = unsigned("shown"), file = withShop(g);
+    for (const at of [g.length, g.length + 20, g.length + 100, file.length - 1]) {
+      const bad = file.slice();
+      bad[at]! ^= 1;
+      expect(() => readPackage(bad)).toThrow(NotAPackage);
+    }
+    for (const n of [1, 63, 200]) expect(() => readPackage(file.slice(0, g.length + n))).toThrow();
+    for (const parts of [
+      swap(0, [1, "", Buffer.from('{"category":"cars"}')]),
+      swap(1, [2, "en", words({ html: "<b>" })]),
+      swap(1, [2, "en", Buffer.from("{")]),
+      swap(1, [2, "pt", words()]), // English is always there
+      swap(3, [3, "banner", png(10, 10)]),
+      swap(3, [3, "../x", png(466, 466)]),
+      swap(4, [3, "round-1", Buffer.from("<svg onload=alert(1)>")]),
+    ])
+      expect(() => readPackage(withShop(g, parts))).toThrow(NotAPackage);
+  });
+
+  test("the dashboard gets it, only its owner sees the pictures, and the gadget gets its own part", async () => {
+    const g = unsigned("shown"), gadget = await pairedGadget();
+    const { added, packages } = await (await send(withShop(g))).json();
+    const { shop, size } = packages.find((p: { id: string }) => p.id === added);
+    expect(size).toBe(g.length);
+    expect(shop).toMatchObject({ category: "tools", tagline: "Vê o nível", hero: null, screens: [{ round: true }] });
+    const pic = await call(shop.banner, { cookie });
+    expect([pic.status, pic.headers.get("content-type"), pic.headers.get("x-content-type-options")]).toEqual([200, "image/png", "nosniff"]);
+    expect(Buffer.from(await pic.arrayBuffer())).toEqual(png(1200, 500));
+    expect((await call(shop.banner)).status).toBe(401);
+    expect((await call(shop.banner.replace("banner", "hero"), { cookie })).status).toBe(404);
+    expect((await install(added, [gadget.id])).status).toBe(200);
+    const { plugin } = await (await status(gadget.token)).json();
+    expect(plugin).toMatchObject({ size: g.length, sha256: readPackage(g).sha256 });
+    const got = await call(`/api/device/plugins/${plugin.id}`, { token: gadget.token });
+    expect(new Uint8Array(await got.arrayBuffer())).toEqual(g);
+  });
+});
+
 describe("installing", () => {
   test("a person who is out sees nothing", async () => {
     expect((await call("/api/plugins")).status).toBe(401);
@@ -104,7 +187,7 @@ describe("installing", () => {
     expect(new Bun.CryptoHasher("sha256").update(got).digest("hex")).toBe(plugin.sha256);
     // Asked again until the gadget tells: a restart in the middle loses nothing.
     expect((await (await status(g.token, { wait: 10 })).json()).plugin.id).toBe(plugin.id);
-    const list = [{ id: "level", version: "1.0.0", name: "Level", state: "on", signed: true, size: level.length }];
+    const list = [{ id: "level", version: readPackage(level).version, name: "Level", state: "on", signed: true, size: level.length }];
     await report(g.token, { list, done: { id: plugin.id, ok: true } });
     expect((await (await status(g.token)).json()).plugin).toBeUndefined();
     expect(await mine(g.id)).toMatchObject({ plugins: { list }, jobs: [{ state: "done" }] });
@@ -148,7 +231,7 @@ describe("installing", () => {
       expect(r.status).toBe(400);
       expect((await r.json()).code).toBe("NOT_A_PACKAGE");
     }
-    expect((await send(new Uint8Array(PACKAGE_MAX + 1))).status).toBe(413);
+    expect((await send(new Uint8Array(FILE_MAX + 1))).status).toBe(413);
   });
 
   test("one that does not fit, or is for another gadget, is refused before it is asked for", async () => {
@@ -160,9 +243,9 @@ describe("installing", () => {
     await report(g.token, { api: [0, 1] });
     expect(await why()).toContain("outra versão do Pockon");
     await report(g.token, { free: 2048, largest: 0 });
-    expect(await why()).toContain("faltam 4 KB");
+    expect(await why()).toContain(`faltam ${Math.ceil(level.length / 4096) * 4} KB`);
     // Its own version before makes room for it.
-    await report(g.token, { free: 0, largest: 0, list: [{ id: "level", version: "0.9.0", name: "Level", state: "on", signed: true, size: 4000 }] });
+    await report(g.token, { free: 0, largest: 0, list: [{ id: "level", version: "0.9.0", name: "Level", state: "on", signed: true, size: level.length }] });
     expect((await install(`library:${LEVEL}`, [g.id])).status).toBe(200);
     expect((await install(`library:${LEVEL}`, ["nobody's"])).status).toBe(404);
   });

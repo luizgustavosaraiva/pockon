@@ -12,7 +12,8 @@ def package(name, size=3000, version="1.0.0", chip="host"):
     return plugin.pack({"id": name, "version": version, "name": name, "author": "Test"}, chip, [(plugin.CODE, "", b"x" * size)])
 
 
-class Build(unittest.TestCase):
+class Folder:
+    """A copy of the dice plugin to change."""
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
@@ -28,10 +29,12 @@ class Build(unittest.TestCase):
         data = {**json.loads(f.read_text()), **values}
         f.write_text(json.dumps({k: v for k, v in data.items() if v is not None}))
 
+
+class Build(Folder, unittest.TestCase):
     def test_a_package_reads_back(self):
         (self.folder / "assets").mkdir()
         (self.folder / "assets/a.bin").write_bytes(b"12345")
-        data = plugin.build(self.folder, "host").read_bytes()
+        data = plugin.split(plugin.build(self.folder, "host").read_bytes())[0]
         self.assertEqual(plugin.read_head(data), ("dice", json.loads((DICE / "manifest.json").read_text())["version"], len(data)))
         head = list(struct.unpack(plugin.HEAD, data[:128]))
         crc, head[4] = head[4], 0
@@ -128,6 +131,100 @@ class Build(unittest.TestCase):
         self.refused("messages:send")
 
 
+class Shop(Folder, unittest.TestCase):
+    """What only the store shows (store/), after the gadget's part."""
+    def setUp(self):
+        super().setUp()
+        shutil.rmtree(self.folder / "store", ignore_errors=True)
+        (self.folder / "store").mkdir()
+        self.change("manifest.json", store={"category": "games"})
+        for lang in plugin.LANGUAGES:
+            self.words(lang)
+        self.picture("banner", 1200, 500)
+        self.picture("round-1", 466, 466)
+
+    def words(self, lang, **more):
+        (self.folder / f"store/{lang}.json").write_text(json.dumps({"tagline": "Roll", "about": "Dice to roll.", "does": ["Rolls"], **more}))
+
+    def picture(self, name, w, h):
+        """Only its first bytes are looked at."""
+        (self.folder / f"store/{name}.png").write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", w, h) + b"\x08\2\0\0\0")
+
+    def test_the_gadget_s_part_is_the_same_without_it(self):
+        gadget, more = plugin.split(plugin.build(self.folder, "host").read_bytes())
+        self.assertEqual(plugin.read_head(gadget)[2], len(gadget))
+        head = struct.unpack_from(plugin.SHOP, more)
+        self.assertEqual((head[0], head[3], head[5]), (plugin.SHOP_MAGIC, len(more), plugin.content(gadget)))
+        rows = [struct.unpack_from(plugin.PART, more, 64 + i * 44) for i in range(head[2])]
+        self.assertEqual([(r[0], r[1].rstrip(b"\0")) for r in rows], [(1, b""), (2, b"en"), (2, b"pt-BR"), (3, b"banner"), (3, b"round-1")])
+        self.assertTrue(all(zlib.crc32(more[r[2]:r[2] + r[3]]) == r[4] for r in rows))
+        shutil.rmtree(self.folder / "store")
+        self.change("manifest.json", store=None)
+        self.assertEqual(plugin.build(self.folder, "host").read_bytes(), gadget)
+
+    def test_only_the_gadget_s_part_is_installed(self):
+        data = plugin.build(self.folder, "host").read_bytes()
+        state = self.tmp / "state"
+        state.mkdir()
+        area = plugin.Folder(state)
+        self.addCleanup(area.close)
+        plugin.install(area, data)
+        gadget = plugin.split(data)[0]
+        self.assertEqual(area.read(0, len(gadget)), gadget)
+        self.assertNotIn(b"PKSH", area.read(0, len(data) + 4096))
+
+    def test_both_parts_are_signed(self):
+        key, public = new_key(self.tmp)
+        data = plugin.build(self.folder, "host", key=key).read_bytes()
+        gadget, more = plugin.split(data)
+        self.assertTrue(plugin.signed(data, public))
+        self.assertTrue(plugin.signed(gadget, public))
+        self.assertTrue(plugin.signed(plugin.sign(data, key), public))
+        self.assertFalse(plugin.signed(gadget + more[:200] + bytes([more[200] ^ 1]) + more[201:], public))
+        self.words("en", tagline="Other")
+        other = plugin.build(self.folder, "host", key=key).read_bytes()
+        self.assertTrue(plugin.signed(gadget + plugin.split(other)[1], public))  # the same gadget's part
+        self.change("manifest.json", version="9.9.9")
+        self.assertFalse(plugin.signed(gadget + plugin.split(plugin.build(self.folder, "host", key=key).read_bytes())[1], public))
+
+    def test_what_the_store_refuses(self):
+        self.words("en", tagline="x" * 49)
+        self.refused("up to 48 letters")
+        self.words("en", does=["x"] * 9)
+        self.refused("up to 8 lines")
+        self.words("en", needs=["one"])
+        self.refused("same texts")
+        self.words("en", headline="Big")
+        self.refused("go together")
+        self.words("en")
+        self.picture("banner", 100, 100)
+        self.refused("1200 x 500")
+        self.picture("banner", 1200, 500)
+        self.picture("round-2", 466, 240)
+        self.refused("square of 240 to 800")
+        (self.folder / "store/round-2.png").rename(self.folder / "store/other.png")
+        self.refused("it takes")
+        (self.folder / "store/other.png").unlink()
+        self.change("manifest.json", store={"category": "cars"})
+        self.refused("category")
+        self.change("manifest.json", store=None)
+        self.refused('no "store"')
+
+    def test_schema_and_tool_agree(self):
+        schema = json.loads((plugin.ROOT / "schemas/manifest.schema.json").read_text())
+        self.assertEqual(schema["properties"]["store"]["properties"]["category"]["enum"], plugin.CATEGORIES)
+        words = json.loads((plugin.ROOT / "schemas/store.schema.json").read_text())["properties"]
+        self.assertEqual({k: v["maxLength"] for k, v in words.items() if "maxLength" in v}, plugin.SHOP_WORDS)
+        self.assertEqual({k: v["maxItems"] for k, v in words.items() if "maxItems" in v}, plugin.SHOP_LISTS)
+
+
+def new_key(folder):
+    key = f"{folder}/k.pem"
+    run = lambda *a: subprocess.run(["openssl", *a], check=True, capture_output=True).stdout
+    run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key)
+    return key, run("ec", "-in", key, "-pubout", "-outform", "DER")[-64:]
+
+
 class Sign(unittest.TestCase):
     def test_the_project_s(self):
         data = (plugin.ROOT / "gadget/tests/signed.pockon").read_bytes()
@@ -137,10 +234,7 @@ class Sign(unittest.TestCase):
 
     def test_another_key(self):
         with tempfile.TemporaryDirectory() as tmp:
-            key = f"{tmp}/k.pem"
-            run = lambda *a: subprocess.run(["openssl", *a], check=True, capture_output=True).stdout
-            run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key)
-            public = run("ec", "-in", key, "-pubout", "-outform", "DER")[-64:]
+            key, public = new_key(tmp)
             for size in range(100, 140):  # r and s come in every length
                 data = plugin.sign(package("a", size), key)
                 self.assertTrue(plugin.signed(data, public))

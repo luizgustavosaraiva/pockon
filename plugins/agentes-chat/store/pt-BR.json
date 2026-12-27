@@ -1,0 +1,18 @@
+{
+  "$schema": "../../../schemas/store.schema.json",
+  "tagline": "Lodi e a equipe no gadget",
+  "about": "Seus agentes do agentes.chat no gadget. Escolha com quem falar, segure a tela e fale: a resposta chega por escrito e em voz alta.",
+  "does": [
+    "Falar com cada agente, por voz",
+    "Aprovar, recusar e responder perguntas",
+    "Parar um agente no meio",
+    "Dar uma voz a cada agente",
+    "Ver a última conversa"
+  ],
+  "needs": [
+    "Pockon 0.3.15 ou mais novo",
+    "Uma conta no agentes.chat, ou o seu próprio servidor"
+  ],
+  "headline": "Lodi e a equipe, sempre à mão",
+  "pitch": "Peça, aprove e ouça a resposta dos seus agentes do agentes.chat longe do computador."
+}

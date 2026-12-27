@@ -10,7 +10,8 @@
   tools/plugin.py install -s <state folder> x.pockon  the same on the simulator's gadget (start it again after)
 
 A plugin's folder: manifest.json, the code (main.c and any other .c), translations/en.json and pt-BR.json, icon.txt
-(16 rows of 16 letters, as in design/icons.py) or icon.png (a square picture), and assets/, when it has any. Building for the gadget needs ESP-IDF's
+(16 rows of 16 letters, as in design/icons.py) or icon.png (a square picture), and assets/, when it has any;
+store/ has what the store shows of it, which never goes to the gadget. Building for the gadget needs ESP-IDF's
 compiler and installing its esptool: run `. $IDF_PATH/export.sh` first. The package's layout is in
 gadget/include/pockon/package.h."""
 import argparse, hashlib, json, re, struct, subprocess, sys, tempfile, zlib
@@ -22,6 +23,10 @@ MAGIC, FORMAT, STEP = 0x4E4F4B50, 2, 4096
 HEAD, PART = "<IHHIIHHHH24s16s32s28sI", "<I28sIII"  # pk_package_t, pk_part_t
 SIGN, SIGN_MAGIC = "<II8s64s", 0x47534B50  # pk_signature_t
 CODE, TEXT, ICON, ASSET, PERMISSION, CONNECT, PICTURE, TRANSLATOR = 1, 2, 3, 4, 5, 6, 7, 8
+SHOP, SHOP_MAGIC, SHOP_FORMAT = "<IHHII32sI12s", 0x48534B50, 1  # what the store shows, after the gadget's part
+SHOP_ABOUT, SHOP_TEXT, SHOP_PICTURE = 1, 2, 3
+SHOP_MAX = 1024 * 1024
+CATEGORIES = ["agents", "games", "tools", "home", "media", "health", "other"]
 PICTURE_SIDE = 128  # as the gadget keeps it: more than any screen shows
 CHIPS = {"esp32s3": 9, "host": 0xFFFF}
 AREA, AREA_SIZE = 0x820000, 0x6E0000  # "storage" in bench/ui/partitions.csv
@@ -120,7 +125,7 @@ def texts(folder):
 
 def read_manifest(folder):
     m = json.loads((folder / "manifest.json").read_text())
-    extra = m.keys() - {"$schema", "id", "version", "ram_kb", "author", "source", "license", "permissions", "connect"}
+    extra = m.keys() - {"$schema", "id", "version", "ram_kb", "author", "source", "license", "permissions", "connect", "store"}
     if extra:
         raise Refused(f"manifest.json: \"{sorted(extra)[0]}\" is unknown")
     if not re.fullmatch(r"[a-z][a-z0-9-]{1,22}", str(m.get("id"))):
@@ -139,6 +144,8 @@ def read_manifest(folder):
             raise Refused(f"manifest.json: there is no permission \"{one}\". There are {', '.join(permissions())}")
     if "connect" in m:
         check_connect(m["connect"], asked)
+    if "store" in m and (not isinstance(m["store"], dict) or m["store"].keys() != {"category"} or m["store"]["category"] not in CATEGORIES):
+        raise Refused(f'manifest.json: "store" has "category", one of {", ".join(CATEGORIES)}')
     return m
 
 
@@ -293,14 +300,122 @@ def pack(m, chip, parts):
     return whole
 
 
+# ---------------------------------------------------------------- what the store shows
+
+SHOP_WORDS = {"tagline": 48, "about": 1000, "headline": 60, "pitch": 140}  # the most letters of each
+SHOP_LISTS = {"does": 8, "needs": 6}  # the most lines of each, of up to 100 letters
+
+
+def shop_text(folder, lang):
+    f = folder / "store" / f"{lang}.json"
+    if not f.exists():
+        raise Refused(f"store/{lang}.json is missing")
+    t = json.loads(f.read_text())
+    t.pop("$schema", None)
+    if t.keys() - SHOP_WORDS.keys() - SHOP_LISTS.keys() or not {"tagline", "about"} <= t.keys():
+        raise Refused(f'store/{lang}.json has "tagline" and "about", and may have "does", "needs", "headline" and "pitch"')
+    line = lambda v, most: isinstance(v, str) and v.strip() and len(v) <= most
+    for k, v in t.items():
+        if k in SHOP_WORDS and not line(v, SHOP_WORDS[k]):
+            raise Refused(f'store/{lang}.json: "{k}" is a text of up to {SHOP_WORDS[k]} letters')
+        if k in SHOP_LISTS and not (isinstance(v, list) and 0 < len(v) <= SHOP_LISTS[k] and all(line(x, 100) for x in v)):
+            raise Refused(f'store/{lang}.json: "{k}" is a list of up to {SHOP_LISTS[k]} lines of up to 100 letters')
+    if ("headline" in t) != ("pitch" in t):
+        raise Refused(f'store/{lang}.json: "headline" and "pitch" go together')
+    return t
+
+
+def shop_picture(name, data):
+    """The service checks the same (plugins/shop.ts)."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        raise Refused(f"store/{name}.png is not a PNG")
+    size = struct.unpack_from(">II", data, 16)
+    if name in ("banner", "hero"):
+        right = {"banner": (1200, 500), "hero": (960, 640)}[name]
+        if size != right:
+            raise Refused(f"store/{name}.png is {right[0]} x {right[1]}, not {size[0]} x {size[1]}")
+    elif size[0] != size[1] or not 240 <= size[0] <= 800:
+        raise Refused(f"store/{name}.png is a square of 240 to 800 pixels a side: a picture of the gadget's screen")
+
+
+def shop(folder, m):
+    """[(kind, name, data)] of what the store shows. The gadget gets none of it."""
+    here = folder / "store"
+    if "store" not in m:
+        if here.exists():
+            raise Refused('store/: the manifest has no "store"')
+        return []
+    words = {lang: shop_text(folder, lang) for lang in LANGUAGES}
+    if len({frozenset(t) for t in words.values()}) > 1:
+        raise Refused("store/: each language has the same texts")
+    parts = [(SHOP_ABOUT, "", json.dumps(m["store"]).encode())]
+    parts += [(SHOP_TEXT, lang, json.dumps(t, ensure_ascii=False).encode()) for lang, t in words.items()]
+    pictures = sorted(here.glob("*.png"), key=lambda f: (f.stem not in ("banner", "hero"), f.stem))
+    for f in here.iterdir():
+        if f.name not in [f"{lang}.json" for lang in LANGUAGES] and not re.fullmatch(r"banner\.png|hero\.png|(round|square)-[1-9]\.png", f.name):
+            raise Refused(f"store/{f.name}: it takes en.json, pt-BR.json, banner.png, hero.png, and round-1.png or square-1.png and so on")
+    if len(pictures) > 10:
+        raise Refused("store/ takes up to 8 pictures of the screen")
+    for f in pictures:
+        data = f.read_bytes()
+        shop_picture(f.stem, data)
+        parts.append((SHOP_PICTURE, f.stem, data))
+    if (here / "hero.png").exists() != ("headline" in words["en"]):
+        raise Refused('store/: hero.png goes with the texts "headline" and "pitch"')
+    return parts
+
+
+def pack_shop(parts, gadget):
+    """After the gadget's part, and tied to it: with its SHA-256, no other package can take it."""
+    at = first = (struct.calcsize(SHOP) + len(parts) * struct.calcsize(PART) + 15) // 16 * 16
+    table, body = b"", b""
+    for kind, name, data in parts:
+        table += struct.pack(PART, kind, name.encode(), at, len(data), zlib.crc32(data))
+        data += b"\0" * (-len(data) % 16)
+        body, at = body + data, at + len(data)
+    if at > SHOP_MAX:
+        raise Refused(f"store/ takes up to {SHOP_MAX // 1024} KB and has {-(-at // 1024)}")
+    head = [SHOP_MAGIC, SHOP_FORMAT, len(parts), at, 0, content(gadget), 0, b""]
+    return seal(SHOP, head, table, b"\0" * (first - struct.calcsize(SHOP) - len(table)) + body)
+
+
+def seal(layout, head, table, rest):
+    head[4] = 0
+    head[4] = zlib.crc32(struct.pack(layout, *head) + table)
+    return struct.pack(layout, *head) + table + rest
+
+
+def content(gadget):
+    """The SHA-256 of what a gadget's part has, without its signature."""
+    return hashlib.sha256(gadget[:struct.unpack_from(HEAD, gadget)[3]]).digest()
+
+
+def split(data):
+    """(what goes to the gadget, what only the store shows)"""
+    head = struct.unpack_from(HEAD, data)
+    return data[:head[3] + head[13]], data[head[3] + head[13]:]
+
+
 def sign(data, key):
-    """The package with its signature (pk_signature_t) by the P-256 key of the PEM file, made with openssl."""
-    head = list(struct.unpack_from(HEAD, data))
+    """The package with its signatures by the P-256 key of the PEM file: of the gadget's part, and of the store's."""
+    gadget, more = split(data)
+    gadget = sign_part(HEAD, 13, gadget, key)
+    if not more:
+        return gadget
+    head = list(struct.unpack_from(SHOP, more))
+    size, table = struct.calcsize(SHOP), head[2] * struct.calcsize(PART)
+    head[5] = content(gadget)  # signing changed its head
+    return gadget + sign_part(SHOP, 6, seal(SHOP, head, more[size:size + table], more[size + table:head[3]]), key)
+
+
+def sign_part(layout, tail, data, key):
+    """`data` and its signature (pk_signature_t), made with openssl. `tail`: which field of its head says that it has one."""
+    head = list(struct.unpack_from(layout, data))
     data = data[:head[3]]
-    head[4], head[13] = 0, struct.calcsize(SIGN)
-    table = data[struct.calcsize(HEAD):struct.calcsize(HEAD) + head[2] * struct.calcsize(PART)]
-    head[4] = zlib.crc32(struct.pack(HEAD, *head) + table)
-    data = struct.pack(HEAD, *head) + data[struct.calcsize(HEAD):]
+    head[tail] = struct.calcsize(SIGN)
+    size = struct.calcsize(layout)
+    table = size + head[2] * struct.calcsize(PART)
+    data = seal(layout, head, data[size:table], data[table:])
     run = lambda *a, **k: subprocess.run(["openssl", *a], check=True, capture_output=True, **k).stdout
     public = run("ec", "-in", key, "-pubout", "-outform", "DER")[-64:]
     der = run("dgst", "-sha256", "-sign", key, input=data)
@@ -318,9 +433,16 @@ def project_key():
 
 
 def signed(data, xy=None):
-    """Whether the project's key (or `xy`) signed these bytes."""
-    head, xy = struct.unpack_from(HEAD, data), xy or project_key()
-    if head[13] != struct.calcsize(SIGN) or len(data) != head[3] + head[13]:
+    """Whether the project's key (or `xy`) signed these bytes, what the store shows too."""
+    gadget, more = split(data)
+    if more and (struct.unpack_from(SHOP, more)[5] != content(gadget) or not part_signed(SHOP, 6, more, xy)):
+        return False
+    return part_signed(HEAD, 13, gadget, xy)
+
+
+def part_signed(layout, tail, data, xy):
+    head, xy = struct.unpack_from(layout, data), xy or project_key()
+    if head[tail] != struct.calcsize(SIGN) or len(data) != head[3] + head[tail]:
         return False
     magic, _, key, rs = struct.unpack_from(SIGN, data, head[3])
     if magic != SIGN_MAGIC or key != xy[:8]:
@@ -342,7 +464,7 @@ def show(data):
     head = struct.unpack_from(HEAD, data)
     parts = [struct.unpack_from(PART, data, struct.calcsize(HEAD) + i * struct.calcsize(PART)) for i in range(head[2])]
     words = lambda b: b.split(b"\0")[0].decode(errors="replace")
-    print(f"{words(head[9])} {words(head[10])}, by {words(head[12])}, {len(data)} bytes, " + ("signed" if signed(data) else "not signed by the project"))
+    print(f"{words(head[9])} {words(head[10])}, by {words(head[12])}, {len(split(data)[0])} bytes on the gadget and {len(split(data)[1])} for the store, " + ("signed" if signed(data) else "not signed by the project"))
     print("asks for: " + (", ".join(words(p[1]) for p in parts if p[0] == PERMISSION) or "nothing"))
     for p in parts:
         if p[0] == CONNECT:
@@ -400,12 +522,15 @@ def build(folder, chip, out=None, key=None):
     if len(parts) > 64:
         raise Refused("it has more than 60 assets")
     data = pack(m, chip, parts)
+    more = shop(folder, m)
+    data += pack_shop(more, data) if more else b""
     if key:
         data = sign(data, key)
     out = Path(out) if out else folder / "build" / (m["id"] + ("" if chip == "esp32s3" else f"-{chip}") + ".pockon")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
-    print(f"{out}: {m['id']} {m['version']}, {len(data)} bytes, {len(parts[0][2])} of them code")
+    print(f"{out}: {m['id']} {m['version']}, {len(split(data)[0])} bytes, {len(parts[0][2])} of them code" +
+          (f"; {len(split(data)[1])} more for the store" if more else ""))
     return out
 
 
@@ -451,6 +576,7 @@ def install(area, data):
         raise Refused("it is not a .pockon package")
     if struct.unpack(HEAD, data[:struct.calcsize(HEAD)])[7] != area.chip:
         raise Refused("it was built for another chip (--chip)")
+    data = split(data)[0]
     have = installed(area)
     before = [h for h in have if h[1] == head[0]]
     try:

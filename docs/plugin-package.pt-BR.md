@@ -19,7 +19,13 @@ dice/
 │   ├── en.json
 │   └── pt-BR.json
 ├── translator.js       opcional: o que roda no serviço, entre a plataforma e o plugin (translators.pt-BR.md)
-└── assets/             opcional: qualquer arquivo, lido pelo código com `asset`; os .wav são os sons dele
+├── assets/             opcional: qualquer arquivo, lido pelo código com `asset`; os .wav são os sons dele
+└── store/              o que a loja mostra dele (abaixo); nunca vai para o gadget
+    ├── en.json
+    ├── pt-BR.json
+    ├── banner.png
+    ├── hero.png        opcional
+    └── round-1.png, square-1.png…
 ```
 
 ## Manifesto
@@ -43,10 +49,40 @@ dice/
 | `permissions` | O que ele usa do gadget ([abaixo](#permissões)). Nenhuma quando não está |
 | `connect` | A plataforma com que ele fala, para o serviço ([Conectar uma plataforma](connecting-a-platform.pt-BR.md), [Tradutores](translators.pt-BR.md)). Precisa de `messages:send` ou `messages:receive` |
 | `ram_kb` | O máximo de memória externa que o código pode pedir, até 2048. O core garante. 0 quando não está |
+| `store` | `{"category"}`, para um plugin que aparece numa loja: os textos e as imagens ficam em `store/` ([O que a loja mostra](#o-que-a-loja-mostra)) |
 | `license`, `source` | Para quem lê a pasta; o gadget não recebe |
 
 O nome que a pessoa vê é o texto `name` das traduções. O chip e a versão da API são escritos pela ferramenta. O esquema
 é o [`manifest.schema.json`](../schemas/manifest.schema.json).
+
+## O que a loja mostra
+
+Tudo o que uma loja mostra de um plugin vem dentro do pacote: nada é escrito no painel, e nada é buscado em outro lugar. **O
+gadget não recebe nada disso**: o serviço guarda e entrega ao gadget só a parte dele, que é a mesma, byte por byte, com ou sem a
+loja.
+
+`category` é uma destas: `agents`, `games`, `tools`, `home`, `media`, `health` e `other`.
+
+`store/<idioma>.json`, um para cada idioma e com os mesmos campos ([`store.schema.json`](../schemas/store.schema.json)):
+
+| Campo | O que é | No máximo |
+|---|---|---|
+| `tagline` | Embaixo do nome, no cartão | 48 letras |
+| `about` | O que ele é, em poucas frases | 1000 |
+| `does` | O que dá para fazer com ele. Opcional | 8 linhas de 100 |
+| `needs` | Do que ele precisa para funcionar. Opcional | 6 linhas de 100 |
+| `headline`, `pitch` | As palavras do destaque no alto da loja. Com o `hero.png`, ou nenhum dos três | 60 e 140 |
+
+As imagens são arquivos PNG, 1 MB ao todo com os textos:
+
+| Imagem | Tamanho |
+|---|---|
+| `banner.png` | 1200 × 500. No cartão. Sem ela, o cartão mostra o ícone |
+| `hero.png` | 960 × 640, sobre preto. O destaque |
+| `round-1.png` a `round-9.png`, `square-1.png` a `square-9.png` | Um quadrado de 240 a 800, até 8 ao todo: a tela do gadget, como ela é. A loja desenha o gadget em volta |
+
+O [`design/shop.py`](../design/shop.py) desenha o banner e o destaque a partir das fotos da tela. O nome, o ícone, o autor, a
+versão, o tamanho e as permissões são os do próprio pacote, e não se escrevem de novo.
 
 ## Permissões
 
@@ -85,6 +121,10 @@ de tudo que vem antes. O gadget confere sozinho, com a chave pública do projeto
 | Assinado pelo projeto | "Revisado pelo Pockon", o que ele pede, e um **Permitir** amarelo |
 | Sem assinatura, assinado por outra chave, ou mudado depois | Quem fez, que o Pockon não revisou, e o que ele pede |
 
+O que a loja mostra tem uma assinatura própria, da mesma chave. As duas partes são amarradas: a da loja leva o SHA-256 da do
+gadget, então ninguém põe outras palavras ou imagens num plugin revisado. Quando a parte da loja não é assinada, o painel diz
+que o plugin não foi revisado.
+
 Assim os plugins da própria pessoa rodam sem chave nenhuma, depois de um sim bem claro. A chave privada nunca está no
 repositório:
 
@@ -103,6 +143,15 @@ Little-endian; as structs em C estão em [`package.h`](../gadget/include/pockon/
 | Tabela | 44 bytes por parte | tipo, nome, posição, tamanho, CRC-32 |
 | Partes | em passos de 16 bytes | o código (um ELF, relocável), uma tabela de textos por idioma, o ícone, os assets, e uma vazia para cada permissão |
 | Assinatura | 80 bytes | só quando assinado ([acima](#assinatura)) |
+
+O que a loja mostra vem depois de tudo isso, numa parte que começa por conta própria:
+
+| | Tamanho | O que tem |
+|---|---|---|
+| Cabeça | 64 bytes | `PKSH`, formato 1 (2 bytes), número de partes (2), tamanho, CRC-32 da cabeça e da tabela, o SHA-256 da parte do gadget sem a assinatura dela, tamanho da própria assinatura, 12 bytes livres |
+| Tabela | 44 bytes por parte | igual à de cima. Tipos: 1 o `store` do manifesto, 2 os textos de um idioma, 3 uma imagem |
+| Partes | em passos de 16 bytes | arquivos JSON e PNG |
+| Assinatura | 80 bytes | só quando assinada |
 
 - **Código**: compilado para rodar em qualquer endereço, e sem símbolos. O dado de exemplo tem 1,9 KB.
 - **Textos**: chave, texto, chave, texto, cada um terminado por um byte zero.

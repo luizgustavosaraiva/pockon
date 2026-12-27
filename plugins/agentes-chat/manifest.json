@@ -6,5 +6,6 @@
   "license": "AGPL-3.0-only",
   "permissions": ["messages:send", "messages:receive", "talk:answer", "voice:play", "notices:show", "background:run"],
   "connect": { "server": "https://agentes.chat", "scopes": ["read", "write", "manage"], "own_server": true },
-  "ram_kb": 1536
+  "ram_kb": 1536,
+  "store": { "category": "agents" }
 }

@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../schemas/store.schema.json",
+  "tagline": "Talk to your agents",
+  "about": "Your Tucano agents in your pocket. Hold the screen and talk, hear the answer, and see each one with the face you gave it.",
+  "does": [
+    "Talk to each agent, by voice",
+    "Approve, refuse and answer questions",
+    "Stop a task halfway",
+    "See the last conversation"
+  ],
+  "needs": [
+    "Pockon 0.3.15 or newer",
+    "The address of your Tucano, reachable from the internet"
+  ],
+  "headline": "Your Tucano agents, in your pocket",
+  "pitch": "Talk to Tuca and the team, approve and answer without opening the computer."
+}

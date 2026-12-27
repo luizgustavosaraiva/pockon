@@ -1,11 +1,10 @@
-// Plugins (docs/plugins.md): the ones that come with Pockon and the files the person sent, what each asks for before it is
-// installed, and which ones each gadget has. The gadget downloads and checks it by itself; here is what it said.
-import { Check, FileUp, Info, Link2, Settings, ShieldCheck, Trash2, X } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+// What the plugins' screens share (pages/plugins/): what the service says of them, and the dialogs that install one, connect
+// it to its platform and bring one of the person's own. The gadget downloads and checks a plugin by itself.
+import { Check, Info, ShieldCheck, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
-import { Page } from "@/components/page";
 import { PixelArt, PixelIcon } from "@/components/pixel";
 import {
   AlertDialog,
@@ -39,315 +38,53 @@ export type Package = {
   permissions: { id: string; words: string }[];
   // standard: the package's own server; code: a code of the platform in place of its login page; help: where it shows it.
   connect: { server: string; standard: string; own: boolean; code: boolean; help?: string } | null;
+  shop?: Shop; // what the store shows of it, from its package
+};
+type Shop = {
+  category: string;
+  tagline: string;
+  about: string;
+  does?: string[];
+  needs?: string[];
+  headline?: string;
+  pitch?: string;
+  banner: string | null;
+  hero: string | null;
+  screens: { url: string; round: boolean }[];
 };
 export type Connection = { plugin: string; name: string; server: string; lost: boolean; at: string };
-type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number; update: string | null };
-type Job = { plugin: string; name: string; what: "install" | "remove"; state: "asked" | "done" | "failed"; why: string | null };
-type Gadget = { id: string; name: string; version: string; plugins: { free: number; list: Installed[] } | null; jobs: Job[] };
+export type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number; update: string | null };
+export type Job = { plugin: string; name: string; what: "install" | "remove"; state: "asked" | "done" | "failed"; why: string | null };
+export type Gadget = { id: string; name: string; version: string; plugins: { free: number; list: Installed[] } | null; jobs: Job[] };
 export type State = { packages: Package[]; gadgets: Gadget[]; connections: Connection[] };
-
-const STATE: Record<Installed["state"], string> = {
-  on: "ligado",
-  off: "desligado",
-  failed: "falhou: veja a tela dele, em Ajustes › Plugins",
-  asks: "esperando você permitir na tela do gadget",
-};
 
 /** An address as people say it: https goes without saying, plain http does not. */
 export const shown = (server: string) => server.replace(/^https:\/\//, "");
 
-const size = (bytes: number) =>
+export const size = (bytes: number) =>
   bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB` : `${Math.ceil(bytes / 1000)} KB`;
 
 /** What there is to do with this package on a gadget that installs from here. */
-function standsOn(g: Gadget, pkg: Package) {
+export function standsOn(g: Gadget, pkg: Package) {
   const has = g.plugins?.list.find((x) => x.id === pkg.plugin);
   if (g.jobs.some((j) => j.plugin === pkg.plugin && j.what === "install" && j.state === "asked")) return { to: "wait", has } as const;
   if (!has) return { to: "install", has } as const;
   if (has.version === pkg.version) return { to: "none", has } as const;
   return { to: has.update === pkg.id ? "update" : "change", has } as const;
 }
-const listed = (gadgets: Gadget[]) => new Intl.ListFormat("pt-BR").format(gadgets.map((g) => g.name));
 
-/** Where it already is, on its card in the store. */
-function Where({ pkg, gadgets }: { pkg: Package; gadgets: Gadget[] }) {
-  const has = gadgets.filter((g) => standsOn(g, pkg).to === "none");
-  return has.length ? <div className="text-xs break-words text-yellow">Instalado em {listed(has)}</div> : null;
-}
-
-/** The one thing left to do with it: nothing when every gadget has this version. */
-function StoreAction({ pkg, gadgets, onPick }: { pkg: Package; gadgets: Gadget[]; onPick: () => void }) {
-  const able = gadgets.filter((g) => g.plugins).map((g) => standsOn(g, pkg).to);
-  if (able.length && able.every((to) => to === "none"))
-    return (
-      <span className="flex shrink-0 items-center gap-1.5 text-sm text-silver">
-        <Check className="size-4 text-yellow" aria-hidden /> Já instalado
-      </span>
-    );
-  const left = able.filter((to) => to !== "none" && to !== "wait");
-  const waits = able.includes("wait") && !left.length;
-  return (
-    <Button size="sm" disabled={!gadgets.length || waits} onClick={onPick}>
-      {waits ? "Instalando…" : left.includes("update") ? "Atualizar" : "Instalar"}
-    </Button>
-  );
-}
-
-export function PluginsPage() {
-  const { data: devices = [] } = useQuery(q.devices);
-  const { data: state } = useQuery(q.plugins);
+/** Changes something of the plugins and shows what came of it. A failure is said, and gives nothing back. */
+export function useChange() {
   const client = useQueryClient();
-  const setState = (s: State) => client.setQueryData(q.plugins.queryKey, s);
-  const [picked, setPicked] = useState<Package | null>(null);
-  const [removing, setRemoving] = useState<{ gadget: Gadget; plugin: Installed } | null>(null);
-  const [sending, setSending] = useState(false);
-  const [linking, setLinking] = useState(false);
-  const [connecting, setConnecting] = useState<Package | null>(null);
-  const [disconnecting, setDisconnecting] = useState<Connection | null>(null);
-  const file = useRef<HTMLInputElement>(null);
-
-  // Back from the platform: how it went is in the address, said once.
-  const [params, setParams] = useSearchParams();
-  const connected = params.get("conectado"), wrong = params.get("erro");
-  const connectedName = state?.connections.find((c) => c.plugin === connected)?.name;
-  useEffect(() => {
-    if (!(wrong || connectedName)) return;
-    if (wrong) toast.error(wrong, { id: "platform" });
-    else toast.success(`${connectedName} está conectado.`, { id: "platform" });
-    setParams({}, { replace: true });
-  }, [wrong, connectedName, setParams]);
-
-  const change = async (path: string, init: RequestInit) => {
+  return async (path: string, init: RequestInit) => {
     try {
-      const r = await api<State & { added?: string }>(path, init);
-      setState(r);
-      return r;
+      const state = await api<State & { added?: string }>(path, init);
+      client.setQueryData(q.plugins.queryKey, state);
+      return state;
     } catch (e) {
       toast.error((e as Error).message);
     }
   };
-
-  const send = async (f: File | undefined) => {
-    if (!f) return;
-    setSending(true);
-    const r = await change("/api/plugins", { method: "POST", body: f });
-    setSending(false);
-    const added = r?.packages.find((p) => p.id === r.added);
-    if (added) setPicked(added);
-  };
-
-  if (!state) return null;
-  // The gadget says a name in its own language; the package, when known here, has it in the dashboard's.
-  const pack = (plugin: string) => state.packages.find((p) => p.plugin === plugin);
-  const named = (p: Installed) => pack(p.id)?.name ?? p.name;
-  // The ones with a platform that a gadget has, and any that is still connected.
-  const linked = (plugin: string) => state.connections.find((c) => c.plugin === plugin);
-  const platforms = state.packages.filter(
-    (p) => p.connect && (linked(p.plugin) || state.gadgets.some((g) => g.plugins?.list.some((x) => x.id === p.plugin))),
-  );
-  const orphans = state.connections.filter((c) => !platforms.some((p) => p.plugin === c.plugin));
-  return (
-    <Page
-      title="PLUGINS"
-      text="Cada plugin dá algo novo ao gadget, com um ícone próprio entre os apps. Antes de instalar, você vê o que ele quer usar."
-      action={
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => setLinking(true)}>
-            <Link2 /> Colar link
-          </Button>
-          <Button variant="secondary" disabled={sending} onClick={() => file.current?.click()}>
-            <FileUp /> {sending ? "Enviando…" : "Enviar arquivo"}
-          </Button>
-        </div>
-      }
-    >
-        <input
-          ref={file}
-          type="file"
-          accept=".pockon"
-          className="hidden"
-          aria-label="Arquivo do plugin"
-          onChange={(e) => {
-            void send(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-      <h2 className="font-semibold">Loja</h2>
-      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-        {state.packages.map((p) => (
-          <li key={p.id} className="notch-sm flex items-center gap-4 bg-card px-4 py-3">
-            <PixelArt art={p.icon} className="shrink-0" />
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold">{p.name}</div>
-              <div className="text-xs text-silver">
-                {p.version} · {p.author} · {size(p.size)}
-              </div>
-              {!p.signed && <div className="text-xs break-words text-silver">{p.source ? `${p.source} · ` : ""}Não revisado</div>}
-              <Where pkg={p} gadgets={state.gadgets} />
-            </div>
-            {p.connect && <Gear plugin={p} />}
-            {p.mine && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Tirar ${p.name} do painel`}
-                onClick={() => change(`/api/plugins/${encodeURIComponent(p.id)}`, { method: "DELETE" })}
-              >
-                <X />
-              </Button>
-            )}
-            <StoreAction pkg={p} gadgets={state.gadgets} onPick={() => setPicked(p)} />
-          </li>
-        ))}
-      </ul>
-
-      {platforms.length + orphans.length > 0 && (
-        <section aria-label="Contas" className="mt-6">
-          <h2 className="font-semibold">Contas</h2>
-          <ul className="mt-2 grid gap-2">
-            {platforms.map((p) => {
-              const c = linked(p.plugin);
-              return (
-                <AccountRow key={p.plugin} icon={p.icon} name={p.name} server={p.connect!.server} connection={c} onDisconnect={setDisconnecting}>
-                  {(!c || c.lost || c.server !== p.connect!.server) && (
-                    <Button size="sm" onClick={() => setConnecting(p)}>
-                      Conectar
-                    </Button>
-                  )}
-                </AccountRow>
-              );
-            })}
-            {orphans.map((c) => (
-              <AccountRow key={c.plugin} name={c.name} server={c.server} connection={c} onDisconnect={setDisconnecting} />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {state.gadgets.map((g) => (
-        <div key={g.id} className="mt-6">
-          <h2 className="flex flex-wrap items-baseline gap-x-3 font-semibold">
-            {g.name}
-            {g.plugins && <span className="text-xs font-normal text-silver">{size(g.plugins.free)} livres para plugins</span>}
-          </h2>
-          {!g.plugins ? (
-            <p className="mt-2 text-sm text-silver">
-              A versão {g.version} do Pockon só instala plugins pelo cabo. Atualize o gadget para instalar por aqui.
-            </p>
-          ) : !g.plugins.list.length && !g.jobs.length ? (
-            <p className="mt-2 text-sm text-silver">Nenhum plugin instalado.</p>
-          ) : (
-            <ul className="mt-2 grid gap-2">
-              {g.jobs
-                .filter((j) => j.state !== "done")
-                .map((j) => (
-                  <JobRow key={`job-${j.plugin}`} job={j} online={!!devices.find((d) => d.id === g.id)?.online} onDrop={() => change(`/api/plugins/jobs/${g.id}/${j.plugin}`, { method: "DELETE" })} />
-                ))}
-              {g.plugins.list.map((on) => ({ ...on, name: named(on) })).map((p) => (
-                <li key={p.id} className="notch-sm flex items-center gap-3 bg-card px-4 py-2.5">
-                  {pack(p.id) ? (
-                    <PixelArt art={pack(p.id)!.icon} className="shrink-0" />
-                  ) : (
-                    <PixelIcon name="plugin" dot={2} className="shrink-0 text-yellow" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <span className="font-semibold">{p.name}</span>
-                    <span className="ml-2 text-xs text-silver">{p.version}</span>
-                    <div className={`text-xs ${p.state === "failed" || p.state === "asks" ? "text-orange" : "text-silver"}`}>{STATE[p.state]}</div>
-                    {!pack(p.id) && <div className="text-xs text-silver">Veio pelo cabo. Envie o arquivo dele para ver as configurações.</div>}
-                  </div>
-                  {pack(p.id)?.connect && <Gear plugin={pack(p.id)!} />}
-                  {p.update && !g.jobs.some((j) => j.plugin === p.id && j.state === "asked") && (
-                    <Button size="sm" variant="secondary" onClick={() => setPicked(state.packages.find((x) => x.id === p.update) ?? null)}>
-                      Atualizar
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    disabled={g.jobs.some((j) => j.plugin === p.id && j.state === "asked")}
-                    aria-label={`Remover ${p.name} de ${g.name}`}
-                    onClick={() => setRemoving({ gadget: g, plugin: p })}
-                  >
-                    <Trash2 />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
-
-      <LinkDialog
-        open={linking}
-        onClose={() => setLinking(false)}
-        onAdd={async (link) => {
-          const r = await api<State & { added?: string; count: number }>("/api/plugins/link", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ link }),
-          });
-          setState(r);
-          setLinking(false);
-          const added = r.packages.find((p) => p.id === r.added);
-          if (added) setPicked(added);
-          else toast.success(`${r.count} plugins entraram na lista.`);
-        }}
-      />
-
-      <ConnectDialog pkg={connecting} onClose={() => setConnecting(null)} />
-
-      <DisconnectDialog
-        connection={disconnecting}
-        onClose={() => setDisconnecting(null)}
-        onDisconnect={(c) => void change(`/api/plugins/connections/${c.plugin}`, { method: "DELETE" })}
-      />
-
-      <InstallDialog
-        pkg={picked}
-        gadgets={state.gadgets}
-        onClose={() => setPicked(null)}
-        onInstall={async (ids) => {
-          const r = await change(`/api/plugins/${encodeURIComponent(picked!.id)}/install`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ gadgets: ids }),
-          });
-          if (r) setPicked(null);
-        }}
-      />
-
-      <AlertDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Remover {removing?.plugin.name} de {removing?.gadget.name}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>O que ele guardou no gadget também sai.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-paper hover:bg-destructive/90"
-              onClick={() => removing && change(`/api/plugins/on/${removing.gadget.id}/${removing.plugin.id}`, { method: "DELETE" })}
-            >
-              Remover
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Page>
-  );
-}
-
-function Gear({ plugin }: { plugin: Package }) {
-  return (
-    <Button variant="ghost" size="icon" asChild>
-      <Link to={`/plugins/${plugin.plugin}`} aria-label={`Configurações de ${plugin.name}`}>
-        <Settings />
-      </Link>
-    </Button>
-  );
 }
 
 export function DisconnectDialog({ connection: c, onClose, onDisconnect }: { connection: Connection | null; onClose: () => void; onDisconnect: (c: Connection) => void }) {
@@ -377,38 +114,6 @@ export function standing(server: string, c?: Connection) {
   if (c.lost) return `A conexão com ${shown(c.server)} terminou. Conecte de novo.`;
   if (c.server !== server) return `Ainda conectado a ${shown(c.server)}. Conecte de novo para usar ${shown(server)}.`;
   return `Conectado a ${shown(c.server)}`;
-}
-
-function AccountRow({
-  icon,
-  name,
-  server,
-  connection,
-  onDisconnect,
-  children,
-}: {
-  icon?: string;
-  name: string;
-  server: string;
-  connection?: Connection;
-  onDisconnect: (c: Connection) => void;
-  children?: React.ReactNode;
-}) {
-  return (
-    <li className="notch-sm flex flex-wrap items-center gap-3 bg-card px-4 py-2.5">
-      {icon ? <PixelArt art={icon} className="shrink-0" /> : <PixelIcon name="plugin" dot={2} className="shrink-0 text-yellow" />}
-      <div className="min-w-40 flex-1">
-        <span className="font-semibold">{name}</span>
-        <div className={`text-xs break-words ${connection && (connection.lost || connection.server !== server) ? "text-orange" : "text-silver"}`}>{standing(server, connection)}</div>
-      </div>
-      {children}
-      {connection && (
-        <Button size="sm" variant="secondary" onClick={() => onDisconnect(connection)}>
-          Desconectar
-        </Button>
-      )}
-    </li>
-  );
 }
 
 // What the link that a platform shows to connect an app has in it: the address and the code.
@@ -534,7 +239,7 @@ function LoginDialog({ pkg, onClose }: { pkg: Package | null; onClose: () => voi
           {pkg?.connect?.own && (
             <p className="text-sm text-silver">
               Usa outro servidor?{" "}
-              <Link to={`/plugins/${pkg.plugin}`} onClick={onClose} className="text-yellow underline underline-offset-4">
+              <Link to={`/plugins/${pkg.plugin}/ajustes`} onClick={onClose} className="text-yellow underline underline-offset-4">
                 Troque nas configurações
               </Link>
             </p>
@@ -554,7 +259,7 @@ function LoginDialog({ pkg, onClose }: { pkg: Package | null; onClose: () => voi
   );
 }
 
-function JobRow({ job, online, onDrop }: { job: Job; online: boolean; onDrop: () => void }) {
+export function JobRow({ job, online, onDrop }: { job: Job; online: boolean; onDrop: () => void }) {
   const doing = job.what === "install" ? "Instalando" : "Removendo";
   const failed = job.state === "failed";
   return (
@@ -575,7 +280,7 @@ function JobRow({ job, online, onDrop }: { job: Job; online: boolean; onDrop: ()
 }
 
 // Any repository on GitHub whose release has a .pockon.
-function LinkDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (link: string) => Promise<void> }) {
+export function LinkDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (link: string) => Promise<void> }) {
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -628,17 +333,16 @@ function LinkDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => vo
 }
 
 // What it asks for comes before the button: accepting here is accepting it on the gadget, when the project signed it.
-function InstallDialog({
+export function InstallDialog({
   pkg,
   gadgets,
   onClose,
-  onInstall,
 }: {
   pkg: Package | null;
   gadgets: Gadget[];
   onClose: () => void;
-  onInstall: (ids: string[]) => Promise<void>;
 }) {
+  const change = useChange();
   const able = gadgets.filter((g) => g.plugins);
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -730,8 +434,13 @@ function InstallDialog({
                   disabled={busy || !chosen.length}
                   onClick={async () => {
                     setBusy(true);
-                    await onInstall(chosen);
+                    const done = await change(`/api/plugins/${encodeURIComponent(pkg.id)}/install`, {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ gadgets: chosen }),
+                    });
                     setBusy(false);
+                    if (done) onClose();
                   }}
                 >
                   {updates ? "Permitir e atualizar" : "Permitir e instalar"}

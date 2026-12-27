@@ -566,7 +566,7 @@ export async function connect(c: Context<Vars>, about: Package, file: () => Prom
     const typed = Typed.safeParse(await c.req.json().catch(() => null));
     if (!typed.success) return c.json(words("Digite o código que aparece na plataforma.", "NEEDS_CODE"), 400);
     await byCode(userId, about, t!, server, typed.data.code);
-    return c.json({ url: `/plugins?conectado=${about.id}` });
+    return c.json({ url: `/plugins/instalados?conectado=${about.id}` });
   } catch (e) {
     return c.json(words((e as Error).message, "NOT_CONNECTED"), 502);
   }
@@ -574,7 +574,7 @@ export async function connect(c: Context<Vars>, about: Package, file: () => Prom
 
 /** The browser comes back here from the platform, and goes on to the dashboard. */
 export async function connected(c: Context<Vars>) {
-  const back = new URL("/plugins", env.publicUrl);
+  const back = new URL("/plugins/instalados", env.publicUrl);
   try {
     back.searchParams.set("conectado", await finish(c.get("user")!.id, new URL(c.req.url)));
   } catch (e) {

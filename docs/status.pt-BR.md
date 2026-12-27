@@ -2,12 +2,17 @@
 
 [English](status.md) · **Português**
 
-Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 26/12/2026.
+Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 27/12/2026.
 
 ## Agora
 
 - **Publicado:** firmware 0.3.15, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
+- **A loja com cara de loja, 27/12/2026** (decisão 124): um destaque, os plugins pelo que servem, uma busca, uma página para cada um e o
+  que a pessoa tem, como o dono aprovou. Cada plugin traz as próprias palavras e imagens dentro do pacote; o gadget recebe só a parte dele.
+  Vista num navegador de verdade, na largura de computador e de celular, com quatro plugins e gadgets de mentira. O Dado 1.1.1 e o Nível
+  1.0.1 trazem as deles; o Tucano e o agentes.chat estão com as deles prontas para quando entrarem na loja.
+- **0.3.15 testada pelo dono na placa quadrada, 27/12/2026:** "funcionou muito bem".
 - **Na 0.3.15:** API de plugins 0.10 (decisão 122): um plugin diz quais linhas mudaram, e só elas são desenhadas. É o que o plugin 0.5.0 do
   agentes.chat e o 0.1.0 do Tucano precisam; os dois estão nas releases do repositório, ainda não na loja. Na placa quadrada, com o mesmo
   código: 88 KB de memória interna livres depois de ligar, 78 KB com o Tucano aberto. A redonda só rodou uma versão anterior dele.

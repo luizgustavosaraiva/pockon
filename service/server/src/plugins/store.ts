@@ -5,20 +5,21 @@
 //   store.json: {"plugins": [{"file": "level-1.0.0.pockon", "size": 3712, "sha256": "…"}]}
 import { z } from "zod";
 import { env } from "../env";
-import { type Package, PACKAGE_MAX, readPackage } from "./package";
+import { FILE_MAX, type Package, picturesOf, readPackage } from "./package";
 
 const Index = z.object({
   plugins: z.array(
     z.object({
       file: z.string().regex(/^[a-z][a-z0-9.-]{1,60}\.pockon$/),
-      size: z.number().int().positive().max(PACKAGE_MAX),
+      size: z.number().int().positive().max(FILE_MAX),
       sha256: z.string().regex(/^[0-9a-f]{64}$/),
     }),
   ),
 });
 type Release = { assets: { name: string; browser_download_url: string }[] };
-type Item = { about: Package; url: string };
+type Item = { about: Package; url: string; pictures: Map<string, Uint8Array> }; // at most 1 MB of them each
 
+const fileOf = ({ about }: Item) => about.whole ?? about.sha256;
 let items = new Map<string, Item>();
 let lastError: string | null = null;
 
@@ -56,13 +57,14 @@ export async function refreshStore(): Promise<void> {
     const at = (name: string) => assets.find((a) => a.name === name)?.browser_download_url;
     const index = at("store.json");
     if (!index) throw new Error("the store has no store.json");
-    const known = new Map([...items.values()].map((i) => [i.about.sha256, i.about]));
+    const known = new Map([...items.values()].map((i) => [fileOf(i), i]));
     const next = new Map<string, Item>(), bad: string[] = [];
     for (const { file, sha256 } of Index.parse(await (await get(index)).json()).plugins) {
       try {
         const url = at(file);
         if (!url) throw new Error("it is not in the release");
-        next.set(`store:${file}`, { about: known.get(sha256) ?? readPackage(await download(url, sha256)), url });
+        const had = known.get(sha256), bytes = had ? undefined : await download(url, sha256);
+        next.set(`store:${file}`, bytes ? { about: readPackage(bytes), pictures: picturesOf(bytes), url } : { ...had!, url });
       } catch (e) {
         bad.push(`${file}: ${(e as Error).message || "not a package"}`); // one bad file does not take the others away
         const before = items.get(`store:${file}`);
@@ -79,7 +81,7 @@ export async function refreshStore(): Promise<void> {
 
 export async function storeFile(id: string): Promise<Uint8Array | undefined> {
   const item = items.get(id);
-  return item && download(item.url, item.about.sha256);
+  return item && download(item.url, fileOf(item));
 }
 
 export function startStore() {

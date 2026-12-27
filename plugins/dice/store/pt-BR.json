@@ -1,0 +1,5 @@
+{
+  "$schema": "../../../schemas/store.schema.json",
+  "tagline": "Um dado para os seus jogos",
+  "about": "Um dado de seis lados na tela do gadget, para o jogo de tabuleiro que perdeu o dele."
+}

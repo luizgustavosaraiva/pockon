@@ -113,5 +113,8 @@ O gadget reinicia e pergunta se pode: ele não tem assinatura, então o botão �
 
 ## Compartilhar
 
+Para ele aparecer bem numa loja, dê a ele uma pasta `store/` com as palavras e as imagens
+([O que a loja mostra](plugin-package.pt-BR.md#o-que-a-loja-mostra)); o `python3 design/shop.py plugins/<id>` desenha o banner.
+
 Ponha o `.pockon` numa release do seu repositório no GitHub e dê o link às pessoas, ou peça um lugar na loja:
 [Publicar um plugin](publishing-a-plugin.pt-BR.md). Você não assina nada.

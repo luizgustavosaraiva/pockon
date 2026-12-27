@@ -965,7 +965,7 @@ await step("Conectar: sem a conexão o plugin diz o que fazer; permitido na plat
   const login = await api(`/api/plugins/${id}/connect`, { method: "POST" });
   expect(login.status === 200, JSON.stringify(login.body));
   const back = await fetch(permit(login.body.url), { headers: { cookie }, redirect: "manual" });
-  expect(back.headers.get("location") === "/plugins?conectado=talker", `voltou para ${back.headers.get("location")}`);
+  expect(back.headers.get("location") === "/plugins/instalados?conectado=talker", `voltou para ${back.headers.get("location")}`);
   platform.answer = () => new Response("Olá do outro lado");
   await sim("/api/tap", SPOT.ok);
   await until("o pedido na plataforma", async () => posts(), (p) => p.includes("hello"), 10000);

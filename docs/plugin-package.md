@@ -18,7 +18,13 @@ dice/
 │   ├── en.json
 │   └── pt-BR.json
 ├── translator.js       optional: what runs in the service, between the platform and the plugin (translators.md)
-└── assets/             optional: any file, read by the code with `asset`; the .wav ones are its sounds
+├── assets/             optional: any file, read by the code with `asset`; the .wav ones are its sounds
+└── store/              what the store shows of it (below); it never goes to the gadget
+    ├── en.json
+    ├── pt-BR.json
+    ├── banner.png
+    ├── hero.png        optional
+    └── round-1.png, square-1.png…
 ```
 
 ## Manifest
@@ -42,10 +48,40 @@ dice/
 | `permissions` | What it uses of the gadget ([below](#permissions)). None when absent |
 | `connect` | The platform it talks to, for the service ([Connecting a platform](connecting-a-platform.md), [Translators](translators.md)). It takes `messages:send` or `messages:receive` |
 | `ram_kb` | The most external memory its code may allocate, up to 2048. The core enforces it. 0 when absent |
+| `store` | `{"category"}`, for a plugin that is shown in a store: its texts and pictures are in `store/` ([What the store shows](#what-the-store-shows)) |
 | `license`, `source` | For who reads the folder; the gadget does not get them |
 
 The name the person sees is the text `name` of the translations. The chip and the API's version are written by the
 tool. The schema is [`manifest.schema.json`](../schemas/manifest.schema.json).
+
+## What the store shows
+
+All that a store shows of a plugin comes inside its package: nothing is written in the dashboard, and nothing is fetched from
+elsewhere. **The gadget gets none of it**: the service keeps it and hands the gadget only its own part, which is the same, byte
+for byte, with it or without it.
+
+`category` is one of `agents`, `games`, `tools`, `home`, `media`, `health` and `other`.
+
+`store/<language>.json`, one for each language and with the same fields ([`store.schema.json`](../schemas/store.schema.json)):
+
+| Field | Meaning | At most |
+|---|---|---|
+| `tagline` | Under its name, on its card | 48 letters |
+| `about` | What it is, in a few sentences | 1000 |
+| `does` | What a person can do with it. Optional | 8 lines of 100 |
+| `needs` | What it needs to work. Optional | 6 lines of 100 |
+| `headline`, `pitch` | The words of the highlight at the top of the store. With `hero.png`, or none of the three | 60 and 140 |
+
+The pictures are PNG files, 1 MB in all with the texts:
+
+| Picture | Size |
+|---|---|
+| `banner.png` | 1200 × 500. On its card. Without one, the card shows the icon |
+| `hero.png` | 960 × 640, on black. The highlight |
+| `round-1.png` to `round-9.png`, `square-1.png` to `square-9.png` | A square of 240 to 800, up to 8 in all: the gadget's screen, as the screen has it. The store draws the gadget around it |
+
+[`design/shop.py`](../design/shop.py) draws the banner and the highlight from the pictures of the screen. The name, the icon, the
+author, the version, the size and the permissions are the package's own, and are not written again.
 
 ## Permissions
 
@@ -84,6 +120,10 @@ all that comes before. The gadget checks it by itself, with the project's public
 | Signed by the project | "Reviewed by Pockon", what it asks for, and a yellow **Allow** |
 | Not signed, signed by another key, or changed afterwards | Who made it, that Pockon did not review it, and what it asks for |
 
+What the store shows has a signature of its own, by the same key. The two parts are tied: the store's has the SHA-256 of
+the gadget's, so nobody puts other words or pictures on a reviewed plugin. Where the store's part is not signed, the dashboard
+says that the plugin was not reviewed.
+
 So one's own plugins run without any key, after a clear yes. The private key is never in the repository:
 
 ```sh
@@ -101,6 +141,15 @@ Little-endian; the C structs are in [`package.h`](../gadget/include/pockon/packa
 | Table | 44 bytes a part | kind, name, offset, size, CRC-32 |
 | Parts | on 16-byte steps | the code (one ELF, relocatable), one text table a language, the icon, the assets, and an empty one for each permission |
 | Signature | 80 bytes | only when signed ([above](#signature)) |
+
+What the store shows comes after all that, in a part that starts on its own:
+
+| | Size | What it has |
+|---|---|---|
+| Head | 64 bytes | `PKSH`, format 1 (2 bytes), number of parts (2), size, CRC-32 of the head and the table, the SHA-256 of the gadget's part without its signature, size of its own signature, 12 bytes free |
+| Table | 44 bytes a part | the same as above. Kinds: 1 the manifest's `store`, 2 a language's texts, 3 a picture |
+| Parts | on 16-byte steps | JSON and PNG files |
+| Signature | 80 bytes | only when signed |
 
 - **Code**: compiled position-independent and stripped. The sample die has 1.9 KB.
 - **Texts**: key, text, key, text, each ended by a zero byte.

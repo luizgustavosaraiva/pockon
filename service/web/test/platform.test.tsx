@@ -1,4 +1,4 @@
-// A plugin's platform on the Plugins screen: connecting, what came of it, and disconnecting.
+// The Plugins screens: the store, a plugin's page and the installed ones. And a plugin's platform: connecting, what came of it, and disconnecting.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App, makeDashboard } from "../src/app";
@@ -38,17 +38,18 @@ afterEach(() => {
 });
 
 const click = (e: HTMLElement) => act(async () => void fireEvent.click(e));
-async function open(path = "/plugins", heading = "Loja") {
+async function open(path = "/plugins/instalados", heading = "PLUGINS") {
   window.history.replaceState(null, "", path);
   await act(async () => void render(<App {...makeDashboard()} />));
   await screen.findByRole("heading", { name: heading });
 }
-const accounts = () => screen.queryByRole("region", { name: "Contas" });
+const card = (name = "Conversa") => screen.queryByRole("listitem", { name });
+const onGadget = (gadget: string) => within(within(card()!).getByRole("listitem", { name: gadget }));
 
 test("a plugin with a platform asks to be connected, and a failure stays in the dialog", async () => {
   await open();
-  expect(accounts()!.textContent).toContain("Conecte a sua conta em chat.example");
-  await click(within(accounts()!).getByRole("button", { name: "Conectar" }));
+  expect(card()!.textContent).toContain("Falta conectar a sua conta");
+  await click(within(card()!).getByRole("button", { name: "Conectar" }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).queryByRole("link")).toBeNull(); // only one server: nothing to change
   await click(within(dialog).getByRole("button", { name: "Continuar" }));
@@ -56,12 +57,12 @@ test("a plugin with a platform asks to be connected, and a failure stays in the 
   expect(sent).toEqual([{ path: "/api/plugins/talker%401.0.0/connect", method: "POST", body: null }]);
 });
 
-test("the gear opens the settings, where the person says which server is theirs", async () => {
+test("Ajustes opens the settings, where the person says which server is theirs", async () => {
   state.packages = [pack(true)];
   await open();
-  await click(screen.getAllByRole("link", { name: "Configurações de Conversa" })[0]!);
+  await click(screen.getByRole("link", { name: "Ajustes de Conversa" }));
   const field = (await screen.findByLabelText("Servidor")) as HTMLInputElement;
-  expect([window.location.pathname, field.value]).toEqual(["/plugins/talker", "chat.example"]);
+  expect([window.location.pathname, field.value]).toEqual(["/plugins/talker/ajustes", "chat.example"]);
   const save = () => screen.getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
   expect(save().disabled).toBe(true);
 
@@ -83,7 +84,7 @@ test("the gear opens the settings, where the person says which server is theirs"
 test("another server asks to connect again, and says where it is connected still", async () => {
   state.packages = [pack(true)];
   state.connections = [link()];
-  await open("/plugins/talker", "Conversa");
+  await open("/plugins/talker/ajustes", "Conversa");
   expect(screen.queryByRole("button", { name: "Conectar" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Servidor"), { target: { value: "meu.example" } });
   await click(screen.getByRole("button", { name: "Salvar" }));
@@ -92,9 +93,12 @@ test("another server asks to connect again, and says where it is connected still
 });
 
 test("a plugin with one server only shows it, and one that is not here goes back to the list", async () => {
-  await open("/plugins/talker", "Conversa");
+  await open("/plugins/talker/ajustes", "Conversa");
   expect((screen.getByLabelText("Servidor") as HTMLInputElement).disabled).toBe(true);
   expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull();
+  cleanup();
+  await open("/plugins/nothing/ajustes");
+  expect(window.location.pathname).toBe("/plugins/instalados");
   cleanup();
   await open("/plugins/nothing");
   expect(window.location.pathname).toBe("/plugins");
@@ -102,46 +106,88 @@ test("a plugin with one server only shows it, and one that is not here goes back
 
 test("back from the platform it says how it went, once", async () => {
   state.connections = [link()];
-  await open("/plugins?conectado=talker");
+  await open("/plugins/instalados?conectado=talker");
   await screen.findByText("Conversa está conectado.");
   expect(window.location.search).toBe("");
-  expect(accounts()!.textContent).toContain("Conectado a chat.example");
-  expect(within(accounts()!).queryByRole("button", { name: "Conectar" })).toBeNull();
+  expect(card()!.textContent).toContain("Conectado a chat.example");
+  expect(within(card()!).queryByRole("button", { name: "Conectar" })).toBeNull();
 });
 
-test("a connection that ended asks for another, and disconnecting takes it away", async () => {
+test("a connection that ended asks for another", async () => {
   state.connections = [link(true)];
   state.gadgets = [];
   await open();
-  expect(accounts()!.textContent).toContain("terminou. Conecte de novo.");
-  within(accounts()!).getByRole("button", { name: "Conectar" });
-  await click(within(accounts()!).getByRole("button", { name: "Desconectar" }));
+  expect(card()!.textContent).toContain("terminou");
+  within(card()!).getByRole("button", { name: "Conectar" });
+});
+
+test("an account whose plugin is not here any more can still be left", async () => {
+  Object.assign(state, { packages: [], gadgets: [], connections: [link()] });
+  await open();
+  await click(within(card()!).getByRole("button", { name: "Desconectar" }));
   await click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desconectar" }));
-  await waitFor(() => expect(accounts()).toBeNull());
+  await waitFor(() => expect(card()).toBeNull());
   expect(sent[0]).toMatchObject({ method: "DELETE", path: "/api/plugins/connections/talker" });
 });
 
-test("a plugin that no gadget has asks for nothing", async () => {
-  state.gadgets = [gadget([])];
-  await open();
-  expect(accounts()).toBeNull();
+const shop = (more = {}) => ({
+  category: "agents", tagline: "Fale com todos", about: "Conversa com quem você quiser.", does: ["Falar"], needs: ["Uma conta"],
+  banner: "/api/plugins/x/pictures/banner?v=1", hero: null, screens: [{ url: "/api/plugins/x/pictures/round-1?v=1", round: true }], ...more,
+});
+const inStore = (more = {}) => ({ ...pack(false), mine: false, signed: true, permissions: [{ id: "voice:play", words: "Falar em voz alta" }], shop: shop(), ...more });
+const two = (first: unknown[], second: unknown[]) => [{ ...gadget(first), id: "a", name: "Mesa" }, { ...gadget(second), id: "b", name: "Bolsa" }];
+const offered = (name: string) => within((screen.getByRole("link", { name }) as HTMLElement).closest("li")!);
+
+test("the store has its plugins by what they are for, a highlight and a search", async () => {
+  const bright = shop({ category: "tools", hero: "/api/plugins/y/pictures/hero?v=1", headline: "Reto de verdade", pitch: "Veja na hora." });
+  state.packages = [inStore(), inStore({ id: "y", plugin: "rule", name: "Régua", shop: bright }), { ...pack(false), id: "z", plugin: "own", name: "Meu" }];
+  await open("/plugins");
+  expect(within(screen.getByRole("region", { name: "Para seus agentes" })).getByText("Fale com todos")).toBeDefined();
+  expect(within(screen.getByRole("region", { name: "Jogos e ferramentas" })).getByRole("link", { name: "Régua" })).toBeDefined();
+  expect(screen.queryByRole("link", { name: "Meu" })).toBeNull(); // the person's own is not in the store
+  const highlight = within(screen.getByRole("region", { name: "Destaque" }));
+  expect(highlight.getByRole("heading", { name: "Reto de verdade" })).toBeDefined();
+  expect(highlight.getByRole("link", { name: "Ver plugin" }).getAttribute("href")).toBe("/plugins/rule");
+  fireEvent.change(screen.getByLabelText("Buscar plugins"), { target: { value: "REGUA" } });
+  expect(screen.queryByRole("region", { name: "Destaque" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Conversa" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Régua" })).toBeDefined();
+  fireEvent.change(screen.getByLabelText("Buscar plugins"), { target: { value: "nada" } });
+  expect(screen.getByText("Nenhum plugin com “nada”.")).toBeDefined();
 });
 
-const two = (first: unknown[], second: unknown[]) => [{ ...gadget(first), id: "a", name: "Mesa" }, { ...gadget(second), id: "b", name: "Bolsa" }];
-const store = () => within(screen.getByRole("heading", { name: "Loja" }).nextElementSibling as HTMLElement);
+test("a plugin's page says what it is and asks for, and installs it", async () => {
+  state.packages = [inStore()];
+  state.gadgets = [gadget([])];
+  await open("/plugins");
+  await click(screen.getByRole("link", { name: "Conversa" }));
+  await screen.findByRole("heading", { name: "Conversa", level: 1 });
+  for (const words of ["Conversa com quem você quiser.", "Falar em voz alta", "Uma conta", "9 KB", "Revisado pelo Pockon"]) expect(screen.getByText(words)).toBeDefined();
+  expect(screen.getByRole("img", { name: "Tela 1 de Conversa" }).getAttribute("src")).toContain("round-1");
+  await click(screen.getByRole("button", { name: "Instalar no gadget" }));
+  await click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Permitir e instalar" }));
+  expect(sent.at(-1)).toEqual({ path: "/api/plugins/talker%401.0.0/install", method: "POST", body: { gadgets: ["g"] } });
+});
 
-test("a plugin that every gadget has says where it is, and is not offered again", async () => {
+test("a plugin with nothing for the store still shows, with its icon", async () => {
+  state.packages = [inStore({ shop: undefined })];
+  await open("/plugins");
+  expect(within(screen.getByRole("region", { name: "Outros" })).getByText("Por Alguém")).toBeDefined();
+});
+
+test("a plugin that every gadget has is not offered again", async () => {
+  state.packages = [inStore()];
   state.gadgets = two([on], [on]);
-  await open();
-  expect(store().getByText("Instalado em Mesa e Bolsa")).toBeDefined();
-  expect(store().getByText("Já instalado")).toBeDefined();
-  expect(store().queryByRole("button", { name: "Instalar" })).toBeNull();
+  await open("/plugins");
+  expect(offered("Conversa").getByText("Instalado")).toBeDefined();
+  expect(offered("Conversa").queryByRole("button")).toBeNull();
 });
 
 test("one gadget has it: only the other can be chosen, and it already is", async () => {
+  state.packages = [inStore()];
   state.gadgets = two([on], []);
-  await open();
-  await click(store().getByRole("button", { name: "Instalar" }));
+  await open("/plugins");
+  await click(offered("Conversa").getByRole("button", { name: "Instalar" }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("versão 1.0.0 já instalada")).toBeDefined();
   expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
@@ -149,14 +195,36 @@ test("one gadget has it: only the other can be chosen, and it already is", async
   expect(sent.at(-1)).toEqual({ path: "/api/plugins/talker%401.0.0/install", method: "POST", body: { gadgets: ["b"] } });
 });
 
-test("an older version on a gadget is an update, from which version", async () => {
-  state.gadgets = two([{ ...on, version: "0.9.0", update: "talker@1.0.0" }], [on]);
+test("each gadget says how the plugin stands on it, and what there is to do", async () => {
+  state.gadgets = two([{ ...on, version: "0.9.0", update: "talker@1.0.0" }], []);
   await open();
-  await click(store().getByRole("button", { name: "Atualizar" }));
+  expect(onGadget("Bolsa").getByText("Não instalado")).toBeDefined();
+  onGadget("Bolsa").getByRole("button", { name: "Instalar" });
+  expect(onGadget("Mesa").getByText("Versão 1.0.0 disponível")).toBeDefined();
+  expect(screen.getByRole("tab", { name: "Instalados 1 atualização" })).toBeDefined();
+  await click(onGadget("Mesa").getByRole("button", { name: "Atualizar" }));
   const dialog = await screen.findByRole("dialog", { name: "Atualizar Conversa?" });
-  expect(within(dialog).getByText("atualiza da 0.9.0")).toBeDefined();
   await click(within(dialog).getByRole("button", { name: "Permitir e atualizar" }));
   expect(sent.at(-1)!.body).toEqual({ gadgets: ["a"] });
+});
+
+test("removing asks first, and what is on its way shows on its gadget", async () => {
+  state.gadgets = two([on], []);
+  state.gadgets[1].jobs = [{ plugin: "talker", name: "Talker", what: "install", state: "asked", why: null }];
+  await open();
+  expect(onGadget("Bolsa").getByText("Instalando Conversa")).toBeDefined();
+  expect(onGadget("Bolsa").queryByRole("button", { name: "Instalar" })).toBeNull();
+  await click(onGadget("Mesa").getByRole("button", { name: "Remover Conversa de Mesa" }));
+  await click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover" }));
+  expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: "/api/plugins/on/a/talker" });
+});
+
+test("with nothing installed, the way to the store", async () => {
+  Object.assign(state, { packages: [inStore()], gadgets: [gadget([])] });
+  await open();
+  expect(card()).toBeNull();
+  await click(screen.getByRole("link", { name: "Ver a loja" }));
+  await screen.findByRole("region", { name: "Para seus agentes" });
 });
 
 test("the same version sent again: the person hears that it is already there", async () => {
@@ -187,7 +255,7 @@ test("each one who speaks gets a voice, and a choice that is refused goes back",
     speakers.find((s) => s.id === body.speaker)!.voice = body.voice;
     return new Response(null, { status: 204 });
   }) as typeof fetch;
-  await open("/plugins/talker", "Vozes");
+  await open("/plugins/talker/ajustes", "Vozes");
   const of = (name: string) => screen.getByRole("combobox", { name: `Voz de ${name}` });
   await waitFor(() => expect(of("Bia").textContent).toBe("De costume (Kore)"));
   expect(of("Lodi").textContent).toBe("Puck");
@@ -206,6 +274,6 @@ test("each one who speaks gets a voice, and a choice that is refused goes back",
 test("a plugin where nobody else speaks has no section for it", async () => {
   state.connections = [link()];
   server.answer = (path) => (path === "/api/plugins" ? state : path === "/api/plugins/voices/talker" ? { usual: null, speakers: [] } : ANSWERS[path]);
-  await open("/plugins/talker", "Conta");
+  await open("/plugins/talker/ajustes", "Conta");
   expect(screen.queryByRole("heading", { name: "Vozes" })).toBeNull();
 });

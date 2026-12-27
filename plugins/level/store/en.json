@@ -1,0 +1,8 @@
+{
+  "$schema": "../../../schemas/store.schema.json",
+  "tagline": "See if it is straight",
+  "about": "A bubble level. Put the gadget on a shelf, a table or a picture frame and see if it is straight.",
+  "needs": [
+    "A gadget that feels motion"
+  ]
+}

@@ -2,12 +2,17 @@
 
 **English** · [Português](status.pt-BR.md)
 
-Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-26.
+Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-27.
 
 ## Now
 
 - **Released:** firmware 0.3.15, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
+- **The store looks like a store, 2026-12-27** (decision 124): a highlight, plugins by what they are for, a search, a page for each one and
+  what the person has, as the owner approved. Each plugin brings its own words and pictures inside its package; the gadget gets only its own
+  part. Seen in a real browser, on a computer's and a phone's width, with four plugins and pretend gadgets. Dice 1.1.1 and Level 1.0.1
+  bring theirs; Tucano and agentes.chat have theirs ready for when they join the store.
+- **0.3.15 tried by the owner on the square board, 2026-12-27:** "it worked very well".
 - **In 0.3.15:** plugin API 0.10 (decision 122): a plugin says which rows changed, and only those are drawn. It is what the agentes.chat
   plugin 0.5.0 and the Tucano plugin 0.1.0 need; both are in the repository's releases, not in the store yet. The square board, with the same
   code: 88 KB of internal memory free after starting, 78 KB with Tucano open. The round one only ran an earlier build of it.

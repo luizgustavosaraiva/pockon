@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/luizgustavosaraiva/pockon/blob/main/schemas/store.schema.json",
+  "title": "What the store says of a plugin",
+  "description": "One file per language (store/en.json, store/pt-BR.json), with the same fields in each. Plain text. See docs/plugin-package.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tagline",
+    "about"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "tagline": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "description": "Under its name, on its card."
+    },
+    "about": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "What it is, in a few sentences."
+    },
+    "does": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "description": "What a person can do with it."
+    },
+    "needs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "description": "What it needs to work."
+    },
+    "headline": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "description": "In big letters, when the store highlights it. With \"pitch\" and hero.png."
+    },
+    "pitch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 140,
+      "description": "Under the headline."
+    }
+  },
+  "dependentRequired": {
+    "headline": [
+      "pitch"
+    ],
+    "pitch": [
+      "headline"
+    ]
+  }
+}

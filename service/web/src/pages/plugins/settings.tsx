@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import * as q from "@/lib/queries";
 
-export function PluginPage() {
+export function PluginSettingsPage() {
   const { plugin } = useParams();
   const { data: state } = useQuery(q.plugins);
   const client = useQueryClient();
@@ -23,7 +23,7 @@ export function PluginPage() {
   const [leaving, setLeaving] = useState<Connection | null>(null);
   if (!state) return null;
   const p = state.packages.find((x) => x.plugin === plugin);
-  if (!p) return <Navigate to="/plugins" replace />;
+  if (!p) return <Navigate to="/plugins/instalados" replace />;
   const setState = (s: State) => client.setQueryData(q.plugins.queryKey, s);
   const c = state.connections.find((x) => x.plugin === p.plugin);
   const wrong = c && (c.lost || c.server !== p.connect?.server);
@@ -32,8 +32,8 @@ export function PluginPage() {
       title="CONFIGURAÇÕES"
       action={
         <Button variant="secondary" asChild>
-          <Link to="/plugins">
-            <ArrowLeft /> Plugins
+          <Link to="/plugins/instalados">
+            <ArrowLeft /> Instalados
           </Link>
         </Button>
       }

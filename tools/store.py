@@ -26,7 +26,9 @@ def build(out, plugins=ROOT / "plugins"):
 
 def body(data):
     """What was built, without the head and the signature, which change when it is signed."""
-    return data[plugin.struct.calcsize(plugin.HEAD):plugin.struct.unpack_from(plugin.HEAD, data)[3]]
+    gadget, more = plugin.split(data)
+    inside = lambda layout, part: part[plugin.struct.calcsize(layout):plugin.struct.unpack_from(layout, part)[3]]
+    return inside(plugin.HEAD, gadget), inside(plugin.SHOP, more) if more else b""
 
 
 def sign(out, have, key):

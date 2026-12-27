@@ -11,7 +11,7 @@ import { device, type GadgetPlugins, platformEvent, pluginJob, pluginPackage } f
 import { env } from "../env";
 import { gadgetOf } from "../gadget";
 import { BadLink, fromLink, readLink } from "./link";
-import { NotAPackage, type Package, PACKAGE_MAX, readPackage } from "./package";
+import { FILE_MAX, gadgetPart, NotAPackage, type Package, picturesOf, readPackage } from "./package";
 import { permission } from "./permissions";
 import { newer } from "../releases";
 import { connect, connected, connectionsOf, disconnect, placeOf, renewTranslators, serversOf, setPlugin } from "./platform";
@@ -31,10 +31,10 @@ const tell = (id: string) => listeners.forEach((fn) => fn(id));
 
 // ---------------------------------------------------------------- the ones that come with the service
 
-const library = new Map<string, { about: Package; file: Uint8Array }>();
+const library = new Map<string, { about: Package; file: Uint8Array; pictures: Map<string, Uint8Array> }>();
 for (const f of readdirSync(env.libraryDir).filter((f) => f.endsWith(".pockon")).sort()) {
   const file = new Uint8Array(readFileSync(`${env.libraryDir}/${f}`));
-  library.set(`library:${f}`, { about: readPackage(file), file });
+  library.set(`library:${f}`, { about: readPackage(file), file, pictures: picturesOf(file) });
 }
 
 // The ones of the service and of the store, each plugin once, in its newest version.
@@ -119,6 +119,7 @@ gadgetPlugins.get("/plugins/:job", async (c) => {
     return c.json(words("A loja não respondeu. Tente de novo daqui a pouco.", "STORE_AWAY"), 502);
   }
   if (!file) return c.json(words("Esse plugin não está mais no painel."), 404);
+  file = gadgetPart(file); // what the store shows stays here
   return new Response(file as Uint8Array<ArrayBuffer>, { headers: { "Content-Type": "application/octet-stream", "Content-Length": String(file.length) } });
 });
 
@@ -174,6 +175,20 @@ pluginsApi.use("*", async (c, next) => {
 
 const JOB_SHOWN_MS = 10 * 60 * 1000;
 
+// What the store shows of it, in the dashboard's language. A picture's address changes with the file: it is kept for good.
+function shown(id: string, { shop, whole }: Package) {
+  const { category, words, pictures } = shop!;
+  const at = (name: string) => `/api/plugins/${encodeURIComponent(id)}/pictures/${name}?v=${whole!.slice(0, 12)}`;
+  const one = (name: string) => (pictures.includes(name) ? at(name) : null);
+  return {
+    category,
+    ...(words["pt-BR"] ?? words.en!),
+    banner: one("banner"),
+    hero: one("hero"),
+    screens: pictures.filter((n) => /-/.test(n)).map((n) => ({ url: at(n), round: n.startsWith("round") })),
+  };
+}
+
 async function state(c: Context<Vars>) {
   const me = c.get("user")!.id;
   const gadgets = await db.select().from(device).where(eq(device.ownerId, me)).orderBy(device.pairedAt);
@@ -198,6 +213,7 @@ async function state(c: Context<Vars>) {
         size: about.size,
         signed: about.signed,
         permissions: about.permissions.map(permission),
+        shop: about.shop && shown(id, about),
         connect: about.connect && {
           server: placeOf(about.connect, about.id, servers),
           standard: new URL(about.connect.server).origin,
@@ -227,10 +243,10 @@ pluginsApi.get("/", async (c) => c.json(await state(c)));
 
 // A file from the person's computer.
 pluginsApi.post("/", async (c) => {
-  if (Number(c.req.header("content-length") ?? 0) > PACKAGE_MAX)
+  if (Number(c.req.header("content-length") ?? 0) > FILE_MAX)
     return c.json(words("Esse arquivo é maior do que o espaço de plugins de um gadget.", "TOO_BIG"), 413);
   const file = new Uint8Array(await c.req.arrayBuffer());
-  if (file.length > PACKAGE_MAX)
+  if (file.length > FILE_MAX)
     return c.json(words("Esse arquivo é maior do que o espaço de plugins de um gadget.", "TOO_BIG"), 413);
   let about: Package;
   try {
@@ -277,6 +293,20 @@ pluginsApi.post("/link", async (c) => {
 
 pluginsApi.route("/voices", speakersApi);
 
+pluginsApi.get("/:id/pictures/:name", async (c) => {
+  const { id, name } = c.req.param();
+  let from = (library.get(id) ?? store().get(id))?.pictures;
+  if (!from && !id.includes(":")) {
+    const file = await fileOf(id, c.get("user")!.id);
+    from = file && picturesOf(file);
+  }
+  const png = from?.get(name);
+  if (!png) return c.json(words("Essa imagem não está mais aqui."), 404);
+  return new Response(png as Uint8Array<ArrayBuffer>, {
+    headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable" },
+  });
+});
+
 // The plugin's platform (platform.ts).
 pluginsApi.get("/connected", connected);
 
@@ -306,7 +336,7 @@ export async function refreshLinks() {
   for (const repo of new Set(rows.map((r) => r.source!))) {
     const of = rows.filter((r) => r.source === repo);
     try {
-      for (const file of await fromLink({ repo }, of.map((r) => r.about.sha256))) {
+      for (const file of await fromLink({ repo }, of.map((r) => r.about.whole ?? r.about.sha256))) {
         const about = readPackage(file);
         for (const r of of)
           if (r.about.id === about.id && r.about.chip === about.chip && newer(about.version, r.about.version))

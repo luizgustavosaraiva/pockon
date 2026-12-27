@@ -27,6 +27,7 @@ Wherever it is hosted, a plugin must:
    internal RAM, frame time, voice turn time).
 6. Declare its license (`license` in the manifest) and where its source lives (`source`).
 7. Keep code, comments and logs in English.
+8. For the store: bring its own words and pictures, in `store/` ([What the store shows](plugin-package.md#what-the-store-shows)).
 
 ## Option 1: the store
 

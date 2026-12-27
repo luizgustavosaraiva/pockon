@@ -6,7 +6,6 @@ import { createBrowserRouter, Navigate, Outlet, type RouteObject, ScrollRestorat
 import { AiPage } from "@/components/ai";
 import { ScreenFailed, ServerSilent } from "@/components/failed";
 import { Logo } from "@/components/pixel";
-import { PluginsPage } from "@/components/plugins";
 import { Shell } from "@/components/shell";
 import * as q from "@/lib/queries";
 import { useSessionChanged, useUser } from "@/lib/session";
@@ -19,7 +18,10 @@ import { DevicesPage } from "@/pages/devices";
 import { LoginPage } from "@/pages/login";
 import { McpPage } from "@/pages/mcp";
 import { PermitPage } from "@/pages/permit";
-import { PluginPage } from "@/pages/plugin";
+import { InstalledPage } from "@/pages/plugins/installed";
+import { PluginPage } from "@/pages/plugins/plugin";
+import { PluginSettingsPage } from "@/pages/plugins/settings";
+import { StorePage } from "@/pages/plugins/store";
 import { RecordingPage, RecordingsPage } from "@/pages/recordings";
 
 export function makeRouter(client: QueryClient) {
@@ -62,8 +64,10 @@ export function makeRouter(client: QueryClient) {
           },
           children: [
             screen("", DevicesPage, () => [devices()]),
-            screen("plugins", PluginsPage, () => [plugins(), devices()]),
+            screen("plugins", StorePage, () => [plugins()]),
+            screen("plugins/instalados", InstalledPage, () => [plugins(), devices()]),
             screen("plugins/:plugin", PluginPage, () => [plugins()]),
+            screen("plugins/:plugin/ajustes", PluginSettingsPage, () => [plugins()]),
             screen("agentes", AgentsPage, () => [connections()]),
             screen("cerebro/:tab?", BrainPage, () => [brain(), ai()]),
             screen("gravacoes", RecordingsPage, () => [recordings()]),
