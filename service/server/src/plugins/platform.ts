@@ -388,24 +388,24 @@ gadgetPlatform.post("/plugin/:id", async (c) => {
     try {
       const said = await callIt(l.id, "ask", asJson(data.toString("utf8")), { id: d.id, name: d.name, language: d.language });
       const answer = Buffer.from(typeof said === "string" ? said : JSON.stringify(said ?? null));
-      if (answer.length > DATA_MAX) return c.text(say.long(host), 502);
+      if (answer.length > DATA_MAX) return c.text(say.long(host), 424);
       return new Response(new Uint8Array(answer), { headers: { "content-type": "application/octet-stream" } });
     } catch (e) {
       // Its own words are for the log: they are in no language of the person's.
       if (!(e instanceof Away)) console.error(`translator: ${l.pluginId}: ${(e as Error).message}`);
       const [now] = await db.select({ lost: platformLink.lost }).from(platformLink).where(eq(platformLink.id, l.id));
-      return now?.lost ? c.text(say.again, 424) : c.text(say.away(host), 502);
+      return now?.lost ? c.text(say.again, 424) : c.text(say.away(host), 424);
     }
   try {
     const r = await toPlatform(l, "POST", JSON.stringify({ gadget: { id: d.id, name: d.name, language: d.language }, data: asJson(data.toString("utf8")) }));
     if (!r) return c.text(say.again, 424);
-    if (!r.ok) return c.text(say.error(host, r.status), 502);
+    if (!r.ok) return c.text(say.error(host, r.status), 424);
     const answer = await readUpTo(r.body, DATA_MAX);
-    if (!answer) return c.text(say.long(host), 502);
+    if (!answer) return c.text(say.long(host), 424);
     return new Response(new Uint8Array(answer), { headers: { "content-type": "application/octet-stream" } });
   } catch (e) {
     console.error(`platform: ${host}: ${(e as Error).message}`);
-    return c.text(say.away(host), 502);
+    return c.text(say.away(host), 424);
   }
 });
 
@@ -568,7 +568,7 @@ export async function connect(c: Context<Vars>, about: Package, file: () => Prom
     await byCode(userId, about, t!, server, typed.data.code);
     return c.json({ url: `/plugins/instalados?conectado=${about.id}` });
   } catch (e) {
-    return c.json(words((e as Error).message, "NOT_CONNECTED"), 502);
+    return c.json(words((e as Error).message, "NOT_CONNECTED"), 424);
   }
 }
 

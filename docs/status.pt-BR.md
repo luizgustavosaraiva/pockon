@@ -12,6 +12,7 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   aviso se perde mais. API de plugins 0.11. O Tucano 0.2.0 e o agentes.chat 0.6.0 usam a fila, e pedem o firmware 0.3.16. Testado no
   computador, no simulador das duas telas e na placa quadrada, com os dois plugins chamando juntos; na redonda, um depois do outro. O que é decidido
   num gadget agora sai dos outros da pessoa. Não testado: o mesmo instante na redonda, e uma pergunta respondida num de dois gadgets de verdade (uma aprovação foi).
+- **Erros em palavras atrás da Cloudflare (27/12/2026):** o serviço respondia 502 quando uma plataforma, uma IA ou um serviço não respondia, e a Cloudflare põe uma página dela no lugar de um 502 ou 504, então o painel mostrava só o número, visto com um código errado do Tucano. Agora ele responde 424, com o motivo. O Tucano 0.2.2 diz o caminho inteiro até o código: Configurações, Workspace, Pessoas.
 - **No ar em 27/12/2026:** firmware 0.3.16, e Tucano 0.2.0 (desde o mesmo dia, 0.2.1) e agentes.chat 0.6.0 no repositório. As duas placas de verdade receberam a 0.3.16 publicada pelo
   ar (13 a 30 s de download) e ficaram nela, com 95,5 KB (quadrada) e 124 KB (redonda) de memória interna livre já no Wi-Fi.
 - **A loja com cara de loja, 27/12/2026** (decisão 124): um destaque, os plugins pelo que servem, uma busca, uma página para cada um e o

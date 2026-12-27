@@ -53,7 +53,7 @@ speakersApi.get("/:plugin", async (c) => {
   try {
     return c.json(await view(c, plugin(c)));
   } catch (e) {
-    return c.json(words((e as Error).message), 502);
+    return c.json(words((e as Error).message), 424);
   }
 });
 
@@ -86,9 +86,9 @@ speakersApi.post("/:plugin/try", async (c) => {
   try {
     for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, `Oi! Eu sou ${body.data.name}.`, c.req.raw.signal)) parts.push(s.pcm), (rate = s.rate);
   } catch (e) {
-    return c.json(words(whyWords("pt-BR", e)), 502);
+    return c.json(words(whyWords("pt-BR", e)), 424);
   }
   const pcm = Buffer.concat(parts);
-  if (pcm.length < 2) return c.json(words("A voz veio vazia. Tente de novo."), 502);
+  if (pcm.length < 2) return c.json(words("A voz veio vazia. Tente de novo."), 424);
   return c.json({ audio: Buffer.from(wav(new Int16Array(new Uint8Array(pcm.subarray(0, pcm.length & ~1)).buffer), rate)).toString("base64") });
 });

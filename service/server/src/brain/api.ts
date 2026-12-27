@@ -268,9 +268,9 @@ brainApi.post("/say", async (c) => {
   try {
     first = await answer.next();
   } catch (e) {
-    return c.json(words(whyWords("pt-BR", e)), 502);
+    return c.json(words(whyWords("pt-BR", e)), 424);
   }
-  if (first.done) return c.json(words(say("pt-BR", "empty")), 502);
+  if (first.done) return c.json(words(say("pt-BR", "empty")), 424);
   const encode = new TextEncoder();
   return new Response(
     new ReadableStream<Uint8Array>({

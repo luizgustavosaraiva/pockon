@@ -138,7 +138,7 @@ describe("connecting", () => {
     const standard = "https://nowhere.invalid";
     const own = (await send(made("own", { ...CONNECT, server: standard, own_server: true }))).added;
     const connect = async () => (await api(`/api/plugins/${own}/connect`, { method: "POST" })).status;
-    expect(await connect()).toBe(502);
+    expect(await connect()).toBe(424);
     for (const bad of ["http://example.com", "x", 7]) expect((await set("own", bad)).status).toBe(400);
     expect((await set("own", ` ${HOST}/some/page `)).status).toBe(200);
     expect(await place("own")).toEqual({ server: HOST, standard, own: true, code: false });

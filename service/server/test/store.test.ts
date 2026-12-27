@@ -60,7 +60,7 @@ test("a gadget is offered the update, and gets the store's file", async () => {
   expect(new Uint8Array(await (await get()).arrayBuffer())).toEqual(made("level", "9.0.0"));
 
   spoilStore("level-9.0.0.pockon", made("level", "9.0.1"));
-  expect((await get()).status).toBe(502);
+  expect((await get()).status).toBe(424);
 });
 
 test("a file that is not the listed one is left out, and the others stay", async () => {

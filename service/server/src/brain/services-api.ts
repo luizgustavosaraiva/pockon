@@ -44,7 +44,7 @@ servicesApi.get("/find", async (c) => {
   try {
     return c.json({ found: await findServices(q, c.req.raw.signal) });
   } catch (e) {
-    return c.json(failure(e, "A lista pública de serviços"), 502);
+    return c.json(failure(e, "A lista pública de serviços"), 424);
   }
 });
 
@@ -89,7 +89,7 @@ servicesApi.post("/", async (c) => {
   try {
     return c.json(await connect(userId, null, { title, url, header: (key && header) || null }, secret, c.req.raw.signal));
   } catch (e) {
-    return c.json(failure(e, hostOf(url)), 502);
+    return c.json(failure(e, hostOf(url)), 424);
   }
 });
 
@@ -138,7 +138,7 @@ servicesApi.post("/:id/refresh", async (c) => {
   try {
     await refresh(s);
   } catch (e) {
-    return c.json(failure(e, hostOf(s.url)), 502);
+    return c.json(failure(e, hostOf(s.url)), 424);
   }
   return c.json({ service: view((await serviceBy(s.userId, s.id))!) });
 });
@@ -152,7 +152,7 @@ servicesApi.post("/:id/connect", async (c) => {
   try {
     return c.json(await connect(s.userId, s.id, s, key ? { key } : had?.own ? { own: had.own } : {}, c.req.raw.signal));
   } catch (e) {
-    return c.json(failure(e, hostOf(s.url)), 502);
+    return c.json(failure(e, hostOf(s.url)), 424);
   }
 });
 

@@ -67,7 +67,7 @@ describe("connecting", () => {
 
   test("with a key: refused when wrong, sealed when right, in the header asked for", async () => {
     const wrong = await api("/services", "POST", { url: `${SERVICE}/key/mcp`, key: "no" });
-    expect([wrong.status, (await wrong.json() as any).code]).toEqual([502, "key"]);
+    expect([wrong.status, (await wrong.json() as any).code]).toEqual([424, "key"]);
     const { service: s } = await add("key", { key: SERVICE_KEY, header: "X-Key", title: "Minhas tarefas" });
     expect(s).toMatchObject({ how: "key", title: "Minhas tarefas" });
     const [row] = await db.select().from(service);
@@ -95,7 +95,7 @@ describe("connecting", () => {
     expect((await json(api("/services"))).services[0].lost).toBe(false);
 
     tasks.live.clear(), tasks.refresh.clear(); // the person took it away there
-    expect((await api(`/services/${row!.id}/refresh`, "POST")).status).toBe(502);
+    expect((await api(`/services/${row!.id}/refresh`, "POST")).status).toBe(424);
     expect((await json(api("/services"))).services[0].lost).toBe(true);
     expect((await json(api(""))).waiting.lost).toBe(1);
     await setRule(row!.id, { add_task: "off" });
@@ -109,7 +109,7 @@ describe("connecting", () => {
 
   test("one that registers nobody says so; the person's own client goes in its place", async () => {
     const r = await api("/services", "POST", { url: `${SERVICE}/closed/mcp` });
-    expect([r.status, (await r.json() as any).code]).toEqual([502, "client"]);
+    expect([r.status, (await r.json() as any).code]).toEqual([424, "client"]);
     tasks.clients.set("mine", {});
     const { go } = await add("closed", { clientId: "mine", clientSecret: "shh" });
     expect(new URL(go).searchParams.get("client_id")).toBe("mine");
@@ -137,7 +137,7 @@ describe("connecting", () => {
     const { found } = await json(api("/services/find?q=notion"));
     expect(found.map((f: any) => [f.title, f.url, f.site, f.own, f.named])).toEqual([["notion.com", "https://mcp.notion.com/mcp", "notion.com", true, true], ["Notion", "https://elsewhere.dev/mcp", "someone.github.io", false, false]]);
     await list.stop(true);
-    expect((await api("/services/find?q=notion")).status).toBe(502);
+    expect((await api("/services/find?q=notion")).status).toBe(424);
     registry.url = real;
   });
 });

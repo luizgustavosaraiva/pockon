@@ -116,7 +116,7 @@ gadgetPlugins.get("/plugins/:job", async (c) => {
     file = job?.packageId ? await fileOf(job.packageId, d.ownerId) : undefined;
   } catch (e) {
     console.error(`store: ${(e as Error).message}`);
-    return c.json(words("A loja não respondeu. Tente de novo daqui a pouco.", "STORE_AWAY"), 502);
+    return c.json(words("A loja não respondeu. Tente de novo daqui a pouco.", "STORE_AWAY"), 424);
   }
   if (!file) return c.json(words("Esse plugin não está mais no painel."), 404);
   file = gadgetPart(file); // what the store shows stays here

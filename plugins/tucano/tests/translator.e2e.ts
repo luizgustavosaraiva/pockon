@@ -46,7 +46,7 @@ test("a wrong code is refused, the right one connects", async () => {
   const r = (await (await app.fetch(new Request(`${ORIGIN}/api/plugins`, { method: "POST", headers: { origin: ORIGIN, cookie }, body: file }))).json()) as any;
   await api("/api/plugins/settings/tucano", { method: "PUT", body: { server: AT } });
   expect((await api(`/api/plugins/${r.added}/connect`, { method: "POST" })).status).toBe(400);
-  expect((await api(`/api/plugins/${r.added}/connect`, { body: { code: "x".repeat(24) } })).status).toBe(502);
+  expect((await api(`/api/plugins/${r.added}/connect`, { body: { code: "x".repeat(24) } })).status).toBe(424);
   expect((await api(`/api/plugins/${r.added}/connect`, { body: { code: `${AT}/?code=${code()}` } })).status).toBe(200);
 }, 40_000);
 

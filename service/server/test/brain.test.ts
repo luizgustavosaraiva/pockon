@@ -272,7 +272,7 @@ describe("one answer", () => {
   test("a key that stopped working is an error, not an answer", async () => {
     brain.down = true;
     const r = await api("/say", "POST", { text: "oi" });
-    expect(r.status).toBe(502);
+    expect(r.status).toBe(424);
     expect((await json(Promise.resolve(r))).error).toContain("Seu servidor não conseguiu responder");
   });
 });
