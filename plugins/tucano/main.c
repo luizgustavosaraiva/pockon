@@ -16,7 +16,7 @@
 const pk_api_t *api;
 
 enum { S_MAIN, S_AGENTS, S_CARD, S_OPTIONS, S_LAST };   // its screens
-enum { T_FRAME = 1, T_ASK };                    // its timers
+enum { T_FRAME = 1, T_ASK, T_WARM };                    // its timers
 enum { B_ROW = 0, B_NO = 100, B_YES, B_OK, B_DROP };  // its buttons; the rows of a list are 0 to 23
 #define FRAME_MS 40
 #define AGENTS 24
@@ -222,7 +222,7 @@ static bool big_is(const who_t *who) {
   const agent_t *a = &agents[cur];
   int slot = slot_of(cur);
   bool shown = slot >= 0 && side[slot].hero.w, begun = big.face && who_same(&big.who, who);
-  if (own_glass(who) && !begun && !(a->lit && still_has(&a->is)) && !(mode == HOME && shown)) flat = *who, flat.finish = FLAT, who = &flat;
+  if (own_glass(who) && !begun && !fig_kept(who, HERO) && !(a->lit && still_has(&a->is)) && !(mode == HOME && shown)) flat = *who, flat.finish = FLAT, who = &flat;
   bool other = !big.face || !who_same(&big.who, who);
   if (other) fig_drop(&near);  // the memory of one is for the other
   fig_short = other ? less : NULL, fig_is(&big, who, HERO), fig_short = NULL;  // the glass of an own shape takes 1.3 MB while it is made
@@ -259,6 +259,7 @@ static void ask_face(agent_t *a);
 static bool prepare(int page, bool glass) {
   agent_t *a = &agents[page];
   who_t who = a->is;
+  if (fig_kept(&who, HERO)) glass = true;
   if (own_glass(&who) && !glass) who.finish = FLAT;
   fig_is(&near, &who, HERO);
   if (near.poor) return fig_drop(&near), a->poor = cur + 1, false;  // when it is nearer there will be memory: nobody's face is better than another's
@@ -387,6 +388,7 @@ static uint32_t hex_of(const char *c) {
   return v & 0xFFFFFF;
 }
 
+static int thousandths(float v) { return (int)(v * 1000 + (v < 0 ? -.5f : .5f)); }
 static const char *const FINISH[] = {"plain", "tuca", "flat", "glass", "plush"};
 static void take_look(const char *look, who_t *is) {
   char text[16];
@@ -400,7 +402,8 @@ static void take_look(const char *look, who_t *is) {
   for (const char *c = text; *c >= '0' && *c <= '9'; c++) is->of = is->of * 10 + (uint32_t)(*c - '0');
   const char *e = json_first(json_get(look, "eyes"));
   if (!e) return;
-  is->eyes.x = real(e, 0), e = json_next(e), is->eyes.y = real(e, 0), e = json_next(e), is->eyes.spacing = real(e, 1), e = json_next(e), is->eyes.scale = real(e, 1);
+  float *to[4] = {&is->eyes.x, &is->eyes.y, &is->eyes.spacing, &is->eyes.scale};
+  for (int i = 0; i < 4; i++, e = json_next(e)) *to[i] = (float)thousandths(real(e, i > 1)) * .001f;  // as it is remembered, so it is the same one
 }
 
 // A text of the platform, as the gadget can show it.
@@ -413,6 +416,14 @@ static void set_mode(mode_t m);
 static void frame_main(void);
 static void settle(void);
 
+// The outline of the last own shape that was here: a line of text, so it does not have to come again after the gadget was off.
+#define OUTLINE 240
+static void keep_outline(const who_t *who) {
+  char keep[OUTLINE + 12];
+  if (!who->path || strlen(who->path) >= OUTLINE) return;
+  int n = snprintf(keep, sizeof keep, "%lu\n%s", (unsigned long)who->of, who->path);
+  if (n < (int)sizeof keep) api->set("outline", keep, (size_t)n);
+}
 // Remembers the one it was on, so it is there as soon as the app opens.
 static void keep_agent(void) {
   agent_t *a = me();
@@ -420,10 +431,21 @@ static void keep_agent(void) {
   char keep[200];
   const eyes_t *e = &a->is.eyes;
   int n = snprintf(keep, sizeof keep, "%s\n%s\n%s\n%d\n%lu\n%lu\n%d\n%d\n%d\n%d", a->id, a->name, a->is.id, (int)a->is.finish, (unsigned long)a->is.color, (unsigned long)a->is.of,
-                   (int)(e->x * 1000), (int)(e->y * 1000), (int)(e->spacing * 1000), (int)(e->scale * 1000));
+                   thousandths(e->x), thousandths(e->y), thousandths(e->spacing), thousandths(e->scale));
   if (n < (int)sizeof keep) api->set("agent", keep, (size_t)n);
+  keep_outline(&a->is);
 }
 
+static void recall_outline(who_t *who) {
+  char keep[OUTLINE + 13];
+  size_t n = who->path || who->finish < FLAT ? 0 : api->get("outline", keep, sizeof keep - 1);
+  if (!n || n >= sizeof keep) return;
+  keep[n] = 0;
+  char *path = strchr(keep, '\n');
+  uint32_t of = 0;
+  for (const char *c = keep; *c >= '0' && *c <= '9'; c++) of = of * 10 + (uint32_t)(*c - '0');
+  if (path && of == who->of && (who->path = api->alloc(strlen(path)))) memcpy(who->path, path + 1, strlen(path));
+}
 static void recall_agent(void) {
   char keep[201];
   size_t n = api->get("agent", keep, sizeof keep - 1);
@@ -447,7 +469,7 @@ static void recall_agent(void) {
   }
   a->is.finish = whole[0] <= PLUSH ? (finish_t)whole[0] : PLAIN, a->is.color = whole[1] & 0xFFFFFF, a->is.of = whole[2];
   a->is.eyes = (eyes_t){v[3], v[4], v[5], v[6]};
-  count = 1, cur = 0;
+  recall_outline(&a->is), count = 1, cur = 0;
 }
 
 static void agent_gone(agent_t *a) { api->free(a->text), api->free(a->is.path), memset(a, 0, sizeof *a); }
@@ -475,15 +497,17 @@ static void took_agents(const char *data) {
     take_look(json_get(v, "look"), &is);
     if (is.of == a->is.of) is.path = a->is.path;
     else api->free(a->is.path), a->lacks = a->asked = false, a->ask_at = 0;
+    recall_outline(&is);
     if (!who_same(&is, &a->is)) a->lit = false;
     other |= !strcmp(id, here) && !who_same(&is, &a->is);
     a->is = is;
   }
   for (int i = n; i < count; i++) agent_gone(&agents[i]);
   count = n, listed = true;
-  int at = find(here);
+  int at = find(here), slot = slot_of(cur);
   cur = at < 0 ? 0 : at;
-  int slot = slot_of(cur);
+  if (slot >= 0 && at >= 0) side[slot].page = cur, paint_dots(&side[slot].dots, cur);  // who is on the screen has another place in the list: its picture stays
+  else slot = slot_of(cur);
   bool stays = slot >= 0 && !other && !strcmp(here, cur < count ? agents[cur].id : "");
   for (int i = 0; i < 3; i++) side[i].on = stays && i == slot;
   api->pages(S_MAIN, count, cur);
@@ -1077,6 +1101,7 @@ static void took_face(const char *agent, const char *data) {
   char *path = api->alloc(strlen(scratch) + 1);
   if (!path) return;
   memcpy(path, scratch, strlen(scratch) + 1), api->free(agents[i].is.path), agents[i].is.path = path;
+  if (i == cur) keep_agent();
   api->redraw();
 }
 
@@ -1903,8 +1928,24 @@ static void draw_card(void) {
 
 // ---------------------------------------------------------------- events
 
+// The glass of who will be on the screen first gets made soon after the gadget is on, before anybody opens the app.
+#define WARM_AFTER 1500
+static void warm(void) {
+  static int64_t was;
+  const who_t *who = me() ? &me()->is : NULL;
+  scene_measure();
+  if (nup || !who || !own_glass(who) || fig_kept(who, HERO)) return fig_drop(&near), api->timer_stop(T_WARM);
+  bool first = !near.face, dark = !first && now() - was > 400;  // with the screen off its time comes late: more at once, for nobody sees it
+  fig_is(&near, who, HERO);
+  bool done = near.poor || (fig_work(&near, dark ? 200 : 2 * WORK_MS) && !face_step(near.face));
+  if (done) fig_drop(&near), api->timer_stop(T_WARM);
+  else if (first) api->timer(T_WARM, FRAME_MS, true);
+  was = now();
+}
+
 static void opened(uint16_t s) {
   if (!nup) {
+    api->timer_stop(T_WARM), fig_drop(&near);
     scene_measure();
     bool ok = pic_room(&stage, sc(240, 400), sc(170, 310));
     ok &= pic_room(&strip, sc(200, 400), sc(50, 90));
@@ -1953,6 +1994,11 @@ static void on_event(const pk_event_t *ev) {
       agents = api->alloc(AGENTS * sizeof *agents), cards = api->alloc(CARDS * sizeof *cards), requests = api->alloc(REQUESTS * sizeof *requests);
       api->sound_for(PK_WHEN_TOUCH, ""), api->sound_for(PK_WHEN_LISTEN, "record.wav");
       if (agents) memset(agents, 0, AGENTS * sizeof *agents), recall_agent();
+      if (me() && own_glass(&me()->is)) api->timer(T_WARM, WARM_AFTER, false);
+      break;
+    case PK_EV_STOP:  // all of its memory goes, and it may be started again
+      drop_all(), api->free(last.text), last.text = NULL, nrequests = 0, asking = listed = false;
+      while (fig_shed()) {}
       break;
     case PK_EV_OPEN: opened(ev->screen); break;
     case PK_EV_CLOSE: closed(ev->screen); break;
@@ -1968,6 +2014,7 @@ static void on_event(const pk_event_t *ev) {
     case PK_EV_TAP: on_tap(ev->screen, ev->y); break;
     case PK_EV_TIMER:
       if (ev->id == T_FRAME) frame();
+      else if (ev->id == T_WARM) warm();
       else pump();
       break;
     case PK_EV_HEARD: on_heard(!ev->id, ev->data); break;

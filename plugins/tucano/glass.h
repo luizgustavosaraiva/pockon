@@ -14,7 +14,7 @@ typedef struct {
   uint16_t *near;
   int n, nz;              // points across and deep
   float x0, y0, step, stepz;
-  float half, bottom, radius, cx, cy;
+  float wide, high, half, bottom, radius, cx, cy;  // its box, from the middle
   int stage, part, k;
   dot_t *out;             // `size` points across
   int8_t *depth;          // where the surface is at each point, in units towards the eye, when asked for
@@ -29,6 +29,7 @@ typedef struct {
 // Draws `s` in `color` (0xRRGGBB) on `out`, a square of size x size points for the box of 100 x 100, turned by yaw and
 // pitch from how it rests. `n` is how fine the volume is, 48..104.
 void glass_begin(glass_t *g, void *mem, int n, const shape_t *s, uint32_t color, dot_t *out, int8_t *depth, int size, float yaw, float pitch);
+extern int glass_made;  // how many were begun
 bool glass_step(glass_t *g);  // a little more, about a millisecond; false when it is done
 // The light on a bead let into the glass, 0..1: lx, ly are -1..1 across it.
 float glass_shine(const float view[9], float lx, float ly);

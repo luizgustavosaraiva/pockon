@@ -233,20 +233,37 @@ static bool bends(v3 d, v3 n, float eta, v3 *out) {
 }
 static v3 mirrored(v3 d, v3 n) { return along(d, n, -2 * dot3(d, n)); }
 
+// Where a line goes through the box around the body: nothing is out of it.
+static bool through(const glass_t *g, v3 o, v3 d, float *in, float *out) {
+  const float at[3] = {o.x - g->cx, o.y - g->cy, o.z}, by[3] = {d.x, d.y, d.z}, half[3] = {g->wide, g->high, g->half};
+  for (int i = 0; i < 3; i++) {
+    if (absf(by[i]) < 1e-5f) {
+      if (absf(at[i]) > half[i]) return false;
+      continue;
+    }
+    float k = 1 / by[i], near = -at[i] * k - absf(half[i] * k), far = -at[i] * k + absf(half[i] * k);
+    *in = maxf(*in, near), *out = minf(*out, far);
+  }
+  return *in < *out;
+}
+
 // The light that comes to the point x, y of the screen, in units from the middle, times how much it covers.
 static bool trace(const glass_t *g, float sx, float sy, float *rgba, float *z) {
   v3 rd = back3(g->view, (v3){0, 0, -1}), ro = back3(g->view, (v3){sx, sy, g->radius * 1.25f});
   float b = dot3(ro, rd), disc = b * b - dot3(ro, ro) + g->radius * g->radius;
   if (disc < 0) return false;
   ro.x += g->cx, ro.y += g->cy;
-  float t = maxf(0, -b - sqrtf(disc)), end = -b + sqrtf(disc), was = t;
+  float t = 0, end = 1e6f;
+  if (!through(g, ro, rd, &t, &end)) return false;
+  float was = t, far = 0, in_ = 0;  // how far out it was, and how deep it went in
   bool hit = false;
   for (int i = 0; i < 64 && t <= end; i++) {
     float d = outside(g, along(ro, rd, t));
     if (d <= 0) {
-      hit = true;
+      hit = true, in_ = d;
       break;
     }
+    far = d;
     if (d <= .004f && outside(g, along(ro, rd, minf(end, t + .06f))) <= 0) {
       was = t, t = minf(end, t + .06f), hit = true;
       break;
@@ -254,10 +271,10 @@ static bool trace(const glass_t *g, float sx, float sy, float *rgba, float *z) {
     was = t, t += maxf(d * .82f, .08f);
   }
   if (!hit) return false;
-  for (int i = 0; i < 6; i++) {
-    float mid = (was + t) / 2;
-    if (outside(g, along(ro, rd, mid)) <= 0) t = mid;
-    else was = mid;
+  for (int i = 0; i < 4 && in_ < -.001f; i++) {  // the depth goes nearly straight between the two
+    float mid = was + (t - was) * far / (far - in_), d = outside(g, along(ro, rd, mid));
+    if (d <= 0) t = mid, in_ = d;
+    else was = mid, far = d;
   }
   v3 p1 = along(ro, rd, t), n1 = normal(g, p1, .9f), mid = {g->cx, g->cy, 0}, p1s = turn3(g->view, along(p1, mid, -1));
   float cos1 = clampf(-dot3(rd, n1), 0, 1), f1 = fresnel(cos1), weight = 1 - f1, sum[3] = {0, 0, 0}, direct = 0, total = 0;
@@ -271,20 +288,20 @@ static bool trace(const glass_t *g, float sx, float sy, float *rgba, float *z) {
       v3 d = turn3(g->view, in);
       inner(g, p1s, d, false, ALL, weight, sum), direct = weight * smoothstep(-.10f, .70f, -d.z);
     } else {
-      float s = 0, before = 0, most = maxf(g->half * 4.5f, g->radius * 2.4f);
+      float s = 0, before = 0, deep = 0, past = 0, most = maxf(g->half * 4.5f, g->radius * 2.4f);
       bool out = false;
       for (int i = 0; i < 64 && s <= most; i++) {
         float d = outside(g, along(from, in, s));
         if (d > 0) {
-          out = true;
+          out = true, past = d;
           break;
         }
-        before = s, s += maxf(-d * .82f, .12f);
+        deep = d, before = s, s += maxf(-d * .82f, .12f);
       }
-      for (int i = 0; out && i < 5; i++) {
-        float half = (before + s) / 2;
-        if (outside(g, along(from, in, half)) > 0) s = half;
-        else before = half;
+      for (int i = 0; out && i < 4 && past > .001f; i++) {
+        float half = before + (s - before) * deep / (deep - past), d = outside(g, along(from, in, half));
+        if (d > 0) s = half, past = d;
+        else before = half, deep = d;
       }
       v3 p2 = along(from, in, s), p2s = turn3(g->view, along(p2, mid, -1));
       float path = s + .06f, thick = path / (maxf(g->half * 2.2f, 14) + path * .3f), beer[3], more[3];
@@ -322,6 +339,7 @@ static void light_dot(glass_t *g) {
   if (x * x + y * y > g->radius * g->radius) return;
   v3 at = back3(g->view, (v3){x, y, 0});
   at.x += g->cx, at.y += g->cy;
+  if (absf(at.x - g->cx) > g->wide + 3 || absf(at.y - g->cy) > g->high + 3) return;
   if (absf(outside(g, at)) < maxf(2.2f, g->unit * 3)) {  // near its edge, four times as fine
     static const float BY[4][2] = {{.375f, .125f}, {-.125f, .375f}, {-.375f, -.125f}, {.125f, -.375f}};
     for (int i = 0; i < 4; i++) trace(g, x + BY[i][0] * g->unit, y + BY[i][1] * g->unit, sum, &z);
@@ -335,13 +353,15 @@ static void light_dot(glass_t *g) {
 
 // ---------------------------------------------------------------- a step at a time
 
+int glass_made;
 void glass_begin(glass_t *g, void *mem, int n, const shape_t *s, uint32_t color, dot_t *out, int8_t *depth, int size, float yaw, float pitch) {
+  glass_made++;
   *g = (glass_t){.s = s, .n = n, .nz = GLASS_NZ(n), .out = out, .depth = depth, .size = size, .unit = 100 / (float)size};
   size_t all = (size_t)n * (size_t)n;
   g->sd = mem, g->soft = g->sd + all, g->field = (int16_t *)(g->soft + all), g->near = (uint16_t *)(g->field + all * (size_t)g->nz);
   float half = 2, wide = s->b.box.x1 - s->b.box.x0, high = s->b.box.y1 - s->b.box.y0, span = maxf(wide, high) + 2 * PAD;
   for (int i = 0; i < s->parts; i++) half = maxf(half, s->part[i].depth / 2);
-  g->half = half + 1, g->bottom = s->b.box.y1, g->cx = (s->b.box.x0 + s->b.box.x1) / 2, g->cy = (s->b.box.y0 + s->b.box.y1) / 2;
+  g->wide = wide / 2 + 1, g->high = high / 2 + 1, g->half = half + 1, g->bottom = s->b.box.y1, g->cx = (s->b.box.x0 + s->b.box.x1) / 2, g->cy = (s->b.box.y0 + s->b.box.y1) / 2;
   g->x0 = g->cx - span / 2, g->y0 = g->cy - span / 2, g->step = span / (float)(n - 1), g->stepz = (g->half + PAD) / (float)(g->nz - 2);
   g->radius = (float)ceili(sqrtf(wide * wide / 4 + high * high / 4 + g->half * g->half) + REACH);
   float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);

@@ -43,6 +43,10 @@ typedef struct face_t face_t;  // about 60 KB for a list, 0.3 MB for a big one
 // NULL when there is no memory, or when it is neither one of Tucano's nor has a path that can be read.
 face_t *face_open(const lender_t *lend, const look_t *look, int side);
 void face_close(face_t *f);
+// The glass of an own shape stays once it is made, whoever closes it: whether this one would be there at once, and to
+// give back the memory of the one not seen for the longest; false when there is none.
+bool face_kept(const look_t *look, int side);
+bool face_shed(const lender_t *lend);
 // A little more of the work that is left, a few milliseconds; false when there is none.
 bool face_step(face_t *f);
 bool face_ready(const face_t *f);  // there is something to draw

@@ -36,6 +36,8 @@ typedef struct {
 
 bool who_same(const who_t *a, const who_t *b);
 void fig_is(fig_t *f, const who_t *who, int side);  // nothing when it already is; to be drawn in the place that fig_spot gives
+bool fig_kept(const who_t *who, int side);               // its glass was made before, and it would be there at once
+bool fig_shed(void);                                      // gives back the memory of one of those; false when there is none
 typedef struct { float x, y, side; } spot_t;
 // The drawn ones and the glass leave room around them in their box: here the box grows, so that all look as big.
 spot_t fig_spot(const fig_t *f, spot_t s);

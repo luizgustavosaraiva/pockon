@@ -11,7 +11,7 @@
 #include "../../../gadget/tests/plugin_port.h"
 #include "pockon/talk.h"
 #include "pockon/ui.h"
-#include "../shape.h"
+#include "../glass.h"
 
 int pockon_plugin(int argc, char **argv);
 static const t_code_t CODE[] = {{"tucano", pockon_plugin}, {0}};
@@ -124,6 +124,14 @@ static void tap(int x, int y) { pk_ui_touch(true, x, y, now_ms), pass(50), pk_ui
 static void drag(int x0, int y0, int x1, int y1) {
   for (int k = 0; k <= 10; k++) pk_ui_touch(true, x0 + (x1 - x0) * k / 10, y0 + (y1 - y0) * k / 10, now_ms), pass(10);
   pk_ui_touch(false, 0, 0, now_ms), pass(400);
+}
+// Whether there is somebody where the agent goes.
+static bool somebody(void) {
+  int n = 0;
+  pk_ui_draw(&fb, now_ms);
+  for (int y = at(60, 130); y < at(120, 230); y++)
+    for (int x = at(70, 150); x < at(170, 310); x++) n += pixels[y * fb.w + x] != 0;
+  return n > at(500, 2000);
 }
 // Half way between two agents, the agent has moved, and the time, the battery, the dots and the mark at the foot are where they were.
 static void stays_while_swiping(void) {
@@ -568,6 +576,24 @@ int main(int argc, char **argv) {
   memmove(own + 7, own + 6, strlen(own + 6) + 1), memcpy(own, "\"glass\"", 7), event("{\"type\":\"agents\"}"), answer(glass, true), pass(200);
   if (asked("\"op\":\"face\"")) answer("{\"path\":\"M50 8L92 88H8Z\"}", true);
   pass(9000), shot("30-own-glass");
+  // Closed and opened again on it: in glass from the first picture, and not made again.
+  int made = glass_made;
+  CHECK(made > 0), pk_ui_open("home", now_ms), pass(800);
+  CHECK(pk_ui_open("plugin:tucano", now_ms) || pk_ui_open("tucano", now_ms)), pass(1300), shot("30-own-again");
+  if (t_asked[0]) answer(glass, true);
+  pass(6000), shot("30-own-still"), CHECK(glass_made == made && !strcmp(pk_ui_screen_name(), "plugin-app"));
+  // The gadget was off: its glass gets made by itself before anybody opens the app, and it is there at once with no answer.
+  pk_ui_open("home", now_ms), pass(6000), pk_plugins_turn(0, false), pass(300), pk_plugins_turn(0, true);
+  pass(12000), CHECK(glass_made > made), made = glass_made;
+  CHECK(pk_ui_open("plugin:tucano", now_ms) || pk_ui_open("tucano", now_ms)), pass(700), shot("30-own-after-off");
+  if (asked("\"op\":\"agents\"")) answer(glass, true);
+  pass(3000), shot("30-own-after-off-2"), CHECK(glass_made == made && !asked("\"op\":\"face\""));
+  // Opened before that was done: it is in flat meanwhile, and stays there when the list comes.
+  pk_ui_open("home", now_ms), pass(6000), pk_plugins_turn(0, false), pass(300), pk_plugins_turn(0, true), pass(200), clock_step_us = 500;
+  CHECK(pk_ui_open("plugin:tucano", now_ms) || pk_ui_open("tucano", now_ms)), pass(2400), CHECK(somebody());
+  if (asked("\"op\":\"agents\"")) answer(glass, true);
+  for (int k = 0; k < 60; k++) pass(100), CHECK(somebody());
+  clock_step_us = 0, pass(6000), shot("30-own-early");
   event("{\"type\":\"agents\"}"), answer(AGENTS, true), pass(500);
   if (t_asked[0]) answer("{\"path\":\"M50 8L92 88H8Z\"}", true);
   pass(1500);

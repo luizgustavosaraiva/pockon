@@ -98,7 +98,8 @@ void pk_port_kv_set(const char *key, const char *value) { pk_port_blob_set(key, 
 void *pk_port_big(size_t size) { return calloc(1, size); }
 void pk_port_big_free(void *p) { free(p); }
 uint32_t pk_port_random(void) { return 4; }
-int64_t pk_port_now_us(void) { return clock_us; }
+static int clock_step_us;  // time that goes by each time it is asked for: a plugin that works by the clock takes some
+int64_t pk_port_now_us(void) { return clock_us += clock_step_us; }
 void pk_port_restart(void) { restarted = true; }
 bool pk_port_ota_pending(void) { return trial; }
 

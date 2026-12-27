@@ -5,9 +5,10 @@
 
 bool (*fig_short)(void);
 static bool refused;  // some memory, since the face was asked for
+
 static void *lend(size_t bytes) {
   void *p = api->alloc(bytes);
-  while (!p && fig_short && fig_short()) p = api->alloc(bytes);
+  while (!p && ((fig_short && fig_short()) || fig_shed())) p = api->alloc(bytes);
   refused |= !p;
   return p;
 }
@@ -17,6 +18,8 @@ static const lender_t *lender(void) {
   if (!l.alloc) l = (lender_t){lend, api->free, api->asset};
   return &l;
 }
+
+bool fig_shed(void) { return face_shed(lender()); }
 
 static float seconds(int64_t since) { return (float)(int32_t)(api->now_ms() - since) / 1000; }
 
@@ -32,11 +35,19 @@ spot_t fig_spot(const fig_t *f, spot_t s) {
   return (spot_t){s.x - more / 2, s.y - more * .55f, s.side + more};
 }
 
+static look_t look_of(const who_t *who) {
+  return (look_t){.finish = who->finish, .color = who->color, .id = who->id, .of = who->of, .path = who->path, .eyes = who->eyes};
+}
+bool fig_kept(const who_t *who, int side) {
+  look_t look = look_of(who);
+  return face_kept(&look, roomy(who->finish) ? ceili((float)side * ROOMY) : side);
+}
+
 void fig_is(fig_t *f, const who_t *who, int side) {
   if (f->face && f->side == side && who_same(&f->who, who)) return;
   fig_drop(f);
   f->who = *who, f->side = side;
-  look_t look = {.finish = who->finish, .color = who->color, .id = f->who.id, .of = who->of, .path = who->path, .eyes = who->eyes};
+  look_t look = look_of(&f->who);
   int grown = ceili((float)side * ROOMY);
   refused = false;
   f->face = face_open(lender(), &look, roomy(who->finish) ? grown : side);

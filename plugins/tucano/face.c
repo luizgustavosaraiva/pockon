@@ -287,6 +287,122 @@ static void keep_up(face_t *f, float yaw, float pitch, float side) {
 }
 
 static float grid(int side) { return 100 / (float)side; }
+static void drop(face_t *f, void *p);
+static bool rows_of(art_t *a, int16_t *ends, int y, int rows);
+
+// ---------------------------------------------------------------- the glass made here
+
+// The glass of an own shape takes over a second to make. Once made it stays, without the empty ends of its rows, also
+// while the app is closed: who comes back is in glass at once, and it is not made again.
+#define SHELF 6
+#define SHELF_ROOM (320 * 1024)
+static struct { uint32_t of, color, id, used; eyes_t eyes; int side; body_t body; art_t art; size_t size; uint32_t *data; } shelf[SHELF];
+static uint32_t uses;
+
+// The one made for this side, or the smallest of the bigger ones: a smaller picture is drawn from it.
+static int on_shelf(const look_t *l, int side) {
+  uint32_t id = seed_of(l->id ? l->id : "");
+  int best = -1;
+  for (int i = 0; i < SHELF && l->finish == GLASS && l->path; i++)
+    if (shelf[i].data && shelf[i].side >= side && (best < 0 || shelf[i].side < shelf[best].side) && shelf[i].of == l->of && shelf[i].color == l->color &&
+        shelf[i].id == id && !memcmp(&shelf[i].eyes, &l->eyes, sizeof l->eyes)) best = i;
+  return best;
+}
+bool face_kept(const look_t *look, int side) { return on_shelf(look, side) >= 0; }
+
+static size_t off_shelf(const lender_t *lend, int i) {
+  size_t size = shelf[i].size;
+  lend->free(shelf[i].data), shelf[i].data = NULL, shelf[i].size = 0;
+  return size;
+}
+bool face_shed(const lender_t *lend) {
+  int old = -1;
+  for (int i = 0; i < SHELF; i++)
+    if (shelf[i].data && (old < 0 || shelf[i].used < shelf[old].used)) old = i;
+  return old >= 0 && off_shelf(lend, old);
+}
+
+static void to_shelf(const face_t *f) {
+  const art_t *a = &f->art;
+  size_t points = 0, size, total = 0;
+  for (int y = a->y0; y < a->y1; y++)
+    if (a->ends[y * 2 + 1] > a->ends[y * 2]) points += (size_t)(a->ends[y * 2 + 1] - a->ends[y * 2]);
+  size = points * 4 + (size_t)a->h * 4;
+  if (size > SHELF_ROOM || on_shelf(&f->look, f->side) >= 0) return;
+  for (int i = 0; i < SHELF; i++) total += shelf[i].size;
+  while (total + size > SHELF_ROOM && face_shed(f->lend)) {
+    total = 0;
+    for (int i = 0; i < SHELF; i++) total += shelf[i].size;
+  }
+  uint32_t *data = f->lend->alloc(size);
+  if (!data) return;
+  int at = 0;
+  while (at < SHELF && shelf[at].data) at++;
+  if (at == SHELF) {
+    face_shed(f->lend);
+    for (at = 0; shelf[at].data; at++) {}
+  }
+  memcpy(data, a->ends, (size_t)a->h * 4);
+  uint32_t *to = data + a->h;
+  for (int y = a->y0; y < a->y1; y++) {
+    int x0 = a->ends[y * 2], n = a->ends[y * 2 + 1] - x0;
+    if (n > 0) memcpy(to, a->px + y * a->w + x0, (size_t)n * 4), to += n;
+  }
+  shelf[at].of = f->look.of, shelf[at].color = f->look.color, shelf[at].id = seed_of(f->look.id ? f->look.id : ""), shelf[at].eyes = f->look.eyes;
+  shelf[at].used = ++uses, shelf[at].side = f->side, shelf[at].body = f->body, shelf[at].art = *a, shelf[at].size = size, shelf[at].data = data;
+}
+
+// A row of the shelf, added to the points of a smaller row that it is under, by how much.
+static void shrink_row(const uint32_t *from, int x0, int n, float scale, float high, float *sums) {
+  for (int x = x0; x < x0 + n; x++, from++) {
+    float left = (float)x * scale, right = left + scale;
+    for (int o = (int)left; (float)o < right; o++) {
+      float k = (minf(right, (float)(o + 1)) - maxf(left, (float)o)) * high, *s = sums + o * 4;
+      for (int q = 0; q < 4; q++) s[q] += (float)(*from >> (8 * q) & 255) * k;
+    }
+  }
+}
+
+static bool from_shelf(face_t *f) {
+  int i = on_shelf(&f->look, f->side);
+  if (i < 0) return false;
+  int h = f->side, w = f->side;  // of the box of 100 x 100
+  uint32_t *px = f->lend->alloc((size_t)(w * h) * 4);
+  int16_t *ends = f->lend->alloc((size_t)h * 4);
+  float *sums = f->lend->alloc((size_t)(w + 2) * 16);
+  if (!px || !ends || !sums || (i = on_shelf(&f->look, f->side)) < 0) {  // to find the memory it may have left
+    drop(f, px), drop(f, ends), drop(f, sums);
+    return false;
+  }
+  const art_t *a = &shelf[i].art;
+  const int16_t *was = (const int16_t *)shelf[i].data;
+  const uint32_t *from = shelf[i].data + a->h;
+  float scale = (float)w / (float)a->w;
+  memset(px, 0, (size_t)(w * h) * 4), memset(sums, 0, (size_t)(w + 2) * 16);
+  int row = 0;
+  for (int y = a->y0; y <= a->y1; y++) {
+    int x0 = y < a->y1 ? was[y * 2] : 0, n = y < a->y1 ? was[y * 2 + 1] - x0 : 0;
+    if (a->w == w) {
+      if (n > 0) memcpy(px + y * w + x0, from, (size_t)n * 4), from += n;
+      continue;
+    }
+    float top = (float)y * scale, bottom = top + scale;
+    for (int o = (int)top; (float)o < bottom && o < h; o++) {
+      if (o > row || y == a->y1) {  // the one before is whole
+        uint32_t *to = px + row * w;
+        for (int x = 0; x < w; x++)
+          for (int q = 0; q < 4; q++) to[x] |= (uint32_t)(minf(255, sums[x * 4 + q]) + .5f) << (8 * q);
+        memset(sums, 0, (size_t)(w + 2) * 16), row = o;
+      }
+      if (n > 0) shrink_row(from, x0, n, scale, minf(bottom, (float)(o + 1)) - maxf(top, (float)o), sums);
+    }
+    if (n > 0) from += n;
+  }
+  drop(f, sums);
+  f->px = px, f->body = shelf[i].body, f->art = (art_t){.px = px, .color = a->color, .w = w, .h = h, .x0 = a->x0, .y = a->y, .unit = grid(w)};
+  rows_of(&f->art, ends, 0, h), f->ends = ends, shelf[i].used = ++uses;
+  return true;
+}
 
 // The drawing of who has this outline, in one of the collections of the package: by its outline and not by its name,
 // for another definition may have the name of one of Tucano's.
@@ -456,6 +572,7 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
     return f;
   }
   // Not one of Tucano's: its volume is worked out here, and its light too when there is memory for it.
+  if (from_shelf(f)) return f;
   if (look->finish == PLUSH) f->look.finish = f->finish = FLAT;
   int n = side < 90 ? 48 : 72;
   const flat_t *flat = f->finish == FLAT ? drawing_of(lend, "flat.pack", look->of, &len) : NULL;
@@ -540,7 +657,10 @@ bool face_step(face_t *f) {
   }
   drop(f, f->shape), drop(f, f->turn), drop(f, f->other), drop(f, f->others), drop(f, f->ends), drop(f, f->px);
   f->shape = NULL, f->turn = NULL, f->other = NULL, f->others = NULL, f->ends = f->fresh, f->fresh = NULL;
-  f->px = f->next, f->next = NULL, f->art = f->coming, f->finish = f->look.finish, tidy(f);
+  f->px = f->next, f->next = NULL, f->art = f->coming, f->finish = f->look.finish;
+  bool own = f->glass;
+  tidy(f);
+  if (own) to_shelf(f);
   return false;
 }
 
