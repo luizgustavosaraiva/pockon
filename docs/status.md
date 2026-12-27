@@ -6,11 +6,14 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.14, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.15, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
+- **In 0.3.15:** plugin API 0.10 (decision 122): a plugin says which rows changed, and only those are drawn. It is what the agentes.chat
+  plugin 0.5.0 and the Tucano plugin 0.1.0 need; both are in the repository's releases, not in the store yet. The square board, with the same
+  code: 88 KB of internal memory free after starting, 78 KB with Tucano open. The round one only ran an earlier build of it.
+- **Fixed in the service on 2026-12-26:** the end of a recording that arrived while its last part was looked at was missed, and the minutes
+  started up to 10 seconds later.
 - **In 0.3.14:** holding the screen to speak while the agent's voice still plays no longer leaves "Release to send" stuck.
-- **Written, not released:** plugin API 0.10 (decision 122): a plugin says which rows changed, and only those are drawn. The Tucano plugin
-  uses it, so it needs the next firmware. Tried on both boards.
 - **Recording with minutes, in 0.3.13** ([Recorder](recorder.md), decisions 118 and 119): in the core and in the dashboard's
   **Gravações**, approved by the owner on 2026-12-25. Tested on the computer, in the simulator of both screens, and on the square board with real accounts:
   no sound lost, a power cut survived ([measures](recorder.md#what-was-tested)). The board showed three defects, fixed: listening to the minutes could fail
@@ -121,11 +124,11 @@ down to 65.2 KB, for the network's buffers, and comes back.
 
 ## Next, in order
 
-1. **The agentes.chat plugin 0.5.0, by the platform's official MCP** (decision 123): written, not published. Its [translator](translators.md) logs in with
+1. **The agentes.chat plugin 0.5.0, by the platform's official MCP** (decision 123): in the repository's releases since 2026-12-26. Its [translator](translators.md) logs in with
    OAuth and does the agents with their looks, a talk, questions, choice cards, votes, approvals, events, stopping, the last conversation, and what is
    answered in the app meanwhile. Tested against a real agentes.chat on this computer, unchanged, by `plugins/agentes-chat/tests/translator.e2e.ts`
-   and, with the simulator, `tests/live.ts`; only the models were stand-ins. Not tried: a board, a real AI, agentes.chat's own cloud, a whole day of use, and a connection made before to a server with the module.
-   It needs the next firmware (API 0.10). Known gaps: what the MCP does not show is decided in the app, a call from an agent comes up to 30 seconds
+   and, with the simulator, `tests/live.ts`; only the models were stand-ins. Not tried: the round board, a real AI, agentes.chat's own cloud, a whole day of use, and a connection made before to a server with the module.
+   It needs firmware 0.3.15 (API 0.10). Known gaps: what the MCP does not show is decided in the app, a call from an agent comes up to 30 seconds
    late, and the accent color of a workspace is not told (the agents keep the usual blue). The module's idea was declined for now
    in their issue #3464, and [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693) is open without a review; nothing depends on it.
 2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 1.0.0 and the store.

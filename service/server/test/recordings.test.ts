@@ -1,11 +1,11 @@
 // Recordings with minutes (docs/recorder.md), from the gadget's parts to the dashboard, with stand-ins for who hears
 // (fake-voices.ts) and who writes (fake-brain.ts).
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { app } from "../src/app";
 import { db, migrateDb } from "../src/db";
 import { message, recorder, recording, recordingPart } from "../src/db/schema";
-import { lookAtRecordings, work } from "../src/recordings";
+import { lookAtRecordings, rested, work } from "../src/recordings";
 import { MODELS } from "../src/voice/models";
 import { BASES } from "../src/voice/providers";
 import { at as brainAt, brain, KEY as BRAIN_KEY } from "./fake-brain";
@@ -38,7 +38,8 @@ async function made(state = "ready") {
   const id = newId();
   for (const seq of [1, 2]) expect((await send(id, seq)).status).toBe(200);
   expect((await end(id)).status).toBe(200);
-  await until(async () => (await one(id)).state === state);
+  await rested();
+  expect((await one(id)).state).toBe(state);
   return id;
 }
 
@@ -58,8 +59,25 @@ beforeAll(async () => {
   expect((await ai("", "PATCH", { think: { provider: "custom", model: "big" } })).status).toBe(200);
 });
 afterEach(async () => {
+  await rested(); // its notice comes after its state
   await db.delete(message), await db.delete(recording), await db.delete(recorder);
   brain.reset(), (fake.heard = "Vamos lançar na sexta."), (fake.calls = []);
+});
+test("an end that comes while its last part is looked at is not lost", async () => {
+  writes();
+  const id = newId();
+  expect((await send(id, 1)).status).toBe(200);
+  await rested(); // that look is over: it waits for more
+  // The end arrives after the look read the state and before it is over.
+  let looking = Promise.resolve();
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`lock table recording_part in access exclusive mode`); // holds the look at its second question
+    looking = work(id);
+    await Bun.sleep(100);
+    await tx.update(recording).set({ state: "writing", nextAt: new Date() }).where(eq(recording.id, id));
+  });
+  await Promise.all([work(id), looking]);
+  expect((await one(id)).state).toBe("ready");
 });
 const hears = () => fake.calls.filter((c) => c.path.endsWith("/audio/transcriptions"));
 
@@ -158,7 +176,8 @@ describe("when the minutes do not come out", () => {
       await db.update(recording).set({ nextAt: new Date() }).where(eq(recording.id, id));
       await lookAtRecordings();
     }
-    await until(async () => (await one(id)).state === "failed");
+    await rested();
+    expect((await one(id)).state).toBe("failed");
     expect(hears()).toHaveLength(1); // what was heard is not heard again
     const s = await status({ rec: { tag: "" } });
     expect(s.messages).toMatchObject([{ title: "A ata não saiu", minutes: true }]);

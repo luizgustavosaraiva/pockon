@@ -6,11 +6,14 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.14, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.15, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
+- **Na 0.3.15:** API de plugins 0.10 (decisão 122): um plugin diz quais linhas mudaram, e só elas são desenhadas. É o que o plugin 0.5.0 do
+  agentes.chat e o 0.1.0 do Tucano precisam; os dois estão nas releases do repositório, ainda não na loja. Na placa quadrada, com o mesmo
+  código: 88 KB de memória interna livres depois de ligar, 78 KB com o Tucano aberto. A redonda só rodou uma versão anterior dele.
+- **Corrigido no serviço em 26/12/2026:** o fim de uma gravação que chegava enquanto o último pedaço era olhado se perdia, e a ata
+  começava até 10 segundos depois.
 - **Na 0.3.14:** segurar a tela para falar enquanto a voz do agente ainda toca não deixa mais "Solte para enviar" preso.
-- **Escrito, não publicado:** API de plugins 0.10 (decisão 122): um plugin diz quais linhas mudaram, e só elas são desenhadas. O plugin do
-  Tucano usa isso, então precisa do próximo firmware. Experimentado nas duas placas.
 - **Gravação com ata, na 0.3.13** ([Gravador](recorder.pt-BR.md), decisões 118 e 119): no core e na página **Gravações** do
   painel, aprovada pelo dono em 25/12/2026. Testada no computador, no simulador das duas telas e na placa quadrada com contas de verdade:
   nenhum som perdido, e um corte de energia sem perda do que já estava guardado ([medidas](recorder.pt-BR.md#o-que-foi-testado)). A placa mostrou três defeitos, corrigidos: ouvir a ata podia
@@ -122,11 +125,11 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
 
 ## Próximos passos, em ordem
 
-1. **O plugin do agentes.chat 0.5.0, pelo MCP oficial da plataforma** (decisão 123): escrito, não publicado. O [tradutor](translators.pt-BR.md) dele entra com
+1. **O plugin do agentes.chat 0.5.0, pelo MCP oficial da plataforma** (decisão 123): nas releases do repositório desde 26/12/2026. O [tradutor](translators.pt-BR.md) dele entra com
    OAuth e faz os agentes com o visual deles, a conversa, perguntas, cartões de escolha, votos, aprovações, eventos, parar, a última conversa, e o que é
    respondido no app nesse meio-tempo. Testado com um agentes.chat de verdade neste computador, sem mudança nele, por `plugins/agentes-chat/tests/translator.e2e.ts`
-   e, com o simulador, `tests/live.ts`; só os modelos eram substitutos. Não testado: uma placa, uma IA de verdade, a nuvem do próprio agentes.chat, um dia inteiro de uso e uma conexão feita antes com um servidor que tem o módulo.
-   Precisa do próximo firmware (API 0.10). Faltas conhecidas: o que o MCP não mostra é decidido no app, um chamado de um agente chega até 30 segundos
+   e, com o simulador, `tests/live.ts`; só os modelos eram substitutos. Não testado: a placa redonda, uma IA de verdade, a nuvem do próprio agentes.chat, um dia inteiro de uso e uma conexão feita antes com um servidor que tem o módulo.
+   Precisa do firmware 0.3.15 (API 0.10). Faltas conhecidas: o que o MCP não mostra é decidido no app, um chamado de um agente chega até 30 segundos
    depois, e a cor de destaque de um workspace não é informada (os agentes ficam no azul de sempre). A ideia do módulo foi recusada por enquanto
    na issue #3464 deles, e o [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693) está aberto, sem revisão; nada depende dele.
 2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 1.0.0 e a loja.

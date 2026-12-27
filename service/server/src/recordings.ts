@@ -197,7 +197,7 @@ async function write(r: Recording, signal: AbortSignal) {
   if (!m) throw new VoiceError("work", v.work.access.provider, "odd", "not the minutes");
   const keep = await keepOf(r.userId);
   // Only the one still being written: erased, or done by another, it is left as it is.
-  const [done] = await db.update(recording).set({ ...m, state: "ready", why: null, endedAt: new Date(), seenAt: null, audio: keep === "always" ? "kept" : "asked", audioEndsAt: keep === "ask" ? new Date(Date.now() + AUDIO_DAYS * DAY) : null })
+  const [done] = await db.update(recording).set({ ...m, state: "ready", why: null, endedAt: new Date(), seenAt: null, audio: keep === "always" ? "kept" : "asked", audioEndsAt: keep === "always" ? null : new Date(Date.now() + (keep === "ask" ? AUDIO_DAYS * DAY : 0)) })
     .where(and(eq(recording.id, r.id), eq(recording.state, "writing"))).returning();
   if (!done) return;
   if (keep === "never") await dropAudio(r.id);
@@ -205,11 +205,22 @@ async function write(r: Recording, signal: AbortSignal) {
   await card(await brainOf(r.userId), r.deviceId, m.title, m.summary, false, { recordingId: r.id });
 }
 
-const busy = new Set<string>();
-/** Takes a recording as far as it goes now. */
-export async function work(id: string): Promise<void> {
-  if (busy.has(id)) return;
-  busy.add(id);
+const busy = new Map<string, { again: boolean; over: Promise<void> }>();
+/** Takes a recording as far as it goes now. One at a time: what comes meanwhile, such as its end, makes it look again. */
+export function work(id: string): Promise<void> {
+  const on = busy.get(id);
+  if (on) return (on.again = true), on.over;
+  const mine = { again: true, over: Promise.resolve() };
+  busy.set(id, mine);
+  return (mine.over = (async () => {
+    while (mine.again) (mine.again = false), await advance(id);
+    busy.delete(id);
+  })());
+}
+/** Until nothing is being worked on. */
+export const rested = () => Promise.all([...busy.values()].map((w) => w.over));
+
+async function advance(id: string) {
   const signal = new AbortController().signal;
   try {
     for (;;) {
@@ -227,8 +238,6 @@ export async function work(id: string): Promise<void> {
     }
   } catch (e) {
     console.warn(`recording: ${(e as Error).message}`);
-  } finally {
-    busy.delete(id);
   }
 }
 
