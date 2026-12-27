@@ -550,6 +550,19 @@ static bool make_shape(face_t *f, size_t extra) {
   return ok;
 }
 
+// Begins the glass of an own shape; false when there is no memory for it.
+static bool light_own(face_t *f, int n) {
+  int side = f->side;
+  if (f->look.finish == GLASS && f->work && (f->fresh = f->lend->alloc((size_t)side * 4)) && (f->next = f->lend->alloc((size_t)(side * side) * 4)) && (f->glass = f->lend->alloc(sizeof(glass_t)))) {
+    f->coming = (art_t){.w = side, .h = side, .unit = grid(side), .px = f->next};
+    glass_begin(f->glass, f->work, n, f->shape, f->look.color, (dot_t *)f->next, NULL, side, YAW, PITCH);
+    f->todo = TRACE;
+    return true;
+  }
+  drop(f, f->work), drop(f, f->fresh), drop(f, f->next), f->work = NULL, f->fresh = NULL, f->next = NULL;
+  return false;
+}
+
 face_t *face_open(const lender_t *lend, const look_t *look, int side) {
   face_t *f = lend->alloc(sizeof *f);
   if (!f) return NULL;
@@ -581,6 +594,11 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
     else drop(f, f->shape), f->shape = NULL;
   }
   if (!f->shape && !make_shape(f, look->finish == GLASS ? GLASS_MEM(n) : 0) && !make_shape(f, 0)) return face_close(f), NULL;
+  f->finish = FLAT, f->yaw = 9, f->slice = -1;
+  if (look->unseen && look->finish == GLASS) {  // no flat one meanwhile: 200 KB less, and its time
+    if (light_own(f, n)) return f;
+    return face_close(f), NULL;
+  }
   int w = ceili(112 / grid(side));
   f->art = (art_t){.color = look->color, .w = w, .h = w, .x0 = -6, .y = -6, .unit = grid(side)};
   f->px = lend->alloc((size_t)(w * w)), f->other = lend->alloc((size_t)(w * w));
@@ -591,13 +609,7 @@ face_t *face_open(const lender_t *lend, const look_t *look, int side) {
   f->turn = lend->alloc(sizeof(raster_t) + RASTER_MEM(f->art.w, f->art.h, (size_t)edges));
   if (!f->turn) return face_close(f), NULL;
   raster_init(f->turn, f->turn + 1, f->art.w, f->art.h, edges);
-  f->finish = FLAT, f->yaw = 9, f->slice = -1;
-  f->coming = (art_t){.w = side, .h = side, .unit = grid(side)};
-  if (look->finish == GLASS && f->work && (f->next = lend->alloc((size_t)(side * side) * 4)) && (f->glass = lend->alloc(sizeof(glass_t)))) {
-    f->coming.px = f->next;
-    glass_begin(f->glass, f->work, n, f->shape, look->color, (dot_t *)f->next, NULL, f->coming.w, YAW, PITCH);
-    f->todo = TRACE;
-  }
+  light_own(f, n);
   return f;
 }
 
@@ -614,7 +626,7 @@ void face_close(face_t *f) {
 }
 
 bool face_step(face_t *f) {
-  if (f->finish == FLAT && f->shape && f->yaw > 8) {  // the first picture of a flat one
+  if (f->turn && f->finish == FLAT && f->shape && f->yaw > 8) {  // the first picture of a flat one
     if (f->slice < 0) turn_to(f, YAW, PITCH);
     turn_some(f, 700, 24);
     return f->yaw > 8 || f->todo != NOTHING;
@@ -623,7 +635,6 @@ bool face_step(face_t *f) {
     case NOTHING: return false;
     case TRACE:
       if (glass_step(f->glass)) return true;
-      if (!(f->fresh = f->lend->alloc((size_t)f->coming.h * 4))) return tidy(f), drop(f, f->next), f->next = NULL, false;  // it stays flat
       f->row = 0, f->todo = BOUND;
       return true;
     case UNPACK: {
@@ -665,6 +676,7 @@ bool face_step(face_t *f) {
 }
 
 bool face_ready(const face_t *f) { return f->finish == PLAIN || f->finish == TUCA || (f->shape ? f->yaw < 8 : f->px != NULL); }
+bool face_working(const face_t *f) { return f->todo != NOTHING; }
 finish_t face_finish(const face_t *f) { return f->finish; }
 uint32_t face_seed(const face_t *f) { return f->body.seed; }
 

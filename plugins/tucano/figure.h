@@ -35,6 +35,7 @@ typedef struct {
 } back_t;
 
 bool who_same(const who_t *a, const who_t *b);
+void fig_ahead(fig_t *f, const who_t *who, int side);  // the same, for later: it takes less memory, and cannot be drawn before it is whole
 void fig_is(fig_t *f, const who_t *who, int side);  // nothing when it already is; to be drawn in the place that fig_spot gives
 bool fig_kept(const who_t *who, int side);               // its glass was made before, and it would be there at once
 bool fig_shed(void);                                      // gives back the memory of one of those; false when there is none
@@ -47,6 +48,7 @@ void fig_arrive(fig_t *f);
 void fig_does(fig_t *f, act_t act);
 void fig_from(fig_t *f, const pose_t *pose);  // it goes on from there: another picture of it was on the screen
 extern bool (*fig_short)(void);  // asked for memory when there is none for a face: true when it gave some back
+bool fig_gave_up(const fig_t *f);  // the glass of its own shape found no memory: it is flat
 bool fig_lacks(const fig_t *f);  // its drawing is not in the package, and has not come yet
 // How it is now, on `p`, which is started again around it. False when nothing that shows has changed.
 bool fig_paint(fig_t *f, pic_t *p, float x, float y, float side, float loud, const back_t *back);

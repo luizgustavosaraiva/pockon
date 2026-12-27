@@ -43,11 +43,12 @@ bool fig_kept(const who_t *who, int side) {
   return face_kept(&look, roomy(who->finish) ? ceili((float)side * ROOMY) : side);
 }
 
-void fig_is(fig_t *f, const who_t *who, int side) {
+static void opened(fig_t *f, const who_t *who, int side, bool unseen) {
   if (f->face && f->side == side && who_same(&f->who, who)) return;
   fig_drop(f);
   f->who = *who, f->side = side;
   look_t look = look_of(&f->who);
+  look.unseen = unseen;
   int grown = ceili((float)side * ROOMY);
   refused = false;
   f->face = face_open(lender(), &look, roomy(who->finish) ? grown : side);
@@ -60,6 +61,9 @@ void fig_is(fig_t *f, const who_t *who, int side) {
     f->poor = refused, f->face = face_open(lender(), &plain, side);
   }
 }
+
+void fig_is(fig_t *f, const who_t *who, int side) { opened(f, who, side, false); }
+void fig_ahead(fig_t *f, const who_t *who, int side) { opened(f, who, side, true); }
 
 void fig_drop(fig_t *f) {
   if (f->face) face_close(f->face);
@@ -87,6 +91,8 @@ void fig_does(fig_t *f, act_t act) {
 void fig_from(fig_t *f, const pose_t *pose) { f->from = f->pose = *pose, f->mix_at = api->now_ms(), f->moved = false; }
 
 bool fig_lacks(const fig_t *f) { return f->face && !f->poor && f->who.finish >= FLAT && face_finish(f->face) == PLAIN; }
+
+bool fig_gave_up(const fig_t *f) { return f->face && f->who.finish == GLASS && f->who.path && face_finish(f->face) == FLAT && !face_working(f->face); }
 
 // Whether two poses would be told apart: `side` pixels.
 static bool still(const pose_t *a, const pose_t *b, float side) {

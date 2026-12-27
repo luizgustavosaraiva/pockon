@@ -220,15 +220,23 @@ static bool big_is(const who_t *who) {
   // The glass of an own shape takes seconds: it comes in flat when nobody could make its picture before, and is made next.
   static who_t flat;
   const agent_t *a = &agents[cur];
+  // It gives up when there is no memory for it: tried again, less and less often, for there may be some later.
+  static int64_t fine_at;
+  static int tries, tried_on;
+  if (tried_on != cur) tried_on = cur, tries = 0;
+  if (!fig_gave_up(&big)) fine_at = now();
+  else if (now() - fine_at > (int64_t)2000 << tries) fine_at = now(), tries += tries < 5, fig_drop(&big);
   int slot = slot_of(cur);
   bool shown = slot >= 0 && side[slot].hero.w, begun = big.face && who_same(&big.who, who);
   if (own_glass(who) && !begun && !fig_kept(who, HERO) && !(a->lit && still_has(&a->is)) && !(mode == HOME && shown)) flat = *who, flat.finish = FLAT, who = &flat;
   bool other = !big.face || !who_same(&big.who, who);
   if (other) fig_drop(&near);  // the memory of one is for the other
-  fig_short = other ? less : NULL, fig_is(&big, who, HERO), fig_short = NULL;  // the glass of an own shape takes 1.3 MB while it is made
+  fig_short = less;  // the glass of an own shape takes 1.3 MB while it is made: the pictures of the others are made again after it
+  fig_is(&big, who, HERO);
   if (other && slot >= 0 && side[slot].hero.w && (who == &flat || who_same(who, &agents[cur].is))) fig_from(&big, &side[slot].pose);  // from the picture of it on the glass
   // With a picture of it on the glass there is time; with nothing there, all the time goes to it.
   bool ready = fig_work(&big, shown && !own_glass(who) ? 2 * WORK_MS : 3 * WORK_MS);
+  fig_short = NULL;
   static int64_t lacks_at;
   if (other || !fig_lacks(&big)) lacks_at = now();
   if (fig_lacks(&big) && now() - lacks_at < 3000) return false;  // its drawing is on its way: not the face of somebody else before
@@ -261,10 +269,13 @@ static bool prepare(int page, bool glass) {
   who_t who = a->is;
   if (fig_kept(&who, HERO)) glass = true;
   if (own_glass(&who) && !glass) who.finish = FLAT;
-  fig_is(&near, &who, HERO);
+  fig_short = own_glass(&who) ? less : NULL;  // who is farther leaves for a moment
+  fig_ahead(&near, &who, HERO);
+  bool done = fig_work(&near, (own_glass(&who) ? 3 : 2) * WORK_MS);
+  fig_short = NULL;
   if (near.poor) return fig_drop(&near), a->poor = cur + 1, false;  // when it is nearer there will be memory: nobody's face is better than another's
   if (fig_lacks(&near) && !who.path) return fig_drop(&near), a->lacks = true;
-  if (!fig_work(&near, (own_glass(&who) ? 3 : 2) * WORK_MS) || face_step(near.face)) return true;  // who is here did not move in this frame: there is time
+  if (!done || face_step(near.face)) return true;  // who is here did not move in this frame: there is time
   if (glass && face_finish(near.face) != GLASS) return fig_drop(&near), a->poor = cur + 1, false;
   int beside = slot_of(page), slot = slot_for(beside >= 0 ? page : cur ? cur - 1 : cur + 1);  // painted in the place of a neighbor, who comes back from its own
   fig_does(&near, REST), side[slot].hero.w = 0;
@@ -1971,7 +1982,7 @@ static void warm(void) {
   scene_measure();
   if (nup || !who || !own_glass(who) || fig_kept(who, HERO)) return fig_drop(&near), api->timer_stop(T_WARM);
   bool first = !near.face, dark = !first && now() - was > 400;  // with the screen off its time comes late: more at once, for nobody sees it
-  fig_is(&near, who, HERO);
+  fig_ahead(&near, who, HERO);
   bool done = near.poor || (fig_work(&near, dark ? 200 : 2 * WORK_MS) && !face_step(near.face));
   if (done) fig_drop(&near), api->timer_stop(T_WARM);
   else if (first) api->timer(T_WARM, FRAME_MS, true);

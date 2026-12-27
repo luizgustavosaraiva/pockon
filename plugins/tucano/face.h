@@ -17,6 +17,7 @@ typedef struct {
   uint32_t of;       // seed_of its path: enough for one of Tucano's own, whose drawings came with the package
   const char *path;  // NULL when it is not known (yet)
   eyes_t eyes;
+  bool unseen;       // nobody looks before it is whole: the glass of an own shape is not flat meanwhile
 } look_t;
 
 typedef struct {  // a picture with its own light: each color times its alpha already
@@ -50,6 +51,7 @@ bool face_shed(const lender_t *lend);
 // A little more of the work that is left, a few milliseconds; false when there is none.
 bool face_step(face_t *f);
 bool face_ready(const face_t *f);  // there is something to draw
+bool face_working(const face_t *f);  // there is more of it to make
 finish_t face_finish(const face_t *f);  // how it is drawn: a plush that has no fur here is flat, as in Tucano
 uint32_t face_seed(const face_t *f);
 // Its box has the top left corner at x, y and the side `side`. What it does may go out of it: see face_reach.

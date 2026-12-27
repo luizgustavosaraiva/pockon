@@ -224,6 +224,8 @@ static void make_agents(char *out, const char *first) {
   sprintf(out + n, "]}");
 }
 
+static uint16_t *may_have;  // KB, of the package that runs
+
 // What it asked for by itself, the list above all, gets its answer.
 static void nothing_asked(void) {
   for (int k = 0; k < 6 && t_asked[0]; k++) answer(AGENTS, true), pass(100);
@@ -451,7 +453,7 @@ int main(int argc, char **argv) {
   t_code = CODE, make_agents(AGENTS, look("tuca", "#FF8C24", "")), make_agents(OTHER, look("plush", "#e3a008", "star"));
   memset(area, 0xFF, sizeof area);
   pk_package_t *h = t_put(0, "tucano", "Tucano", parts, nparts);
-  h->ram_kb = 2048, t_sign(h);
+  h->ram_kb = 2048, t_sign(h), may_have = &h->ram_kb;
   pk_fb_init(&fb, pixels, panel->w, panel->h);
   pk_ui_init(&HOST, panel, 70, volume_on ? 60 : 0, true), pass(100);
   CHECK(!strcmp(pk_ui_screen_name(), "plugin-ask"));
@@ -599,6 +601,14 @@ int main(int argc, char **argv) {
   if (asked("\"op\":\"agents\"")) answer(glass, true);
   for (int k = 0; k < 60; k++) pass(100), CHECK(somebody());
   clock_step_us = 0, pass(6000), shot("30-own-early");
+  // Beside who is here, in a new color, with the pictures of everybody made and little memory left (as on the round board,
+  // with faces that pack badly): its glass is made from there, and it is there on arrival.
+  drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(8000), made = glass_made;
+  *may_have = 1950;
+  *strstr(glass, "#5b6cf0") = ' ', memcpy(strstr(glass, " 5b6cf0"), "#c04a3a", 7), event("{\"type\":\"agents\"}"), answer(glass, true);
+  pass(12000), shot("30-own-beside"), CHECK(glass_made > made), made = glass_made;
+  drag(at(200, 400), at(100, 200), at(40, 66), at(100, 200)), pass(1200), shot("30-own-came"), pass(5000), CHECK(glass_made == made);
+  *may_have = 2048;
   event("{\"type\":\"agents\"}"), answer(AGENTS, true), pass(500);
   if (t_asked[0]) answer("{\"path\":\"M50 8L92 88H8Z\"}", true);
   pass(1500);
