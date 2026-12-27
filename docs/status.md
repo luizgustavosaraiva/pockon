@@ -6,12 +6,14 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **Released:** firmware 0.3.15, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.16, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
 - **One queue for the notices, 2026-12-27** (decision 125, [Notices](notices.md)): with several plugins calling at once, no notice is lost
   any more. Plugin API 0.11. Tucano 0.2.0 and agentes.chat 0.6.0 use the queue, and need firmware 0.3.16. Tested on the computer, on the
   simulator of both screens and on the square board, with the two plugins calling together; on the round one, one after the other. What is decided on one gadget now leaves
-  the person's others. Not tested: the same instant on the round board, and that last one with two real gadgets.
+  the person's others. Not tested: the same instant on the round board, and a question answered on one of two real gadgets (an approval was).
+- **Out on 2026-12-27:** firmware 0.3.16, and Tucano 0.2.0 and agentes.chat 0.6.0 in the repository. Both real boards took the published 0.3.16 over the
+  air (13 to 30 s of download) and kept it, with 95.5 KB (square) and 124 KB (round) of internal RAM free once on the Wi-Fi.
 - **The store looks like a store, 2026-12-27** (decision 124): a highlight, plugins by what they are for, a search, a page for each one and
   what the person has, as the owner approved. Each plugin brings its own words and pictures inside its package; the gadget gets only its own
   part. Seen in a real browser, on a computer's and a phone's width, with four plugins and pretend gadgets. Dice 1.1.1 and Level 1.0.1

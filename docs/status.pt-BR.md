@@ -6,12 +6,14 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Publicado:** firmware 0.3.15, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.16, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
 - **Uma fila só para os avisos, 27/12/2026** (decisão 125, [Avisos](notices.pt-BR.md)): com vários plugins chamando ao mesmo tempo, nenhum
   aviso se perde mais. API de plugins 0.11. O Tucano 0.2.0 e o agentes.chat 0.6.0 usam a fila, e pedem o firmware 0.3.16. Testado no
   computador, no simulador das duas telas e na placa quadrada, com os dois plugins chamando juntos; na redonda, um depois do outro. O que é decidido
-  num gadget agora sai dos outros da pessoa. Não testado: o mesmo instante na redonda, e esse último com dois gadgets de verdade.
+  num gadget agora sai dos outros da pessoa. Não testado: o mesmo instante na redonda, e uma pergunta respondida num de dois gadgets de verdade (uma aprovação foi).
+- **No ar em 27/12/2026:** firmware 0.3.16, e Tucano 0.2.0 e agentes.chat 0.6.0 no repositório. As duas placas de verdade receberam a 0.3.16 publicada pelo
+  ar (13 a 30 s de download) e ficaram nela, com 95,5 KB (quadrada) e 124 KB (redonda) de memória interna livre já no Wi-Fi.
 - **A loja com cara de loja, 27/12/2026** (decisão 124): um destaque, os plugins pelo que servem, uma busca, uma página para cada um e o
   que a pessoa tem, como o dono aprovou. Cada plugin traz as próprias palavras e imagens dentro do pacote; o gadget recebe só a parte dele.
   Vista num navegador de verdade, na largura de computador e de celular, com quatro plugins e gadgets de mentira. O Dado 1.1.1 e o Nível

@@ -64,4 +64,4 @@ do it up to 70 bytes, and open their own card for the rest. `notice(title, text)
 - On the real round board, the same day: Tucano's question, then an agentes.chat answer while it waited, as a band over the timer, on Home and in the list.
   The first try lost that answer: Home was pressed just as it came up, which counted as read. It now stays, tried on both boards.
 - A person with two gadgets: what is decided on one leaves the other, with the real Tucano and the real agentes.chat (`translator.e2e.ts` of each).
-- **Not tested:** both platforms calling in the same instant on the real round board; two real gadgets with that last correction; the battery.
+- **Not tested:** both platforms calling in the same instant on the real round board; a question answered on one of two real gadgets (an approval was); the battery.

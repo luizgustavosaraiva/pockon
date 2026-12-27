@@ -64,4 +64,4 @@ Só dê opções quando o texto inteiro cabe no aviso: ninguém deve aceitar o q
 - Na placa redonda de verdade, no mesmo dia: a pergunta do Tucano e depois uma resposta do agentes.chat enquanto ela esperava, na faixa sobre o timer, no Início e
   na lista. A primeira tentativa perdeu essa resposta: o Início foi apertado bem quando ela subia, e isso contava como lida. Agora ela fica, testado nas duas placas.
 - Uma pessoa com dois gadgets: o que é decidido num sai do outro, com o Tucano e o agentes.chat de verdade (`translator.e2e.ts` de cada um).
-- **Não testado:** as duas plataformas chamando no mesmo instante na placa redonda de verdade; dois gadgets de verdade com essa última correção; a bateria.
+- **Não testado:** as duas plataformas chamando no mesmo instante na placa redonda de verdade; uma pergunta respondida num de dois gadgets de verdade (uma aprovação foi); a bateria.
