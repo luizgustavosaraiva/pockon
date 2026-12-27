@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 10 // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 11 // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
@@ -33,6 +33,9 @@ typedef enum {
   PK_EV_PAGE,       // the person swiped to the page `id` of `screen` (see `pages`)
   PK_EV_HEARD,      // what the person said (see `listen`): `data`, `len`. `id` 1: it did not work, and `data` is why
   PK_EV_SAID,       // the voice ended (see `say`). `id` 1: it did not work, and `data` is why
+  // Since 0.11.
+  PK_EV_NOTICE,     // the person used a notice of this plugin (see `notify`): `data` is its id. `id` 0: they open it, and
+                    // screen 0 comes up right after this; 1 or 2: the option they picked. It comes with the plugin closed too
 } pk_event_kind_t;
 
 typedef struct {
@@ -52,6 +55,22 @@ typedef struct {
 // ---------------------------------------------------------------- the screen
 // Everything is in units: a 240 x 240 screen of 1.54 inches has 240 of them, and one with more pixels or another size
 // as many as fit at the same size for the eye. The core turns them into the panel's pixels.
+
+typedef enum {
+  PK_NOTICE_NEWS,   // several of one plugin become one, with how many
+  PK_NOTICE_REPLY,  // an answer that the person waits for: before the news, and joined in the same way
+  PK_NOTICE_ASK,    // it waits for a decision: before all, never joined, and it stays until it is over
+} pk_notice_kind_t;
+typedef struct {
+  const char *id;         // the plugin's own, up to 39 characters, for PK_EV_NOTICE and notice_over. NULL: none
+  pk_notice_kind_t kind;
+  const char *who;        // the one of the plugin it comes from: an agent, a person. NULL: the plugin itself
+  const char *title;      // "Lia answered"
+  const char *text;       // or NULL
+  const char *many;       // the title of several together: "%d answers". NULL: the core's words
+  const char *option[2];  // PK_NOTICE_ASK: what the person picks right there, the one that agrees in the second. NULL: they
+                          // open the plugin for it
+} pk_notice_t;
 
 typedef struct {
   int16_t w, h;    // units
@@ -247,6 +266,12 @@ typedef struct {
   // they are seen now: only those are drawn and sent, which saves battery in an animation. Several before the next
   // picture count as one range that has them all. A PK_EV_DRAW comes as always: draw the whole screen there.
   void (*redraw_rows)(int16_t y, int16_t h);
+
+  // Since 0.11. notices:show. As `notice`, saying what it is: it goes to the one queue of what waits for the person
+  // (docs/notices.md). False when it can't, or there is no room. notice_over: the one with that id is not needed any more
+  // (decided elsewhere, read here). Opening the plugin already takes its news and answers away, not its decisions.
+  bool (*notify)(const pk_notice_t *n);
+  void (*notice_over)(const char *id);
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

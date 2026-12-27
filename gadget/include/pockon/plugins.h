@@ -47,7 +47,8 @@ typedef enum { PK_ASK_NOTHING, PK_ASK_PUSH, PK_ASK_POP, PK_ASK_SHOW } pk_plugin_
 // Finds them. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest. `does`: what the screen does for them.
 typedef struct {
   // Puts one there, of plugin `i`; false: there is no room now.
-  bool (*notice)(int i, const char *from, const char *title, const char *text);
+  bool (*notice)(int i, const char *from, const pk_notice_t *n);
+  void (*notice_over)(int i, const char *id);
   bool (*show)(int i);                                                    // whether a screen of plugin `i` may open now
   void (*pages)(int i, uint16_t screen, int count, int at);
   void (*listen)(int i, bool on);
@@ -114,6 +115,9 @@ size_t pk_json_put(char *out, size_t room, const char *text);
 
 // Something its platform sent. A closed plugin is loaded for it. False when it may not receive.
 bool pk_plugins_message(int i, const char *data, size_t len);
+
+// What the person did with a notice of its own (PK_EV_NOTICE). A closed plugin is loaded for it.
+bool pk_plugins_noticed(int i, const char *id, int what);
 
 // Gives an event to a plugin that is loaded; the time is filled in. False when it is not.
 bool pk_plugins_send(int i, pk_event_t ev);

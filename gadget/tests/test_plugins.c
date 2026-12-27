@@ -34,7 +34,8 @@ static void clean(void) {
   crashed[0] = 0, restarted = hangs = trial = false, event_us = 0, clock_us = 1000000;
 }
 // A restart: the runtime forgets, the flash and the settings stay.
-static bool noticed(int i, const char *from, const char *title, const char *text);
+static bool noticed(int i, const char *from, const pk_notice_t *n);
+static void over(int i, const char *id);
 // The screen's half: what a plugin asked of it.
 static bool may_show, listening;
 static int shown, pages_n, pages_at, hushed;
@@ -50,7 +51,7 @@ static void do_voice(int i, pk_voice_t *out) { (void)i, out->state = PK_VOICE_SP
 static pk_clip_t clip;
 static bool clip_coming, may_play = true;
 static bool do_play(int i, const pk_clip_t *c, bool coming) { return (void)i, clip = *c, clip_coming = coming, may_play; }
-static const pk_plugins_screen_t DOES = {noticed, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play};
+static const pk_plugins_screen_t DOES = {noticed, over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play};
 static void boot(void) {
   memset(got, 0, sizeof got), in_event = NULL, restarted = false;
   static const pk_api_t none;
@@ -344,15 +345,19 @@ static void asks(void) {
 }
 
 static char told[80];
-static bool noticed(int i, const char *from, const char *title, const char *text) {
+static bool noticed(int i, const char *from, const pk_notice_t *n) {
   (void)i;
-  return snprintf(told, sizeof told, "%s|%s|%s", from, title, text), true;
+  return snprintf(told, sizeof told, "%s|%s|%s%s%s", from, n->title, n->text ? n->text : "", n->who ? "|" : "", n->who ? n->who : ""), true;
 }
+static void over(int i, const char *id) { snprintf(told, sizeof told, "%d over %s", i, id); }
 static void with(const pk_event_t *ev) {
   (void)ev;
   pk_motion_t m;
   CHECK(api->allowed("motion:read") && !api->allowed("messages:send") && !api->allowed("x"));
   CHECK(api->motion(&m) && m.x == 120 && m.y == -70 && m.z == 990 && api->notice("Oi", NULL) && !strcmp(told, "Clima|Oi|"));
+  CHECK(api->notify(&(pk_notice_t){.id = "a", .kind = PK_NOTICE_ASK, .who = "Lia", .title = "Posso?", .text = "x"}) && !strcmp(told, "Clima|Posso?|x|Lia"));
+  CHECK(!api->notify(NULL) && !api->notify(&(pk_notice_t){.title = ""}) && !api->notify(&(pk_notice_t){.kind = 7, .title = "x"}));
+  api->notice_over("a"), CHECK(strstr(told, " over a"));
   CHECK(!api->ask("a", 1) && !t_asked[0]);
   no_motion = true;
   CHECK(!api->motion(&m));

@@ -10,7 +10,7 @@ for lang in ("en", "pt-BR"):
     texts = json.load(open(f"plugins/tucano/translations/{lang}.json"))
     open(f"{sys.argv[1]}/{lang}.bin", "wb").write(b"".join(k.encode() + b"\0" + v.encode() + b"\0" for k, v in texts.items()))
 P
-core=(gadget/src/{ui,gfx,ui_assets,text,text_table,wifi,drain,plugins,sha256}.c)
+core=(gadget/src/{ui,gfx,ui_assets,text,text_table,wifi,drain,notices,plugins,sha256}.c)
 flags=(-std=gnu11 -O1 -g -Wall -Wextra -Werror -Igadget/include)
 code=("${core[@]}" plugins/tucano/*.c plugins/tucano/tests/film.c -lm)
 cc "${flags[@]}" -fsanitize=address,undefined -fno-sanitize-recover=undefined "${code[@]}" -o "$out/film" & sanitized=$!

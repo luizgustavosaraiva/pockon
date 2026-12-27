@@ -54,6 +54,7 @@ typedef enum {
   TX_BUTTON_FINISH,  // Finish
   TX_BUTTON_AGAIN,  // Try again
   TX_BUTTON_SEE,  // Open
+  TX_BUTTON_OPEN,  // Open
   TX_BUTTON_TEXT_ONLY,  // Text only
   TX_BUTTON_KEEP,  // Keep
   TX_HOME_SETTING_CLOCK,  // Setting the clock…
@@ -246,7 +247,15 @@ typedef enum {
   TX_POMODORO_LONG_BREAK,  // LONG BREAK
   TX_NOTICES_TITLE,  // NOTICES
   TX_NOTICES_NONE,  // No notices
-  TX_NOTICES_HELP,  // Notices from agents and systems open on the screen as they arrive.
+  TX_NOTICES_HELP,  // What arrives shows here.
+  TX_NOTICES_AFTER,  // After this one: {n} more
+  TX_NOTICES_DECIDE,  // {n} wait for you
+  TX_NOTICES_DECIDE_ONE,  // 1 waits for you
+  TX_NOTICES_WAITS,  // {who} · waits for you
+  TX_NOTICES_AND,  //  and 
+  TX_NOTICES_MANY,  // %d notices
+  TX_NOTICES_COUNT,  // {n} notices
+  TX_NOTICES_ONE,  // 1 notice
   TX_ASSISTANT_TITLE,  // ASSISTANT
   TX_TALK_HOLD,  // Hold the screen and speak
   TX_TALK_HOLD_HELP,  // Let go to send. Slide away to cancel.
@@ -449,6 +458,10 @@ enum {
   TX_ABOUT_VERSION_N = 1,  // version
   TX_STOPWATCH_LAP_N = 2,  // n, time
   TX_POMODORO_FOCUS_N = 1,  // round
+  TX_NOTICES_AFTER_N = 1,  // n
+  TX_NOTICES_DECIDE_N = 1,  // n
+  TX_NOTICES_WAITS_N = 1,  // who
+  TX_NOTICES_COUNT_N = 1,  // n
   TX_TALK_LEFT_N = 1,  // seconds
   TX_TALK_ERROR_N = 1,  // code
   TX_REC_OFFLINE_N = 1,  // n

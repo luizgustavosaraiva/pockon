@@ -286,7 +286,7 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -Igadget/include gadget/src/boot.c gadget/tests/test_boot.c -lm -o test_boot
           ./test_boot
           cc -std=gnu11 -Wall -Wextra -Werror -Igadget/include gadget/src/ui.c gadget/src/gfx.c gadget/src/ui_assets.c \
-            gadget/src/text.c gadget/src/text_table.c gadget/src/wifi.c gadget/src/drain.c gadget/src/plugins.c gadget/src/sha256.c gadget/tests/render_ui.c -lm -o render_ui
+            gadget/src/text.c gadget/src/text_table.c gadget/src/wifi.c gadget/src/drain.c gadget/src/notices.c gadget/src/plugins.c gadget/src/sha256.c gadget/tests/render_ui.c -lm -o render_ui
           for shape in square round; do
             for language in pt-BR en; do
               mkdir -p "ui/$shape-$language" && ./render_ui "ui/$shape-$language" "$shape" "$language"
@@ -296,6 +296,8 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -Igadget/include gadget/src/wifi.c gadget/src/text.c gadget/src/text_table.c \
             gadget/tests/test_wifi.c -o test_wifi
           ./test_wifi
+          cc -std=gnu11 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Igadget/include gadget/src/notices.c gadget/tests/test_notices.c -o test_notices
+          ./test_notices
           cc -std=gnu11 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Igadget/include gadget/src/plugins.c gadget/src/sha256.c \
             gadget/src/text.c gadget/src/text_table.c gadget/tests/test_plugins.c -o test_plugins
           ASAN_OPTIONS=detect_leaks=0 ./test_plugins

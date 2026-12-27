@@ -182,7 +182,7 @@ static void take_messages(cJSON *list) {
     inbox_n++;
   }
   cloud.messages = inbox_n;
-  snprintf(cloud.message_head, sizeof cloud.message_head, "%s", inbox_n ? inbox[0].id : "");
+  cloud.messages_rev++;
 }
 
 static void take_event(cJSON *e) {
@@ -515,7 +515,7 @@ static uint32_t send_status(void) {
     cloud.records = cJSON_IsObject(cJSON_GetObjectItem(j, "rec"));
   } else {
     cloud.state = PK_CLOUD_UNPAIRED, cloud.owner[0] = cloud.name[0] = cloud.find_id[0] = 0;
-    inbox_n = 0, cloud.messages = 0, cloud.message_head[0] = 0;
+    inbox_n = 0, cloud.messages = 0, cloud.messages_rev++;
     no_works(), no_minutes(), order_step = ORDER_NONE;
     const char *c = str(j, "code");
     cJSON *left = cJSON_GetObjectItem(j, "codeExpiresIn");
@@ -848,10 +848,10 @@ void pk_cloud_attentive(bool on) {
   pk_port_cloud_wake();
 }
 
-bool pk_cloud_message(pk_msg_t *out) {
+bool pk_cloud_message(int i, pk_msg_t *out) {
   pk_port_cloud_lock();
-  bool any = inbox && inbox_n > 0;
-  if (any) *out = inbox[0];
+  bool any = inbox && i >= 0 && i < inbox_n;
+  if (any) *out = inbox[i];
   pk_port_cloud_unlock();
   return any;
 }
@@ -869,7 +869,7 @@ void pk_cloud_message_done(const char *id, int choice) {
       break;
     }
   cloud.messages = inbox_n;
-  snprintf(cloud.message_head, sizeof cloud.message_head, "%s", inbox_n ? inbox[0].id : "");
+  cloud.messages_rev++;
   pk_port_cloud_unlock();
   pk_port_cloud_wake();
 }

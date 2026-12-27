@@ -39,7 +39,7 @@ static bool sounds(const char *these) {
   if (!same) fprintf(stderr, "played \"%s\", not \"%s\"\n", played, these);
   return played[0] = 0, same;
 }
-static bool no_message(pk_msg_t *out) { return (void)out, false; }
+static bool no_message(int i, pk_msg_t *out) { return (void)i, (void)out, false; }
 static void nothing(void) {}
 static void on(bool b) { (void)b; }
 static void power(const pk_power_t *p) { (void)p; }
@@ -165,6 +165,11 @@ static const char AGENTS[] =
     "{\"id\":\"" VITAL "\",\"name\":\"Vital\",\"role\":\"Atende os clientes\",\"look\":{\"color\":\"violet\",\"eyes\":\"happy\",\"accessory\":\"crown\"}},"
     "{\"id\":\"3\",\"name\":\"Nina\",\"role\":\"Pesquisa\",\"look\":{\"color\":\"rose\",\"eyes\":\"round\",\"accessory\":\"antenna\"}},"
     "{\"id\":\"4\",\"name\":\"Rui\",\"role\":\"Programa\",\"look\":{\"color\":\"amber\",\"eyes\":\"wide\",\"accessory\":\"beanie\"}}]}";
+
+// What it asked for by itself, the list above all, gets its answer.
+static void nothing_asked(void) {
+  for (int k = 0; k < 6 && t_asked[0]; k++) answer(AGENTS, true), pass(100);
+}
 
 // The person holds the screen and speaks; "" is nothing heard. The picture of it is `name`, when given.
 static void speak(const char *words, const char *name) {
@@ -459,5 +464,22 @@ int main(int argc, char **argv) {
   pk_ui_open("home", now_ms), pass(500), spoken[0] = 0;
   event("{\"type\":\"reply\",\"id\":\"m9\",\"agent\":\"" VITAL "\",\"text\":\"Cheguei\",\"more\":false}"), pass(800);
   CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && !strcmp(spoken, "Cheguei")), shot("opened-by-answer");
+  // The person is using something else: it only tells them. What it asks is decided in the notice, and an answer opens here.
+  pk_ui_open("timer", now_ms), pass(3000), nothing_asked(), spoken[0] = 0;
+  event("{\"type\":\"reply\",\"id\":\"m10\",\"agent\":\"" VITAL "\",\"text\":\"As vendas subiram 12%.\",\"more\":false}"), pass(200);
+  event("{\"type\":\"approval\",\"id\":\"z1\",\"agent\":\"" LODI "\",\"title\":\"Enviar o relatório?\",\"detail\":\"Vai para 12 clientes.\",\"body\":\"\",\"decide\":true}"), pass(200);
+  CHECK(!strcmp(pk_ui_screen_name(), "timer") && !spoken[0]), shot("31-band");
+  pk_ui_open("home", now_ms), pass(300), CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-approve");
+  right_button(), CHECK(asked("\"z1\"") && asked("true")), answer("{\"ok\":true}", true), pass(300);
+  CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-answer"), right_button(), pass(800);
+  CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && strstr(spoken, "As vendas")), shot("31-opened");
+  // A question opens its card. One that was answered elsewhere leaves the queue.
+  pk_ui_open("timer", now_ms), pass(3000), nothing_asked();
+  event("{\"type\":\"approval\",\"id\":\"z2\",\"agent\":\"" LODI "\",\"title\":\"Apagar a cópia?\",\"detail\":\"\",\"body\":\"\",\"decide\":true}");
+  event("{\"type\":\"question\",\"id\":\"z3\",\"agent\":\"" LODI "\",\"text\":\"\",\"more\":false,\"questions\":[" ONE "]}");
+  event("{\"type\":\"decided\",\"id\":\"z2\",\"status\":\"closed\"}");
+  pk_ui_open("home", now_ms), pass(300), shot("31-question"), right_button(), pass(800), nothing_asked(), shot("31-question-opened");
+  left_button(), CHECK(asked("\"z3\"") && asked("[{\"pick\":0}]")), answer("{\"ok\":true}", true), pass(400);
+  pk_ui_open("home", now_ms), pass(300), CHECK(!strcmp(pk_ui_screen_name(), "home"));
   return bad ? 1 : 0;
 }

@@ -32,7 +32,7 @@ void pk_cloud_retry(void);  // after an exchange that failed: tries again now, a
 void pk_cloud_attentive(bool on);
 // Notices and approvals (docs/api.md): the first open one, and what the person did with it (an option's index, or -1
 // for a notice seen). The service is told at once.
-bool pk_cloud_message(pk_msg_t *out);
+bool pk_cloud_message(int i, pk_msg_t *out);
 
 // What a plugin's platform sent through the service (docs/connecting-a-platform.md). It stays as it is until
 // pk_cloud_event_done(), for the task that draws the screens; then the service sends the next one.

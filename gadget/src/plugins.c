@@ -629,7 +629,15 @@ int pk_plugins_now(void) { return cur ? number(cur) : -1; }
 static bool a_notice(const char *title, const char *text) {
   if (!title || !title[0] || !may(PK_CAN_NOTICES_SHOW)) return false;
   const char *name = say(cur, "name");
-  return does->notice(number(cur), name ? name : cur->head->name, title, text ? text : "");
+  return does->notice(number(cur), name ? name : cur->head->name, &(pk_notice_t){.title = title, .text = text});
+}
+static bool a_notify(const pk_notice_t *n) {
+  if (!n || !n->title || !n->title[0] || n->kind > PK_NOTICE_ASK || !may(PK_CAN_NOTICES_SHOW)) return false;
+  const char *name = say(cur, "name");
+  return does->notice(number(cur), name ? name : cur->head->name, n);
+}
+static void a_notice_over(const char *id) {
+  if (cur && id && id[0]) does->notice_over(number(cur), id);
 }
 
 static bool a_show(uint16_t screen) {
@@ -748,7 +756,7 @@ void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *screen_
   api.get = a_get, api.set = a_set, api.timer = a_timer, api.timer_stop = a_timer_stop, api.t = a_t;
   api.language = a_language, api.asset = a_asset, api.redraw = a_redraw, api.push = a_push, api.pop = a_pop;
   api.provide = a_provide, api.capability = a_capability, api.ask = a_ask;
-  api.allowed = a_allowed, api.motion = a_motion, api.notice = a_notice;
+  api.allowed = a_allowed, api.motion = a_motion, api.notice = a_notice, api.notify = a_notify, api.notice_over = a_notice_over;
   api.show = a_show, api.pages = a_pages, api.listen = a_listen, api.say = a_say, api.say_as = a_say_as, api.hush = a_hush, api.voice = a_voice;
   api.redraw_rows = a_redraw_rows;
   api.play = a_play, api.sound_for = a_sound_for;
@@ -881,6 +889,15 @@ bool pk_plugins_message(int i, const char *data, size_t len) {
   if (!pk_plugins_open(i)) return false;
   give(all.slot[i], (pk_event_t){.kind = PK_EV_MESSAGE, .data = data, .len = len});
   if (!was && all.slot[i]->ask != PK_ASK_SHOW) pk_plugins_close(i);
+  return !all.dead;
+}
+
+bool pk_plugins_noticed(int i, const char *id, int what) {
+  if (i < 0 || i >= all.count) return false;
+  bool was = all.slot[i]->plugin != NULL;
+  if (!pk_plugins_open(i)) return false;
+  give(all.slot[i], (pk_event_t){.kind = PK_EV_NOTICE, .id = (uint16_t)what, .data = id, .len = strlen(id)});
+  if (what && !was && all.slot[i]->ask != PK_ASK_SHOW) pk_plugins_close(i);  // 0: its screen comes next
   return !all.dead;
 }
 

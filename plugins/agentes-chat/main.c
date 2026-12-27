@@ -451,6 +451,7 @@ static void reply_over(void) {
 // ---------------------------------------------------------------- cards
 
 static void card_gone(int i) {
+  api->notice_over(cards[i].id);
   api->free(cards[i].text), api->free(cards[i].raw), api->free(cards[i].answers);
   for (; i + 1 < ncards; i++) cards[i] = cards[i + 1];
   if (ncards) memset(&cards[--ncards], 0, sizeof *cards);
@@ -848,9 +849,25 @@ static void on_words(const char *data, bool progress) {
   }
   cur = (int)(a - agents);
   api->sound_for(PK_WHEN_NOTICE, "reply.wav");
-  if (!api->show(S_MAIN)) api->notice(a->name, a->text);
+  if (api->show(S_MAIN)) return;
+  snprintf(toast, sizeof toast, T("new_answer"), a->name);
+  api->notify(&(pk_notice_t){.id = a->id, .kind = PK_NOTICE_REPLY, .who = a->name, .title = toast, .text = scratch, .many = T("new_answers")});
 }
 
+// Told in the core's queue, as the person is in the middle of something else. An approval whose words all show in the
+// notice is decided right there; the others open here, where nothing is accepted before it was read to the end.
+#define NOTICE_FITS 70
+static void notify_card(const card_t *c) {
+  bool here = c->kind == APPROVAL && c->decide && strlen(c->text) < NOTICE_FITS;
+  char *o = scratch;
+  for (const char *p = c->text; *p && o < scratch + 500; p++)
+    if (*p != '\1' && *p != '\2') *o++ = *p;
+  *o = 0;
+  api->notify(&(pk_notice_t){.id = c->id, .kind = PK_NOTICE_ASK, .who = find(c->agent) < 0 ? NULL : card_agent(c), .title = c->title, .text = scratch,
+                             .option = {here ? T("no") : NULL, here ? T("yes") : NULL}});
+}
+
+static bool straight;  // the person opened a card's notice: the main screen goes on to it at once
 static void on_card(kind_t kind, const char *data) {
   char open[40] = "";  // the one on the screen
   if (ncards && (shows(S_CARD) || shows(S_OPTIONS))) memcpy(open, cards[0].id, sizeof open);
@@ -898,7 +915,7 @@ static void on_card(kind_t kind, const char *data) {
   front(ncards - 1), c = &cards[0];
   api->sound_for(PK_WHEN_NOTICE, "attention.wav");
   if (api->show(S_CARD)) api->play("attention.wav");
-  else api->notice(card_agent(c), c->title);
+  else notify_card(c);
 }
 
 static void on_decided(const char *data) {
@@ -1114,6 +1131,24 @@ static void decide(bool yes) {
   if (kind == PROPOSAL) snprintf(words, sizeof words, T("born"), words_fit(name, sizeof name, PK_SIZE_LEAD, 110, c->name));
   else snprintf(words, sizeof words, "%s", T(SAYS[kind].done));
   show_mood(SAYS[kind].mood, words, true);
+}
+
+// What the person did with a notice: opened it, and it is what they find here; or decided it there.
+static void on_notice(const char *id, int option) {
+  int i = 0, a = find(id);
+  while (i < ncards && strcmp(cards[i].id, id)) i++;
+  if (!option && a >= 0) cur = a, api->pages(S_MAIN, count, cur), keep_agent();
+  if (i == ncards) return;
+  front(i);
+  if (!option) {
+    if ((a = find(cards[0].agent)) >= 0) cur = a, api->pages(S_MAIN, count, cur), keep_agent();
+    straight = true;
+  } else if (nrequests == REQUESTS) {
+    api->toast(T("failed")), notify_card(&cards[0]);
+  } else {
+    ask_yes_no(ASK_DECIDE, "decide", cards[0].id, option == 2, cards[0].agent);
+    api->toast(T(option == 2 ? SAYS[APPROVAL].done : SAYS[APPROVAL].refused)), card_gone(0);
+  }
 }
 
 static bool may_accept(void) { return ncards && cards[0].decide && (!cards[0].long_ || api->scroll_rest() == 0); }
@@ -1872,6 +1907,8 @@ static void opened(uint16_t s) {
     hand_at = -FREE_MS, mood = NULL, api->pages(S_MAIN, count, cur);
     if (me() && me()->does != CALM) settle();
     else set_mode(me() ? ARRIVING : LOADING);
+    if (straight && me() && ncards) set_mode(HOME), api->push(S_CARD);
+    straight = false;
   }
   if (s == S_CARD) open_card();
   if (s == S_LAST) {
@@ -1931,6 +1968,7 @@ static void on_event(const pk_event_t *ev) {
       break;
     case PK_EV_ANSWER: on_answer(!ev->id, ev->data); break;
     case PK_EV_MESSAGE: on_message(ev->data); break;
+    case PK_EV_NOTICE: on_notice(ev->data, ev->id); break;
     default: break;
   }
 }

@@ -137,9 +137,9 @@ typedef struct {
   uint32_t job_n;
   char job_name[40];
   pk_note_t job_why;    // FAILED
-  // Notices and approvals open on this gadget, and the first of them (host->message gives it whole).
+  // Notices and approvals open on this gadget (host->message gives each), and another number whenever they change.
   int messages;
-  char message_head[40];
+  uint32_t messages_rev;
   // The works on its screen (host->work gives each), and another number whenever they change.
   int works;
   uint32_t works_rev;
@@ -229,7 +229,7 @@ typedef struct {
   void (*cloud_attentive)(bool on);         // the Atualizar screen is open: news from the service often
   // Notices and approvals: the first open one (false when none), and what the person did with it (an option's index,
   // or -1 for a notice seen).
-  bool (*message)(pk_msg_t *out);
+  bool (*message)(int i, pk_msg_t *out);
   void (*message_done)(const char *id, int choice);
   // Talking to the Assistant (pockon/talk.h).
   void (*retry)(void);  // the person wants the service, and the last exchange failed: again now

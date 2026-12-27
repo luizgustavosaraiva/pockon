@@ -9,6 +9,7 @@
 #include <time.h>
 
 #include "pockon/drain.h"
+#include "pockon/notices.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
 
@@ -47,7 +48,7 @@ typedef enum {
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE,
                A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO, A_PLUGIN_HOME, A_PLUGIN_CAN, A_PLUGIN_SET, A_PLUGIN_ANSWER,
                A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE,
-               A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES } action_t;
+               A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES, A_NOTE, A_LATER, A_NOTE_OPEN } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -150,9 +151,16 @@ static struct { bool started, running; phase_t phase; int round; uint32_t end, l
 
 static uint32_t last_key;
 
-// The notice or approval on screen (docs/api.md), and the last one announced with a sound.
-static pk_msg_t shown;
-static struct { char id[40]; int rings; uint32_t rang; } announced;
+// The notice or approval on S_MESSAGE, one of the queue (docs/notices.md). `on`: the person is not done with it; `seq`:
+// its number then, as its place may already be another's; `by_itself`: not opened from the list, so the next one follows.
+static struct { pk_queued_t *q; bool on, by_itself; uint32_t seq; } shown;
+// The one announced at the bottom of what the person is using, and when anything was last announced with a sound.
+static struct { pk_queued_t *q; uint32_t seq, since, until; } band;
+static struct { bool ever; uint32_t at; int rank; } rang;
+static bool synced;  // with the service's, as they were at its number `heard_rev`
+static uint32_t heard_rev;
+static bool still(const pk_queued_t *q, uint32_t seq) { return q && q->used && q->seq == seq; }
+static bool must_pick(void) { return screen == S_MESSAGE && shown.on && shown.q->m.ask; }
 
 // The talk with the Assistant (docs/voice.md): what the host said last, and what started it. `finger` or `boot`: held
 // now, and letting go sends; `cancel`: the finger went far, and letting go forgets. The answer goes up with its voice
@@ -244,7 +252,11 @@ static void entering(screen_t s) {
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(true);
   if ((s == S_TALK || s == S_PLUGIN_APP) && host && host->retry) host->retry();
   if (s == S_UPDATE && host && host->cloud_attentive) host->cloud_attentive(true);
-  if (s == S_PLUGIN_APP) part.goal = -1;
+  if (s == S_PLUGIN_APP) {
+    pk_plugin_info_t p;
+    part.goal = -1;
+    if (pk_plugins_get(plug.i, &p)) pk_queue_opened(p.id);
+  }
   if (s == S_PLUGIN_APP) pk_plugins_send(plug.i, (pk_event_t){.kind = PK_EV_OPEN, .screen = plug.screen});
 }
 
@@ -292,21 +304,36 @@ static void leave_all(void) {
   for (leaving(screen); depth; depth--) plug = stack_plug[depth - 1], leaving(stack[depth - 1]);
 }
 
-// A notice of a plugin never went through the service: nobody is told that it was seen.
-#define FROM_PLUGIN "plugin:"
-static PK_SLOW_RAM pk_msg_t local;  // the one waiting to be shown; no id: none
-static struct { bool own; pk_clip_t clip; } local_sound, shown_sound;  // the plugin's, for its notice
-static bool from_plugin(void) { return !strncmp(shown.id, FROM_PLUGIN, sizeof FROM_PLUGIN - 1); }
+static int plugin_of(const pk_queued_t *q) { return q->local && q->plugin[0] ? pk_plugins_find(q->plugin) : -1; }
+// What the person picked, -1: seen. The service hears of its own, and a plugin of what was picked in one of its.
+static void note_done(pk_queued_t *q, int option) {
+  if (!q->local) {
+    if (host && host->message_done) host->message_done(q->m.id, option);
+  } else if (option >= 0) {
+    char id[sizeof q->m.id];
+    memcpy(id, q->m.id, sizeof id);
+    pk_plugins_noticed(plugin_of(q), id, option + 1);
+  }
+  pk_queue_drop(q);
+}
 static void message_done(int option) {
-  if (!from_plugin() && host && host->message_done) host->message_done(shown.id, option);
-  shown.id[0] = 0;
+  if (shown.on && still(shown.q, shown.seq)) note_done(shown.q, option);
+  shown.on = false;
+}
+// One that may wait in the list: it is not of the kind that a look is enough for.
+static bool keeps(const pk_queued_t *q) { return q->count > 1 || (pk_queue_waits(q) && !q->m.ask); }
+static void message_later(void) {
+  if (shown.on && still(shown.q, shown.seq)) shown.q->later = true, pk_queue_changed();
+  shown.on = false;
 }
 
-// Leaving a notice marks it seen; an approval stays until the person picks an option (or it ends elsewhere).
+// Leaving a notice marks it seen, or leaves it for later; an approval stays until the person picks an option (or it ends
+// elsewhere).
 static bool message_holds(void) {
-  if (screen != S_MESSAGE || !shown.id[0]) return false;
-  if (shown.ask) return true;
-  message_done(-1);
+  if (screen != S_MESSAGE || !shown.on) return false;
+  if (shown.q->m.ask) return true;
+  if (keeps(shown.q)) message_later();
+  else message_done(-1);
   return false;
 }
 
@@ -840,8 +867,10 @@ static void rec_card(pk_fb_t *fb, int y) {
   pk_text(fb, rec_time(t, sizeof t), x + tx, y + ALT(P(48), P(51)), FONT(18_650), C(PAPER), PK_LEFT);
 }
 
+static void notes_card(pk_fb_t *fb, int y);
 static void running_card(pk_fb_t *fb, uint32_t now) {
   if (recording()) return rec_card(fb, ALT(P(150), P(214)));
+  if (pk_queue_waiting()) return notes_card(fb, ALT(P(150), P(214)));  // someone waits: before the clocks
   const char *art, *label;
   char t[8];
   uint16_t color = C(ORANGE);
@@ -857,7 +886,8 @@ static void running_card(pk_fb_t *fb, uint32_t now) {
     art = "stopwatch", label = T(APP_STOPWATCH), opens = S_STOPWATCH, paused = !sw.running, color = C(PAPER);
     fmt_mmss(t, sizeof t, sw_ms(now), false);
   } else {
-    if (status_now()->cloud.works) work_card(fb, ALT(P(150), P(214)));
+    if (pk_queue_count()) notes_card(fb, ALT(P(150), P(214)));
+    else if (status_now()->cloud.works) work_card(fb, ALT(P(150), P(214)));
     return;
   }
   int x, w, y = ALT(P(150), P(214)), h = ALT(P(62), P(66)), side = ICON * D(3);
@@ -1919,65 +1949,188 @@ static void scr_find(pk_fb_t *fb, uint32_t now) {
   pk_text(fb, T(FIND_STOP), W / 2, ALT(P(222), P(290)), FONT(15_600), C(YELLOW), PK_CENTER);
 }
 
-// ---------------------------------------------------------------- notices and approvals (docs/api.md)
+// ---------------------------------------------------------------- notices and approvals (docs/notices.md)
 
-// The first open one comes to the screen as soon as the service sends it, over whatever is open, lit and with a
-// sound (an urgent notice rings three times). Finding the gadget goes first. One that leaves while on screen
-// (answered on another gadget, timed out, cancelled) closes it.
+// What waits for the person is in one queue, whoever sent it. One comes to the screen when the person is free, over Home,
+// the apps or a dark screen, lit and with one sound (an urgent one rings three times), and the next follows it. In the
+// middle of something they are only told, in a band at the bottom. Finding the gadget and a talk go first.
 #define URGENT_RINGS 3
 #define URGENT_EVERY_MS 4000
+#define USING_MS 30000    // without a touch for this long, the person is no longer in the middle of it
+#define ONE_SOUND_MS 2000 // what comes together sounds once
+#define BAND_MS 6000
+#define BAND_DEAF_MS 500  // it came up under a finger that was on its way to something else
+
+static bool in_use(uint32_t now) {
+  if (lit != PK_SCREEN_ON || !used_once || now - last_use >= USING_MS) return false;
+  if (screen == S_PAGER) return !page && home_plug >= 0;
+  return screen != S_MESSAGE && screen != S_LOCK && screen != S_NOTICES;
+}
+
+static void note_sound(pk_queued_t *q, uint32_t now) {
+  int rank = pk_queue_rank(q);
+  if (rang.ever && now - rang.at < ONE_SOUND_MS && rank >= rang.rank) return;
+  rang.ever = true, rang.at = now, rang.rank = rank, q->rings++, q->rang = now;
+  if (q->own) play_clip(&q->clip);
+  else play(pk_queue_waits(q) ? PK_SOUND_ASK : PK_SOUND_NOTICE);
+}
+
+static void message_show(pk_queued_t *q, bool by_itself) {
+  shown.q = q, shown.on = true, shown.seq = q->seq, shown.by_itself = by_itself;
+  scroll = 0, band.q = NULL;
+}
+// The one on the screen is over: the next takes its place, or what was there before comes back.
+static bool message_next(void) {
+  shown.on = false;
+  pk_queued_t *q = shown.by_itself ? pk_queue_next(NULL) : NULL;
+  if (!q) return back(), false;
+  message_show(q, true), focus.at.on = false, focus.first = focus.keys, pressed = -1;
+  return true;
+}
+
+static bool plugin_gone(const char *id) {
+  pk_plugin_info_t p;
+  int i = pk_plugins_find(id);
+  return i < 0 || !pk_plugins_get(i, &p) || p.state != PK_PLUGIN_ON;
+}
 
 static void message_check(const pk_cloud_t *cl, uint32_t now) {
   if (find.on || talk_busy()) return;  // a talk ends first
-  if (screen == S_MESSAGE && shown.id[0] && !from_plugin() && strcmp(cl->message_head, shown.id)) {
-    bool was_ask = shown.ask;
-    shown.id[0] = 0;
-    if (!cl->messages) {
-      back();
-      if (was_ask) show_toast(TX_TOAST_APPROVAL_OVER, "check", now);
-      return;
-    }
+  if (!synced || heard_rev != cl->messages_rev) synced = true, heard_rev = cl->messages_rev, pk_queue_sync(host ? host->message : NULL);
+  pk_queue_clean(plugin_gone);
+  if (screen == S_MESSAGE && !(shown.on && still(shown.q, shown.seq))) {  // it left while on screen
+    bool was_ask = shown.on && shown.q->m.ask;
+    if (!message_next() && was_ask) show_toast(TX_TOAST_APPROVAL_OVER, "check", now);
   }
-  if (screen == S_MESSAGE && shown.id[0]) {
-    if (shown.urgent && announced.rings < URGENT_RINGS && now - announced.rang >= URGENT_EVERY_MS) {
-      announced.rings++, announced.rang = now;
-      play(PK_SOUND_NOTICE);
-    }
-    return;
+  if (band.q && (!still(band.q, band.seq) || now - band.since >= BAND_MS || !in_use(now))) band.q = NULL;
+  // The new ones: one sound for all that came together, the most important one's.
+  pk_queued_t *first = NULL, *q;
+  for (int i = 0; (q = pk_queue_at(i)); i++) {
+    if (!q->told && !q->m.quiet && !first) first = q;
+    q->told = true;
   }
-  if (cl->messages && host && host->message && host->message(&shown)) (void)0;  // the service's go first
-  else if (local.id[0]) shown = local, shown_sound = local_sound, local.id[0] = 0;
-  else return;
-  if (screen != S_MESSAGE) go(S_MESSAGE);
-  scroll = 0, toast.until = 0;  // a toast would cover its buttons
-  // A silent one waits on the screen, dark or not: seen when the person lights it.
-  if (shown.quiet) return;
-  pk_ui_wake(now);
-  if (strcmp(announced.id, shown.id)) {
-    snprintf(announced.id, sizeof announced.id, "%s", shown.id);
-    announced.rings = 1, announced.rang = now;
-    if (from_plugin() && shown_sound.own) play_clip(&shown_sound.clip);
-    else play(shown.ask ? PK_SOUND_ASK : PK_SOUND_NOTICE);
+  if (first) {
+    note_sound(first, now);
+    if (in_use(now)) band.q = first, band.seq = first->seq, band.since = now;
+    else pk_ui_wake(now);
   }
+  for (int i = 0; (q = pk_queue_at(i)); i++)
+    if (q->m.urgent && !q->later && q->rings < URGENT_RINGS && now - q->rang >= URGENT_EVERY_MS)
+      q->rings++, q->rang = now, play(PK_SOUND_NOTICE);
+  if (screen == S_MESSAGE || in_use(now) || (screen == S_NOTICES && lit != PK_SCREEN_OFF)) return;
+  for (int i = 0; i < depth; i++)
+    if (stack[i] == S_MESSAGE) return;  // the quick access is over it
+  pk_plugin_info_t p;
+  bool own = screen == S_PLUGIN_APP && pk_plugins_get(plug.i, &p);  // its own screen says what it waits for
+  if (!(q = pk_queue_next(own ? p.id : NULL))) return;
+  message_show(q, true), go(S_MESSAGE);
+  toast.until = 0;  // a toast would cover its buttons
 }
 
-// As the design system's screens 10 and 11: who sent it, the title, the text (scrolling when long), the buttons.
+// The picture of who sent it: the plugin's icon, drawn or in pixels, or Pockon's mark.
+static void note_picture(pk_fb_t *fb, const pk_queued_t *q, int x, int y, int side, uint16_t under) {
+  const uint16_t *picture = pk_plugins_picture(plugin_of(q), side, under);
+  if (picture) return pk_image(fb, x, y, side, side, picture);
+  pk_plugin_info_t p;
+  const pk_art_t *art = pk_plugins_get(plugin_of(q), &p) ? p.icon : &pk_logo;
+  int dot = side / art->h;
+  pk_art(fb, art, x + (side - art->w * dot) / 2, y + (side - art->h * dot) / 2, dot, C(PAPER));
+}
+static const char *note_title(const pk_queued_t *q, char *out, size_t n) { return pk_queue_title(q, T(NOTICES_MANY), out, n), out; }
+// Under its title: who several are from, or its words.
+static const char *note_text(const pk_queued_t *q, char *out, size_t n) {
+  if (q->count > 1 && q->who[0]) return pk_queue_who(q, T(NOTICES_AND), out, n), out;
+  return q->m.text;
+}
+
+// The two plates of the list and of Home: a picture, what it is, and a line under it.
+static void scr_notices(pk_fb_t *fb) {
+  int n = pk_queue_count();
+  if (!n) return message(fb, T(NOTICES_TITLE), pk_app("notices"), 3, T(NOTICES_NONE), T(NOTICES_HELP));
+  int content = n * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END, side = P(34);
+  list_begin(fb, content);
+  for (int i = 0; i < n; i++) {
+    const pk_queued_t *q = pk_queue_at(i);
+    int y = LIST_Y + i * ROW_STEP - scroll, x, w;
+    if (!q || y > H || y + ROW_H < LIST_Y || !row_place(y, &x, &w)) continue;
+    uint16_t under = is_pressed(x, y) ? C(RAISED) : C(GRAPHITE);
+    pk_notched(fb, x, y, w, ROW_H, under, 6);
+    note_picture(fb, q, x + P(10), y + (ROW_H - side) / 2, side, under);
+    char a[160], b[176], sub[176];
+    int tx = x + P(54), room = w - P(54) - P(10);
+    pk_text(fb, fit(b, sizeof b, note_title(q, a, sizeof a), FONT(15_600), room), tx, y + P(26), FONT(15_600), C(PAPER), PK_LEFT);
+    const char *line = note_text(q, a, sizeof a);
+    if (pk_queue_waits(q)) pk_say(sub, sizeof sub, TX_NOTICES_WAITS, q->who[0] ? q->who : q->m.from), line = sub;
+    else if (!line[0]) line = q->m.from;
+    pk_text(fb, fit(b, sizeof b, line, FONT(14_500), room), tx, y + P(46), FONT(14_500), pk_queue_waits(q) ? C(YELLOW) : C(SILVER), PK_LEFT);
+    target(x, y, w, ROW_H, A_NOTE, pk_queue_place(q));
+  }
+  list_end(fb, content, T(NOTICES_TITLE));
+}
+
+static void draw_band(pk_fb_t *fb) {
+  if (!band.q || !still(band.q, band.seq)) return;
+  int x, w, y = ALT(P(176), P(212)), h = ALT(P(52), P(56)), side = P(30);
+  char a[160], b[176];
+  pk_span(&L, y, y + h, 0, &x, &w);
+  pk_notched(fb, x, y, w, h, C(RAISED), 6);
+  note_picture(fb, band.q, x + P(12), y + (h - side) / 2, side, C(RAISED));
+  pk_text(fb, fit(b, sizeof b, note_title(band.q, a, sizeof a), FONT(16_600), w - P(54) - P(10)), x + P(54), y + h / 2 + P(6), FONT(16_600), C(PAPER), PK_LEFT);
+  target(x, y, w, h, A_NOTE, -1);
+}
+
+// On Home: how many wait, and how many of them for a decision.
+static void notes_card(pk_fb_t *fb, int y) {
+  int x, w, h = ALT(P(62), P(66)), n = pk_queue_count(), waits = pk_queue_waiting(), dot = D(3);
+  char v[48];
+  pk_span(&L, y, y + h, ALT(0, P(22)), &x, &w);
+  pk_notched(fb, x, y, w, h, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
+  target(x, y, w, h, A_OPEN, S_NOTICES);
+  pk_art(fb, pk_icon("bell"), x + P(16), y + (h - ICON * dot) / 2, dot, C(ORANGE));
+  int up = y + (waits ? ALT(P(27), P(29)) : h / 2 + P(6));
+  pk_text(fb, n == 1 ? T(NOTICES_ONE) : pk_say(v, sizeof v, TX_NOTICES_COUNT, PK_NUM(n)), x + P(58), up, FONT(16_600), C(PAPER), PK_LEFT);
+  if (waits)
+    pk_text(fb, waits == 1 ? T(NOTICES_DECIDE_ONE) : pk_say(v, sizeof v, TX_NOTICES_DECIDE, PK_NUM(waits)), x + P(58), y + ALT(P(48), P(50)), FONT(14_500), C(YELLOW), PK_LEFT);
+}
+
+// A plugin's: its icon, its name and who of it.
+static void note_head(pk_fb_t *fb, const pk_queued_t *q, char *out, size_t n, int y) {
+  int side = P(24), gap = P(8), x = MARGIN, room = W - 2 * MARGIN;
+  char buf[160];
+  snprintf(out, n, "%s%s%s", q->m.from, q->count == 1 && q->who[0] ? " · " : "", q->count == 1 ? q->who : "");
+  if (L.round) pk_span(&L, P(78), P(102), 0, &x, &room);
+  const char *text = fit(buf, sizeof buf, out, FONT(14_500), room - side - gap);
+  if (L.round) x = W / 2 - (side + gap + pk_text_width(text, FONT(14_500))) / 2;
+  y += ALT(0, P(4));
+  if (y >= LIST_Y) note_picture(fb, q, x, y, side, C(BLACK));
+  pk_text(fb, text, x + side + gap, y + P(17), FONT(14_500), C(SILVER), PK_LEFT);
+}
+
+// As the design system's screens 10 and 11: who sent it, the title, the text (scrolling when long), the
+// buttons; and 30b to 30d: a plugin's with its icon, several as one, and how many come after it.
 static void scr_message(pk_fb_t *fb) {
-  const int top = LIST_Y, bottom = ALT(P(162), P(252));
+  const pk_queued_t *q = shown.q;
+  if (!q) return;
+  const pk_msg_t *m = &q->m;
+  static PK_SLOW_RAM char big[sizeof m->title], small[sizeof q->who + 16], from[sizeof m->from + sizeof q->who + 8];
+  const char *head = note_title(q, big, sizeof big), *words = note_text(q, small, sizeof small);
+  int after = shown.by_itself ? pk_queue_after(q) : 0, plugin = plugin_of(q);
+  bool pic = q->local && plugin >= 0;
+  const int top = LIST_Y, bottom = after ? ALT(P(136), P(218)) : ALT(P(162), P(252));
   // From the top of the scrolling part: who sent it, the title's first baseline, the steps between lines.
-  const int who = ALT(P(10), P(14)), title = ALT(P(56), P(68)), tstep = ALT(P(24), P(27)), bstep = ALT(P(20), P(22)),
-            gap = ALT(P(26), P(31));
+  const int who = ALT(P(10), P(14)), title = pic ? ALT(P(52), P(60)) : ALT(P(56), P(68)), tstep = ALT(P(24), P(27)), bstep = ALT(P(20), P(22)),
+            gap = pic ? ALT(P(24), P(26)) : ALT(P(26), P(31));
   const pk_font_t *tf = ALT(FONT(19_650), FONT(22_650)), *bf = ALT(FONT(15_500), FONT(16_500));
   const pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
   int x, width, tl = 0, bl = 0;
-  if (shown.ask) title_bar(fb, T(MESSAGE_APPROVE), false, NULL);
-  else title_bar(fb, shown.urgent ? T(MESSAGE_URGENT) : T(MESSAGE_NOTICE), true, "close");
+  if (m->ask) title_bar(fb, T(MESSAGE_APPROVE), false, NULL);
+  else title_bar(fb, m->urgent ? T(MESSAGE_URGENT) : T(MESSAGE_NOTICE), true, pic ? NULL : "close");
   // The whole width, unless it scrolls: then room for the scroll bar. A round screen has that room outside the text.
   pk_span(&L, top, bottom, 0, &x, &width);
   int view = bottom - top, content = 0;
   for (int pass = 0; pass < 2; pass++) {
-    tl = wrap_in(NULL, shown.title, x, 0, width, tf, 0, tstep, at, 0, 0);
-    bl = shown.text[0] ? wrap_in(NULL, shown.text, x, 0, width, bf, 0, bstep, at, 0, 0) : 0;
+    tl = wrap_in(NULL, head, x, 0, width, tf, 0, tstep, at, 0, 0);
+    bl = words[0] ? wrap_in(NULL, words, x, 0, width, bf, 0, bstep, at, 0, 0) : 0;
     content = title + (tl - 1) * tstep + (bl ? gap + (bl - 1) * bstep : 0) + P(8);
     if (content <= view || L.round || pass) break;
     width -= P(6);
@@ -1988,23 +2141,27 @@ static void scr_message(pk_fb_t *fb) {
   int y0 = top - scroll, ty = y0 + title + (tl - 1) * tstep + gap;
   char buf[160];
   if (y0 + who >= top)
-    kicker(fb, shown.ask ? "lock" : "bell", shown.ask ? C(YELLOW) : C(ORANGE), shown.from, C(SILVER), y0 + who);
-  wrap_in(fb, shown.title, x, y0 + title, width, tf, C(PAPER), tstep, at, top, bottom);
-  if (bl) wrap_in(fb, shown.text, x, ty, width, bf, C(SILVER), bstep, at, top, bottom);
+    pic ? note_head(fb, q, from, sizeof from, top - scroll) : kicker(fb, m->ask ? "lock" : "bell", m->ask ? C(YELLOW) : C(ORANGE), m->from, C(SILVER), y0 + who);
+  wrap_in(fb, head, x, y0 + title, width, tf, C(PAPER), tstep, at, top, bottom);
+  if (bl) wrap_in(fb, words, x, ty, width, bf, C(SILVER), bstep, at, top, bottom);
   scrollbar(fb, top, view, scroll, content);
-  if (shown.minutes && host->minutes && !recording()) {
+  if (after) pk_text(fb, pk_say(buf, sizeof buf, TX_NOTICES_AFTER, PK_NUM(after)), W / 2, ALT(P(150), P(232)), FONT(14_500), C(DIM), PK_CENTER);
+  if (!m->ask && plugin >= 0) {
+    pair(fb, keeps(q) ? (btn_t){T(BUTTON_LATER), B_SECONDARY, A_LATER, 0} : (btn_t){T(BUTTON_OK), B_SECONDARY, A_MSG, -1},
+         (btn_t){T(BUTTON_OPEN), B_PRIMARY, A_NOTE_OPEN, 0});
+  } else if (m->minutes && host->minutes && !recording()) {
     pair(fb, (btn_t){T(BUTTON_OK), B_SECONDARY, A_MSG, -1}, (btn_t){T(BUTTON_SEE), B_PRIMARY, A_MINUTES, 0});
-  } else if (shown.whole && host->talk_read) {
+  } else if (m->whole && host->talk_read) {
     pair(fb, (btn_t){T(BUTTON_OK), B_SECONDARY, A_MSG, -1}, (btn_t){T(BUTTON_LISTEN), B_PRIMARY, A_READ, 0});
-  } else if (!shown.ask) {
+  } else if (!m->ask) {
     one(fb, T(BUTTON_OK), B_PRIMARY, A_MSG, -1);
-  } else if (shown.noptions == 1) {
-    one(fb, fit(buf, sizeof buf, shown.options[0], FONT(18_650), one_width() - P(16)), B_PRIMARY, A_MSG, 0);
+  } else if (m->noptions == 1) {
+    one(fb, fit(buf, sizeof buf, m->options[0], FONT(18_650), one_width() - P(16)), B_PRIMARY, A_MSG, 0);
   } else {
     char b2[48];
     int room = half_width(P(4)) - P(12);
-    pair(fb, (btn_t){fit(buf, sizeof buf, shown.options[0], FONT(18_650), room), B_SECONDARY, A_MSG, 0},
-         (btn_t){fit(b2, sizeof b2, shown.options[1], FONT(18_650), room), B_PRIMARY, A_MSG, 1});
+    pair(fb, (btn_t){fit(buf, sizeof buf, m->options[0], FONT(18_650), room), B_SECONDARY, A_MSG, 0},
+         (btn_t){fit(b2, sizeof b2, m->options[1], FONT(18_650), room), B_PRIMARY, A_MSG, 1});
   }
 }
 
@@ -2126,10 +2283,6 @@ static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot
   if (L.round && pk_text_width(head, hf) > w) hf = FONT(18_650);
   pk_text(fb, fit(hb, sizeof hb, head, hf, w), W / 2, y, hf, C(PAPER), PK_CENTER);
   wrapped_mid(fb, body, ALT(P(158), P(208)), 4, ALT(FONT(15_500), FONT(16_500)), C(SILVER), ALT(P(20), P(22)));
-}
-
-static void scr_notices(pk_fb_t *fb) {
-  message(fb, T(NOTICES_TITLE), pk_app("notices"), 3, T(NOTICES_NONE), T(NOTICES_HELP));
 }
 
 static void scr_info(pk_fb_t *fb) {
@@ -2988,14 +3141,17 @@ static void p_toast(const char *text) {
   for (const char *c = text; pk_utf8_next(&c) && (size_t)(c - text) < sizeof toast.words;) n = (size_t)(c - text);
   memcpy(toast.words, text, n), toast.words[n] = 0;
 }
-static bool notice_of_plugin(int i, const char *from, const char *title, const char *text) {
-  if (local.id[0]) return false;  // one at a time
-  static uint32_t n;
-  local = (pk_msg_t){.noptions = 0};
-  snprintf(local.from, sizeof local.from, "%s", from), snprintf(local.title, sizeof local.title, "%s", title);
-  snprintf(local.text, sizeof local.text, "%s", text), snprintf(local.id, sizeof local.id, FROM_PLUGIN "%lu", (unsigned long)++n);
-  local_sound.own = pk_plugins_sound(i, PK_WHEN_NOTICE, &local_sound.clip);
+static bool notice_of_plugin(int i, const char *from, const pk_notice_t *n) {
+  pk_plugin_info_t p;
+  pk_queued_t *q = pk_queue_put(i >= 0 && pk_plugins_get(i, &p) ? p.id : "", from, n);
+  if (!q) return false;  // full
+  q->own = i >= 0 && pk_plugins_sound(i, PK_WHEN_NOTICE, &q->clip);
+  if (shown.on && q == shown.q) shown.seq = q->seq, scroll = 0;  // one more of those on the screen
   return true;
+}
+static void notice_over(int i, const char *id) {
+  pk_plugin_info_t p;
+  if (pk_plugins_get(i, &p)) pk_queue_over(p.id, id);
 }
 // What the dashboard asked to install or remove, in the core's own words: a toast, or a notice when it did not work.
 static void job_step(const pk_cloud_t *c, uint32_t now) {
@@ -3005,10 +3161,10 @@ static void job_step(const pk_cloud_t *c, uint32_t now) {
     seen = c->job_n;
     return;
   }
-  char words[sizeof local.title], why[sizeof local.text];
+  char words[160], why[512];
   if (c->job == PK_JOB_FAILED) {
     pk_say(words, sizeof words, TX_PLUGIN_NOT_INSTALLED, c->job_name), pk_note_words(&c->job_why, why, sizeof why);
-    if (!notice_of_plugin(-1, pk_t(TX_SETTINGS_DASHBOARD), words, why)) return;  // one is on its way: after it
+    if (!notice_of_plugin(-1, pk_t(TX_SETTINGS_DASHBOARD), &(pk_notice_t){.title = words, .text = why})) return;  // full: after one leaves
   } else if (screen != S_PLUGIN_ASK) {  // the question says it, and a toast would cover its buttons
     if (c->job == PK_JOB_INSTALLING) pk_say(words, sizeof words, TX_PLUGIN_INSTALLING, c->job_name);
     else if (c->job == PK_JOB_REMOVED) pk_say(words, sizeof words, TX_PLUGIN_REMOVED, c->job_name);
@@ -3049,7 +3205,7 @@ static bool occupied(void) {
 }
 static bool do_show(int i) {
   if (screen == S_PLUGIN_APP && plug.i == i) return true;
-  return !occupied() && !touch.down && screen != S_PLUGIN_APP && screen != S_TALK;
+  return !occupied() && !touch.down && screen != S_PLUGIN_APP && screen != S_TALK && !(screen != S_PAGER && in_use(tick_now));
 }
 
 static bool can_hear(void) { return listens.on && screen == S_PLUGIN_APP && plug.i == listens.i && host && host->talk_hear; }
@@ -3120,7 +3276,7 @@ static void voice_step(void) {
   else if (tk.state == PK_TALK_DONE) voice_tell(kind, !voice.says || !tk.why[0], voice.says ? tk.why : tk.heard);
   else if (tk.state == PK_TALK_IDLE) voice.on = false;  // too short, or thrown away: nothing was said
 }
-static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play};
+static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, notice_over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play};
 
 static bool plugin_in_use(int i) {
   if (i == home_plug || (screen == S_PLUGIN_APP && plug.i == i)) return true;
@@ -3187,7 +3343,7 @@ static bool keep_lit(const pk_ui_status_t *st) {
   bool code = screen == S_CLOUD && st->cloud.state == PK_CLOUD_UNPAIRED && st->cloud.code[0];
   bool joining = screen == S_JOIN && st->setup.phase == PK_SETUP_TRYING;
   return find.on || joining || st->cloud.update == PK_UPDATE_DOWNLOADING || st->cloud.update == PK_UPDATE_RESTARTING ||
-         tm_.st == T_DONE || phone || code || talk_busy() || (screen == S_MESSAGE && shown.ask);
+         tm_.st == T_DONE || phone || code || talk_busy() || must_pick();
 }
 
 // Something counted in minutes is going on: turning off by itself would lose it.
@@ -3328,15 +3484,35 @@ static void act(const target_t *t, uint32_t now) {
       show_toast(quiet ? TX_TOAST_QUIET : TX_TOAST_SOUND_ON, quiet ? "bell-off" : "bell", now);
       break;
     case A_MSG: {
-      bool ask = shown.ask;
+      bool ask = shown.q->m.ask;
       message_done(t->arg);
+      if (message_next()) toast.until = 0;  // the plugin's word on it would cover the next one's buttons
+      else if (ask && now >= toast.until) show_toast(TX_TOAST_ANSWERED, "check", now);
+      break;
+    }
+    case A_LATER:
+      message_later(), message_next();
+      break;
+    case A_NOTE: {  // -1: the one of the band
+      pk_queued_t *q = t->arg < 0 ? band.q : pk_queue_in(t->arg);
+      if (!q || !q->used || (t->arg < 0 && !focus.keys && (int32_t)(touch.t0 - band.since) < BAND_DEAF_MS)) break;
+      message_show(q, false), go(S_MESSAGE);
+      break;
+    }
+    case A_NOTE_OPEN: {  // the plugin hears which one, and opens
+      int i = plugin_of(shown.q);
+      char id[sizeof shown.q->m.id];
+      memcpy(id, shown.q->m.id, sizeof id);
+      if (pk_queue_waits(shown.q)) message_later();
+      else message_done(-1);
       back();
-      if (ask) show_toast(TX_TOAST_ANSWERED, "check", now);
+      if (id[0]) pk_plugins_noticed(i, id, 0);
+      if (screen != S_PLUGIN_APP || plug.i != i) go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)i, 0, 0});
       break;
     }
     case A_READ: {
-      char id[sizeof shown.id];
-      memcpy(id, shown.id, sizeof id);
+      char id[sizeof shown.q->m.id];
+      memcpy(id, shown.q->m.id, sizeof id);
       message_done(-1);
       back();
       if (screen != S_TALK) go(S_TALK);
@@ -3525,7 +3701,7 @@ static bool slide_start(int dx, int dy) {
     minutes_hold();
     return false;
   }
-  if (touch.held || first_start || (screen == S_MESSAGE && shown.ask) || (screen == S_TIMER && tm_.st == T_DONE)) return false;
+  if (touch.held || first_start || must_pick() || (screen == S_TIMER && tm_.st == T_DONE)) return false;
   bool anywhere = (screen == S_PAGER && !list_page()) || screen == S_QUICK || screen == S_LOCK;
   view_t here = {screen, page, scroll, plug};
   view_t before = depth ? (view_t){stack[depth - 1], page, stack_scroll[depth - 1], stack_plug[depth - 1]}
@@ -3613,13 +3789,13 @@ static int slop(void) {
     case A_STEP: return P(28);
     case A_TOGGLE: case A_RESET: case A_LAP: case A_SKIP: case A_CONFIRM: case A_MSG: case A_UPDATE: case A_BACK:
     case A_PLUGIN_DO: case A_PLUGIN_ANSWER: case A_WORK_STOP: case A_WORK_NEXT: case A_READ:
-    case A_REC: case A_REC_STOP: case A_REC_OK: case A_REC_AGAIN: case A_REC_KEEP: case A_REC_LISTEN: case A_MINUTES:
+    case A_REC: case A_REC_STOP: case A_REC_OK: case A_REC_AGAIN: case A_REC_KEEP: case A_REC_LISTEN: case A_MINUTES: case A_LATER: case A_NOTE_OPEN:
       return P(18);
     default: return TOUCH_SLOP;
   }
 }
 
-static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || screen == S_NETS || screen == S_PLUGINS || screen == S_PLUGIN || list_page(); }
+static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || screen == S_NETS || screen == S_PLUGINS || screen == S_PLUGIN || screen == S_NOTICES || list_page(); }
 
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   // Any touch stops the ringing, and that touch does nothing else, up to the finger leaving the screen.
@@ -3795,7 +3971,7 @@ static void focus_act(uint32_t now) {
   for (int k = 0; k < ntargets; k++)
     if (an_item(&targets[k])) only = k, n++;
   // A press does only what the person saw it was on: the first one shows it. Only a notice's OK needs no look.
-  if (i < 0 && n == 1 && screen == S_MESSAGE && !shown.ask) i = only;
+  if (i < 0 && n == 1 && screen == S_MESSAGE && !must_pick()) i = only;
   if (i < 0) {
     if (screen == S_PAGER && page == 0) to_page(1);
     focus_first();
@@ -3851,7 +4027,7 @@ static void key_held(uint32_t now) {
   uint32_t after = !settings && (screen == S_TALK || can_hear()) ? TALK_FINGER_MS : 600;
   if (key.done || !(key.down[0] || key.down[1]) || now - key.t0 < after) return;
   key.done = true;
-  if (screen == S_LOCK || first_start || (screen == S_MESSAGE && shown.ask)) return;
+  if (screen == S_LOCK || first_start || must_pick()) return;
   if (!settings && can_hear()) {
     talk.boot = true, hear_begin();
     return;
@@ -3906,7 +4082,7 @@ void pk_ui_init(const pk_ui_host_t *h, const pk_panel_t *panel, int bright, int 
       }
     }
   }
-  home_plug = -1, local.id[0] = 0;
+  home_plug = -1, shown.on = false, band.q = NULL, rang.ever = synced = false, pk_queue_clear();
   pk_plugins_start(&PLUGIN_SCREEN, &PLUGIN_DOES);
 }
 
@@ -3998,7 +4174,7 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (toast.text || toast.words[0]) && now < toast.until);
   for (const char *p = toast.words; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
-  for (const char *p = screen == S_MESSAGE ? shown.id : ""; *p; p++) k = hash(k, (uint8_t)*p);
+  k = hash(k, pk_queue_rev()), k = hash(k, shown.seq), k = hash(k, band.q ? band.seq : 0);
   k = hash(k, st->cloud.update), k = hash(k, (uint32_t)st->cloud.update_pct), k = hash(k, (uint32_t)st->cloud.update_size);
   for (const char *p = st->cloud.update_version; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash_note(k, &st->cloud.update_why);
@@ -4045,7 +4221,7 @@ bool pk_ui_tick(uint32_t now) {
 // The mark at the bottom that says "drag me up": to the apps, from them to Home, or the quick access away. Everywhere
 // the drag works but on Home, which has its page dots there. A list ends above it (LIST_FOOT).
 static void grip(pk_fb_t *fb) {
-  if (first_start || (screen == S_PAGER && !page) || screen == S_FIND || typing() || (screen == S_MESSAGE && shown.ask) ||
+  if (first_start || (screen == S_PAGER && !page) || screen == S_FIND || typing() || must_pick() ||
       (screen == S_TIMER && tm_.st == T_DONE) || (screen == S_TALK && tk.state == PK_TALK_LISTENING))
     return;
   int w = P(36), h = P(3), y = H - ALT(P(5), P(16));
@@ -4170,7 +4346,7 @@ void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
   if (slide.on && !(slide.settling && now - slide.t0 >= slide.ms)) draw_slide(fb, st, now);
   else draw_screen(fb, st, now), draw_focus(fb);
   focus.drawn = true;
-  draw_toast(fb, now);
+  draw_band(fb), draw_toast(fb, now);
   pressed = -1;
   if (keep >= 0)
     for (int i = 0; i < ntargets; i++)

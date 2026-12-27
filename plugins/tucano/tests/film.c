@@ -42,7 +42,7 @@ static bool sounds(const char *these) {
   if (!same) fprintf(stderr, "played \"%s\", not \"%s\"\n", played, these);
   return played[0] = 0, same;
 }
-static bool no_message(pk_msg_t *out) { return (void)out, false; }
+static bool no_message(int i, pk_msg_t *out) { return (void)i, (void)out, false; }
 static void nothing(void) {}
 static void on(bool b) { (void)b; }
 static void power(const pk_power_t *p) { (void)p; }
@@ -222,6 +222,11 @@ static void make_agents(char *out, const char *first) {
   for (size_t i = 0; i < sizeof WHO / sizeof *WHO; i++)
     n += sprintf(out + n, ",{\"id\":\"%s\",\"name\":\"%s\",\"role\":\"%s\",\"look\":%s}", WHO[i].id, WHO[i].name, WHO[i].role, look(WHO[i].finish, WHO[i].color, WHO[i].drawing));
   sprintf(out + n, "]}");
+}
+
+// What it asked for by itself, the list above all, gets its answer.
+static void nothing_asked(void) {
+  for (int k = 0; k < 6 && t_asked[0]; k++) answer(AGENTS, true), pass(100);
 }
 
 // The person holds the screen and speaks; "" is nothing heard. The picture of it is `name`, when given.
@@ -602,6 +607,23 @@ int main(int argc, char **argv) {
   pk_ui_open("home", now_ms), pass(500), spoken[0] = 0;
   event("{\"type\":\"reply\",\"id\":\"m9\",\"agent\":\"" LIA "\",\"text\":\"Cheguei\",\"more\":false}"), pass(800);
   CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && !strcmp(spoken, "Cheguei")), shot("opened-by-answer");
+  // The person is using something else: it only tells them. What it asks is decided in the notice, and an answer opens here.
+  pk_ui_open("timer", now_ms), pass(3000), nothing_asked(), spoken[0] = 0;
+  event("{\"type\":\"reply\",\"id\":\"m10\",\"agent\":\"" LIA "\",\"text\":\"As vendas subiram 12%.\",\"more\":false}"), pass(200);
+  event("{\"type\":\"approval\",\"id\":\"z1\",\"agent\":\"" TUCA "\",\"title\":\"Enviar o relatório?\",\"detail\":\"Vai para 12 clientes.\",\"body\":\"\",\"decide\":true}"), pass(200);
+  CHECK(!strcmp(pk_ui_screen_name(), "timer") && !spoken[0]), shot("31-band");
+  pk_ui_open("home", now_ms), pass(300), CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-approve");
+  right_button(), CHECK(asked("\"z1\"") && asked("true")), answer("{\"ok\":true}", true), pass(300);
+  CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-answer"), right_button(), pass(800);
+  CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && strstr(spoken, "As vendas")), shot("31-opened");
+  // A question opens its card. One that was answered elsewhere leaves the queue.
+  pk_ui_open("timer", now_ms), pass(3000), nothing_asked();
+  event("{\"type\":\"approval\",\"id\":\"z2\",\"agent\":\"" TUCA "\",\"title\":\"Apagar a cópia?\",\"detail\":\"\",\"body\":\"\",\"decide\":true}");
+  event("{\"type\":\"question\",\"id\":\"z3\",\"agent\":\"" TUCA "\",\"text\":\"\",\"more\":false,\"questions\":[" ONE "]}");
+  event("{\"type\":\"decided\",\"id\":\"z2\",\"status\":\"closed\"}");
+  pk_ui_open("home", now_ms), pass(300), shot("31-question"), right_button(), pass(800), nothing_asked(), shot("31-question-opened");
+  left_button(), CHECK(asked("\"z3\"") && asked("[{\"pick\":0}]")), answer("{\"ok\":true}", true), pass(400);
+  pk_ui_open("home", now_ms), pass(300), CHECK(!strcmp(pk_ui_screen_name(), "home"));
   printf("%s: %u KB at most; %d pictures of some rows, %d whole\n", dir, (unsigned)(most / 1024), some_rows, wholes), CHECK(most < 1950 * 1024);
   return bad ? 1 : 0;
 }
