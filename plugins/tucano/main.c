@@ -1070,6 +1070,17 @@ static void on_ended(const char *data) {
   }
 }
 
+// Something that is not of one agent's talk: the core shows it, and nothing waits here.
+static void on_news(const char *data) {
+  static unsigned nth;
+  char id[16], title[96];
+  snprintf(id, sizeof id, "news-%u", nth++);
+  if (!json_text(json_get(data, "title"), title, sizeof title)) return;
+  json_text(json_get(data, "text"), scratch, sizeof scratch);
+  api->readable(title, sizeof title, title), words_plain(scratch), api->readable(scratch, sizeof scratch, scratch);
+  api->notify(&(pk_notice_t){.id = id, .kind = PK_NOTICE_NEWS, .title = title, .text = scratch});
+}
+
 static void on_message(const char *data) {
   const char *type = json_get(data, "type");
   if (json_is(type, "reply")) on_words(data, false);
@@ -1083,6 +1094,7 @@ static void on_message(const char *data) {
   else if (json_is(type, "team")) on_card(TEAM, data);
   else if (json_is(type, "decided")) on_decided(data);
   else if (json_is(type, "ended")) on_ended(data);
+  else if (json_is(type, "news")) on_news(data);
   else if (json_is(type, "agents")) ask_agents();  // one of them looks different
 }
 

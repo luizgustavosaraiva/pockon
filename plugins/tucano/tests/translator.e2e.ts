@@ -295,6 +295,40 @@ test("each gadget with a connection of its own: another person's agents, and not
   gadget = mineIs, taken = nowTook;
 }, 90_000);
 
+test("what Tucano tells a phone, it tells the gadget: talks that were never on it", async () => {
+  const rpc = await app2(), s = await rpc("snapshot");
+  // Agents the gadget never spoke to in this run.
+  const far = agents.filter((a) => a.id !== tuca && a.id !== lia).slice(0, 2).map((a) => a.id);
+  expect(far.length).toBe(2);
+  const dm = await rpc("openDm", { agentId: far[0] });
+  const connector = s.connectors.find((c: any) => c.name === "Tarefas").id;
+  // Asked in the app.
+  await rpc("sendMessage", { conversationId: dm, text: "oi, tudo bem?" });
+  expect(await until((m) => m.type === "reply", 15_000)).toMatchObject({ agent: far[0] });
+  // A question asked there, answered here.
+  await rpc("sendMessage", { conversationId: dm, text: "me ajuda a decidir" });
+  const q = await until((m) => m.type === "question", 15_000);
+  expect(q.agent).toBe(far[0]);
+  await ask({ op: "answer", id: q.id, answers: q.questions.map((x: any) => (x.choices.length ? (x.many ? { picks: [0] } : { pick: 0 }) : { text: "Pode ser" })) });
+  await until((m) => m.type === "reply" && m.agent === far[0], 15_000);
+  // An approval and a routine, of another agent.
+  await rpc("saveAgent", { agent: { ...s.agents.find((a: any) => a.id === far[1]), grants: { [connector]: "read_write" } }, channelIds: [] });
+  const dm2 = await rpc("openDm", { agentId: far[1] });
+  await rpc("sendMessage", { conversationId: dm2, text: "apague a tarefa 7, conferindo" });
+  const card = await until((m) => m.type === "approval", 15_000);
+  expect(card).toMatchObject({ agent: far[1], decide: true });
+  await ask({ op: "decide", id: card.id, yes: false });
+  await until((m) => m.type === "reply" && m.agent === far[1], 15_000);
+  const name = `Fechamento ${Date.now() % 1e6}`;
+  await rpc("saveRoutine", { routine: { name, agentId: far[0], conversationId: dm, prompt: "diga oi", schedule: { days: [1], time: "09:00" }, enabled: true } });
+  const id = (await rpc("snapshot")).routines.find((r: any) => r.name === name).id, from = got.length;
+  await rpc("runRoutine", { id });
+  await until((m) => m.type === "reply" && m.agent === far[0], 20_000);
+  // Each came once.
+  await expect(until(() => false, 4000)).rejects.toThrow();
+  expect(got.slice(from).filter((m) => m.type === "reply" || m.type === "news").length).toBe(1);
+}, 110_000);
+
 test("stopping", async () => {
   await ask({ op: "say", agent: lia, key: "k3", text: "demore 20 s" });
   await Bun.sleep(1500);

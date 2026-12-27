@@ -14,6 +14,7 @@
   const told = new Set(), keys = new Set(); // what was already sent, and the plugin's requests already done
   const shown = new Map(); // message id -> the words that went with its question, not to be said again
   const mine = new Map(); // conversation -> until when a message of the person there is the one said on the gadget
+  const recent = new Map(); // the last replies and questions, wherever they were: message id -> message
   const places = new Map(); // agent -> their one conversation with the person. Tuca has several: Tucano says which, each time
   let kept = { here: {}, on: {}, at: 0, told: [] }; // here: the conversations whose last words came from a gadget; on: which one
   let line = "", calls = new Map(), last = 0, ready = null, me = "", zone = "UTC";
@@ -85,6 +86,7 @@
       } else if (name === "message") {
         const m = JSON.parse(data);
         if (m.event) return on(m.event);
+        if (m.notify) return void notified(m.notify);
         const c = calls.get(m.id);
         calls.delete(m.id);
         if (c) m.error ? c.no(new Error(m.error)) : c.yes(m.result);
@@ -101,9 +103,14 @@
     for (const a of s.agents) agents.set(a.id, slim(a));
     for (const r of s.routines) routines.set(r.id, r);
     for (const a of s.approvals) if (a.state === "pending") approvals.set(a.id, a);
+    if (!kept.at) remember(Date.now()); // connected just now: nothing from before is news
     // What was over while the line was down.
     for (const m of [...s.messages].sort((a, b) => a.at - b.at)) if (m.run && ((m.run.endedAt || m.at) > kept.at || waits(m))) message(m);
     for (const a of approvals.values()) approval(a);
+    for (const r of routines.values()) {
+      const m = tellsMe(r) && s.messages.find((m) => m.id === r.lastMessageId);
+      if (m && m.run && !m.run.noNews && m.run.endedAt > kept.at) message(m, true);
+    }
   }
 
   // ---------------------------------------------------------------- who they are
@@ -179,7 +186,8 @@
     for (const g of await pockon.gadgets()) if (g.id !== gadget.id) await pockon.send({ type: "decided", id }, { gadget: g.id, ttl: 6 * 3600 });
   }
 
-  function message(m) {
+  /** `called`: Tucano calls the person to it, so it goes to the gadget even when the talk is not there. */
+  function message(m, called = false) {
     if (m.author.kind === "person" && m.author.id === me) {
       // The person went on in the app: the conversation is there now.
       if (kept.here[m.conversationId] && !((mine.get(m.conversationId) || 0) > Date.now()) && m.at > kept.at) delete kept.here[m.conversationId], pockon.keep(kept);
@@ -188,7 +196,12 @@
     const r = m.run;
     if (asked.has(m.id) && !waits(m)) asked.delete(m.id), send({ type: "decided", id: m.id });
     for (const [id, c] of cards) if (c.message === m.id && !c.open(m)) cards.delete(id), send({ type: "decided", id });
-    if (!r || m.author.kind !== "agent" || !kept.here[m.conversationId]) return;
+    if (!r || m.author.kind !== "agent") return;
+    if (waits(m) || OVER[r.status]) {
+      recent.delete(m.id), recent.set(m.id, m);
+      if (recent.size > 30) recent.delete(recent.keys().next().value);
+    }
+    if (!kept.here[m.conversationId] && !called) return;
     const agent = m.author.id, id = m.id;
     if (waits(m)) {
       const all = questions(m);
@@ -298,19 +311,39 @@
     if (app.length) put(`${m.id}:+`, { type: "open_app", text: cut(why, 800).text }, (now) => app.some((i) => proposed(now)[i] && !proposed(now)[i].state));
   }
 
-  function approval(a) {
+  function approval(a, called = false) {
     if (a.state !== "pending") {
       if (approvals.delete(a.id)) send({ type: "decided", id: a.id });
       return;
     }
     approvals.set(a.id, a);
-    if (!kept.here[a.conversationId] || !first(a.id)) return;
+    if ((!kept.here[a.conversationId] && !called) || !first(a.id)) return;
     const said = Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
     const body = [a.why, a.checked, ...said].filter(Boolean).join("\n");
     const card = { type: "approval", id: a.id, agent: a.agentId, title: a.tool.replace(/[_-]+/g, " "), detail: a.account ? `${a.connectorName}, ${a.account}` : a.connectorName, body, decide: true };
     if (a.highRisk) card.risk = true;
     if (bytes(JSON.stringify(card)) > FITS || bytes(body) > TEXT) card.decide = false, card.body = "";
     sendIn(a.conversationId, card, Math.max(60, Math.min(6 * 3600, Math.round((a.expiresAt - Date.now()) / 1000) || 3600)));
+  }
+
+  // ---------------------------------------------------------------- what Tucano tells a phone
+
+  const tellsMe = (r) => (r.scope === "channel" ? (r.watchers || []).includes(me) : !r.owner || r.owner === me);
+
+  /** Tucano chose the person and the moment, as for its phone app. What the gadget can show whole, or answer, goes as that. */
+  async function notified(n) {
+    await wait(SETTLES + 300); // its message comes on the same line, and may still change
+    const at = n.conversationId;
+    if (at && n.kind === "approval") {
+      const all = [...approvals.values()].filter((a) => a.conversationId === at);
+      if (all.length) return all.forEach((a) => approval(a, true));
+    }
+    const works = [...routines.values()].some((r) => r.conversationId === at && (n.title || "").endsWith(` · ${r.name}`));
+    if (at && (works || n.kind === "done" || n.kind === "question")) {
+      const m = recent.get(n.messageId) || [...recent.values()].reverse().find((m) => m.conversationId === at && (n.kind === "question" ? waits(m) : OVER[m.run.status]));
+      if (m && !(m.run.status === "done" && m.run.noNews)) return message(m, true);
+    }
+    if (n.title || n.body) sendIn(at, { type: "news", title: cut(n.title || "Tucano", 90).text, ...cut(n.body || "", 480) });
   }
 
   // ---------------------------------------------------------------- routines

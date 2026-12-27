@@ -634,6 +634,10 @@ int main(int argc, char **argv) {
   pk_ui_open("home", now_ms), pass(700), shot("31-question"), right_button(), pass(800), nothing_asked(), shot("31-question-opened");
   left_button(), CHECK(asked("\"z3\"") && asked("[{\"pick\":0}]")), answer("{\"ok\":true}", true), pass(400);
   pk_ui_open("home", now_ms), pass(700), CHECK(!strcmp(pk_ui_screen_name(), "home"));
+  // Something of Tucano's that is not of one agent's talk.
+  event("{\"type\":\"news\",\"title\":\"Documento esperando aprovação\",\"text\":\"O contrato, em Clientes, espera por você.\",\"more\":false}"), pass(700);
+  CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-news"), left_button(), pass(700);
+  pk_ui_open("home", now_ms), pass(700);
   // It comes as the person leaves the app, before it could show there.
   CHECK(pk_ui_open("tucano", now_ms)), pass(1500), nothing_asked();
   static const char LATE[] = "{\"type\":\"approval\",\"id\":\"z4\",\"agent\":\"" TUCA "\",\"title\":\"Pagar a conta?\",\"detail\":\"\",\"body\":\"\",\"decide\":true}";
