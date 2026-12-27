@@ -125,7 +125,7 @@ export async function workspace(at: string) {
     return result.structuredContent;
   };
   // A work left there would hold the ones after it.
-  for (const t of (await tool("list_recent_tasks", { scope: "working" })).tasks) await tool("agent_lifecycle", { action: "stop_run", run_id: t.run_id });
+  for (const t of (await tool("list_recent_tasks", { scope: "working" })).tasks) await tool("agent_lifecycle", { action: "stop_run", run_id: t.run_id }).catch(() => {}); // one that ends meanwhile
   // An event, a vote or a proposal of a run before would be taken for this one's.
   for (const p of (await tool("read_workspace", { what: "calendar", to: new Date(Date.now() + 60 * 86400_000).toISOString() })).calendar.proposals) if (p.status === "pending") await tool("work", { action: "event_dismiss", fields: { id: p.id } });
   return { person, org, lodi: lodi.id as string, dev: `dev-${tag}`, agents, tool };

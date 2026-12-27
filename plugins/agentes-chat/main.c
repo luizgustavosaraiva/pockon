@@ -1929,6 +1929,8 @@ static void closed(uint16_t s) {
   if (s == S_OPTIONS && shows(S_CARD) && !card_over) picked = -1, open_card();
   back = shows(S_MAIN) && mode != THINKING;  // at the next picture: the core stops the voice of the screen that closes after this
   if (nup) return;
+  for (int k = 0; k < ncards; k++)
+    if (!cards[k].seen) notify_card(&cards[k]);  // it came just as the person left: nobody saw it
   api->timer_stop(T_FRAME);
   drop_all();
 }

@@ -120,6 +120,10 @@
   function over(id) {
     if (open.delete(id)) send({ type: "decided", id });
   }
+  /** Decided on one gadget: the person's others let go of it too. */
+  async function others(id, gadget) {
+    for (const g of await pockon.gadgets()) if (g.id !== gadget.id) await pockon.send({ type: "decided", id }, { gadget: g.id, ttl: 6 * 3600 });
+  }
 
   function approval(a) {
     const p = a.params || {}, asked = a.tool === "request_approval" && typeof p.details === "string";
@@ -482,10 +486,12 @@
       for (const agent of Object.keys(kept.here)) if (kept.here[agent].task) again(agent);
       watch();
     },
-    async ask(data) {
+    async ask(data, gadget) {
       const op = data && Object.prototype.hasOwnProperty.call(ops, data.op) && ops[data.op];
       if (!op) throw new Error("unknown op");
-      return op(data);
+      const id = data.id, was = open.has(id), answer = await op(data);
+      if (was && !open.has(id)) others(id, gadget).catch((e) => pockon.log(`others: ${e.message}`));
+      return answer;
     },
     async speakers() {
       if (!agents.length) await load();

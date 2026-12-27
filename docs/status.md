@@ -10,8 +10,8 @@ Read this first when coming back to the project, and update it in the same commi
   only when its owner says so.
 - **One queue for the notices, 2026-12-27** (decision 125, [Notices](notices.md)): with several plugins calling at once, no notice is lost
   any more. Plugin API 0.11. Tucano 0.2.0 and agentes.chat 0.6.0 use the queue, and need firmware 0.3.16. Tested on the computer, on the
-  simulator of both screens and on the square board, with the two plugins calling together. On the round one, it starts and its memory was
-  measured; the two platforms at once were not tested on it, as the Wi-Fi did not reach it well.
+  simulator of both screens and on the square board, with the two plugins calling together; on the round one, one after the other. What is decided on one gadget now leaves
+  the person's others. Not tested: the same instant on the round board, and that last one with two real gadgets.
 - **The store looks like a store, 2026-12-27** (decision 124): a highlight, plugins by what they are for, a search, a page for each one and
   what the person has, as the owner approved. Each plugin brings its own words and pictures inside its package; the gadget gets only its own
   part. Seen in a real browser, on a computer's and a phone's width, with four plugins and pretend gadgets. Dice 1.1.1 and Level 1.0.1

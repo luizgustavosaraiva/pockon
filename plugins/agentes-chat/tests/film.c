@@ -469,8 +469,8 @@ int main(int argc, char **argv) {
   event("{\"type\":\"reply\",\"id\":\"m10\",\"agent\":\"" VITAL "\",\"text\":\"As vendas subiram 12%.\",\"more\":false}"), pass(200);
   event("{\"type\":\"approval\",\"id\":\"z1\",\"agent\":\"" LODI "\",\"title\":\"Enviar o relatório?\",\"detail\":\"Vai para 12 clientes.\",\"body\":\"\",\"decide\":true}"), pass(200);
   CHECK(!strcmp(pk_ui_screen_name(), "timer") && !spoken[0]), shot("31-band");
-  pk_ui_open("home", now_ms), pass(300), CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-approve");
-  right_button(), CHECK(asked("\"z1\"") && asked("true")), answer("{\"ok\":true}", true), pass(300);
+  pk_ui_open("home", now_ms), pass(700), CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-approve");
+  right_button(), CHECK(asked("\"z1\"") && asked("true")), answer("{\"ok\":true}", true), pass(700);
   CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-answer"), right_button(), pass(800);
   CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && strstr(spoken, "As vendas")), shot("31-opened");
   // A question opens its card. One that was answered elsewhere leaves the queue.
@@ -478,8 +478,13 @@ int main(int argc, char **argv) {
   event("{\"type\":\"approval\",\"id\":\"z2\",\"agent\":\"" LODI "\",\"title\":\"Apagar a cópia?\",\"detail\":\"\",\"body\":\"\",\"decide\":true}");
   event("{\"type\":\"question\",\"id\":\"z3\",\"agent\":\"" LODI "\",\"text\":\"\",\"more\":false,\"questions\":[" ONE "]}");
   event("{\"type\":\"decided\",\"id\":\"z2\",\"status\":\"closed\"}");
-  pk_ui_open("home", now_ms), pass(300), shot("31-question"), right_button(), pass(800), nothing_asked(), shot("31-question-opened");
+  pk_ui_open("home", now_ms), pass(700), shot("31-question"), right_button(), pass(800), nothing_asked(), shot("31-question-opened");
   left_button(), CHECK(asked("\"z3\"") && asked("[{\"pick\":0}]")), answer("{\"ok\":true}", true), pass(400);
-  pk_ui_open("home", now_ms), pass(300), CHECK(!strcmp(pk_ui_screen_name(), "home"));
+  pk_ui_open("home", now_ms), pass(700), CHECK(!strcmp(pk_ui_screen_name(), "home"));
+  // It comes as the person leaves the app, before it could show there.
+  CHECK(pk_ui_open("agentes-chat", now_ms)), pass(1500), nothing_asked();
+  static const char LATE[] = "{\"type\":\"approval\",\"id\":\"z4\",\"agent\":\"" LODI "\",\"title\":\"Pagar a conta?\",\"detail\":\"\",\"body\":\"\",\"decide\":true}";
+  CHECK(pk_plugins_message(0, LATE, strlen(LATE))), pk_plugins_tick(), pk_ui_open("home", now_ms), pass(700), CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-late");
+  left_button(), CHECK(asked("\"z4\"") && asked("false")), answer("{\"ok\":true}", true), pass(400);
   return bad ? 1 : 0;
 }

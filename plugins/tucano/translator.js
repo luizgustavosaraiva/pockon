@@ -171,6 +171,11 @@
     });
   }
 
+  /** Decided on one gadget: the person's others let go of it too. */
+  async function others(id, gadget) {
+    for (const g of await pockon.gadgets()) if (g.id !== gadget.id) await pockon.send({ type: "decided", id }, { gadget: g.id, ttl: 6 * 3600 });
+  }
+
   function message(m) {
     if (m.author.kind === "person" && m.author.id === me) {
       // The person went on in the app: the conversation is there now.
@@ -465,7 +470,9 @@
     async ask(data, gadget) {
       const op = data && Object.prototype.hasOwnProperty.call(ops, data.op) && ops[data.op];
       if (!op) throw new Error("unknown op");
-      return op(data, gadget);
+      const id = data.id, was = asked.has(id), answer = await op(data, gadget);
+      if (was && !asked.has(id)) others(id, gadget).catch((e) => pockon.log(`others: ${e.message}`));
+      return answer;
     },
     async speakers() {
       await ready;

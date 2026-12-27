@@ -101,6 +101,36 @@ test("a question left with no answer closes in the app, and calls nobody", async
   await expect(until((m) => m.type === "reply", 5_000)).rejects.toThrow();
 }, 60_000);
 
+/** One more gadget of the same person, with the plugin on. */
+async function another() {
+  const g = (await (await call("/api/device/register", { body: { board: "b2", model: "waveshare-154", version: "0.4.0" } })).json()) as typeof gadget;
+  let had: string | undefined;
+  const its = async (extra = {}) => (await call("/api/device/status", { token: g.token, body: { version: "0.4.0", model: "waveshare-154", language: "pt-BR", ...extra } })).json() as any;
+  expect((await api("/api/devices/pair", { body: { code: (await its({ wantCode: true })).code } })).status).toBe(200);
+  await call("/api/device/plugins", { token: g.token, body: { chip: 9, api: [0, 9], free: 7e6, largest: 7e6, list: [{ id: "tucano", version: "0.1.0", name: "tucano", state: "on", signed: false, size: 9000 }] } });
+  return async (type: string, id: string) => {
+    for (const end = Date.now() + 10_000; Date.now() < end; await Bun.sleep(100)) {
+      const e = (await its({ event: had ?? "" })).event;
+      if (!e || e.id === had) continue;
+      had = e.id;
+      const m = JSON.parse(e.data);
+      if (m.type === type && m.id === id) return;
+    }
+    throw new Error(`the other gadget did not get ${type} ${id}`);
+  };
+}
+
+test("a question answered, or left, on one gadget leaves the person's others", async () => {
+  const other = await another();
+  for (const op of ["answer", "drop"]) {
+    await ask({ op: "say", agent: lia, key: `two${op}`, text: "me ajuda a decidir" });
+    const q = await until((m) => m.type === "question");
+    await other("question", q.id);
+    await ask({ op, id: q.id, answers: q.questions.map((x: any) => (x.choices.length ? (x.many ? { picks: [0] } : { pick: 0 }) : { text: "Pode ser" })) });
+    await other("decided", q.id);
+  }
+}, 90_000);
+
 /** A device of the person's beside the gadget: their Tucano's own app. */
 async function app2() {
   const { key } = (await (await fetch(`${AT}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: code(), name: "e2e", platform: "test" }) })).json()) as { key: string };

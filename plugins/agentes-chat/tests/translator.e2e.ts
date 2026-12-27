@@ -22,7 +22,14 @@ async function ask(data: unknown) {
   expect(Buffer.byteLength(text)).toBeLessThanOrEqual(4096);
   return JSON.parse(text);
 }
-const say = (text: string) => ask({ op: "say", agent: lodi, key: `k${++key}-${lodi.slice(0, 8)}-${Date.now()}`, text });
+/** The platform takes 20 messages a minute from an app: a test that would be one too many waits. Not all go by here. */
+const said: number[] = [];
+async function say(text: string) {
+  const wait = said.length >= 12 ? said.at(-12)! + 61_000 - Date.now() : 0;
+  if (wait > 0) await Bun.sleep(wait);
+  said.push(Date.now());
+  return ask({ op: "say", agent: lodi, key: `k${++key}-${lodi.slice(0, 8)}-${Date.now()}`, text });
+}
 /** The next message for the plugin that fits, as the gadget takes them: one by one. */
 async function until(fits: (m: any) => boolean, ms = 15_000) {
   for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(100)) {
@@ -55,7 +62,7 @@ test("the person allows it on the platform's own page, and it is connected", asy
   const page = await w.person(url), req = new URL(page.location, AT).searchParams.get("req");
   const { redirectTo } = must("consent", await w.person(`/api/app/authorize/${req}`, { decision: "allow", orgId: w.org, access: "manage" })).data;
   const back = await api(redirectTo.slice(new URL(redirectTo).origin.length));
-  expect(back.headers.get("location")).toBe("/plugins?conectado=agentes-chat");
+  expect(back.headers.get("location")).toBe("/plugins/instalados?conectado=agentes-chat");
 }, 30_000);
 
 // Colors of a person's own, with the two ends that agentes.chat draws them from (gradientOf, packages/ui/src/agent/engine.js).
@@ -141,6 +148,41 @@ test("an approval decided in the app leaves the gadget", async () => {
   const m = await until(is("approval"));
   await w.tool("approvals", { action: "refuse", approval_ids: [m.id] });
   expect((await until(is("decided"), 25_000)).id).toBe(m.id);
+}, 60_000);
+
+/** One more gadget of the same person, with the plugin on. */
+async function another() {
+  const g = (await (await call("/api/device/register", { body: { board: "b2", model: "waveshare-154", version: "0.4.0" } })).json()) as typeof gadget;
+  let had: string | undefined;
+  const its = async (extra = {}) => (await call("/api/device/status", { token: g.token, body: { version: "0.4.0", model: "waveshare-154", language: "pt-BR", ...extra } })).json() as any;
+  expect((await api("/api/devices/pair", { body: { code: (await its({ wantCode: true })).code } })).status).toBe(200);
+  await call("/api/device/plugins", { token: g.token, body: { chip: 9, api: [0, 10], free: 7e6, largest: 7e6, list: [{ id: "agentes-chat", version: "0.5.0", name: "agentes-chat", state: "on", signed: false, size: 9000 }] } });
+  return async (type: string, id: string) => {
+    for (const end = Date.now() + 10_000; Date.now() < end; await Bun.sleep(100)) {
+      const e = (await its({ event: had ?? "" })).event;
+      if (!e || e.id === had) continue;
+      had = e.id;
+      const m = JSON.parse(e.data);
+      if (m.type === type && m.id === id) return;
+    }
+    throw new Error(`the other gadget did not get ${type} ${id}`);
+  };
+}
+
+test("what is decided on one gadget leaves the person's others", async () => {
+  const other = await another();
+  await say("O que falta para hoje?");
+  const m = await until(is("approval"));
+  await other("approval", m.id);
+  await ask({ op: "decide", id: m.id, yes: false });
+  await other("decided", m.id);
+  await until(is("reply")); // it ends before the next one
+  await say("Publica a versão nova");
+  const q = await until(is("question"));
+  await other("question", q.id);
+  await ask({ op: "answer", id: q.id, answers: [{ pick: 0 }] });
+  await other("decided", q.id);
+  await until(is("reply"));
 }, 60_000);
 
 test("an event goes to the calendar with a yes, and an older one of the same name stays where it is", async () => {

@@ -25,6 +25,9 @@ One queue for everything that calls the person: the service, the brain, the reco
 | pressed **Later** | a card on Home, with how many wait and how many need a decision |
 | opens **Notices** | all of them, in the same order |
 
+A notice that comes up by itself hears nothing for its first half second: a finger, or a button, that was on its way to something else
+answers nothing. Left in less than a second and a half, it was not read, and it waits on Home.
+
 ## From a plugin
 
 With the permission `notices:show`. `notify` takes what it is; the core decides how and when to show it:
@@ -58,4 +61,7 @@ do it up to 70 bytes, and open their own card for the rest. `notice(title, text)
 - On the real square board, 2026-12-27, with Tucano and the official agentes.chat running on the computer and a stand-in voice and model:
   both asked at the same moment while the timer was open. One band, then one notice after the other, and approving from the notice reached the platform.
 - Internal RAM at rest, with a debug build: 83.6 KB free on the square board. On the round one, 117.5 KB after starting (116.5 KB before the queue).
-- **Not tested:** two platforms at once on the real round board, whose Wi-Fi was too weak where it was; the battery.
+- On the real round board, the same day: Tucano's question, then an agentes.chat answer while it waited, as a band over the timer, on Home and in the list.
+  The first try lost that answer: Home was pressed just as it came up, which counted as read. It now stays, tried on both boards.
+- A person with two gadgets: what is decided on one leaves the other, with the real Tucano and the real agentes.chat (`translator.e2e.ts` of each).
+- **Not tested:** both platforms calling in the same instant on the real round board; two real gadgets with that last correction; the battery.

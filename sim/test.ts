@@ -465,6 +465,7 @@ await step("um trabalho longo aparece no gadget, e o resultado chega num cartão
   await until("o cartão", state, (s) => s.cloud.view === "message" && s.cloud.works === 0, 10000);
   await Bun.sleep(100);
   await shot("work-result");
+  await Bun.sleep(600);  // a notice hears nothing for its first half second
   await sim("/api/tap", SPOT.right);
   const s = await until("a leitura", state, (s) => s.cloud.talk.state === "done", 30000);
   await shot("work-read");
@@ -593,6 +594,7 @@ await step("sem internet a gravação espera na flash, até desligado no meio, e
   for (let i = 0; i < 2; i++) {
     await until("um aviso", state, (s) => s.cloud.view === "message", 5000);
     await Bun.sleep(100);
+    await Bun.sleep(600);  // a notice hears nothing for its first half second
     await sim("/api/tap", SPOT.left);
     await Bun.sleep(300);
   }
@@ -664,6 +666,7 @@ await step("um aviso pela API abre na tela com som, e o OK avisa o serviço", as
   expect(Date.now() - t < 2000, `levou ${Date.now() - t} ms`);
   await Bun.sleep(100);
   await shot("notice");
+  await Bun.sleep(600);  // a notice hears nothing for its first half second
   await sim("/api/tap", SPOT.ok);  // OK
   await until("sair da tela", state, (s) => s.cloud.view !== "message" && s.cloud.messages === 0, 5000);
 });
@@ -674,6 +677,7 @@ await step("uma aprovação pela API espera o toque e devolve a escolha", async 
   await Bun.sleep(100);
   await shot("approval");
   const t = Date.now();
+  await Bun.sleep(600);  // a notice hears nothing for its first half second
   await sim("/api/tap", SPOT.right);  // Aprovar
   const r = await asking;
   expect(r.body.status === "answered" && r.body.choice === "Aprovar", JSON.stringify(r.body));
@@ -689,6 +693,7 @@ await step("com a tela apagada, uma aprovação acende e a tela fica acesa até 
   await sim("/api/advance", { ms: 60_000 });
   await Bun.sleep(300);
   expect((await state()).screen === "on", "a tela apagou com a aprovação aberta");
+  await Bun.sleep(600);  // a notice hears nothing for its first half second
   await sim("/api/tap", SPOT.left);  // Negar
   await until("a resposta", () => v1(`/ask/${r.body.id}`), (x) => x.body.status === "answered" && x.body.index === 0, 5000);
 });
@@ -1002,6 +1007,7 @@ await step("com o plugin fechado, a mensagem acorda ele, que chama a pessoa", as
   await until("o aviso na tela", view, (v) => v === "message", 8000);
   await until("o som dele", async () => (await state()).played["call.wav"] ?? 0, (n) => n > 0, 3000);
   await shot("platform-notice");
+  await Bun.sleep(600);  // a notice hears nothing for its first half second
   await sim("/api/tap", SPOT.left);
   const gone = await api("/api/plugins/connections/talker", { method: "DELETE" });
   expect(gone.status === 200 && (await fromPlatform({ data: "x" })).status === 410, "ainda recebe");

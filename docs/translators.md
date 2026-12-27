@@ -31,7 +31,7 @@ It is plain JavaScript (no modules, no Node, no browser), up to 128 KB, with `po
 
 | Call | What it does |
 |---|---|
-| `pockon.plugin({ start, ask, speakers })` | What the service calls. `start(kept)` when it begins; `ask(data, gadget)` when the plugin on the gadget calls `ask`, and what it returns is the answer (4096 bytes at most, in 15 seconds); `speakers()` for [who speaks](connecting-a-platform.md#who-speaks) |
+| `pockon.plugin({ start, ask, speakers })` | What the service calls. `start(kept)` when it begins; `ask(data, gadget)` when the plugin on the gadget calls `ask`, and what it returns is the answer (4096 bytes at most, in 15 seconds). `gadget` has its `id`: tell the person's other ones what was decided on it. `speakers()` for [who speaks](connecting-a-platform.md#who-speaks) |
 | `pockon.http(path, { method, json })` | A request to the platform; gives `{ status, body }`, the body as text. 16 at once |
 | `pockon.stream(path, on)` | Server-sent events: `on(name, data)` for each one, and `on("closed")` at the end. It does not come back by itself. 4 at once |
 | `pockon.send(data, { gadget, key, ttl })` | A message for the plugin, up to 4096 bytes, with the rules of [an event](connecting-a-platform.md#events). They arrive in the order they were sent |

@@ -25,6 +25,9 @@ sem uma palavra sobre nenhuma plataforma.
 | tocou em **Depois** | um cartão no Início, com quantos esperam e quantos pedem uma decisão |
 | abre **Avisos** | todos, na mesma ordem |
 
+Um aviso que sobe sozinho não ouve nada no primeiro meio segundo: um dedo, ou um botão, que ia para outra coisa não responde nada. Deixado
+em menos de um segundo e meio, ele não foi lido, e espera no Início.
+
 ## De um plugin
 
 Com a permissão `notices:show`. O `notify` diz o que é; o core decide como e quando mostrar:
@@ -58,4 +61,7 @@ Só dê opções quando o texto inteiro cabe no aviso: ninguém deve aceitar o q
 - Na placa quadrada de verdade, 27/12/2026, com o Tucano e o agentes.chat oficial rodando no computador e voz e modelo de mentira: os dois
   chamaram no mesmo momento com o timer aberto. Uma faixa, depois um aviso atrás do outro, e aprovar no aviso chegou à plataforma.
 - Memória interna em repouso, numa versão de teste: 83,6 KB livres na placa quadrada. Na redonda, 117,5 KB depois de ligar (116,5 KB antes da fila).
-- **Não testado:** duas plataformas ao mesmo tempo na placa redonda de verdade, com o Wi-Fi fraco demais onde ela estava; a bateria.
+- Na placa redonda de verdade, no mesmo dia: a pergunta do Tucano e depois uma resposta do agentes.chat enquanto ela esperava, na faixa sobre o timer, no Início e
+  na lista. A primeira tentativa perdeu essa resposta: o Início foi apertado bem quando ela subia, e isso contava como lida. Agora ela fica, testado nas duas placas.
+- Uma pessoa com dois gadgets: o que é decidido num sai do outro, com o Tucano e o agentes.chat de verdade (`translator.e2e.ts` de cada um).
+- **Não testado:** as duas plataformas chamando no mesmo instante na placa redonda de verdade; dois gadgets de verdade com essa última correção; a bateria.

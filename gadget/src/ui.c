@@ -151,15 +151,23 @@ static struct { bool started, running; phase_t phase; int round; uint32_t end, l
 
 static uint32_t last_key;
 
+static uint32_t tick_now;  // of the last pk_ui_tick
+#define DEAF_MS 500   // a notice or a band came up under a finger that was on its way to something else
+#define SEEN_MS 1500  // less than this and nobody read it
 // The notice or approval on S_MESSAGE, one of the queue (docs/notices.md). `on`: the person is not done with it; `seq`:
 // its number then, as its place may already be another's; `by_itself`: not opened from the list, so the next one follows.
-static struct { pk_queued_t *q; bool on, by_itself; uint32_t seq; } shown;
+// `since`: when it came up.
+static struct { pk_queued_t *q; bool on, by_itself; uint32_t seq, since; } shown;
 // The one announced at the bottom of what the person is using, and when anything was last announced with a sound.
 static struct { pk_queued_t *q; uint32_t seq, since, until; } band;
 static struct { bool ever; uint32_t at; int rank; } rang;
 static bool synced;  // with the service's, as they were at its number `heard_rev`
 static uint32_t heard_rev;
 static bool still(const pk_queued_t *q, uint32_t seq) { return q && q->used && q->seq == seq; }
+// It came up by itself under a finger, or a button, meant for what was there before: that is no answer to it.
+static bool too_soon(uint32_t now) {
+  return screen == S_MESSAGE && shown.on && shown.by_itself && (int32_t)((focus.keys ? now : touch.t0) - shown.since) < DEAF_MS;
+}
 static bool must_pick(void) { return screen == S_MESSAGE && shown.on && shown.q->m.ask; }
 
 // The talk with the Assistant (docs/voice.md): what the host said last, and what started it. `finger` or `boot`: held
@@ -332,7 +340,7 @@ static void message_later(void) {
 static bool message_holds(void) {
   if (screen != S_MESSAGE || !shown.on) return false;
   if (shown.q->m.ask) return true;
-  if (keeps(shown.q)) message_later();
+  if (keeps(shown.q) || (shown.by_itself && tick_now - shown.since < SEEN_MS)) message_later();  // it had just come up: nobody read it
   else message_done(-1);
   return false;
 }
@@ -1959,7 +1967,6 @@ static void scr_find(pk_fb_t *fb, uint32_t now) {
 #define USING_MS 30000    // without a touch for this long, the person is no longer in the middle of it
 #define ONE_SOUND_MS 2000 // what comes together sounds once
 #define BAND_MS 6000
-#define BAND_DEAF_MS 500  // it came up under a finger that was on its way to something else
 
 static bool in_use(uint32_t now) {
   if (lit != PK_SCREEN_ON || !used_once || now - last_use >= USING_MS) return false;
@@ -1975,16 +1982,16 @@ static void note_sound(pk_queued_t *q, uint32_t now) {
   else play(pk_queue_waits(q) ? PK_SOUND_ASK : PK_SOUND_NOTICE);
 }
 
-static void message_show(pk_queued_t *q, bool by_itself) {
-  shown.q = q, shown.on = true, shown.seq = q->seq, shown.by_itself = by_itself;
+static void message_show(pk_queued_t *q, bool by_itself, uint32_t now) {
+  shown.q = q, shown.on = true, shown.seq = q->seq, shown.by_itself = by_itself, shown.since = now;
   scroll = 0, band.q = NULL;
 }
 // The one on the screen is over: the next takes its place, or what was there before comes back.
-static bool message_next(void) {
+static bool message_next(uint32_t now) {
   shown.on = false;
   pk_queued_t *q = shown.by_itself ? pk_queue_next(NULL) : NULL;
   if (!q) return back(), false;
-  message_show(q, true), focus.at.on = false, focus.first = focus.keys, pressed = -1;
+  message_show(q, true, now), focus.at.on = false, focus.first = focus.keys, pressed = -1;
   return true;
 }
 
@@ -2000,7 +2007,7 @@ static void message_check(const pk_cloud_t *cl, uint32_t now) {
   pk_queue_clean(plugin_gone);
   if (screen == S_MESSAGE && !(shown.on && still(shown.q, shown.seq))) {  // it left while on screen
     bool was_ask = shown.on && shown.q->m.ask;
-    if (!message_next() && was_ask) show_toast(TX_TOAST_APPROVAL_OVER, "check", now);
+    if (!message_next(now) && was_ask) show_toast(TX_TOAST_APPROVAL_OVER, "check", now);
   }
   if (band.q && (!still(band.q, band.seq) || now - band.since >= BAND_MS || !in_use(now))) band.q = NULL;
   // The new ones: one sound for all that came together, the most important one's.
@@ -2023,7 +2030,7 @@ static void message_check(const pk_cloud_t *cl, uint32_t now) {
   pk_plugin_info_t p;
   bool own = screen == S_PLUGIN_APP && pk_plugins_get(plug.i, &p);  // its own screen says what it waits for
   if (!(q = pk_queue_next(own ? p.id : NULL))) return;
-  message_show(q, true), go(S_MESSAGE);
+  message_show(q, true, now), go(S_MESSAGE);
   toast.until = 0;  // a toast would cover its buttons
 }
 
@@ -2954,7 +2961,6 @@ static void scr_plugin_remove(pk_fb_t *fb) {
 }
 
 // The drawing half of pk_api_t: units become the panel's pixels here, and a plugin uses the same pieces as the core.
-static uint32_t tick_now;  // of the last pk_ui_tick
 static pk_fb_t *canvas;    // while a plugin draws
 static int units(int px) { return (px * PK_REFERENCE_DENSITY + L.density / 2) / L.density; }
 
@@ -3484,22 +3490,25 @@ static void act(const target_t *t, uint32_t now) {
       show_toast(quiet ? TX_TOAST_QUIET : TX_TOAST_SOUND_ON, quiet ? "bell-off" : "bell", now);
       break;
     case A_MSG: {
+      if (too_soon(now)) break;
       bool ask = shown.q->m.ask;
       message_done(t->arg);
-      if (message_next()) toast.until = 0;  // the plugin's word on it would cover the next one's buttons
+      if (message_next(now)) toast.until = 0;  // the plugin's word on it would cover the next one's buttons
       else if (ask && now >= toast.until) show_toast(TX_TOAST_ANSWERED, "check", now);
       break;
     }
     case A_LATER:
-      message_later(), message_next();
+      if (too_soon(now)) break;
+      message_later(), message_next(now);
       break;
     case A_NOTE: {  // -1: the one of the band
       pk_queued_t *q = t->arg < 0 ? band.q : pk_queue_in(t->arg);
-      if (!q || !q->used || (t->arg < 0 && !focus.keys && (int32_t)(touch.t0 - band.since) < BAND_DEAF_MS)) break;
-      message_show(q, false), go(S_MESSAGE);
+      if (!q || !q->used || (t->arg < 0 && !focus.keys && (int32_t)(touch.t0 - band.since) < DEAF_MS)) break;
+      message_show(q, false, now), go(S_MESSAGE);
       break;
     }
     case A_NOTE_OPEN: {  // the plugin hears which one, and opens
+      if (too_soon(now)) break;
       int i = plugin_of(shown.q);
       char id[sizeof shown.q->m.id];
       memcpy(id, shown.q->m.id, sizeof id);
