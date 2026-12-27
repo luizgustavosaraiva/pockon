@@ -469,7 +469,7 @@ def show(data):
     for p in parts:
         if p[0] == CONNECT:
             c = json.loads(data[p[2]:p[2] + p[3]])
-            print(f"connects to: {c['server']}{c['path']}" + (", or a server of one's own" if c.get("own_server") else ""))
+            print(f"connects to: {c['server']}{c.get('path') or c.get('code', {}).get('path', '')}" + (", or a server of one's own" if c.get("own_server") else ""))
 
 
 def check_code(c):

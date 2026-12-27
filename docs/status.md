@@ -12,7 +12,7 @@ Read this first when coming back to the project, and update it in the same commi
   any more. Plugin API 0.11. Tucano 0.2.0 and agentes.chat 0.6.0 use the queue, and need firmware 0.3.16. Tested on the computer, on the
   simulator of both screens and on the square board, with the two plugins calling together; on the round one, one after the other. What is decided on one gadget now leaves
   the person's others. Not tested: the same instant on the round board, and a question answered on one of two real gadgets (an approval was).
-- **Out on 2026-12-27:** firmware 0.3.16, and Tucano 0.2.0 and agentes.chat 0.6.0 in the repository. Both real boards took the published 0.3.16 over the
+- **Out on 2026-12-27:** firmware 0.3.16, and Tucano 0.2.0 (0.2.1 since the same day) and agentes.chat 0.6.0 in the repository. Both real boards took the published 0.3.16 over the
   air (13 to 30 s of download) and kept it, with 95.5 KB (square) and 124 KB (round) of internal RAM free once on the Wi-Fi.
 - **The store looks like a store, 2026-12-27** (decision 124): a highlight, plugins by what they are for, a search, a page for each one and
   what the person has, as the owner approved. Each plugin brings its own words and pictures inside its package; the gadget gets only its own

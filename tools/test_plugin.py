@@ -1,5 +1,5 @@
 """tools/plugin.py: what it refuses to build, the package it writes, and where it puts one in the plugin area."""
-import json, shutil, struct, subprocess, sys, tempfile, unittest, zlib
+import contextlib, io, json, shutil, struct, subprocess, sys, tempfile, unittest, zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -129,6 +129,14 @@ class Build(Folder, unittest.TestCase):
             self.refused("connect")
         self.change("manifest.json", permissions=["notices:show"], connect=good)
         self.refused("messages:send")
+
+    def test_shows_where_each_kind_of_login_goes(self):
+        for login, address in (({"path": "/api"}, "https://a.com/api"), ({"code": {"path": "/pair"}}, "https://a.com/pair"), ({}, "https://a.com")):
+            data = plugin.pack({"id": "x", "version": "1.0.0", "name": "x", "author": "Test"}, "host",
+                               [(plugin.CODE, "", b"x"), (plugin.CONNECT, "", json.dumps({"server": "https://a.com", **login}).encode())])
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                plugin.show(data)
+            self.assertIn(f"connects to: {address}\n", out.getvalue())
 
 
 class Shop(Folder, unittest.TestCase):
