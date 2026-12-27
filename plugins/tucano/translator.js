@@ -14,7 +14,8 @@
   const told = new Set(), keys = new Set(); // what was already sent, and the plugin's requests already done
   const shown = new Map(); // message id -> the words that went with its question, not to be said again
   const mine = new Map(); // conversation -> until when a message of the person there is the one said on the gadget
-  let kept = { here: {}, at: 0, told: [] }; // here: the conversations whose last words came from the gadget
+  const places = new Map(); // agent -> their one conversation with the person. Tuca has several: Tucano says which, each time
+  let kept = { here: {}, on: {}, at: 0, told: [] }; // here: the conversations whose last words came from a gadget; on: which one
   let line = "", calls = new Map(), last = 0, ready = null, me = "", zone = "UTC";
 
   // ---------------------------------------------------------------- texts
@@ -94,7 +95,7 @@
   async function begin() {
     const s = await rpc("snapshot");
     me = s.you, zone = (s.settings && s.settings.timeZone) || s.zone || "UTC";
-    agents.clear(), routines.clear(), approvals.clear(), services.clear(), skills.clear();
+    places.clear(), agents.clear(), routines.clear(), approvals.clear(), services.clear(), skills.clear();
     for (const c of s.connectors || []) services.set(c.id, c.name);
     for (const k of s.skills || []) skills.set(k.id, k.name);
     for (const a of s.agents) agents.set(a.id, slim(a));
@@ -154,6 +155,8 @@
   // ---------------------------------------------------------------- what goes to the gadget
 
   const send = (data, key) => pockon.send(data, { key, ttl: 6 * 3600 });
+  /** To the gadget where the person said the last words of this conversation. */
+  const sendIn = (conversation, data, ttl = 6 * 3600) => pockon.send(data, { ttl, ...(kept.on[conversation] ? { gadget: kept.on[conversation] } : {}) });
   function remember(at) {
     if (at > kept.at) kept.at = at;
     pockon.keep(kept);
@@ -196,7 +199,7 @@
       if (!first(id)) return;
       const card = { type: "question", id, agent, ...cut(m.text || "", 1200), questions: all, drop: true };
       if (bytes(JSON.stringify(card)) > FITS) card.text = "", card.more = true;
-      return send(bytes(JSON.stringify(card)) > FITS ? { type: "open_app", id, agent, text: cut(all[0].text, 600).text } : card);
+      return sendIn(m.conversationId, bytes(JSON.stringify(card)) > FITS ? { type: "open_app", id, agent, text: cut(all[0].text, 600).text } : card);
     }
     if (!OVER[r.status]) return;
     if (settling.has(id)) return void settling.set(id, m);
@@ -211,21 +214,21 @@
   }
 
   function over(m) {
-    const r = m.run, agent = m.author.id, id = m.id;
+    const r = m.run, agent = m.author.id, id = m.id, tell = (data) => sendIn(m.conversationId, data);
     if (!some(told, `e ${id}`)) return;
     remember(r.endedAt || m.at);
-    if (r.noNews) return send({ type: "ended", agent, status: "done" });
+    if (r.noNews) return tell({ type: "ended", agent, status: "done" });
     if (r.status === "done") {
       proposals(m);
-      for (const x of r.routineIds || []) routine(routines.get(x), agent);
+      for (const x of r.routineIds || []) routine(routines.get(x), agent, m.conversationId);
       if (shown.get(id) === (m.text || "")) return; // its words went with the question; the answer to it is another message
-      if ((m.text || "").trim()) return send({ type: "reply", id, agent, ...cut(m.text) });
-      return send({ type: "ended", agent, status: "done" });
+      if ((m.text || "").trim()) return tell({ type: "reply", id, agent, ...cut(m.text) });
+      return tell({ type: "ended", agent, status: "done" });
     }
-    if (r.status === "failed") return send({ type: "ended", agent, status: "failed", code: "" });
-    if (r.status === "limit_reached") return send({ type: "ended", agent, status: "waiting", code: "limit" });
-    if ((m.text || "").trim() && r.status === "paused") send({ type: "reply", id, agent, ...cut(m.text) });
-    send({ type: "ended", agent, status: "stopped" });
+    if (r.status === "failed") return tell({ type: "ended", agent, status: "failed", code: "" });
+    if (r.status === "limit_reached") return tell({ type: "ended", agent, status: "waiting", code: "limit" });
+    if ((m.text || "").trim() && r.status === "paused") tell({ type: "reply", id, agent, ...cut(m.text) });
+    tell({ type: "ended", agent, status: "stopped" });
   }
 
   // ---------------------------------------------------------------- what an agent proposes
@@ -275,7 +278,7 @@
   // One card for each thing the person decides. What does not fit whole on the gadget is decided in the app, on one card for all of it.
   function proposals(m) {
     const agent = m.author.id, d = draft(m), all = proposed(m), mine = [], app = [];
-    const put = (id, card, open) => (cards.set(id, { message: m.id, open }), send({ ...card, id, agent }));
+    const put = (id, card, open) => (cards.set(id, { message: m.id, open }), sendIn(m.conversationId, { ...card, id, agent }));
     if (d) {
       const card = { type: "proposal", name: d.name, role: d.role, look: fresh(d.color), why: d.reason || "", instructions: d.instructions, decide: true };
       card.gets = Object.entries(d.grants || {}).map(([id, level]) => ({ name: services.get(id) || id, level }));
@@ -283,7 +286,7 @@
       put(m.id, card, draft);
     }
     all.forEach((p, i) => {
-      if (p.kind === "routine" && p.state === "applied" && p.auto) routine(routines.get(p.appliedId), agent);
+      if (p.kind === "routine" && p.state === "applied" && p.auto) routine(routines.get(p.appliedId), agent, m.conversationId);
       if (p.state) return;
       const card = p.kind === "team" ? team(p) : p.kind === "agent" ? change(p) : null;
       if (card && bytes(JSON.stringify(card)) <= FITS - 100) mine.push([i, { ...card, decide: true }]);
@@ -307,7 +310,7 @@
     const card = { type: "approval", id: a.id, agent: a.agentId, title: a.tool.replace(/[_-]+/g, " "), detail: a.account ? `${a.connectorName}, ${a.account}` : a.connectorName, body, decide: true };
     if (a.highRisk) card.risk = true;
     if (bytes(JSON.stringify(card)) > FITS || bytes(body) > TEXT) card.decide = false, card.body = "";
-    pockon.send(card, { ttl: Math.max(60, Math.min(6 * 3600, Math.round((a.expiresAt - Date.now()) / 1000) || 3600)) });
+    sendIn(a.conversationId, card, Math.max(60, Math.min(6 * 3600, Math.round((a.expiresAt - Date.now()) / 1000) || 3600)));
   }
 
   // ---------------------------------------------------------------- routines
@@ -340,9 +343,10 @@
     const two = (n) => String(n).padStart(2, "0");
     return { in: days, d: there.getUTCDate(), m: there.getUTCMonth() + 1, weekday: there.getUTCDay(), time: `${two(there.getUTCHours())}:${two(there.getUTCMinutes())}` };
   }
-  async function routine(r, agent) {
+  async function routine(r, agent, conversation) {
     if (!r || !r.enabled || r.trigger || !r.nextAt || !some(told, `r ${r.id} ${r.nextAt}`)) return;
-    for (const g of await pockon.gadgets())
+    const on = kept.on[conversation];
+    for (const g of (await pockon.gadgets()).filter((g) => !on || g.id === on))
       pockon.send({ type: "routine", id: r.id, agent, title: cut(r.name, 200).text, when: when(r.schedule, WORDS[g.language] || WORDS.en), next: next(r), decide: true }, { gadget: g.id });
   }
 
@@ -350,6 +354,7 @@
 
   function on(e) {
     if (e.type === "message") message(e.message);
+    else if (e.type === "conversation_removed") places.clear();
     else if (e.type === "approval") approval(e.approval);
     else if (e.type === "connector") services.set(e.connector.id, e.connector.name);
     else if (e.type === "skill") skills.set(e.skill.id, e.skill.name);
@@ -367,13 +372,16 @@
   const place = async (agent) => {
     const a = agents.get(agent);
     if (!a) throw new Error("no such agent");
-    return a.tuca ? (await live("ensureTuca", {})).conversationId : live("openDm", { agentId: agent });
+    if (a.tuca) return (await live("ensureTuca", {})).conversationId;
+    if (!places.has(agent)) places.set(agent, await live("openDm", { agentId: agent }));
+    return places.get(agent);
   };
-  function here(conversation, agent) {
+  function here(conversation, agent, gadget) {
     mine.set(conversation, Date.now() + 15000);
     delete kept.here[conversation]; // the newest goes last, and the oldest leaves
-    kept.here[conversation] = agent;
+    kept.here[conversation] = agent, kept.on[conversation] = gadget.id;
     for (const old of Object.keys(kept.here).slice(0, -60)) delete kept.here[old];
+    for (const old of Object.keys(kept.on)) if (!kept.here[old]) delete kept.on[old];
     remember(Date.now());
   }
   const ops = {
@@ -382,23 +390,23 @@
       await ready;
       return list();
     },
-    async say({ agent, key, text }) {
+    async say({ agent, key, text }, gadget) {
       if (key && !some(keys, key)) return {};
       try {
         const conversationId = await place(agent);
-        here(conversationId, agent);
+        here(conversationId, agent, gadget);
         await live("sendMessage", { conversationId, text });
       } catch (e) {
-        keys.delete(key); // it may be said again
+        keys.delete(key), places.delete(agent); // it may be said again
         throw e;
       }
       return {};
     },
-    async stop({ agent }) {
+    async stop({ agent }, gadget) {
       const s = await live("snapshot"), at = s.messages.filter((m) => m.author.id === agent && kept.here[m.conversationId] && m.run && !OVER[m.run.status]);
       // The engine may take a while to let go: for the person it is over now.
       for (const m of at) some(told, `e ${m.id}`), await live("stopRun", { messageId: m.id });
-      send({ type: "ended", agent, status: "stopped" });
+      pockon.send({ type: "ended", agent, status: "stopped" }, { gadget: gadget.id, ttl: 6 * 3600 });
       return {};
     },
     async decide({ id, yes }) {
@@ -420,10 +428,10 @@
       if (!yes && r) await live("saveRoutine", { routine: { ...r, enabled: false } });
       return {};
     },
-    async answer({ id, answers }) {
+    async answer({ id, answers }, gadget) {
       const m = asked.get(id), kinds = m ? questionsOf(m) : [];
       if (!m) throw new Error("the question is over");
-      here(m.conversationId, m.author.id);
+      here(m.conversationId, m.author.id, gadget);
       for (let index = 0; index < answers.length; index++) {
         const a = answers[index], text = kinds[index] === "text";
         const answer = a.text !== undefined ? (text ? { text: a.text } : { chosen: [], other: a.text }) : { chosen: a.picks || [a.pick] };
@@ -464,7 +472,7 @@
 
   pockon.plugin({
     start(state) {
-      if (state && state.here) kept = { told: [], ...state };
+      if (state && state.here) kept = { told: [], on: {}, ...state };
       connect(0);
     },
     async ask(data, gadget) {
