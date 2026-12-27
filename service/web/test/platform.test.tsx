@@ -10,7 +10,7 @@ const pack = (own: boolean) => ({
 });
 const on = { id: "talker", version: "1.0.0", name: "Talker", state: "on", signed: false, size: 9000, update: null };
 const gadget = (list: unknown[]) => ({ id: "g", name: "Mesa", version: "0.4.0", plugins: { free: 1e6, list }, jobs: [] });
-const link = (lost = false) => ({ plugin: "talker", name: "Conversa", server: "https://chat.example", lost, at: "2026-12-23T00:00:00Z" });
+const link = (lost = false, gadget: string | null = null) => ({ plugin: "talker", gadget, name: "Conversa", server: "https://chat.example", lost, at: "2026-12-23T00:00:00Z" });
 let state: any;
 const sent: { path: string; method: string; body: any }[] = [];
 const asked = globalThis.fetch;
@@ -54,7 +54,7 @@ test("a plugin with a platform asks to be connected, and a failure stays in the 
   expect(within(dialog).queryByRole("link")).toBeNull(); // only one server: nothing to change
   await click(within(dialog).getByRole("button", { name: "Continuar" }));
   await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe("chat.example não respondeu."));
-  expect(sent).toEqual([{ path: "/api/plugins/talker%401.0.0/connect", method: "POST", body: null }]);
+  expect(sent).toEqual([{ path: "/api/plugins/talker%401.0.0/connect", method: "POST", body: { gadget: "g" } }]);
 });
 
 test("Ajustes opens the settings, where the person says which server is theirs", async () => {
@@ -276,4 +276,26 @@ test("a plugin where nobody else speaks has no section for it", async () => {
   server.answer = (path) => (path === "/api/plugins" ? state : path === "/api/plugins/voices/talker" ? { usual: null, speakers: [] } : ANSWERS[path]);
   await open("/plugins/talker/ajustes", "Conta");
   expect(screen.queryByRole("heading", { name: "Vozes" })).toBeNull();
+});
+
+test("two gadgets, two accounts: the one that is missing is said, picked and connected", async () => {
+  Object.assign(state, { gadgets: [gadget([on]), { ...gadget([on]), id: "h", name: "Bolso" }], connections: [link(false, "g")] });
+  await open();
+  expect(card()!.textContent).toContain("Falta conectar Bolso");
+  await click(within(card()!).getByRole("button", { name: "Conectar" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("combobox", { name: "Para qual gadget?" }).textContent).toBe("Só Bolso");
+  await click(within(dialog).getByRole("button", { name: "Continuar" }));
+  await waitFor(() => expect(sent.at(-1)!.body).toEqual({ gadget: "h" }));
+});
+
+test("the settings tell the accounts apart, and one ends without the other", async () => {
+  Object.assign(state, { gadgets: [gadget([on]), { ...gadget([on]), id: "h", name: "Bolso" }], connections: [link(), link(false, "h")] });
+  await open("/plugins/talker/ajustes", "CONFIGURAÇÕES");
+  const all = screen.getByRole("listitem", { name: "Todos os gadgets" }), one = screen.getByRole("listitem", { name: "Bolso" });
+  expect(all.textContent).toContain("Conectado a chat.example");
+  expect(screen.getByRole("button", { name: "Conectar Mesa a outra conta" })).toBeDefined();
+  await click(within(one).getByRole("button", { name: "Desconectar Bolso" }));
+  await click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desconectar" }));
+  expect(sent.at(-1)).toMatchObject({ path: "/api/plugins/connections/talker?gadget=h", method: "DELETE" });
 });

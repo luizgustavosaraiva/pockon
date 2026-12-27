@@ -296,6 +296,42 @@ describe("who speaks", () => {
   });
 });
 
+describe("a connection for each gadget", () => {
+  test("each one speaks with its own account, and hears only it", async () => {
+    const first = gadget, second = await pair();
+    await back(permit(await login())); // a new one, with its events a minute still to spend
+    await report(["talker"], second.token);
+    const shared = platform.events!, token = platform.seen.length;
+    const start = async (body: unknown) => ((await (await api(`/api/plugins/${id}/connect`, { body: body as any })).json()) as { url: string }).url;
+    expect((await api(`/api/plugins/${id}/connect`, { body: { gadget: "nobody" } })).status).toBe(404);
+    expect((await back(permit(await start({ gadget: second.id })))).get("conectado")).toBe("talker");
+    const own = platform.events!;
+    expect(own.url).not.toBe(shared.url);
+    expect(platform.seen.length).toBeGreaterThan(token);
+    expect((await connections()).map((c: any) => c.gadget)).toEqual([null, second.id]);
+
+    const to = (e: typeof own, data: string) => { platform.events = e; return event(signed({ data })); };
+    expect(await (await to(shared, "for the first")).json()).toEqual({ gadgets: 1 });
+    expect(await (await to(own, "for the second")).json()).toEqual({ gadgets: 1 });
+    expect((await status({ event: "" }, first.token)).event.data).toBe("for the first");
+    expect((await status({ event: "" }, second.token)).event.data).toBe("for the second");
+
+    // Its own ends: it is back to the one of all, which stays as it was.
+    expect((await api(`/api/plugins/connections/talker?gadget=${second.id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await connections()).map((c: any) => c.gadget)).toEqual([null]);
+    expect(await (await to(shared, "for both")).json()).toEqual({ gadgets: 2 });
+
+    // A gadget that leaves the account takes its connection with it.
+    await back(permit(await start({ gadget: second.id })));
+    const last = platform.events!;
+    expect((await api(`/api/devices/${second.id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await connections()).map((c: any) => c.gadget)).toEqual([null]);
+    expect((await to(last, "x")).status).toBe(410);
+    platform.events = shared, platform.revoked.length = 0;
+    for (let s = await status({ event: "" }); s.event; ) s = await status({ event: s.event.id });
+  });
+});
+
 describe("the end", () => {
   test("a permission taken away there is told, and connecting again works", async () => {
     platform.live.clear(), platform.refresh.clear();

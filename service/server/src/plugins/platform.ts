@@ -2,7 +2,7 @@
 // presses "Conectar", the platform opens and they permit there (OAuth, by oauth4webapi). From then on the service passes
 // messages on, both ways, and never knows what they mean: what the plugin asks goes to the platform with the person's
 // token, and what the platform sends comes signed (Standard Webhooks) and waits for the gadget's next status answer.
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import * as oauth from "oauth4webapi";
 import { Webhook } from "standardwebhooks";
@@ -74,13 +74,13 @@ async function discover(server: string) {
 // ---------------------------------------------------------------- "Conectar"
 
 type Translator = { code: string; version: string; signed: boolean };
-type Login = { userId: string; about: Package; translator: Translator | null; connect: Connect; server: string; as: oauth.AuthorizationServer; client: oauth.Client; verifier: string; at: number };
+type Login = { userId: string; gadget: string | null; about: Package; translator: Translator | null; connect: Connect; server: string; as: oauth.AuthorizationServer; client: oauth.Client; verifier: string; at: number };
 const logins = new Map<string, Login>(); // by `state`; one that is not finished in time, or across a restart, starts again
 
 const speak = (host: string) => `${host} não aceitou a conexão. Confira se é o endereço certo e se ele já tem o Pockon.`;
 
 /** Where to send the person's browser. Throws words to show. */
-async function begin(userId: string, about: Package, translator: Translator | null, server: string): Promise<string> {
+async function begin(userId: string, about: Package, translator: Translator | null, server: string, gadget: string | null): Promise<string> {
   const host = new URL(server).host;
   try {
     const as = await discover(server);
@@ -103,7 +103,7 @@ async function begin(userId: string, about: Package, translator: Translator | nu
     );
     const verifier = oauth.generateRandomCodeVerifier(), state = oauth.generateRandomState();
     for (const [k, l] of logins) if (Date.now() - l.at > LOGIN_FOR_MS || (l.userId === userId && l.about.id === about.id)) logins.delete(k);
-    logins.set(state, { userId, about, translator, connect: about.connect!, server, as, client, verifier, at: Date.now() });
+    logins.set(state, { userId, gadget, about, translator, connect: about.connect!, server, as, client, verifier, at: Date.now() });
     const to = new URL(as.authorization_endpoint);
     const ask = { client_id: client.client_id, redirect_uri: redirectUri(), response_type: "code", state, code_challenge: await oauth.calculatePKCECodeChallenge(verifier), code_challenge_method: "S256", ...(scope ? { scope } : {}) };
     for (const [k, v] of Object.entries(ask)) to.searchParams.set(k, v);
@@ -121,24 +121,42 @@ const tokensOf = (t: oauth.TokenEndpointResponse, before?: Tokens): Tokens => ({
 });
 const bound = (userId: string, plugin: string) => `${userId}:${plugin}`;
 
+/** The connections of a plugin: of one gadget, or (null) the one of all that have none of their own. */
+const linksOf = (userId: string, plugin: string, gadget: string | null) =>
+  and(eq(platformLink.userId, userId), eq(platformLink.pluginId, plugin), gadget ? eq(platformLink.deviceId, gadget) : isNull(platformLink.deviceId));
+
+/** The connection that a gadget uses: its own, or the one of all. */
+async function linkOf(d: Device, plugin: string) {
+  const at = and(eq(platformLink.userId, d.ownerId!), eq(platformLink.pluginId, plugin), or(eq(platformLink.deviceId, d.id), isNull(platformLink.deviceId)));
+  const [l] = await db.select().from(platformLink).where(at).orderBy(sql`${platformLink.deviceId} is null`).limit(1);
+  return l;
+}
+
 /** Puts a connection in the place of the one before, which it gives back. */
-const replace = (userId: string, plugin: string, id: string | null, row?: typeof platformLink.$inferInsert, t?: Translator) =>
+const replace = (userId: string, plugin: string, gadget: string | null, id: string | null, row?: typeof platformLink.$inferInsert, t?: Translator) =>
   db.transaction(async (tx) => {
-    const same = and(eq(platformLink.userId, userId), eq(platformLink.pluginId, plugin), id ? eq(platformLink.id, id) : undefined);
-    const before = await tx.delete(platformLink).where(same).returning();
+    const before = await tx.delete(platformLink).where(and(linksOf(userId, plugin, gadget), id ? eq(platformLink.id, id) : undefined)).returning();
     if (row) await tx.insert(platformLink).values(row);
     if (row && t) await tx.insert(platformTranslator).values({ linkId: row.id, ...t });
+    // What still waited for this gadget came from the account of all: it is not this one's.
+    if (row && gadget) {
+      const old = tx.select({ id: platformLink.id }).from(platformLink).where(linksOf(userId, plugin, null));
+      await tx.delete(platformEvent).where(and(eq(platformEvent.deviceId, gadget), inArray(platformEvent.linkId, old)));
+    }
     for (const b of before) stop(b.id);
     return before[0];
   });
 
 async function translated(row: typeof platformLink.$inferInsert, t: Translator) {
-  await replace(row.userId, row.pluginId, null, row, t);
+  await replace(row.userId, row.pluginId, row.deviceId ?? null, null, row, t);
   await startTranslator(row.id);
 }
 
+/** What the platform calls it, among the person's other devices there. */
+const called = (d: Device | null) => (!d ? "Pockon" : d.name ? `Pockon ${d.name}`.slice(0, 60) : `Pockon ${d.id.slice(0, 4).toUpperCase()}`);
+
 /** A login by the code that the platform shows (package.ts, CodeLogin). Throws words to show. */
-async function byCode(userId: string, about: Package, t: Translator, server: string, typed: string) {
+async function byCode(userId: string, about: Package, t: Translator, server: string, typed: string, gadget: Device | null) {
   const host = new URL(server).host, how = about.connect!.code!;
   // The person may paste the whole link that the platform shows, with the code in it.
   const code = (URL.canParse(typed) && new URL(typed).searchParams.get("code")) || typed;
@@ -149,7 +167,7 @@ async function byCode(userId: string, about: Package, t: Translator, server: str
       redirect: "error",
       signal: AbortSignal.timeout(PATIENCE_MS),
       headers: { "content-type": "application/json", origin: server },
-      body: JSON.stringify(Object.fromEntries(Object.entries(how.send).map(([k, v]) => [k, v === "{code}" ? code : v]))),
+      body: JSON.stringify(Object.fromEntries(Object.entries(how.send).map(([k, v]) => [k, v === "{code}" ? code : v === "{gadget}" ? called(gadget) : v]))),
     });
     key = r.ok ? (asJson((await readUpTo(r.body, BODY_MAX))?.toString("utf8") ?? "") as Record<string, unknown> | null)?.[how.key] : null;
   } catch (e) {
@@ -161,7 +179,7 @@ async function byCode(userId: string, about: Package, t: Translator, server: str
   const at = bound(userId, about.id);
   await translated(
     {
-      id: crypto.randomUUID(), userId, pluginId: about.id, server, path: about.connect!.path, name: about.names["pt-BR"] ?? about.names.en!,
+      id: crypto.randomUUID(), userId, pluginId: about.id, deviceId: gadget?.id ?? null, server, path: about.connect!.path, name: about.names["pt-BR"] ?? about.names.en!,
       clientId: "", // no OAuth here
       tokens: seal(JSON.stringify({ access: how.value.replace("{key}", () => key as string), header: how.header } satisfies Tokens), at), secret: seal("", at),
     },
@@ -190,13 +208,13 @@ async function finish(userId: string, url: URL): Promise<string> {
   const receives = l.about.permissions.includes("messages:receive");
   const at = bound(userId, l.about.id);
   const row = {
-    id, userId, pluginId: l.about.id, server: l.server, path: l.connect.path, name: l.about.names["pt-BR"] ?? l.about.names.en!,
+    id, userId, pluginId: l.about.id, deviceId: l.gadget, server: l.server, path: l.connect.path, name: l.about.names["pt-BR"] ?? l.about.names.en!,
     clientId: l.client.client_id, tokens: seal(JSON.stringify(tokens), at), secret: seal(secret, at),
   };
   // Kept before the platform hears the address: its first event may come before its answer. What waited came from the
   // connection before, and leaves with it.
   if (l.translator) return await translated(row, l.translator), l.about.id;
-  const before = await replace(userId, l.about.id, null, row);
+  const before = await replace(userId, l.about.id, l.gadget, null, row);
   const r = await fetch(l.server + l.connect.path, {
     method: "PUT",
     redirect: "error",
@@ -205,7 +223,7 @@ async function finish(userId: string, url: URL): Promise<string> {
     body: JSON.stringify({ plugin: l.about.id, events: receives ? { url: `${env.publicUrl}/api/events/${id}`, secret } : null }),
   }).catch((e: Error) => e);
   if (r instanceof Error || !r.ok) {
-    await replace(userId, l.about.id, id, before); // the one before still works
+    await replace(userId, l.about.id, l.gadget, id, before); // the one before still works
     console.error(`platform: ${host}: ${r instanceof Error ? r.message : `it answered ${r.status}`}`);
     throw new Error(speak(host));
   }
@@ -380,7 +398,7 @@ gadgetPlatform.post("/plugin/:id", async (c) => {
   const say = SAY[d.language === "pt-BR" ? "pt-BR" : "en"];
   const data = await readUpTo(c.req.raw.body, ASK_MAX);
   if (!data?.length) return c.json(words("Pedido vazio ou grande demais."), 400);
-  const [l] = await db.select().from(platformLink).where(and(eq(platformLink.userId, d.ownerId), eq(platformLink.pluginId, c.req.param("id"))));
+  const l = await linkOf(d, c.req.param("id"));
   if (!l) return c.text(say.connect, 424);
   if (l.lost) return c.text(say.again, 424);
   const host = new URL(l.server).host;
@@ -457,9 +475,15 @@ eventsApi.post("/:id", async (c) => {
   return c.json({ gadgets: r.gadgets }, 202);
 });
 
-/** The person's gadgets that have the plugin on. */
-const withPlugin = async (l: Link) =>
-  (await db.select().from(device).where(eq(device.ownerId, l.userId))).filter((d) => d.plugins?.list.some((p) => p.id === l.pluginId && p.state === "on"));
+/** The gadgets that this connection is for and that have the plugin on. */
+async function withPlugin(l: Link) {
+  const on = (await db.select().from(device).where(and(eq(device.ownerId, l.userId), l.deviceId ? eq(device.id, l.deviceId) : undefined)))
+    .filter((d) => d.plugins?.list.some((p) => p.id === l.pluginId && p.state === "on"));
+  if (l.deviceId || !on.length) return on;
+  const own = await db.select({ id: platformLink.deviceId }).from(platformLink)
+    .where(and(eq(platformLink.userId, l.userId), eq(platformLink.pluginId, l.pluginId), isNotNull(platformLink.deviceId)));
+  return on.filter((d) => !own.some((o) => o.id === d.id));
+}
 
 type Delivered = { gadgets: number; error?: undefined } | { error: string; status: 413 | 429 };
 
@@ -495,15 +519,22 @@ async function deliver(l: Link, e: z.infer<typeof Event>, messageId: string): Pr
 
 // ---------------------------------------------------------------- the dashboard's side
 
-/** What the plugin's platform tells of itself (GET), as JSON; null when it is not connected, or tells nothing. */
-export async function askPlatform(userId: string, plugin: string): Promise<unknown> {
-  const [l] = await db.select().from(platformLink).where(and(eq(platformLink.userId, userId), eq(platformLink.pluginId, plugin)));
-  if (!l || l.lost) return null;
+/** What the plugin's platform tells of itself (GET), as JSON, on each of its connections. */
+export async function askPlatform(userId: string, plugin: string): Promise<unknown[]> {
+  const links = await db.select().from(platformLink).where(and(eq(platformLink.userId, userId), eq(platformLink.pluginId, plugin))).orderBy(asc(platformLink.createdAt));
+  const told = await Promise.allSettled(links.filter((l) => !l.lost).map(askOne));
+  const said = told.flatMap((t) => (t.status === "fulfilled" ? [t.value] : [])), wrong = told.find((t) => t.status === "rejected");
+  if (wrong && !said.length) throw wrong.reason;
+  return said;
+}
+
+async function askOne(l: Link): Promise<unknown> {
+  const host = new URL(l.server).host;
+  const away = () => new Error(`${host} não respondeu. Tente de novo.`);
   if (isRunning(l.id))
     return callIt(l.id, "speakers").then((speakers) => ({ speakers }), () => {
-      throw new Error(`${new URL(l.server).host} não respondeu. Tente de novo.`);
+      throw away();
     });
-  const host = new URL(l.server).host;
   let answer: Buffer | null;
   try {
     const r = await toPlatform(l, "GET");
@@ -511,14 +542,14 @@ export async function askPlatform(userId: string, plugin: string): Promise<unkno
     answer = await readUpTo(r.body, BODY_MAX);
   } catch (e) {
     console.error(`platform: ${host}: ${(e as Error).message}`);
-    throw new Error(`${host} não respondeu. Tente de novo.`);
+    throw away();
   }
   return answer && asJson(answer.toString("utf8"));
 }
 
 export async function connectionsOf(userId: string) {
   const rows = await db.select().from(platformLink).where(eq(platformLink.userId, userId)).orderBy(asc(platformLink.createdAt));
-  return rows.map((l) => ({ plugin: l.pluginId, name: l.name, server: l.server, lost: l.lost || !tokensIn(l), at: l.createdAt.toISOString() }));
+  return rows.map((l) => ({ plugin: l.pluginId, gadget: l.deviceId, name: l.name, server: l.server, lost: l.lost || !tokensIn(l), at: l.createdAt.toISOString() }));
 }
 
 type Vars = { Variables: { user: Session["user"] | null } };
@@ -552,20 +583,26 @@ export async function setPlugin(c: Context<Vars>, about: Package) {
 }
 
 const Typed = z.object({ code: z.string().trim().min(1).max(500) });
+const For = z.object({ gadget: z.string().max(64).optional() });
 
 /** Starts it: `about` is the package whose platform it is. */
 export async function connect(c: Context<Vars>, about: Package, file: () => Promise<Uint8Array | undefined>) {
   if (!about.connect) return c.json(words("Esse plugin não se conecta a uma plataforma."), 404);
   const server = placeOf(about.connect, about.id, await serversOf(c.get("user")!.id));
   const userId = c.get("user")!.id;
+  // The body is only read here: a login by its page has none, or only the gadget.
+  const body: unknown = await c.req.json().catch(() => ({}));
+  const id = For.safeParse(body).data?.gadget;
+  const [gadget = null] = id ? await db.select().from(device).where(and(eq(device.id, id), eq(device.ownerId, userId))) : [];
+  if (id && !gadget) return c.json(words("Esse gadget não está mais na sua conta."), 404);
   try {
     const bytes = about.translates ? await file() : undefined, js = bytes && translatorOf(bytes);
     if (about.translates && !js) throw new Error("Esse plugin não está mais no painel.");
     const t = js ? { code: js, version: about.version, signed: about.signed } : null;
-    if (!about.connect.code) return c.json({ url: await begin(userId, about, t, server) });
-    const typed = Typed.safeParse(await c.req.json().catch(() => null));
+    if (!about.connect.code) return c.json({ url: await begin(userId, about, t, server, gadget?.id ?? null) });
+    const typed = Typed.safeParse(body);
     if (!typed.success) return c.json(words("Digite o código que aparece na plataforma.", "NEEDS_CODE"), 400);
-    await byCode(userId, about, t!, server, typed.data.code);
+    await byCode(userId, about, t!, server, typed.data.code, gadget);
     return c.json({ url: `/plugins/instalados?conectado=${about.id}` });
   } catch (e) {
     return c.json(words((e as Error).message, "NOT_CONNECTED"), 424);
@@ -584,9 +621,17 @@ export async function connected(c: Context<Vars>) {
 }
 
 /** The platform hears it too, when it answers; here it ends in any case. */
-export async function disconnect(userId: string, plugin: string) {
-  const [l] = await db.delete(platformLink).where(and(eq(platformLink.userId, userId), eq(platformLink.pluginId, plugin))).returning();
-  if (!l) return;
+export async function disconnect(userId: string, plugin: string, gadget: string | null) {
+  const [l] = await db.delete(platformLink).where(linksOf(userId, plugin, gadget)).returning();
+  if (l) await end(l);
+}
+
+/** A gadget that leaves the account takes its own connections with it. */
+export async function leave(gadget: string) {
+  for (const l of await db.delete(platformLink).where(eq(platformLink.deviceId, gadget)).returning()) await end(l);
+}
+
+async function end(l: Link) {
   const translated = isRunning(l.id);
   stop(l.id);
   const t = tokensIn(l);

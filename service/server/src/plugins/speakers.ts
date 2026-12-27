@@ -43,7 +43,7 @@ async function view(c: Context<Vars>, plugin: string) {
   return {
     usual: v.speak && { provider: v.speak.access.provider, voice: v.speak.voice },
     // A platform where only one speaks answers something else, or nothing: there is nobody to pick for.
-    speakers: (Told.safeParse(told).data?.speakers ?? []).map((s) => ({ ...s, voice: picked.find((p) => p.speaker === s.id && p.provider === of)?.voice ?? null })),
+    speakers: [...new Map(told.flatMap((t) => Told.safeParse(t).data?.speakers ?? []).map((s) => [s.id, s])).values()].map((s) => ({ ...s, voice: picked.find((p) => p.speaker === s.id && p.provider === of)?.voice ?? null })),
   };
 }
 

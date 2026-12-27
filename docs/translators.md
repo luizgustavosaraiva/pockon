@@ -59,7 +59,7 @@ shows and the person types, in `connect.code`:
   "own_server": true,
   "code": {
     "path": "/pair",
-    "send": { "code": "{code}", "name": "Pockon" },
+    "send": { "code": "{code}", "name": "{gadget}" },
     "key": "key",
     "header": "cookie",
     "value": "session={key}"
@@ -69,7 +69,7 @@ shows and the person types, in `connect.code`:
 
 The service sends `send` by `POST` to `path`, with the code in the place of `{code}`, and keeps, encrypted, the field `key`
 of the answer. It goes in `header` (`authorization`, `cookie` or `x-api-key`) as `value` says. The person may type the code
-or paste a link with `?code=` in it. The text `connect_help` of the translations says where the platform shows it.
+or paste a link with `?code=` in it. The text `connect_help` of the translations says where the platform shows it. In place of a value, `{gadget}` gives the name to show there: "Pockon", with the gadget's own name when the connection is for one gadget. A person may connect each gadget to an account of its own: each connection runs a translator of its own, and `pockon.gadgets()` and `pockon.send` see only its gadgets.
 
 A 401 ends the connection, and the person is asked to connect again.
 

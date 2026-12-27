@@ -21,6 +21,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import * as q from "@/lib/queries";
 
@@ -52,7 +53,8 @@ type Shop = {
   hero: string | null;
   screens: { url: string; round: boolean }[];
 };
-export type Connection = { plugin: string; name: string; server: string; lost: boolean; at: string };
+// gadget: the one it is for; null: all that have none of their own.
+export type Connection = { plugin: string; gadget: string | null; name: string; server: string; lost: boolean; at: string };
 export type Installed = { id: string; version: string; name: string; state: "on" | "off" | "failed" | "asks"; signed: boolean; size: number; update: string | null };
 export type Job = { plugin: string; name: string; what: "install" | "remove"; state: "asked" | "done" | "failed"; why: string | null };
 export type Gadget = { id: string; name: string; version: string; plugins: { free: number; list: Installed[] } | null; jobs: Job[] };
@@ -73,6 +75,16 @@ export function standsOn(g: Gadget, pkg: Package) {
   return { to: has.update === pkg.id ? "update" : "change", has } as const;
 }
 
+const has = (g: Gadget, plugin: string) => !!g.plugins?.list.some((x) => x.id === plugin);
+/** The connection a gadget uses: its own, or the one of all. */
+export const usedBy = (state: State, plugin: string, gadget: string) =>
+  state.connections.find((c) => c.plugin === plugin && c.gadget === gadget) ?? state.connections.find((c) => c.plugin === plugin && !c.gadget);
+/** The gadgets with this plugin that have no account to use. */
+export const without = (state: State, plugin: string) => state.gadgets.filter((g) => has(g, plugin) && !usedBy(state, plugin, g.id));
+/** Whose a connection is, in words. */
+export const whose = (state: State, c: Connection) => (c.gadget ? (state.gadgets.find((g) => g.id === c.gadget)?.name ?? "Gadget") : "Todos os gadgets");
+export const pathOf = (c: Connection) => `/api/plugins/connections/${c.plugin}${c.gadget ? `?gadget=${encodeURIComponent(c.gadget)}` : ""}`;
+
 /** Changes something of the plugins and shows what came of it. A failure is said, and gives nothing back. */
 export function useChange() {
   const client = useQueryClient();
@@ -87,14 +99,14 @@ export function useChange() {
   };
 }
 
-export function DisconnectDialog({ connection: c, onClose, onDisconnect }: { connection: Connection | null; onClose: () => void; onDisconnect: (c: Connection) => void }) {
+export function DisconnectDialog({ state, connection: c, onClose, onDisconnect }: { state: State; connection: Connection | null; onClose: () => void; onDisconnect: (c: Connection) => void }) {
   return (
     <AlertDialog open={!!c} onOpenChange={(o) => !o && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Desconectar {c?.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Ele deixa de falar com {c && shown(c.server)}, em todos os gadgets. Você pode conectar de novo quando quiser.
+            Ele deixa de falar com {c && shown(c.server)}{c && (c.gadget ? `, só em ${whose(state, c)}` : ", em todos os gadgets que não têm conta própria")}. Você pode conectar de novo quando quiser.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -123,10 +135,48 @@ function inLink(text: string) {
   return code ? { code, server: at && URL.canParse(at) ? new URL(at).origin : null } : null;
 }
 
-export const ConnectDialog = (p: { pkg: Package | null; onClose: () => void }) => (p.pkg?.connect?.code ? <CodeDialog key={p.pkg.id} pkg={p.pkg} onClose={p.onClose} /> : <LoginDialog {...p} />);
+// Each gadget has an account of its own, or uses the one of all. The first without one is the one to connect.
+const ALL = "todos";
+function useFor(state: State, plugin: string, first?: string | null) {
+  const there = state.gadgets.filter((g) => has(g, plugin)), start = first === null ? ALL : (first ?? without(state, plugin)[0]?.id ?? there[0]?.id ?? ALL);
+  const [to, setTo] = useState(start);
+  return { there, to, setTo, gadget: to === ALL ? {} : { gadget: to } };
+}
+function ForWhich({ there, to, setTo }: ReturnType<typeof useFor>) {
+  if (there.length < 2) return null;
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="for">Para qual gadget?</Label>
+      <Select value={to} onValueChange={setTo}>
+        <SelectTrigger id="for" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {there.map((g) => (
+            <SelectItem key={g.id} value={g.id}>
+              Só {g.name}
+            </SelectItem>
+          ))}
+          <SelectItem value={ALL}>Todos os gadgets</SelectItem>
+        </SelectContent>
+      </Select>
+      <p className="text-xs text-silver">{to === ALL ? "Eles usam a mesma conta." : "O que chega nesta conta só aparece nele."}</p>
+    </div>
+  );
+}
+
+/** What to connect. `gadget`: the one it is for, null for all of them; without it, the first that has no account. */
+export type Connecting = { pkg: Package; gadget?: string | null };
+type Dialogs = { state: State; pkg: Package; gadget?: string | null; onClose: () => void };
+export function ConnectDialog({ of, state, onClose }: { of: Connecting | null; state: State; onClose: () => void }) {
+  if (!of) return null;
+  const p = { ...of, state, onClose };
+  return of.pkg.connect?.code ? <CodeDialog key={of.pkg.id} {...p} /> : <LoginDialog key={of.pkg.id} {...p} />;
+}
 
 // The platform shows a link or a code, and the person brings it here.
-function CodeDialog({ pkg, onClose }: { pkg: Package; onClose: () => void }) {
+function CodeDialog({ state, pkg, gadget, onClose }: Dialogs) {
+  const to = useFor(state, pkg.plugin, gadget);
   const place = pkg.connect!;
   const [typed, setTyped] = useState("");
   const [address, setAddress] = useState(place.server === place.standard ? "" : shown(place.server));
@@ -144,7 +194,7 @@ function CodeDialog({ pkg, onClose }: { pkg: Package; onClose: () => void }) {
             try {
               if (place.own) await api(`/api/plugins/settings/${pkg.plugin}`, { method: "PUT", headers: json, body: JSON.stringify({ server: address }) });
               const code = inLink(typed)?.code ?? typed.trim();
-              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg.id)}/connect`, { method: "POST", headers: json, body: JSON.stringify({ code }) });
+              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg.id)}/connect`, { method: "POST", headers: json, body: JSON.stringify({ code, ...to.gadget }) });
               window.location.assign(url);
             } catch (x) {
               setError((x as Error).message), setBusy(false);
@@ -155,6 +205,7 @@ function CodeDialog({ pkg, onClose }: { pkg: Package; onClose: () => void }) {
             <DialogTitle>Conectar {pkg.name}</DialogTitle>
             <DialogDescription>{place.help ?? `Copie o link ou o código que o ${pkg.name} mostra para conectar um aplicativo.`}</DialogDescription>
           </DialogHeader>
+          <ForWhich {...to} />
           <div className="grid gap-2">
             <Label htmlFor="code">Link ou código</Label>
             <Input
@@ -210,14 +261,12 @@ function CodeDialog({ pkg, onClose }: { pkg: Package; onClose: () => void }) {
 }
 
 // The person signs in and permits on the platform's own page, and comes back here.
-function LoginDialog({ pkg, onClose }: { pkg: Package | null; onClose: () => void }) {
+function LoginDialog({ state, pkg, gadget, onClose }: Dialogs) {
+  const to = useFor(state, pkg.plugin, gadget);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    if (pkg) setError(""), setBusy(false);
-  }, [pkg]);
   return (
-    <Dialog open={!!pkg} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <form
           className="grid gap-4"
@@ -225,7 +274,7 @@ function LoginDialog({ pkg, onClose }: { pkg: Package | null; onClose: () => voi
             e.preventDefault();
             setBusy(true), setError("");
             try {
-              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg!.id)}/connect`, { method: "POST" });
+              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg.id)}/connect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(to.gadget) });
               window.location.assign(url);
             } catch (x) {
               setError((x as Error).message), setBusy(false);
@@ -233,10 +282,11 @@ function LoginDialog({ pkg, onClose }: { pkg: Package | null; onClose: () => voi
           }}
         >
           <DialogHeader>
-            <DialogTitle>Conectar {pkg?.name}</DialogTitle>
-            <DialogDescription>{pkg && shown(pkg.connect!.server)} se abre para você entrar e permitir. Depois você volta para cá.</DialogDescription>
+            <DialogTitle>Conectar {pkg.name}</DialogTitle>
+            <DialogDescription>{shown(pkg.connect!.server)} se abre para você entrar e permitir. Depois você volta para cá.</DialogDescription>
           </DialogHeader>
-          {pkg?.connect?.own && (
+          <ForWhich {...to} />
+          {pkg.connect?.own && (
             <p className="text-sm text-silver">
               Usa outro servidor?{" "}
               <Link to={`/plugins/${pkg.plugin}/ajustes`} onClick={onClose} className="text-yellow underline underline-offset-4">

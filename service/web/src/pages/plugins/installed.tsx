@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { PixelArt, PixelIcon } from "@/components/pixel";
 import {
   ConnectDialog,
+  type Connecting,
   type Connection,
   DisconnectDialog,
   type Gadget,
@@ -16,10 +17,12 @@ import {
   LinkDialog,
   type Package,
   shown,
+  pathOf,
   size,
   standsOn,
   type State,
   useChange,
+  without,
 } from "@/components/plugins";
 import {
   AlertDialog,
@@ -55,7 +58,7 @@ function mineOf(state: State): Mine[] {
   return [...ids]
     .map((id) => {
       const known = state.packages.filter((p) => p.plugin === id);
-      const connection = state.connections.find((c) => c.plugin === id);
+      const own = state.connections.filter((c) => c.plugin === id), connection = own.find((c) => !c.gadget) ?? own[0];
       const there = state.gadgets.flatMap((g) => [...(g.plugins?.list ?? []), ...g.jobs.map((j) => ({ id: j.plugin, name: j.name }))]).find((p) => p.id === id);
       // The file the person brought goes before the store's: they brought it to use it.
       const pkg = known.find((p) => p.mine) ?? known[0];
@@ -71,7 +74,7 @@ export function InstalledPage() {
   const change = useChange();
   const [picked, setPicked] = useState<{ pkg: Package; on?: Gadget } | null>(null); // `on`: the one gadget it was picked for
   const [removing, setRemoving] = useState<{ gadget: Gadget; plugin: Installed } | null>(null);
-  const [connecting, setConnecting] = useState<Package | null>(null);
+  const [connecting, setConnecting] = useState<Connecting | null>(null);
   const [leaving, setLeaving] = useState<Connection | null>(null);
   const [sending, setSending] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -119,7 +122,7 @@ export function InstalledPage() {
                 <h2 className="font-semibold">{m.pkg ? <Link to={`/plugins/${m.id}`} className="hover:underline">{m.name}</Link> : m.name}</h2>
                 <Standing of={m} state={state} />
               </div>
-              <Account of={m} state={state} onConnect={setConnecting} onLeave={setLeaving} />
+              <Account of={m} state={state} onConnect={(pkg) => setConnecting({ pkg })} onLeave={setLeaving} />
               {m.pkg?.mine && (
                 <Button
                   variant="ghost"
@@ -191,11 +194,12 @@ export function InstalledPage() {
           else toast.success(`${r.count} plugins entraram na lista.`);
         }}
       />
-      <ConnectDialog pkg={connecting} onClose={() => setConnecting(null)} />
+      <ConnectDialog of={connecting} state={state} onClose={() => setConnecting(null)} />
       <DisconnectDialog
+        state={state}
         connection={leaving}
         onClose={() => setLeaving(null)}
-        onDisconnect={(c) => void change(`/api/plugins/connections/${c.plugin}`, { method: "DELETE" })}
+        onDisconnect={(c) => void change(pathOf(c), { method: "DELETE" })}
       />
       <InstallDialog pkg={picked?.pkg ?? null} gadgets={picked?.on ? [picked.on] : state.gadgets} onClose={() => setPicked(null)} />
       <AlertDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
@@ -224,13 +228,13 @@ export function InstalledPage() {
 const onAny = (id: string, state: State) => state.gadgets.some((g) => g.plugins?.list.some((x) => x.id === id));
 /** Whether its platform waits for the person: no account yet, one that ended, or one on another server. */
 const toConnect = ({ pkg, connection: c, id }: Mine, state: State) =>
-  !!pkg?.connect && (c ? c.lost || c.server !== pkg.connect.server : onAny(id, state));
+  !!pkg?.connect && (without(state, id).length > 0 || (!!c && (c.lost || (!c.gadget && c.server !== pkg.connect.server))));
 
 function Standing({ of, state }: { of: Mine; state: State }) {
   const { pkg, connection: c, id } = of;
   const versions = [...new Set(state.gadgets.flatMap((g) => g.plugins?.list.filter((x) => x.id === id).map((x) => x.version) ?? []))];
   const parts = [
-    c && !toConnect(of, state) && `Conectado a ${shown(c.server)}`,
+    c && !toConnect(of, state) && `Conectado a ${[...new Set(state.connections.filter((x) => x.plugin === id).map((x) => shown(x.server)))].join(" e ")}`,
     versions.length ? `versão ${versions.join(" e ")}` : pkg && `versão ${pkg.version}`,
     pkg && !pkg.signed && "não revisado",
     pkg?.source,
@@ -239,7 +243,7 @@ function Standing({ of, state }: { of: Mine; state: State }) {
     <>
       {toConnect(of, state) && (
         <p className="text-sm break-words text-orange">
-          {!c ? "Falta conectar a sua conta" : c.lost ? `A conexão com ${shown(c.server)} terminou` : `Ainda conectado a ${shown(c.server)}`}
+          {!c ? "Falta conectar a sua conta" : without(state, id).length ? `Falta conectar ${without(state, id).map((g) => g.name).join(" e ")}` : c.lost ? `A conexão com ${shown(c.server)} terminou` : `Ainda conectado a ${shown(c.server)}`}
         </p>
       )}
       <p className="text-sm break-words text-silver first-letter:uppercase">{parts.join(" · ")}</p>

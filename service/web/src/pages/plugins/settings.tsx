@@ -7,7 +7,7 @@ import { Link, Navigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
 import { PixelArt } from "@/components/pixel";
-import { ConnectDialog, type Connection, DisconnectDialog, type Package, shown, standing, type State } from "@/components/plugins";
+import { ConnectDialog, type Connecting, type Connection, DisconnectDialog, type Package, pathOf, shown, standing, type State, whose, without } from "@/components/plugins";
 import { Speakers } from "@/components/speakers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,14 +19,18 @@ export function PluginSettingsPage() {
   const { plugin } = useParams();
   const { data: state } = useQuery(q.plugins);
   const client = useQueryClient();
-  const [connecting, setConnecting] = useState<Package | null>(null);
+  const [connecting, setConnecting] = useState<Connecting | null>(null);
   const [leaving, setLeaving] = useState<Connection | null>(null);
   if (!state) return null;
   const p = state.packages.find((x) => x.plugin === plugin);
   if (!p) return <Navigate to="/plugins/instalados" replace />;
   const setState = (s: State) => client.setQueryData(q.plugins.queryKey, s);
-  const c = state.connections.find((x) => x.plugin === p.plugin);
-  const wrong = c && (c.lost || c.server !== p.connect?.server);
+  const accounts = state.connections.filter((x) => x.plugin === p.plugin);
+  const wrong = (c: Connection) => c.lost || (!c.gadget && c.server !== p.connect?.server);
+  // The next gadget that has no account of its own; with a single gadget there is nothing to tell apart.
+  const there = state.gadgets.filter((g) => g.plugins?.list.some((x) => x.id === p.plugin));
+  const next = there.length > 1 || without(state, p.plugin).length ? there.find((g) => !accounts.some((c) => c.gadget === g.id)) : undefined;
+  const many = there.length > 1 || accounts.length > 1, right = accounts.filter((c) => !wrong(c));
   return (
     <Page
       title="CONFIGURAÇÕES"
@@ -52,17 +56,32 @@ export function PluginSettingsPage() {
         <>
           {/* A new address, a new form: what was typed belongs to the one before. */}
           <ServerForm key={p.connect.server} plugin={p} place={p.connect} onSaved={setState} />
-          <section aria-labelledby="account" className="notch mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 bg-card p-5">
-            <div className="min-w-48 flex-1">
-              <h3 id="account" className="font-semibold">
-                Conta
-              </h3>
-              <p className={`mt-1 text-sm break-words ${wrong ? "text-orange" : "text-silver"}`}>{standing(p.connect.server, c)}</p>
-            </div>
-            {(!c || wrong) && <Button onClick={() => setConnecting(p)}>Conectar</Button>}
-            {c && (
-              <Button variant="secondary" onClick={() => setLeaving(c)}>
-                Desconectar
+          <section aria-labelledby="account" className="notch mt-4 bg-card p-5">
+            <h3 id="account" className="font-semibold">
+              {accounts.length > 1 ? "Contas" : "Conta"}
+            </h3>
+            {!accounts.length && <p className="mt-1 text-sm break-words text-silver">{standing(p.connect.server)}</p>}
+            <ul>
+              {accounts.map((c) => (
+                <li key={c.gadget ?? "all"} aria-label={whose(state, c)} className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-raised py-3 last:border-0">
+                  <div className="min-w-48 flex-1 text-sm">
+                    {many && <p className="font-medium">{whose(state, c)}</p>}
+                    <p className={`break-words ${wrong(c) ? "text-orange" : "text-silver"}`}>{standing(c.gadget ? c.server : p.connect!.server, c)}</p>
+                  </div>
+                  {wrong(c) && (
+                    <Button size="sm" onClick={() => setConnecting({ pkg: p, gadget: c.gadget })}>
+                      Conectar
+                    </Button>
+                  )}
+                  <Button size="sm" variant="secondary" aria-label={many ? `Desconectar ${whose(state, c)}` : undefined} onClick={() => setLeaving(c)}>
+                    Desconectar
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {(!accounts.length || next) && (
+              <Button className="mt-3" variant={without(state, p.plugin).length || !accounts.length ? "default" : "secondary"} onClick={() => setConnecting({ pkg: p, gadget: next?.id })}>
+                {!accounts.length ? "Conectar" : `Conectar ${next!.name} a outra conta`}
               </Button>
             )}
           </section>
@@ -70,7 +89,7 @@ export function PluginSettingsPage() {
       )}
 
       {/* Another account may have others who speak: a new section asks again. */}
-      {c && !wrong && <Speakers key={`${c.server} ${c.at}`} plugin={p.plugin} />}
+      {right.length > 0 && <Speakers key={right.map((c) => `${c.server} ${c.at}`).join()} plugin={p.plugin} />}
 
       <section aria-labelledby="may" className="notch mt-4 bg-card p-5">
         <h3 id="may" className="font-semibold">
@@ -87,13 +106,14 @@ export function PluginSettingsPage() {
         )}
       </section>
 
-      <ConnectDialog pkg={connecting} onClose={() => setConnecting(null)} />
+      <ConnectDialog of={connecting} state={state} onClose={() => setConnecting(null)} />
       <DisconnectDialog
+        state={state}
         connection={leaving}
         onClose={() => setLeaving(null)}
         onDisconnect={async (x) => {
           try {
-            setState(await api<State>(`/api/plugins/connections/${x.plugin}`, { method: "DELETE" }));
+            setState(await api<State>(pathOf(x), { method: "DELETE" }));
           } catch (e) {
             toast.error((e as Error).message);
           }

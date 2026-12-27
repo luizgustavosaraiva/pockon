@@ -121,7 +121,7 @@
               "maxLength": 200
             },
             "send": {
-              "description": "The JSON that goes; one of the values is \"{code}\".",
+              "description": "The JSON that goes; one of the values is \"{code}\". \"{gadget}\" is the name to show there: \"Pockon\", and the gadget's own name when the connection is for one.",
               "type": "object",
               "maxProperties": 8,
               "additionalProperties": {

@@ -1,7 +1,7 @@
 {
   "$schema": "../../schemas/manifest.schema.json",
   "id": "tucano",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "author": "Pockon",
   "license": "Apache-2.0",
   "permissions": [
@@ -19,7 +19,7 @@
       "path": "/pair",
       "send": {
         "code": "{code}",
-        "name": "Pockon",
+        "name": "{gadget}",
         "platform": "gadget"
       },
       "key": "key",

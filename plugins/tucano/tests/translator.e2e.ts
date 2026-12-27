@@ -110,8 +110,8 @@ test("a question is answered, or left, on the gadget where it was asked", async 
 }, 90_000);
 
 /** A device of the person's beside the gadget: their Tucano's own app. */
-async function app2() {
-  const { key } = (await (await fetch(`${AT}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: code(), name: "e2e", platform: "test" }) })).json()) as { key: string };
+async function app2(link = code()) {
+  const { key } = (await (await fetch(`${AT}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: link, name: "e2e", platform: "test" }) })).json()) as { key: string };
   const headers = { cookie: `tucano=${key}` }, stream = (await fetch(`${AT}/events`, { headers })).body!.getReader(), text = new TextDecoder();
   const waits = new Map<number, (m: any) => void>();
   let id = "", left = "", n = 0;
@@ -255,6 +255,44 @@ test("what is asked on one gadget does not show on the other", async () => {
   gadget = other, taken = itTook, await quiet();
   gadget = mineIs, taken = nowTook;
   await ask({ op: "drop", id: q.id });
+}, 90_000);
+
+/** Somebody else, invited to the same Tucano: codes of their own, and their own way in. */
+async function guest(rpc: Awaited<ReturnType<typeof app2>>) {
+  const name = `Ana ${Date.now() % 1e6}`, invite = await rpc("createInvite", { role: "member", name });
+  const r = await fetch(`${AT}/join`, { method: "POST", headers: { "content-type": "application/json", origin: AT }, body: JSON.stringify({ code: invite.code, name }) });
+  const { key, error } = (await r.json()) as { key?: string; error?: string };
+  if (!key) throw new Error(`join: ${r.status} ${error}`);
+  return async () => ((await (await fetch(`${AT}/pair/new`, { method: "POST", headers: { cookie: `tucano=${key}`, origin: AT } })).json()) as { code: string }).code;
+}
+
+test("each gadget with a connection of its own: another person's agents, and nothing of one on the other", async () => {
+  const mineIs = gadget, mineTook = taken, rpc = await app2();
+  const other = (await (await call("/api/device/register", { body: { board: "b3", model: "waveshare-154", version: "0.4.0" } })).json()) as typeof gadget;
+  gadget = other, taken = undefined;
+  expect((await api("/api/devices/pair", { body: { code: (await status({ wantCode: true })).code } })).status).toBe(200);
+  await api(`/api/devices/${other.id}`, { method: "PATCH", body: { name: "da Ana" } });
+  await call("/api/device/plugins", { token: other.token, body: { chip: 9, api: [0, 9], free: 7e6, largest: 7e6, list: [{ id: "tucano", version: "0.1.0", name: "Tucano", state: "on", signed: false, size: 9000 }] } });
+  const pkg = ((await (await api("/api/plugins")).json()) as any).packages.find((p: any) => p.plugin === "tucano").id;
+  const link = await guest(rpc), ana = await app2(await link());
+  expect((await api(`/api/plugins/${pkg}/connect`, { body: { gadget: other.id, code: await link() } })).status).toBe(200);
+  expect(((await (await api("/api/plugins")).json()) as any).connections.filter((c: any) => c.plugin === "tucano").map((c: any) => c.gadget)).toEqual([null, other.id]);
+  // In her Tucano it is one device among hers, with the gadget's name.
+  expect((await ana("myDevices")).map((d: any) => d.label)).toContain("Pockon da Ana · gadget");
+
+  // Both ask the same agent at once: each has a talk of their own with it, and each gets only its answer.
+  const hers = (await ask({ op: "agents" })).agents.find((a: any) => a.id === lia) ? lia : (await ask({ op: "agents" })).agents[1].id;
+  await ask({ op: "say", agent: hers, key: "ana1", text: "oi, aqui é a Ana" });
+  const herTook = taken;
+  gadget = mineIs, taken = mineTook;
+  await ask({ op: "say", agent: lia, key: "eu1", text: "oi, aqui sou eu" });
+  await until((m) => m.type === "reply");
+  expect((await ask({ op: "last", agent: lia })).asked).toBe("oi, aqui sou eu");
+  const nowTook = taken;
+  gadget = other, taken = herTook;
+  await until((m) => m.type === "reply");
+  expect((await ask({ op: "last", agent: hers })).asked).toBe("oi, aqui é a Ana");
+  gadget = mineIs, taken = nowTook;
 }, 90_000);
 
 test("stopping", async () => {

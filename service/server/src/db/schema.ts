@@ -449,6 +449,8 @@ export const platformLink = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     pluginId: text("plugin_id").notNull(),
+    // The one gadget it is for, with an account of its own there; none: all the gadgets that have no connection of their own.
+    deviceId: text("device_id").references(() => device.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     server: text("server").notNull(), // the origin, "https://agentes.chat"
     path: text("path").notNull(), // where it takes the messages, as the package accepted said
@@ -458,7 +460,10 @@ export const platformLink = pgTable(
     lost: boolean("lost").notNull().default(false), // the platform no longer takes the token: the person connects again
     createdAt: created(),
   },
-  (t) => [uniqueIndex("platform_link_one").on(t.userId, t.pluginId)],
+  (t) => [
+    uniqueIndex("platform_link_one").on(t.userId, t.pluginId).where(sql`${t.deviceId} is null`),
+    uniqueIndex("platform_link_gadget").on(t.deviceId, t.pluginId),
+  ],
 );
 
 // The translator that a connection's plugin brought (src/translator): the code that runs, and what it asked to keep.

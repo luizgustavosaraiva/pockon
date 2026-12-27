@@ -14,7 +14,7 @@ import { BadLink, fromLink, readLink } from "./link";
 import { FILE_MAX, gadgetPart, NotAPackage, type Package, picturesOf, readPackage } from "./package";
 import { permission } from "./permissions";
 import { newer } from "../releases";
-import { connect, connected, connectionsOf, disconnect, placeOf, renewTranslators, serversOf, setPlugin } from "./platform";
+import { connect, connected, connectionsOf, disconnect, leave, placeOf, renewTranslators, serversOf, setPlugin } from "./platform";
 import { speakersApi } from "./speakers";
 import { store, storeFile } from "./store";
 
@@ -160,6 +160,7 @@ export async function answering(d: typeof device.$inferSelect) {
 // The gadget left the account: what was asked for it is not its next owner's.
 export async function forgetGadgetInPlugins(id: string) {
   await db.delete(pluginJob).where(eq(pluginJob.deviceId, id));
+  await leave(id);
   await db.delete(platformEvent).where(eq(platformEvent.deviceId, id));
 }
 
@@ -323,7 +324,7 @@ pluginsApi.put("/settings/:plugin", async (c) => {
 });
 
 pluginsApi.delete("/connections/:plugin", async (c) => {
-  await disconnect(c.get("user")!.id, c.req.param("plugin"));
+  await disconnect(c.get("user")!.id, c.req.param("plugin"), c.req.query("gadget") || null);
   return c.json(await state(c));
 });
 
