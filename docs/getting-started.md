@@ -1,0 +1,105 @@
+# Getting started
+
+**English** · [Português](getting-started.pt-BR.md)
+
+From the box to talking with an agent. You need three things:
+
+- a [board that Pockon knows](../boards/README.md): the Waveshare ESP32-S3-Touch-LCD-1.54 (square) or the
+  ESP32-S3-Touch-AMOLED-1.75C (round), and a USB **data** cable;
+- a computer that stays on, or a server, with [Docker](https://docs.docker.com/engine/install). Your dashboard lives there:
+  each person has their own, and nothing goes through us;
+- an AI key, to talk with Pockon's Assistant or, by voice, with your agents.
+
+The dashboard is in Portuguese for now; its names are given here as they show.
+
+## 1. Flash the board
+
+1. From the [latest release](https://github.com/luizgustavosaraiva/pockon/releases/latest), download your board's file that
+   ends in **`-full.bin`**: `waveshare-154` is the square one, `waveshare-amoled-175c` the round one.
+2. Connect the board to the computer and open [Espressif's flasher](https://espressif.github.io/esptool-js/) in Chrome or
+   Edge. It is the chip maker's own page, and nothing has to be installed.
+3. Under **Program**, press **Connect** and pick the board. Set the address to **`0x0`**, choose the file and press **Program**.
+4. When it ends, unplug the cable and plug it again. Pockon starts.
+
+No board in the list? Hold the BOOT button while you plug the cable, or try another cable: many only charge. This erases what
+was on the board; to keep the factory firmware first, see your board's page.
+
+If you prefer the terminal: `esptool --chip esp32s3 write-flash 0 pockon-…-full.bin`.
+
+Only the first time goes by cable. After it, the gadget tells you of a new version and updates over Wi-Fi.
+
+## 2. Start your dashboard
+
+**At home**, for gadgets on the same Wi-Fi:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main/service/selfhost/install.sh
+sh install.sh
+```
+
+**On a server**, to use it anywhere. Point a domain at it first, and keep ports 80 and 443 free; HTTPS is set up by itself:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main/service/selfhost/install.sh
+sh install.sh pockon.yourdomain.com
+```
+
+At the end it shows **the address** and **a code**. Open the address, create your account with the code, and the dashboard is
+yours: nobody else can make an account on it.
+
+- **To update:** run the same command again, in the same folder. Everything is kept.
+- **Keep the `pockon` folder:** its `.env` file opens your keys. Without it they have to be typed again.
+- At home, the address is the computer's on the network. If the router gives it another one, the gadgets lose the dashboard:
+  reserve the address on the router. The browser login of agents such as Claude Code, and agentes.chat's, need HTTPS.
+- Already on Dokploy or another server? See [Deploying](service.md#deploying).
+
+## 3. Put the gadget on Wi-Fi and on your dashboard
+
+1. On the gadget, **Settings › Wi-Fi › Add network › With the phone**, and point the camera at the QR Code. The phone joins the
+   gadget's network and the page opens.
+2. Pick your network (2.4 GHz) and type the password.
+3. On the same page, under **Dashboard address**, put the one the installer showed: `pockon.yourdomain.com`, or at home the
+   whole address, as in `http://192.168.0.10:8080`. **Do not skip this:** from the factory the gadget points to another dashboard.
+4. On the gadget, **Settings › Dashboard** shows six numbers. In the dashboard, type them in **Gadgets › Adicionar gadget**.
+
+## 4. Turn on the intelligence and the voice
+
+In the dashboard, under **IA**:
+
+1. **Modelo** thinks the answer. Pick the provider, paste the key, press **Testar** and choose the model.
+2. **Voz** hears and speaks. It may be another provider: Gemini, OpenAI and ElevenLabs do both; Groq only hears.
+
+On the gadget, open the **Assistant**, hold the screen, speak and let go. The providers and models are in [Voice](voice.md) and
+[The brain](brain.md). To talk with Tucano's agents, only **Voz** is needed: they do the thinking.
+
+## 5. Install a plugin
+
+In the dashboard, under **Plugins › Loja**, pick one and press **Instalar**. It first shows everything it asks to use. A plugin
+from outside the store comes in by its GitHub link, and one that is removed goes back to the store.
+
+### Tucano
+
+Your Tucano has to be at an address the dashboard reaches: Tucano Pro's (`https://yourname.pro.tucano.sh`), or your server's. If
+the dashboard and Tucano are both at home, the computer's address on the network does.
+
+1. In **Tucano**, open **Settings**, the **Workspace** tab (not the Personal one), **People**, **Connect a phone**.
+2. Make the code and copy the **app link**.
+3. In **Pockon**, under **Plugins › Tucano**, in the gear, press **Conectar**, pick the gadget and paste the link. The address
+   comes in it.
+
+Your agents show on the gadget. Each gadget may have a connection of its own: make one code for each.
+
+### agentes.chat
+
+Under **Plugins › agentes.chat**, in the gear, press **Conectar** and sign in with your account. There is no code.
+
+## Something went wrong
+
+| What you see | What to do |
+|---|---|
+| The gadget does not find your network | It has to be a 2.4 GHz one. Move closer to the router |
+| The gadget says the dashboard did not answer | Check the address in **Settings › Dashboard**. At home, the computer has to be on, and its firewall has to let port 8080 in |
+| The installer says it is unhealthy | `cd pockon && docker compose logs pockon` shows the reason |
+| Tucano does not take the code | It lasts a short time: make another. The link is the one in the **Workspace** tab |
+
+Not here? [Open an issue](https://github.com/luizgustavosaraiva/pockon/issues), without pasting keys or connection links.

@@ -104,14 +104,13 @@ no nome.
 
 ## Como gravar
 
-**Pelo navegador.** A página de instalação grava o core e, se você quiser, um plugin pelo USB, no Chrome ou no
-Edge. A página ainda não foi publicada.
+**Pelo navegador**, sem instalar nada: veja [Comece a usar](../../../docs/getting-started.pt-BR.md#1-grave-a-placa).
 
 **Com o esptool.** Ligue a placa com um cabo USB de dados e grave a imagem completa (bootloader, tabela de partições
 e core) no endereço 0:
 
 ```sh
-esptool --chip esp32s3 write-flash 0 <imagem-completa>.bin
+esptool --chip esp32s3 write-flash 0 pockon-waveshare-154-<versão>-full.bin
 ```
 
 Se nenhuma porta aparecer, segure o BOOT enquanto liga a placa e tente de novo. A

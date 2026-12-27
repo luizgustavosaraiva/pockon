@@ -106,8 +106,7 @@ Pick a variant with "Touch" in the name.
 
 ## How to flash
 
-**From the browser.** The install page writes the core and, if you want, a plugin over USB from Chrome or Edge.
-The page is not published yet.
+The releases have no file for this board yet: build it, as in **For developers** below.
 
 **With esptool.** Connect the board with a data USB cable and write the full image (bootloader, partition table
 and core) at offset 0:

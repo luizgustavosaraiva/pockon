@@ -46,6 +46,8 @@ pixel that is off.
 Before writing over the factory firmware, keep a full copy of the flash and keep it to yourself:
 `esptool --chip esp32s3 read-flash 0 0x2000000 backup.bin`.
 
+The first time, from the browser: see [Getting started](../../../docs/getting-started.md#1-flash-the-board).
+
 To build, use ESP-IDF v6.1.1 with the build id and a build folder of its own:
 
 ```sh

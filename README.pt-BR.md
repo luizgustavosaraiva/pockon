@@ -73,6 +73,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 
 | Você é... | Leia |
 |---|---|
+| Quem vai usar um Pockon | **[Comece a usar](docs/getting-started.pt-BR.md)**: gravar a placa, subir o seu painel, instalar um plugin |
 | Curioso sobre o projeto | esta página, depois [Conceitos](docs/concepts.pt-BR.md) |
 | Uma plataforma que quer o próprio plugin | [Criar um plugin](docs/creating-a-plugin.pt-BR.md), [Integrar um client](docs/integrating-a-client.pt-BR.md), [Publicar um plugin](docs/publishing-a-plugin.pt-BR.md) |
 | Alguém trazendo uma placa nova | [Placas](boards/README.pt-BR.md), [Acrescentar uma placa](docs/adding-a-board.pt-BR.md) |

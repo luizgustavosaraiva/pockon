@@ -45,6 +45,8 @@ vão as linhas que mudaram, e delas só as colunas que têm ou tinham algo: o re
 Antes de gravar por cima do firmware de fábrica, guarde uma cópia inteira da flash só para você:
 `esptool --chip esp32s3 read-flash 0 0x2000000 backup.bin`.
 
+A primeira vez, pelo navegador: veja [Comece a usar](../../../docs/getting-started.pt-BR.md#1-grave-a-placa).
+
 Para compilar, use o ESP-IDF v6.1.1 com o id de build e uma pasta de build só dela:
 
 ```sh

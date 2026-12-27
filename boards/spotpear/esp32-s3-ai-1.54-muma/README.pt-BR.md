@@ -106,8 +106,7 @@ Escolha uma versão com "Touch" no nome.
 
 ## Como gravar
 
-**Pelo navegador.** A página de instalação grava o core e, se você quiser, um plugin pelo USB, no Chrome ou no
-Edge. A página ainda não foi publicada.
+As versões publicadas ainda não têm arquivo para esta placa: compile, como em **Para desenvolvedores**, abaixo.
 
 **Com o esptool.** Ligue a placa com um cabo USB de dados e grave a imagem completa (bootloader, tabela de partições
 e core) no endereço 0:

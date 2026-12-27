@@ -72,6 +72,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 
 | You are... | Read |
 |---|---|
+| Going to use a Pockon | **[Getting started](docs/getting-started.md)**: flash the board, start your dashboard, install a plugin |
 | Curious about the project | this page, then [Concepts](docs/concepts.md) |
 | A platform that wants its own plugin | [Creating a plugin](docs/creating-a-plugin.md), [Integrating a client](docs/integrating-a-client.md), [Publishing a plugin](docs/publishing-a-plugin.md) |
 | Bringing a new board | [Boards](boards/README.md), [Adding a board](docs/adding-a-board.md) |

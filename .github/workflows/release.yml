@@ -39,6 +39,8 @@ jobs:
           while read -r model project bin; do
             (cd "$project" && POCKON_BOARD="$model" idf.py -B "build-$model" -D SDKCONFIG="build-$model/sdkconfig" build)
             cp "$project/build-$model/$bin" "$RUNNER_TEMP/out/pockon-$model-$POCKON_VERSION.bin"
+            # The first time, by USB: with the bootloader and the partition table (docs/getting-started.md).
+            (cd "$project" && idf.py -B "build-$model" merge-bin -o "$RUNNER_TEMP/out/pockon-$model-$POCKON_VERSION-full.bin")
           done <<'BOARDS'
           waveshare-154 bench/ui pockon_ui.bin
           waveshare-amoled-175c bench/ui pockon_ui.bin
@@ -83,5 +85,5 @@ jobs:
         working-directory: out
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Pockon $GITHUB_REF_NAME" \
-            --notes "Firmware $GITHUB_REF_NAME. Gadgets paired to a Pockon service see it in Ajustes › Atualizar." \
+            --notes "Firmware $GITHUB_REF_NAME. Gadgets paired to a Pockon service see it in Ajustes › Atualizar. A new board takes the file that ends in -full.bin, by USB: see docs/getting-started.md." \
             ./*.bin manifest.json

@@ -22,7 +22,8 @@ export const MCP_RESOURCE = new URL("/mcp", env.publicUrl).href;
 const at = new URL(env.publicUrl);
 export const oauthOn = at.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(at.hostname);
 
-const agentLogin = [
+// Made only when it is on: the library refuses to start with an address that OAuth does not take.
+const agentLogin = () => [
   jwt({ disableSettingJwtHeader: true }),
   mcp({
     loginPage: "/entrar",
@@ -43,7 +44,7 @@ export const auth = betterAuth({
   secret: env.authSecret,
   database: drizzleAdapter(db, { provider: "pg", schema: { ...schema, ...oauth }, transaction: true }),
   disabledPaths: ["/token"], // the JWT plugin's own: agents get tokens from /oauth2/token
-  plugins: oauthOn ? agentLogin : [],
+  plugins: oauthOn ? agentLogin() : [],
   emailAndPassword: { enabled: true, minPasswordLength: 10 },
   // No mail server is needed to run a Pockon, so a new e-mail counts at once: it is only the owner's login name.
   user: { changeEmail: { enabled: true, updateEmailWithoutVerification: true } },

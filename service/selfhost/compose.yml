@@ -1,0 +1,40 @@
+# Your own Pockon: the service, its database and, for an address on the internet, HTTPS. The settings are in .env, which
+# install.sh writes (docs/getting-started.md).
+name: pockon
+services:
+  pockon:
+    image: ghcr.io/luizgustavosaraiva/pockon:latest
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?}
+      DATABASE_URL: postgres://postgres:${DB_PASSWORD:?}@db:5432/pockon
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      SETUP_CODE: ${SETUP_CODE:?}
+    ports: ["${LISTEN:-127.0.0.1:8080}:3000"]
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: pockon
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "pockon"]
+      interval: 5s
+      retries: 20
+
+  # Only with an address on the internet: it gets the certificate by itself, and renews it.
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    profiles: [https]
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to pockon:3000
+    ports: ["80:80", "443:443"]
+    volumes: ["https:/data"]
+
+volumes:
+  db:
+  https:

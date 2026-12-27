@@ -105,14 +105,13 @@ From Waveshare's official store: <https://www.waveshare.com/esp32-s3-lcd-1.54.ht
 
 ## How to flash
 
-**From the browser.** The install page writes the core and, if you want, a plugin over USB from Chrome or Edge.
-The page is not published yet.
+**From the browser**, with nothing to install: see [Getting started](../../../docs/getting-started.md#1-flash-the-board).
 
 **With esptool.** Connect the board with a data USB cable and write the full image (bootloader, partition table
 and core) at offset 0:
 
 ```sh
-esptool --chip esp32s3 write-flash 0 <full-image>.bin
+esptool --chip esp32s3 write-flash 0 pockon-waveshare-154-<version>-full.bin
 ```
 
 If no port shows up, hold BOOT while you power the board on, then try again. Waveshare's
