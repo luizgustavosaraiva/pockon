@@ -42,7 +42,7 @@ A loja é o que todo painel do Pockon mostra em **Plugins**. O código dos plugi
 Uma versão nova é um pull request que sobe o `version` do manifest. Uma versão publicada nunca muda: com o mesmo número, o
 workflow avisa e mantém o arquivo antigo. Tirar a pasta tira o plugin da loja.
 
-Uma versão 0.x ainda está sendo feita: fica no repositório e não vai para a loja.
+Qualquer versão vai para a loja, também uma 0.x: a pessoa vê o número antes de instalar.
 
 Um serviço próprio também lê a loja deste projeto. O `RELEASES_API` aponta para outro repositório; o que ele compila não é
 assinado por este projeto, e a pessoa é avisada.

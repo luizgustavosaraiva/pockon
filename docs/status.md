@@ -13,7 +13,8 @@ Read this first when coming back to the project, and update it in the same commi
   simulator of both screens and on the square board, with the two plugins calling together; on the round one, one after the other. What is decided on one gadget now leaves
   the person's others. Not tested: the same instant on the round board, and a question answered on one of two real gadgets (an approval was).
 - **Tucano 0.2.3 (2026-12-27):** what an agent answers, asks or proposes goes only to the gadget where the person spoke, not to all of theirs. Measured on the real square in production, from letting go of the screen: heard in 0.7 to 1.3 s, sent in 1.1 to 1.8 s, 10 to 15 s in Tucano and its AI (once over 20 s), and the voice 0.4 to 1.9 s after that. Tucano starts an OpenCode server for each message: 2 s of it here, with no AI.
-- **A connection for each gadget (Tucano 0.2.4, waiting for the owner to see the screens):** each gadget may have an account of its own on a platform (decision 126). Tested with a real Tucano, with two people of one team and a gadget each, talking to the same agent at once. Not tested on two real gadgets.
+- **The store takes any version (2026-12-27, decision 127):** Tucano 0.2.4 and agentes.chat 0.6.0 go in it as they are.
+- **A connection for each gadget (Tucano 0.2.4, approved by the owner on 2026-12-27):** each gadget may have an account of its own on a platform (decision 126). Tested with a real Tucano, with two people of one team and a gadget each, talking to the same agent at once. Not tested on two real gadgets.
 - **Errors in words behind Cloudflare (2026-12-27):** the service answered 502 when a platform, an AI or a service did not, and Cloudflare puts a page of its own in the place of a 502 or a 504, so the dashboard showed only the number, seen with a wrong Tucano code. It answers 424 now, with the reason. Tucano 0.2.2 says the whole way to the pairing code: Settings, Workspace, People.
 - **Out on 2026-12-27:** firmware 0.3.16, and Tucano 0.2.0 (0.2.1 since the same day) and agentes.chat 0.6.0 in the repository. Both real boards took the published 0.3.16 over the
   air (13 to 30 s of download) and kept it, with 95.5 KB (square) and 124 KB (round) of internal RAM free once on the Wi-Fi.
@@ -145,7 +146,7 @@ down to 65.2 KB, for the network's buffers, and comes back.
    It needs firmware 0.3.15 (API 0.10). Known gaps: what the MCP does not show is decided in the app, a call from an agent comes up to 30 seconds
    late, and the accent color of a workspace is not told (the agents keep the usual blue). The module's idea was declined for now
    in their issue #3464, and [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693) is open without a review; nothing depends on it.
-2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both, then version 1.0.0 and the store.
+2. **The agentes.chat plugin on the boards:** a talk with a real voice and a real model, on both.
 3. **[Everything Agentes Charm did](charm-parity.md)**, decoupled and as a module (decision 103): the list says what exists
    and what is missing.
    Found on 2026-12-26 by the end-to-end test: spoken to while its AI was down, an agent left the gadget on "Thinking…" from the

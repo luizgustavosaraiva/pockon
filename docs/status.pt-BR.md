@@ -13,7 +13,8 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   computador, no simulador das duas telas e na placa quadrada, com os dois plugins chamando juntos; na redonda, um depois do outro. O que é decidido
   num gadget agora sai dos outros da pessoa. Não testado: o mesmo instante na redonda, e uma pergunta respondida num de dois gadgets de verdade (uma aprovação foi).
 - **Tucano 0.2.3 (27/12/2026):** o que um agente responde, pergunta ou propõe vai só para o gadget onde a pessoa falou, e não para todos os dela. Medido na quadrada de verdade, em produção, desde soltar a tela: ouvido em 0,7 a 1,3 s, enviado em 1,1 a 1,8 s, 10 a 15 s no Tucano e na IA dele (uma vez, mais de 20 s), e a voz 0,4 a 1,9 s depois. O Tucano liga um servidor do OpenCode a cada mensagem: 2 s disso aqui, sem IA nenhuma.
-- **Uma conexão para cada gadget (Tucano 0.2.4, esperando o dono ver as telas):** cada gadget pode ter uma conta própria numa plataforma (decisão 126). Testado com um Tucano de verdade, com duas pessoas de um time e um gadget cada, falando com o mesmo agente ao mesmo tempo. Não testado em dois gadgets de verdade.
+- **A loja aceita qualquer versão (27/12/2026, decisão 127):** o Tucano 0.2.4 e o agentes.chat 0.6.0 entram nela como estão.
+- **Uma conexão para cada gadget (Tucano 0.2.4, aprovada pelo dono em 27/12/2026):** cada gadget pode ter uma conta própria numa plataforma (decisão 126). Testado com um Tucano de verdade, com duas pessoas de um time e um gadget cada, falando com o mesmo agente ao mesmo tempo. Não testado em dois gadgets de verdade.
 - **Erros em palavras atrás da Cloudflare (27/12/2026):** o serviço respondia 502 quando uma plataforma, uma IA ou um serviço não respondia, e a Cloudflare põe uma página dela no lugar de um 502 ou 504, então o painel mostrava só o número, visto com um código errado do Tucano. Agora ele responde 424, com o motivo. O Tucano 0.2.2 diz o caminho inteiro até o código: Configurações, Workspace, Pessoas.
 - **No ar em 27/12/2026:** firmware 0.3.16, e Tucano 0.2.0 (desde o mesmo dia, 0.2.1) e agentes.chat 0.6.0 no repositório. As duas placas de verdade receberam a 0.3.16 publicada pelo
   ar (13 a 30 s de download) e ficaram nela, com 95,5 KB (quadrada) e 124 KB (redonda) de memória interna livre já no Wi-Fi.
@@ -146,7 +147,7 @@ cai a 65,2 KB, pelos buffers da rede, e volta.
    Precisa do firmware 0.3.15 (API 0.10). Faltas conhecidas: o que o MCP não mostra é decidido no app, um chamado de um agente chega até 30 segundos
    depois, e a cor de destaque de um workspace não é informada (os agentes ficam no azul de sempre). A ideia do módulo foi recusada por enquanto
    na issue #3464 deles, e o [#3693](https://github.com/agentes-chat/agentes-chat/pull/3693) está aberto, sem revisão; nada depende dele.
-2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas, depois a versão 1.0.0 e a loja.
+2. **O plugin do agentes.chat nas placas:** uma conversa com voz e modelo de verdade, nas duas.
 3. **[Tudo o que o Agentes Charm fazia](charm-parity.pt-BR.md)**, desacoplado e em módulo (decisão 103): a lista diz o que já
    existe e o que falta.
    Achado em 26/12/2026 pelo teste de ponta a ponta: com a IA dele fora do ar, um agente deixava o gadget em "Pensando…" da segunda
