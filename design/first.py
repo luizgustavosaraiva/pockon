@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The first start, linked like a TV: Wi-Fi and the dashboard's address by phone, then a QR code and six numbers.
 
-A proposal: waits for the owner's word. Run: python3 design/first.py. Output in design/out/first/."""
+Approved by the owner on 2026-12-28; the firmware's are in gadget/src/ui.c. Run: python3 design/first.py. Output in design/out/first/."""
 import icons
 from build import C, big_time, card, qr, qr_modules, title_bar
 from day import sheets

@@ -257,21 +257,31 @@ Aprovado em 28/12/2026 (telas 31 a 32f), em **day-square** e **day-round** (Folh
 
 ![Na placa redonda](/_blob/44ad8a45f0022025cc2c3ec0fb89c943)
 
+## Ligar como uma TV
+
+Aprovado em 28/12/2026 (telas 33 a 33g), em **first-square** e **first-round** (Folhas). 1 de 2, o Wi-Fi; 2 de 2, o painel, com QR Code e seis
+números. Sem painel, a pergunta "Você já tem um painel?" e o QR que ensina a criar um. Mudo, o endereço em amarelo com Endereço e Tentar.
+Deixado para depois, o cartão "Falta o painel" no Início.
+
+![Na placa quadrada](/_blob/c5df987be6cca1922197d91c5751298c)
+
+![Na placa redonda](/_blob/f5cd163ea6440ae8f268adab2f986547)
+
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/003bbea0ec03c2008923916770e31a17)
+![Todas as telas em 240 × 240](/_blob/4c03fc29c62f6b4a77288badf86a4097)
 
-![Todas as telas na redonda](/_blob/891b71d547a4690743e1039cc99fc354)
+![Todas as telas na redonda](/_blob/8df580fb5a73337cfec0a83bebf9c123)
 
 ## Página de configuração do Wi-Fi
 
 A página que o gadget serve para o celular, feita com os mesmos tokens, ícones e fonte pixel. Um arquivo só, sem
 nada da internet.
 
-![Página de configuração](/_blob/d0281e3ac0d85ad20351964f9801872f)
+![Página de configuração](/_blob/758acb64a5e9e677975f1f48f9a1672b)
 
 ## O logo
 

@@ -44,6 +44,7 @@ typedef struct {
 // The link to the dashboard on the internet (docs/service.md): the gadget registers itself, then, while it belongs to
 // nobody, shows a code its owner types into the dashboard.
 typedef enum {
+  PK_CLOUD_NONE,        // no dashboard's address yet: nobody to talk to
   PK_CLOUD_OFFLINE,     // no Wi-Fi
   PK_CLOUD_CONNECTING,  // reaching the service
   PK_CLOUD_UNPAIRED,    // reached, no owner: `code` is set while the Painel screen asks for one
@@ -288,6 +289,7 @@ typedef struct {
   void (*order_done)(const pk_order_done_t *how);
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);
+  void (*dashboard)(char *address, size_t n);  // where it is, with https://
 } pk_ui_host_t;
 
 // `panel`: the board's screen, which every layout follows; the framebuffer given to pk_ui_draw has its size.

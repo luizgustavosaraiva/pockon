@@ -28,7 +28,6 @@ export const STATUS_EVERY_S = 60;
 const ONLINE_FOR_MS = (STATUS_EVERY_S * 2 + 30) * 1000;
 // A pairing code lives 10 minutes; the gadget gets a new one when less than a minute is left.
 const CODE_TTL_MS = 10 * 60 * 1000;
-const CODE_RENEW_MS = 60 * 1000;
 // Wrong codes allowed per person in 10 minutes: a 6-digit code can't be guessed in 10 tries.
 const PAIR_TRIES = 10;
 const PAIR_WINDOW_MS = 10 * 60 * 1000;
@@ -197,23 +196,20 @@ gadgetApi.post("/status", async (c) => {
   let code: string | null = null;
   let codeExpiresIn = 0;
   if (!d.ownerId && s.wantCode) {
-    // A code is shown in full only when it is made: the database keeps its hash. The gadget keeps showing the code it
-    // has until it is told it expires, so a new one is made only near the end.
-    const left = d.pairCodeExpiresAt ? d.pairCodeExpiresAt.getTime() - now.getTime() : 0;
-    if (left < CODE_RENEW_MS || !d.pairCodeHash) {
-      for (let tries = 0; tries < 5 && !code; tries++) {
-        const fresh = randomCode();
-        const taken = await db
-          .select({ id: device.id })
-          .from(device)
-          .where(and(eq(device.pairCodeHash, sha256(fresh)), gt(device.pairCodeExpiresAt, now)));
-        if (!taken.length) code = fresh;
-      }
-      if (code) {
-        update.pairCodeHash = sha256(code);
-        update.pairCodeExpiresAt = new Date(now.getTime() + CODE_TTL_MS);
-        codeExpiresIn = CODE_TTL_MS / 1000;
-      }
+    // A code is shown in full only when it is made: the database keeps its hash. The gadget asks when it has none to show
+    // (it forgets the code with its screen closed) or the one it has is about to end, so each time it asks it gets a new one.
+    for (let tries = 0; tries < 5 && !code; tries++) {
+      const fresh = randomCode();
+      const taken = await db
+        .select({ id: device.id })
+        .from(device)
+        .where(and(eq(device.pairCodeHash, sha256(fresh)), gt(device.pairCodeExpiresAt, now)));
+      if (!taken.length) code = fresh;
+    }
+    if (code) {
+      update.pairCodeHash = sha256(code);
+      update.pairCodeExpiresAt = new Date(now.getTime() + CODE_TTL_MS);
+      codeExpiresIn = CODE_TTL_MS / 1000;
     }
   }
   if (s.found && s.found.id === d.findId) {
@@ -342,15 +338,14 @@ const wrongTries = new Map<string, { n: number; until: number }>();
 
 const Pair = z.object({ code: z.string(), name: z.string().trim().max(40).optional() });
 
-dashboardApi.post("/pair", async (c) => {
-  const me = c.get("user")!;
+/** The gadget with this code on its screen, or the answer that says why not. Wrong ones count, so a code can't be guessed. */
+async function withCode(me: string, given: string | undefined) {
   const now = Date.now();
-  const tries = wrongTries.get(me.id);
+  const tries = wrongTries.get(me);
   if (tries && tries.until > now && tries.n >= PAIR_TRIES)
-    return c.json(words("Muitos códigos errados. Espere alguns minutos e tente de novo.", "TOO_MANY_TRIES"), 429);
-  const body = Pair.safeParse(await c.req.json().catch(() => null));
-  const code = body.success ? body.data.code.replace(/\D/g, "") : "";
-  if (code.length !== 6) return c.json(words("O código tem 6 números. Confira na tela do gadget.", "BAD_CODE"), 400);
+    return { status: 429, why: words("Muitos códigos errados. Espere alguns minutos e tente de novo.", "TOO_MANY_TRIES") } as const;
+  const code = (given ?? "").replace(/\D/g, "");
+  if (code.length !== 6) return { status: 400, why: words("O código tem 6 números. Confira na tela do gadget.", "BAD_CODE") } as const;
   const [d] = await db
     .select()
     .from(device)
@@ -358,13 +353,27 @@ dashboardApi.post("/pair", async (c) => {
   if (!d) {
     const t = tries && tries.until > now ? tries : { n: 0, until: now + PAIR_WINDOW_MS };
     t.n++;
-    wrongTries.set(me.id, t);
-    return c.json(
-      words("Esse código não vale. Confira na tela do gadget: ele muda a cada 10 minutos.", "WRONG_CODE"),
-      404,
-    );
+    wrongTries.set(me, t);
+    return { status: 404, why: words("Esse código não vale. Confira na tela do gadget: ele muda a cada 10 minutos.", "WRONG_CODE") } as const;
   }
-  wrongTries.delete(me.id);
+  wrongTries.delete(me);
+  return { d };
+}
+
+// What the QR code on a gadget's screen opens: the person sees which one it is before linking it.
+dashboardApi.post("/pair/look", async (c) => {
+  const body = Pair.safeParse(await c.req.json().catch(() => null));
+  const found = await withCode(c.get("user")!.id, body.data?.code);
+  return found.d ? c.json({ board: found.d.board }) : c.json(found.why, found.status);
+});
+
+dashboardApi.post("/pair", async (c) => {
+  const me = c.get("user")!;
+  const now = Date.now();
+  const body = Pair.safeParse(await c.req.json().catch(() => null));
+  const found = await withCode(me.id, body.data?.code);
+  if (!found.d) return c.json(found.why, found.status);
+  const { d } = found;
   const [paired] = await db
     .update(device)
     .set({ ownerId: me.id, name: body.data?.name || null, pairedAt: new Date(now), pairCodeHash: null, pairCodeExpiresAt: null })

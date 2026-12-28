@@ -9,11 +9,12 @@
 
 // `fill` gives the status to send (battery, Wi-Fi); it is called from the link's task.
 // `board` is the board's name for people, `model` its id (boards/*/board.json): updates are per model.
+// `default_url` is empty in the firmware people install: the address comes from the person (docs/setup-page.md).
 void pk_cloud_init(const char *default_url, const char *version, const char *board, const char *model,
                    void (*fill)(pk_ui_status_t *st));
 // One exchange with the service; returns how many ms to wait before the next (pk_port_cloud_wake() ends the wait).
 uint32_t pk_cloud_step(void);
-// The service's address, in use or about to be; and a new one from the person (empty: the firmware's own). False with
+// The service's address, in use or about to be; and a new one from the person (empty: the firmware's own, or none). False with
 // the reason in `why` when it is not an address. Another service is another account: the link to the old one is dropped
 // and its token erased before anything is sent to the new one.
 void pk_cloud_server(char *out, size_t len);

@@ -9,7 +9,7 @@
 // Needs sim/build.sh first, and a Postgres: TEST_DATABASE_URL names the server (the database in it is replaced, as in
 // the service's tests); the default is the local one in service/README.md.
 import { SQL } from "bun";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Step } from "../service/server/test/fake-brain";
@@ -177,12 +177,16 @@ for (const folder of ["plugins/dice", "gadget/tests/trouble"]) {
 // The gadget starts once the service answers: a gadget that finds no service waits a minute before trying again.
 const simPort = freePort();
 gadget = `http://127.0.0.1:${simPort}`;
-children.push(
-  Bun.spawn(["bun", join(here, "host.ts"), "--board", board, "--server", service, "--state", stateDir, "--port", String(simPort), "--new", "--headless"], {
+// As people get it: with no dashboard's address in the firmware.
+const start = (folder: string, port: number) => {
+  const child = Bun.spawn(["bun", join(here, "host.ts"), "--board", board, "--server", "", "--state", folder, "--port", String(port), "--new", "--headless"], {
     stdout: "ignore",
     stderr: "inherit",
-  }),
-);
+  });
+  children.push(child);
+  return child;
+};
+start(stateDir, simPort);
 
 await until("o simulador", () => state(), (s) => !!s.board, 30000);
 
@@ -194,6 +198,9 @@ await step("fora da caixa, o gadget pergunta o idioma antes de tudo, e muda na h
   await sim("/api/tap", SPOT.firstEnglish);
   const s = await until("o fim da pergunta", state, (s) => s.cloud.view !== "language");
   expect(s.cloud.language === "en", `idioma ${s.cloud.language}`);
+  expect(s.cloud.view === "wifi-add", `depois do idioma: ${s.cloud.view}`);  // the first of the two steps
+  await sim("/api/open", { screen: "home" });  // for later
+  await until("deixar para depois", state, (s) => s.cloud.view !== "wifi-add", 3000);
   await sim("/api/wifi", { on: true });  // a network, from the page
 });
 
@@ -220,7 +227,50 @@ await step("cada plugin novo pede licença antes de rodar: o assinado diz por qu
   await shot("home-en");
 });
 
-await step("o gadget liga e se registra sozinho", async () => {
+await step("sem painel, ele não fala com ninguém e diz o que falta", async () => {
+  const s = await until("sem painel", state, (s) => s.ready && s.cloud.state === "none");
+  expect(!s.cloud.host, `host ${s.cloud.host}`);
+  expect(!existsSync(join(stateDir, "kv", "dev_token")), "registrou em algum lugar");
+  await shot("home-no-dashboard");
+  await sim("/api/open", { screen: "cloud" });
+  await Bun.sleep(100);
+  await shot("link-ask");
+  const wrong = await fetch(`${gadget}/api/server`, { method: "POST", body: JSON.stringify({ url: "http://example.com" }) });
+  expect(!wrong.ok, "aceitou http fora de casa");
+  await sim("/api/server", { url: service });
+});
+
+await step("um gadget de antes continua no painel em que já estava, e um novo não ganha nenhum", async () => {
+  // Without a network, so that nothing leaves this computer: the address is decided when it starts.
+  const was = gadget;
+  const at = async (name: string, kv: Record<string, string>) => {
+    const folder = join(stateDir, name), port = freePort();
+    mkdirSync(join(folder, "kv"), { recursive: true });
+    for (const [k, v] of Object.entries(kv)) writeFileSync(join(folder, "kv", k), v);
+    const child = start(folder, port);
+    gadget = `http://127.0.0.1:${port}`;
+    try {
+      const s = await until(name, state, (s) => !!s.board && s.cloud.view, 30000);
+      const file = join(folder, "kv", "server");
+      return { host: s.cloud.host, state: s.cloud.state, saved: existsSync(file) ? readFileSync(file, "utf8") : "", token: existsSync(join(folder, "kv", "dev_token")) };
+    } finally {
+      gadget = was;
+      child.kill();
+      await child.exited;
+    }
+  };
+  const [linked, moved, fresh] = [
+    await at("before", { dev_token: "a-token" }),
+    await at("moved", { dev_token: "a-token", server: "https://mine.example" }),
+    await at("fresh", {}),
+  ];
+  expect(linked.host === "pockon.cubo.company" && linked.saved === "https://pockon.cubo.company" && linked.token && linked.state === "offline", JSON.stringify(linked));
+  expect(moved.host === "mine.example" && moved.saved === "https://mine.example" && moved.token, JSON.stringify(moved));
+  expect(!fresh.host && !fresh.saved && fresh.state === "none", JSON.stringify(fresh));
+});
+
+await step("com o endereço, o gadget se registra sozinho", async () => {
+  await sim("/api/open", { screen: "home" });
   const s = await until("o registro", state, (s) => s.cloud.state === "unpaired" && s.ready);
   expect(s.cloud.host === `127.0.0.1:${servicePort}`, `host ${s.cloud.host}`);
   await shot("home");
@@ -230,6 +280,11 @@ await step("a tela Painel mostra um código", async () => {
   await sim("/api/open", { screen: "cloud" });
   const s = await until("o código", state, (s) => /^\d{6}$/.test(s.cloud.code));
   expect(s.cloud.codeLeftMin === 10, `vale ${s.cloud.codeLeftMin} min`);
+  // Out of the screen and back: another code, not a screen without one.
+  await sim("/api/open", { screen: "home" });
+  await until("esquecer o código", state, (now) => !now.cloud.code);
+  await sim("/api/open", { screen: "cloud" });
+  await until("outro código", state, (now) => /^\d{6}$/.test(now.cloud.code) && now.cloud.code !== s.cloud.code);
   await Bun.sleep(100);
   await shot("cloud-code");
 });

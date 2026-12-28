@@ -114,10 +114,15 @@ never use one of them, forget it.
 ## The dashboard's address
 
 The page has one section of its own, "Dashboard", with the address of the [service](service.md) the gadget talks to
-(`panel.server`). It comes filled in; empty goes back to the firmware's own. For someone who runs their own service.
+(`panel.server`). It comes filled in once there is one. Released firmware has no address
+of its own: without one the gadget talks to nobody, and says so ([linking](service.md#linking-a-gadget)).
+
+With the gadget on a network already, `GET /api/setup` says which one in `connected`, the page puts the address first, and `POST` may come
+without `wifi`: only the address changes.
 
 - Only `name` or `name:port`, with `https://` or nothing before it. Plain `http` is accepted only at home (`localhost`,
   `*.local`, `10.*`, `127.*`, `172.16.*` to `172.31.*`, `192.168.*`), for the gadget's token goes with every request.
 - Another address is another account: the gadget erases its token **before** it says anything to the new service, drops
   the notices and the update it held, and shows a new code to link it.
-- Settings › Dashboard shows the address in use, linked or not.
+- A dashboard that does not answer: the gadget shows the address in use, with **Address** to change it and **Try again**.
+- A gadget linked before 0.3.20, whose firmware had an address inside, keeps that one: it is written down when the new version starts.

@@ -816,7 +816,7 @@ static void ui_wifi_connect(const char *ssid) { (void)ssid; }  // its one networ
 static const pk_ui_host_t HOST = {
     .status = ui_status, .set_brightness = set_brightness, .set_volume = set_volume, .sound = ui_sound, .clip = ui_clip,
     .power_off = power_off, .save = save_setting, .load = setting, .power = ui_power, .wifi_power = ui_wifi_power, .wifi_setup = ui_wifi_setup, .wifi_forget = ui_wifi_forget, .wifi_connect = ui_wifi_connect, .wifi_look = ui_wifi_look, .wifi_heard = ui_wifi_heard, .wifi_join = ui_wifi_join,
-    .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
+    .dashboard = pk_cloud_server, .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found, .qr = ui_qr,
     .message = pk_cloud_message, .message_done = pk_cloud_message_done,
     .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive,
     .retry = pk_cloud_retry, .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk_read = pk_talk_read,
@@ -977,7 +977,7 @@ int pksim_sound_pcm(int s, int16_t *out, int max, int rate) {
 int pksim_cloud(char *out, int len) {
   pk_cloud_t c;
   pk_cloud_status(&c);
-  static const char *STATES[] = {"offline", "connecting", "unpaired", "paired", "failed"};
+  static const char *STATES[] = {"none", "offline", "connecting", "unpaired", "paired", "failed"};
   char words[192];
   cJSON *j = cJSON_CreateObject();
   cJSON_AddStringToObject(j, "state", STATES[c.state]);

@@ -55,12 +55,14 @@ yours: nobody else can make an account on it.
 
 ## 3. Put the gadget on Wi-Fi and on your dashboard
 
-1. On the gadget, **Settings › Wi-Fi › Add network › With the phone**, and point the camera at the QR Code. The phone joins the
-   gadget's network and the page opens.
-2. Pick your network (2.4 GHz) and type the password.
-3. On the same page, under **Dashboard address**, put the one the installer showed: `pockon.yourdomain.com`, or at home the
-   whole address, as in `http://192.168.0.10:8080`. **Do not skip this:** from the factory the gadget points to another dashboard.
-4. On the gadget, **Settings › Dashboard** shows six numbers. In the dashboard, type them in **Gadgets › Adicionar gadget**.
+1. The first time it turns on, the gadget asks for the language and shows **1/2: WI-FI** with a QR code. Point the phone's camera at
+   it: the phone joins the gadget's network and a page opens. (Later: **Settings › Wi-Fi › Add network › With the phone**.)
+2. Pick your network (2.4 GHz) and type the password. Under **Dashboard**, put the address the installer showed:
+   `pockon.yourdomain.com`, or at home the whole address, as in `http://192.168.0.10:8080`.
+3. The gadget shows **2/2: DASHBOARD**, with another QR code. Point the camera again, sign in to your dashboard, check that the six numbers are
+   the same and tap **Ligar à minha conta**. Without a camera, type them in **Dispositivos › Adicionar gadget**.
+
+Going back leaves it for later: the gadget works as a clock, and Home shows **No dashboard yet** until it is linked.
 
 ## 4. Turn on the intelligence and the voice
 

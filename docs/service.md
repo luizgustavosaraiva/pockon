@@ -28,10 +28,13 @@ it. It lives in [`service/`](../service/), in this same repository, and ships as
 
 1. The gadget **registers itself** the first time it is on the internet: `POST /api/device/register` gives it a
    token, which it keeps (the service keeps only its hash).
-2. On the gadget, **Settings › Painel** shows a **6-digit code**. It works for 10 minutes; the gadget gets a new one
-   when less than a minute is left.
-3. In the dashboard, **Add gadget** takes the code (and a name). The gadget learns it has an owner within 5 seconds and
-   shows "Ligado ao painel" with the owner's name.
+2. On the gadget, **Settings › Dashboard** shows a **QR code and six numbers**, as a TV does. The code works for 10 minutes; the gadget
+   gets a new one when less than a minute is left, and each time that screen opens.
+3. The QR code opens `<dashboard>/g/<code>` on the phone. After the login, the page shows which board is waiting and the numbers, and
+   **Ligar à minha conta** links it. Nothing is linked without that tap, so a link that somebody sent does nothing by itself.
+   **Add gadget** takes the same numbers typed. The gadget learns it has an owner within 5 seconds.
+
+The page asks `POST /api/devices/pair/look {"code"}`, which answers `{"board"}`, and links with `POST /api/devices/pair {"code", "name"?}`.
 
 A wrong code is refused in words; ten wrong codes in 10 minutes block more tries for a while, so a code can't be
 guessed. **Remove from account** frees the gadget: it keeps working and shows a new code when asked.
@@ -65,7 +68,7 @@ The gadget sends its status every `statusEvery` seconds (60), every 5 seconds wh
 asks for a code (`wantCode`) only on that screen. A `401` means the service no longer knows it: it registers again.
 A gadget with an owner keeps a request waiting instead (see [Finding a gadget](#finding-a-gadget)). A gadget not
 heard from for 2.5 minutes shows offline. The service's address is built into the firmware
-(`SERVICE_URL`, today `https://pockon.cubo.company`); the field "Endereço do painel" on the
+(`SERVICE_URL`, empty in what is released, for each person has a dashboard of their own: decision 138); the field "Endereço do painel" on the
 [setup page](setup-page.md#the-dashboards-address) replaces it (NVS `pockon`/`server`).
 
 ## Finding a gadget

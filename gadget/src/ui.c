@@ -43,14 +43,14 @@ typedef enum {
   S_QUICK, S_LOCK, S_LANGUAGE, S_APP_STYLE, S_TALK,
   S_PLUGINS, S_PLUGIN, S_PLUGIN_REMOVE, S_PLUGIN_ASK, S_PLUGIN_CAN, S_PLUGIN_APP, S_MEMORY, S_WORK,
   S_NETS, S_NET_NAME, S_NET_PASS, S_JOIN, S_REC, S_REC_STOP,
-  S_DAY, S_AGENDA, S_ROUTINE, S_LISTS, S_LIST, S_MEMOS, S_MEMO, S_NO_NET,
+  S_DAY, S_AGENDA, S_ROUTINE, S_LISTS, S_LIST, S_MEMOS, S_MEMO, S_NO_NET, S_NO_PANEL,
 } screen_t;
 
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE,
                A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO, A_PLUGIN_HOME, A_PLUGIN_CAN, A_PLUGIN_SET, A_PLUGIN_ANSWER,
                A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE,
                A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES, A_NOTE, A_LATER, A_NOTE_OPEN,
-               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN } action_t;
+               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN, A_LINK, A_START } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -99,6 +99,9 @@ static int brightness = 70, volume = 60;
 static bool sounds_on = true;  // a click on every tap
 static bool quiet;             // Som off in the quick access (see play)
 static bool wifi_on = true;
+// Linking like a TV (design/first.py). starting: the two steps of the first start; fresh: the Painel screen was open
+// before the link, so it says it is done; saved_at: when the phone's answer was good, 0 while it was not.
+static struct { bool starting, fresh; uint32_t saved_at; } link_;
 static bool first_start;  // out of the box: S_LANGUAGE waits for the language, and nothing else opens
 // Saving power (docs/power.md): the screen's time without use, turning off by itself on the battery (0 = never), and
 // the battery saving of the chip and the radio. The defaults are the Charm's.
@@ -277,6 +280,9 @@ static void voice_stop(void);
 static void leaving(screen_t s) {
   if (s == S_NET_PASS) memset(keys.pass, 0, sizeof keys.pass);
   keys.down = false;
+  if (s == S_WIFI_ADD) link_.saved_at = 0;
+  if (s == S_WIFI_ADD || s == S_CLOUD) link_.starting = false;
+  if (s == S_CLOUD) link_.fresh = false;
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(false);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(false);
   if (s == S_REC) reco.stopped = TX_NONE, reco.wait = reco.keep = false;
@@ -386,6 +392,14 @@ static void to_page(int p) {
 }
 
 static void home(void) { to_page(0); }
+
+// The phone has given the network, the address, or both: on to the dashboard's screen, which may be the one under this.
+static void link_next(void) {
+  if (depth && stack[depth - 1] == S_CLOUD) return back();
+  bool starting = link_.starting;
+  home(), link_.starting = starting;
+  go(S_CLOUD);
+}
 
 static void show_toast(pk_tx_t text, const char *icon, uint32_t now) {
   toast.words[0] = 0, toast.by = 0, toast.text = text, toast.icon = icon, toast.until = now + 2500;
@@ -895,6 +909,20 @@ static void no_net_card(pk_fb_t *fb, int y) {
   pk_text(fb, T(NO_INTERNET_CARD_HELP), x + P(54), y + ALT(P(48), P(50)), FONT(14_500), C(SILVER), PK_LEFT);
 }
 
+// It has no dashboard, or is in nobody's account: most of it waits for that.
+static bool unlinked(const pk_ui_status_t *st) {
+  return st->wifi == PK_WIFI_CONNECTED && (st->cloud.state == PK_CLOUD_NONE || st->cloud.state == PK_CLOUD_UNPAIRED);
+}
+static void link_card(pk_fb_t *fb, int y) {
+  int x, w, h = ALT(P(62), P(66)), dot = D(3);
+  pk_span(&L, y, y + h, ALT(0, P(22)), &x, &w);
+  pk_notched(fb, x, y, w, h, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
+  target(x, y, w, h, A_OPEN, S_CLOUD);
+  pk_art(fb, &pk_logo, x + P(16), y + (h - pk_logo.h * dot) / 2, dot, C(PAPER));
+  pk_text(fb, T(LINK_CARD), x + P(54), y + ALT(P(27), P(29)), FONT(15_600), C(PAPER), PK_LEFT);
+  pk_text(fb, T(LINK_CARD_HELP), x + P(54), y + ALT(P(48), P(50)), FONT(14_500), C(SILVER), PK_LEFT);
+}
+
 static void notes_card(pk_fb_t *fb, int y);
 static void running_card(pk_fb_t *fb, uint32_t now) {
   if (recording()) return rec_card(fb, ALT(P(150), P(214)));
@@ -916,6 +944,7 @@ static void running_card(pk_fb_t *fb, uint32_t now) {
     fmt_mmss(t, sizeof t, sw_ms(now), false);
   } else {
     if (cut_off) no_net_card(fb, ALT(P(150), P(214)));
+    else if (unlinked(status_now())) link_card(fb, ALT(P(150), P(214)));
     else if (pk_queue_count()) notes_card(fb, ALT(P(150), P(214)));
     else if (status_now()->cloud.works) work_card(fb, ALT(P(150), P(214)));
     return;
@@ -1317,7 +1346,7 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
     else if (SETTINGS[i].opens == S_PLUGINS) value = pk_plugins_count() ? pk_num(v, pk_plugins_count()) : NULL;
     else if (SETTINGS[i].opens == S_CLOUD) {
       pk_cloud_state_t c = st->cloud.state;
-      value = c == PK_CLOUD_PAIRED ? T(VALUE_LINKED) : c == PK_CLOUD_UNPAIRED ? T(VALUE_NOT_LINKED)
+      value = c == PK_CLOUD_PAIRED ? T(VALUE_LINKED) : c == PK_CLOUD_UNPAIRED || c == PK_CLOUD_NONE ? T(VALUE_NOT_LINKED)
               : c == PK_CLOUD_OFFLINE ? T(VALUE_NO_INTERNET) : c == PK_CLOUD_CONNECTING ? T(VALUE_CONNECTING)
               : T(VALUE_NO_ANSWER);
       if (c == PK_CLOUD_PAIRED) vc = C(YELLOW);
@@ -1447,7 +1476,7 @@ static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot
                     const char *body);
 
 static uint8_t qr_mods[57 * 57];
-static char qr_text[112];  // as long as the text scr_wifi_add makes
+static char qr_text[112];  // as long as the longest text here: the setup network's, or a link with the code
 static int qr_side;
 
 // Makes the QR code of `text` (only when the text changed) and returns its side in modules.
@@ -1468,10 +1497,23 @@ static void draw_qr(pk_fb_t *fb, int x, int y, int module) {
       if (qr_mods[r * n + c]) pk_rect(fb, x + q + c * module, y + q + r * module, module, module, C(LEAD));
 }
 
+// A QR code as big as leaves room for two lines under it, in whole pixels. Returns where it ends.
+static int scan_me(pk_fb_t *fb, const char *text, int y) {
+  int n = qr_prepare(text) + 4, module = ALT(P(150), P(172)) / n, side = n * module;
+  draw_qr(fb, (W - side) / 2, y, module);
+  return y + side;
+}
+
+// What the phone's page is for now: the first of two steps, the dashboard's address, or one more network.
+static const char *add_title(void) {
+  return link_.starting && !(depth && stack[depth - 1] == S_CLOUD) ? T(LINK_STEP_1) : depth && stack[depth - 1] == S_CLOUD ? T(CLOUD_TITLE) : T(ADD_TITLE);
+}
+static bool adding_leads(void) { return link_.starting || (depth && stack[depth - 1] == S_CLOUD); }
+
 // How the try went, compact: the icon, the result, the detail (two lines above a button).
 static void setup_result(pk_fb_t *fb, const pk_setup_t *su) {
   char hb[64], detail[192];
-  title_bar(fb, T(ADD_TITLE), true, NULL);
+  title_bar(fb, screen == S_WIFI_ADD ? add_title() : T(ADD_TITLE), true, NULL);
   art_mid(fb, pk_icon(su->ok ? "check" : "wifi-off"), ALT(P(48), P(84)), ALT(D(4), D(6)), su->ok ? C(YELLOW) : C(RED));
   const pk_font_t *hf = ALT(FONT(18_650), FONT(22_650));
   pk_text(fb, fit(hb, sizeof hb, pk_t(su->message), hf, W - 2 * MARGIN), W / 2, ALT(P(112), P(172)), hf, C(PAPER), PK_CENTER);
@@ -1480,7 +1522,7 @@ static void setup_result(pk_fb_t *fb, const pk_setup_t *su) {
 
 static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
   const pk_setup_t *su = &st->setup;
-  title_bar(fb, T(ADD_TITLE), su->phase != PK_SETUP_TRYING, NULL);
+  title_bar(fb, add_title(), su->phase != PK_SETUP_TRYING, NULL);
   char buf[112];
   switch (su->phase) {
     case PK_SETUP_OFF:
@@ -1492,7 +1534,7 @@ static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
       // The biggest whole blocks that leave room for the words; a long network name makes a code of more blocks.
       int n = qr_prepare(buf) + 4, module = ALT(P(140), P(176)) / n;
       if (!L.round && module > D(4)) module = D(4);
-      int y = ALT(P(44), P(70)), side = n * module;
+      int y = ALT(P(44), P(76)), side = n * module;
       draw_qr(fb, (W - side) / 2, y, module);
       pk_text(fb, T(ADD_SCAN), W / 2, y + side + P(22), FONT(15_600), C(PAPER), PK_CENTER);
       if (L.round) snprintf(buf, sizeof buf, "%s", su->ap_ssid);
@@ -1514,7 +1556,7 @@ static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
     case PK_SETUP_DONE:
       setup_result(fb, su);
       // A failure is tried again from the page on the phone, which stays open: the detail says so.
-      if (su->ok) one(fb, T(BUTTON_OK), B_PRIMARY, A_BACK, 0);
+      if (su->ok) one(fb, adding_leads() ? T(BUTTON_CONTINUE) : T(BUTTON_OK), B_PRIMARY, adding_leads() ? A_LINK : A_BACK, 0);
       break;
   }
 }
@@ -1806,11 +1848,38 @@ static void level_screen(pk_fb_t *fb, const char *title, const char *icon, int v
   steps(fb, true, true, 10);
 }
 
-static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
+// The person has no dashboard: the phone is taken to how to have one.
+static void scr_no_panel(pk_fb_t *fb) {
+  char url[64];
+  title_bar(fb, T(LINK_CREATE_TITLE), true, NULL);
+  snprintf(url, sizeof url, "https://%s", T(LINK_CREATE_WHERE));
+  int y = scan_me(fb, url, ALT(P(34), P(76)));
+  pk_text(fb, T(LINK_CREATE), W / 2, y + P(22), FONT(15_600), C(PAPER), PK_CENTER);
+  pk_text(fb, T(LINK_CREATE_WHERE), W / 2, y + P(41), FONT(14_500), C(SILVER), PK_CENTER);
+}
+
+static bool trying_again(uint32_t now);
+static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   const pk_cloud_t *cl = &st->cloud;
   char buf[128];
-  title_bar(fb, T(CLOUD_TITLE), true, NULL);
+  if (cl->state == PK_CLOUD_PAIRED && link_.fresh) {
+    title_bar(fb, T(LINK_DONE_TITLE), false, NULL);
+    art_mid(fb, pk_icon("check"), ALT(P(38), P(78)), D(6), C(YELLOW));
+    pk_text(fb, T(LINK_DONE), W / 2, ALT(P(118), P(166)), ALT(FONT(19_650), FONT(22_650)), C(PAPER), PK_CENTER);
+    pk_say(buf, sizeof buf, TX_CLOUD_ACCOUNT, cl->owner);
+    wrapped_mid(fb, buf, ALT(P(142), P(192)), 1, FONT(15_500), C(SILVER), P(20));
+    one(fb, T(BUTTON_BEGIN), B_PRIMARY, A_START, 0);
+    return;
+  }
+  title_bar(fb, link_.starting ? T(LINK_STEP_2) : T(CLOUD_TITLE), true, NULL);
+  const pk_font_t *head = ALT(FONT(18_650), FONT(19_650));
   switch (cl->state) {
+    case PK_CLOUD_NONE:
+      art_mid(fb, &pk_logo, ALT(P(38), P(80)), D(5), C(PAPER));
+      pk_text(fb, T(LINK_ASK), W / 2, ALT(P(112), P(158)), head, C(PAPER), PK_CENTER);
+      wrapped_mid(fb, T(LINK_ASK_HELP), ALT(P(134), P(182)), 2, FONT(14_500), C(SILVER), ALT(P(18), P(20)));
+      pair(fb, (btn_t){T(LINK_NO), B_SECONDARY, A_OPEN, S_NO_PANEL}, (btn_t){T(LINK_YES), B_PRIMARY, A_OPEN, S_WIFI_ADD});
+      break;
     case PK_CLOUD_OFFLINE:
       message(fb, NULL, pk_icon("wifi-off"), 6, T(CLOUD_OFFLINE), T(CLOUD_OFFLINE_HELP));
       break;
@@ -1818,9 +1887,23 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
       message(fb, NULL, pk_icon("wifi-searching"), 6, T(WIFI_CONNECTING), cl->host);
       break;
     case PK_CLOUD_FAILED:
-      message(fb, NULL, pk_icon("error"), 6, T(CLOUD_FAILED), pk_note_words(&cl->why, buf, sizeof buf));
-      if (!strstr(buf, cl->host))  // is it the right one?
-        pk_text(fb, cl->host, W / 2, ALT(P(222), P(306)), FONT(14_500), C(DIM), PK_CENTER);
+      if (no_net(st)) {
+        message(fb, NULL, pk_icon("wifi"), 6, T(NO_INTERNET_HEAD), pk_say(buf, sizeof buf, TX_NO_INTERNET_WHY, st->ssid));
+        break;
+      }
+      // No answer: is the address right? Any other reason is told as it is.
+      bool busy = trying_again(now), silent = cl->why.id == TX_CLOUD_SILENT;
+      art_mid(fb, pk_icon("warning"), ALT(P(38), P(80)), silent ? D(5) : D(4), C(ORANGE));
+      pk_text(fb, silent ? T(LINK_SILENT) : T(CLOUD_FAILED), W / 2, ALT(silent ? P(112) : P(100), P(158)), head, C(PAPER), PK_CENTER);
+      if (silent) {
+        char hb[56];
+        const pk_font_t *f = FONT(14_600);
+        pk_text(fb, T(LINK_SILENT_HELP), W / 2, ALT(P(134), P(182)), FONT(14_500), C(SILVER), PK_CENTER);
+        pk_text(fb, fit(hb, sizeof hb, cl->host, f, W - 2 * MARGIN), W / 2, ALT(P(152), P(202)), f, C(YELLOW), PK_CENTER);
+      } else {
+        wrapped_mid(fb, pk_note_words(&cl->why, buf, sizeof buf), ALT(P(122), P(182)), 3, FONT(14_500), C(SILVER), ALT(P(18), P(20)));
+      }
+      pair(fb, (btn_t){T(LINK_ADDRESS), B_SECONDARY, A_OPEN, S_WIFI_ADD}, (btn_t){T(BUTTON_RETRY), busy ? B_DISABLED : B_PRIMARY, A_AGAIN, 0});
       break;
     case PK_CLOUD_PAIRED:
       if (cl->name[0]) pk_say(buf, sizeof buf, TX_CLOUD_ACCOUNT_NAME, cl->owner, cl->name);
@@ -1833,15 +1916,14 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st) {
         message(fb, NULL, pk_icon("cloud"), 6, T(CLOUD_ASKING), cl->host);
         break;
       }
-      // The code, big, in two groups of three; then where to type it.
+      // The phone's camera opens the dashboard with the code in it; the numbers are for who types.
+      char at[96] = "", url[112];
+      if (host && host->dashboard) host->dashboard(at, sizeof at);
+      snprintf(url, sizeof url, "%s/g/%s", at, cl->code);
+      int y = scan_me(fb, url, ALT(P(34), P(76)));
       snprintf(buf, sizeof buf, "%.3s %.3s", cl->code, cl->code + 3);
-      pk_ptext(fb, buf, W / 2, ALT(P(62), P(106)), ALT(D(5), P(6)), C(PAPER), PK_CENTER);
-      pk_text(fb, cl->host, W / 2, ALT(P(132), P(182)), FONT(15_600), C(YELLOW), PK_CENTER);
-      wrapped_mid(fb, T(CLOUD_CODE_HELP), ALT(P(156), P(210)), 3, FONT(15_500),
-                  C(SILVER), P(20));
-      if (cl->code_left_min > 1) pk_say(buf, sizeof buf, TX_CLOUD_CODE_MINUTES, PK_NUM(cl->code_left_min));
-      else snprintf(buf, sizeof buf, "%s", T(CLOUD_CODE_MINUTE));
-      pk_text(fb, buf, W / 2, ALT(P(222), P(276)), FONT(14_500), C(DIM), PK_CENTER);
+      pk_ptext(fb, buf, W / 2, y + P(9), D(3), C(YELLOW), PK_CENTER);
+      pk_text(fb, T(LINK_SCAN), W / 2, y + ALT(P(48), P(52)), FONT(14_500), C(SILVER), PK_CENTER);
       break;
   }
 }
@@ -1923,6 +2005,8 @@ static void scr_update(pk_fb_t *fb, const pk_ui_status_t *st) {
         char head[48];
         pk_say(head, sizeof head, TX_UPDATE_BAD_VERSION, cl->rolled_back);
         message(fb, NULL, pk_icon("error"), 6, head, buf);
+      } else if (cl->state == PK_CLOUD_NONE) {
+        message(fb, NULL, pk_icon("update"), 6, T(LINK_CARD), T(UPDATE_NO_PANEL_HELP));
       } else if (cl->state == PK_CLOUD_OFFLINE) {
         message(fb, NULL, pk_icon("wifi-off"), 6, T(CLOUD_OFFLINE), T(UPDATE_OFFLINE_HELP));
       } else {
@@ -2366,7 +2450,7 @@ static void scr_day(pk_fb_t *fb, const pk_ui_status_t *st) {
   if (!cl->day) {  // why there is nothing to show yet
     const pk_art_t *art = pk_app("reminders");
     char buf[128];
-    if (cl->state == PK_CLOUD_UNPAIRED) return message(fb, T(DAY_TITLE), art, 3, T(DAY_UNLINKED), T(DAY_UNLINKED_HELP));
+    if (cl->state == PK_CLOUD_UNPAIRED || cl->state == PK_CLOUD_NONE) return message(fb, T(DAY_TITLE), art, 3, T(DAY_UNLINKED), T(DAY_UNLINKED_HELP));
     if (cl->state == PK_CLOUD_OFFLINE) return message(fb, T(DAY_TITLE), art, 3, T(CLOUD_OFFLINE), T(CLOUD_OFFLINE_HELP));
     if (cl->state == PK_CLOUD_FAILED && no_net(st)) return message(fb, T(DAY_TITLE), art, 3, T(NO_INTERNET_HEAD), pk_say(buf, sizeof buf, TX_NO_INTERNET_WHY, st->ssid));
     if (cl->state == PK_CLOUD_FAILED) return message(fb, T(DAY_TITLE), art, 3, T(CLOUD_FAILED), pk_note_words(&cl->why, buf, sizeof buf));
@@ -2541,7 +2625,7 @@ static const char *talk_not(const pk_ui_status_t *st, const char **head, char *b
   switch (cl->state) {
     case PK_CLOUD_OFFLINE: return *head = T(CLOUD_OFFLINE), T(CLOUD_OFFLINE_HELP);
     case PK_CLOUD_CONNECTING: return *head = T(TALK_LINKING), "";
-    case PK_CLOUD_UNPAIRED: return *head = T(TALK_UNLINKED), T(TALK_UNLINKED_HELP);
+    case PK_CLOUD_NONE: case PK_CLOUD_UNPAIRED: return *head = T(TALK_UNLINKED), T(TALK_UNLINKED_HELP);
     case PK_CLOUD_FAILED:
       if (no_net(st)) return *head = T(NO_INTERNET_HEAD), pk_say(buf, n, TX_NO_INTERNET_WHY, st->ssid);
       return *head = T(CLOUD_FAILED), pk_note_words(&cl->why, buf, n);
@@ -3842,6 +3926,8 @@ static void act(const target_t *t, uint32_t now) {
       again_at = now ? now : 1;
       if (host && host->retry) host->retry();
       break;
+    case A_LINK: link_next(); break;
+    case A_START: home(); break;
     case A_WORK_NEXT: work_at++; break;  // work_step brings it round
     case A_WORK_STOP:
       if (host && host->work_stop) host->work_stop(t->arg);
@@ -3855,7 +3941,11 @@ static void act(const target_t *t, uint32_t now) {
       pk_set_language(t->arg);
       if (host && host->save) host->save("lang", t->arg);
       for (int i = 0; i < pk_plugins_count(); i++) pk_plugins_send(i, (pk_event_t){.kind = PK_EV_LANGUAGE});
-      if (first_start) first_start = false, home();
+      if (first_start) {  // then the two steps, which back leaves for later
+        first_start = false, home();
+        if (!status_now()->saved) go(S_WIFI_ADD), link_.starting = true;
+        else if (status_now()->cloud.state != PK_CLOUD_PAIRED) go(S_CLOUD);  // the network came by the cable
+      }
       break;
     case A_APP_STYLE:
       app_style = t->arg;
@@ -4406,6 +4496,12 @@ bool pk_ui_tick(uint32_t now) {
   // Joined: behind the result waits the list of networks, no longer the password.
   if (screen == S_JOIN && st->setup.phase == PK_SETUP_DONE && st->setup.ok)
     while (depth && stack[depth - 1] != S_WIFI) plug = stack_plug[--depth], leaving(stack[depth]);
+  if (screen == S_CLOUD && (st->cloud.state == PK_CLOUD_NONE || st->cloud.state == PK_CLOUD_UNPAIRED)) link_.fresh = true;
+  // The page on the phone asks every second how it went, and the network it is on closes with this screen.
+  if (screen == S_WIFI_ADD && adding_leads() && st->setup.phase == PK_SETUP_DONE && st->setup.ok) {
+    if (!link_.saved_at) link_.saved_at = now ? now : 1;
+    else if (now - link_.saved_at > 4000) link_next();
+  }
   bool was_ringing = find.on;
   find_check(&st->cloud, now);
   if (find.on && !was_ringing) pk_ui_wake(now);  // news from the service lights the screen
@@ -4543,7 +4639,8 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
     case S_NETS: scr_nets(fb); break;
     case S_NET_NAME: case S_NET_PASS: scr_keys(fb); break;
     case S_JOIN: scr_join(fb, st); break;
-    case S_CLOUD: scr_cloud(fb, st); break;
+    case S_CLOUD: scr_cloud(fb, st, now); break;
+    case S_NO_PANEL: scr_no_panel(fb); break;
     case S_FIND: scr_find(fb, now); break;
     case S_MESSAGE: scr_message(fb); break;
     case S_UPDATE: scr_update(fb, st); break;
@@ -4674,7 +4771,7 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"network-join", S_JOIN, 0, false},     {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
     {"message", S_MESSAGE, 0, false}, {"lock", S_LOCK, 0, false},
     {"reminders", S_DAY, 0, true}, {"agenda", S_AGENDA, 0, true}, {"routine", S_ROUTINE, 0, false}, {"lists", S_LISTS, 0, true},
-    {"list", S_LIST, 0, false}, {"notes", S_MEMOS, 0, true}, {"note", S_MEMO, 0, false}, {"no-internet", S_NO_NET, 0, false}};
+    {"list", S_LIST, 0, false}, {"notes", S_MEMOS, 0, true}, {"note", S_MEMO, 0, false}, {"no-internet", S_NO_NET, 0, false}, {"no-dashboard", S_NO_PANEL, 0, true}};
 
 static void open_at(screen_t s, int p, plug_t pl) {
   first_start = false;

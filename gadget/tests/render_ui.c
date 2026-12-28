@@ -566,6 +566,44 @@ int main(int argc, char **argv) {
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .name = "Mesa do escritório",
                        .host = "pockon.cubo.company"};
   draw(&fb, 0), save(&fb, dir, "cloud-paired");
+  // Linked like a TV (design/first.py): no address yet, the way to have one, the code, and the end of it.
+  {
+    uint32_t g = 700000;
+    pk_cloud_t was = cloud;
+    int asked = retries;
+#define LSHOW(name) pk_ui_tick(g += 100), draw(&fb, g), save(&fb, dir, name)
+#define LTAP(x, y) pk_ui_touch(true, x, y, g += 700), pk_ui_touch(false, 0, 0, g += 50), pk_ui_tick(g += 50), draw(&fb, g)
+    int left = panel->w * 3 / 10, right = panel->w * 7 / 10, low = panel->round ? 342 : 197;
+    cloud = (pk_cloud_t){.state = PK_CLOUD_NONE};
+    pk_ui_wake(g), pk_ui_open("update", g), LSHOW("update-no-dashboard");
+    pk_ui_open("cloud", g += 100), LSHOW("link-ask");
+    LTAP(left, low), LSHOW("link-create");
+    ON("no-dashboard");
+    pk_ui_button(PK_BTN_BACK, g += 500), LSHOW("link-ask-again");
+    ON("cloud");
+    phase = PK_SETUP_WAITING, LTAP(right, low), LSHOW("link-address");
+    ON("wifi-add");
+    phase = PK_SETUP_DONE, joined = PK_JOIN_OK, LSHOW("link-address-saved");
+    pk_ui_tick(g += 3000);
+    ON("wifi-add");  // the phone is still asking how it went
+    cloud = (pk_cloud_t){.state = PK_CLOUD_UNPAIRED, .host = "pockon.exemplo.com", .code = "820629", .code_left_min = 9};
+    pk_ui_tick(g += 1500), LSHOW("link-code");
+    ON("cloud");
+    cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .host = "pockon.exemplo.com"}, LSHOW("link-done");
+    LTAP(panel->w / 2, low);
+    ON("home");
+    pk_ui_open("cloud", g += 100), LSHOW("cloud-linked-before");  // opened later: only how it is
+    static const struct { const char *name; pk_note_t why; } BAD[] = {{"link-silent", {.id = TX_CLOUD_SILENT, .values = "pockon.exemplo.com"}},
+        {"link-refused", {.id = TX_CLOUD_REFUSED, .values = "403"}}, {"link-broken", {.id = TX_CLOUD_BROKEN, .values = "pockon.exemplo.com\0ESP_ERR_HTTP_CONNECT"}}};
+    for (int i = 0; i < 3; i++) cloud = (pk_cloud_t){.state = PK_CLOUD_FAILED, .host = "pockon.exemplo.com", .why = BAD[i].why}, LSHOW(BAD[i].name);
+    LTAP(right, low), LSHOW("link-trying");
+    EXPECT(retries == asked + 1, "Tentar did not try again");
+    LTAP(right, low);
+    EXPECT(retries == asked + 1, "it tried twice at once");
+    phase = PK_SETUP_WAITING, LTAP(left, low);
+    ON("wifi-add");
+    phase = PK_SETUP_OFF, cloud = was, pk_ui_open("cloud", 0), pk_ui_tick(0);
+  }
   cloud = (pk_cloud_t){.state = PK_CLOUD_FAILED, .host = "pockon.cubo.company",
                        .why = {.id = TX_CLOUD_SILENT, .values = "pockon.cubo.company"}};
   draw(&fb, 0), save(&fb, dir, "cloud-failed");
@@ -1371,6 +1409,13 @@ int main(int argc, char **argv) {
     EXPECT(!strcmp(done_id, "a2") && dayed.what == PK_DAY_WATCH && !strcmp(dayed.msg, "a1"), "OK on an answer of a routine");
     // The network has no internet.
     for (int what = PK_DO_TIMER; what <= PK_DO_POMODORO; what++) wanted = (pk_order_t){.id = "o", .what = (pk_do_t)what, .act = PK_ACT_STOP}, pk_ui_tick(g += 100);
+    // Nor a dashboard: the card on Home opens its screen, and back is for later.
+    cloud.state = PK_CLOUD_NONE;
+    pk_ui_open("home", g += 3000), SHOW("home-no-dashboard");
+    pk_ui_touch(true, panel->w / 2, panel->round ? 285 : 181, g += 100), pk_ui_touch(false, 0, 0, g += 50), pk_ui_tick(g += 50);
+    ON("cloud");
+    pk_ui_button(PK_BTN_BACK, g += 500), pk_ui_tick(g += 50);
+    ON("home");
     cloud.state = PK_CLOUD_FAILED, cloud.no_internet = true;
     pk_ui_open("home", g += 3000), SHOW("no-internet-home");
     pk_ui_touch(true, panel->w / 2, panel->round ? 285 : 181, g += 100), pk_ui_touch(false, 0, 0, g += 50), SHOW("no-internet");
@@ -1667,7 +1712,16 @@ int main(int argc, char **argv) {
     }
     EXPECT(saved_lang == (by_button ? PK_LANG_PT_BR : PK_LANG_EN) && (int)pk_language() == saved_lang,
            "picked %d on the first start", saved_lang);
+    ON("wifi-add");  // the first of the two steps
+    phase = PK_SETUP_WAITING, draw(&fb, l), save(&fb, dir, "first-start-wifi");
+    if (by_button) {
+      phase = PK_SETUP_DONE, joined = PK_JOIN_OK, cloud = (pk_cloud_t){.state = PK_CLOUD_NONE};
+      pk_ui_tick(l += 100), pk_ui_tick(l += 5000), draw(&fb, l), save(&fb, dir, "first-start-panel");
+      ON("cloud");
+    }
+    pk_ui_button(PK_BTN_BACK, l += 500), pk_ui_tick(l += 50);  // for later
     ON("home");
+    phase = PK_SETUP_OFF;
   }
   // From before there was a choice: a network or an account, and no language. It goes on in Portuguese, unasked.
   for (int account = 0; account < 2; account++) {

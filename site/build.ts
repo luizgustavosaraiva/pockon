@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { $ } from "bun";
 import { BOARDS } from "./boards";
 import { esc, icon, lines, logo, words } from "./pixels";
-import { extras, head } from "./seo";
+import { extras, head, type Name, PATHS } from "./seo";
 import en from "./src/texts.en.json";
 import pt from "./src/texts.pt-BR.json";
 
@@ -41,11 +41,11 @@ for await (const f of new Bun.Glob("*/*/board.json").scan(here("../boards"))) {
 }
 const boards = BOARDS.map((b) => ({ ...b, ...{ spec: specs.get(b.id)! } }));
 
-function page(name: "index" | "install", t: Texts) {
-  const root = t.lang === "en" ? "../" : "", up = name === "install" ? `${root}../` : root || "./"; // to the site's first folder
-  const home = name === "install" ? "../" : "./", install = name === "install" ? "./" : t.lang === "en" ? "install/" : "instalar/";
+function page(name: Name, t: Texts) {
+  const inside = name !== "index", root = t.lang === "en" ? "../" : "", up = inside ? `${root}../` : root || "./"; // to the site's first folder
+  const home = inside ? "../" : "./", install = name === "install" ? "./" : `${inside ? home : ""}${t.lang === "en" ? "install/" : "instalar/"}`;
   const docs = t.lang === "en" ? "" : ".pt-BR";
-  const other = `${up}${t.lang === "en" ? "" : "en/"}${name === "install" ? (t.lang === "en" ? "instalar/" : "install/") : ""}`;
+  const other = up + PATHS[name][t.lang === "en" ? "pt-BR" : "en"].slice(1);
   const still = (b: { screen: string }) => `<img src="${up}img/board-${b.screen}.webp" alt="" width="640" height="640">`;
   const code = (...lines: string[]) => `<div class="code"><pre>${lines.join("\n")}</pre><button class="btn" data-copy type="button">${t.copy}</button></div>`;
   const get = `curl -fsSLO ${RAW}/service/selfhost/install.sh`;
@@ -124,11 +124,17 @@ function page(name: "index" | "install", t: Texts) {
     <script type="application/json" id="data">${JSON.stringify({ up, demo: DEMO, language: t.lang, boards: boards.map((b) => ({ id: b.id, flash: b.spec.flash_mb, name: b.model })), t: Object.fromEntries(Object.entries(t).filter(([k]) => /^(e_|x_|p_|at_home|show|hide|again|go$|l_1|sum_later)/.test(k))) }).replaceAll("<", "\\u003c")}</script>
     <script type="module" src="${up}install.js"></script>`;
 
-  const title = name === "index" ? t.title! : t.i_title!, about = name === "index" ? t.description! : t.i_description!;
+  // Where a gadget without a dashboard sends the person's phone (gadget/translations, link.create_where).
+  const panel = () => `${header}<main class="setup"><div><h1 aria-label="${esc(t.d_h!)}">${words(t.d_h!, 4)}</h1><p>${t.d_text}</p><p class="note">${t.d_phone}</p>
+    <section class="step"><h2>${t.d_where}</h2>${where}</section>
+    <section class="step"><h2>${t.d_link}</h2><p>${t.d_link_text}</p><ol class="links">${[1, 2, 3].map((n) => `<li><div>${t[`d_${n}`]}</div></li>`).join("")}</ol></section></div>
+    <aside><div><h3>${t.need}</h3><ul>${["d_n1", "d_n2", "d_n3"].map((k) => `<li>${icon("check", 2)}<span>${t[k]}</span></li>`).join("")}</ul></div></aside></main>`;
+
+  const [title, about] = { index: [t.title!, t.description!], install: [t.i_title!, t.i_description!], panel: [t.d_title!, t.d_description!] }[name] as [string, string];
   return `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title>${DEMO ? `<meta name="claude:search" content="${esc(about)}">` : ""}
 <meta name="description" content="${esc(about)}"><meta name="theme-color" content="#000000"><link rel="stylesheet" href="${up}style.css">
 ${head(name, t, up, title, about, DEMO)}</head><body data-up="${up}"${DEMO ? ' data-sheets="1"' : ""}>
-${name === "index" ? index() : setup()}
+${{ index, install: setup, panel }[name]()}
 <footer><p>${t.foot}</p><a href="${REPO}">GitHub</a><a href="${REPO}/issues">Issues</a></footer><script type="module" src="${up}page.js"></script></body></html>`;
 }
 
@@ -146,10 +152,8 @@ await cp(here("src/style.css"), `${OUT}style.css`);
 await cp(here("node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"), `${OUT}inter.woff2`);
 const built = await Bun.build({ entrypoints: [here("src/install.ts"), here("src/page.ts"), here("src/home.ts")], outdir: OUT, target: "browser", minify: true });
 if (!built.success) throw new AggregateError(built.logs);
-for (const [t, folder, install] of [[pt, "", "instalar/"], [en, "en/", "install/"]] as const) {
-  await Bun.write(`${OUT}${folder}index.html`, whole(page("index", t)));
-  await Bun.write(`${OUT}${folder}${install}index.html`, whole(page("install", t)));
-}
+for (const t of [pt, en]) for (const name of ["index", "install", "panel"] as const)
+  await Bun.write(`${OUT}${PATHS[name][t.lang as "en"].slice(1)}index.html`, whole(page(name, t)));
 if (!DEMO) await extras(OUT, pt, en, boards);
 if (process.env.FIRMWARE) {
   const from = process.env.FIRMWARE, files = await readdir(from), { version } = (await Bun.file(`${from}/manifest.json`).json()) as { version: string };

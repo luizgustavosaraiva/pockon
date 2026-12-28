@@ -56,14 +56,16 @@ describe("a gadget on its own", () => {
     expect((await res.json()).code).toBe("UNKNOWN_DEVICE");
   });
 
-  test("without an owner it gets a code only when it asks, and the same code until near the end", async () => {
+  test("without an owner it gets a code only when it asks, and a new one each time", async () => {
     const g = await register();
     expect(await (await status(g.token)).json()).toEqual({ paired: false, statusEvery: 60 });
     const first = await (await status(g.token, { wantCode: true })).json();
     expect(first.code).toMatch(/^\d{6}$/);
     expect(first.codeExpiresIn).toBe(600);
     const again = await (await status(g.token, { wantCode: true })).json();
-    expect(again.code).toBeUndefined(); // still valid: the gadget keeps showing the one it has
+    expect(again.code).toMatch(/^\d{6}$/); // it asks because it has none: its screen was closed, and opened again
+    expect(again.code).not.toBe(first.code);
+    expect((await (await status(g.token)).json()).code).toBeUndefined();
   });
 });
 
@@ -85,6 +87,12 @@ describe("pairing", () => {
   test("the code pairs the gadget; the gadget then learns its owner", async () => {
     const g = await register();
     const { code } = await (await status(g.token, { wantCode: true })).json();
+    // The link in the QR code: which gadget it is, and nothing linked by looking.
+    expect((await call("/api/devices/pair/look", { body: { code } })).status).toBe(401);
+    expect((await call("/api/devices/pair/look", { cookie, body: { code: "000000" } })).status).toBe(404);
+    const seen = await call("/api/devices/pair/look", { cookie, body: { code } });
+    expect(Object.keys(await seen.json())).toEqual(["board"]);
+    expect((await (await call("/api/devices", { cookie })).json()).devices).toEqual([]);
     const res = await call("/api/devices/pair", { cookie, body: { code: `${code.slice(0, 3)} ${code.slice(3)}`, name: "Mesa" } });
     expect(res.status).toBe(200);
     const { device: d } = await res.json();

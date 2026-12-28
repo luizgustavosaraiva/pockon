@@ -203,6 +203,11 @@ Turning off by itself.
 - **Default apps:** Assistant, Notices, Pomodoro, Stopwatch, Timer, Alarm, My day, Settings, Flashlight, Clock.
 - **Connect by QR:** the gadget opens its own network and shows a QR; the phone joins it and opens the
   [setup page](setup-page.md).
+- **Linking like a TV** (approved on 2026-12-28, [`first.py`](../design/first.py)): 1 of 2, the Wi-Fi; 2 of 2, the dashboard, with a QR code and
+  six numbers. Without a dashboard, the question "Got a dashboard?" and the QR code that teaches how to make one. Silent, its address in yellow
+  with Address and Try again. Left for later, the card "No dashboard yet" on Home.
+
+![The first start on the square board](../design/preview/first-square.png)
 
 ## Responsive
 

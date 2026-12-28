@@ -119,8 +119,8 @@ export function DevicesPage() {
             <PixelIcon name="wifi" dot={5} className="text-dim" />
             <h2 className="text-lg font-semibold">Nenhum gadget ligado à sua conta</h2>
             <p className="max-w-md text-sm text-silver">
-              No gadget, abra <b className="text-paper">Ajustes › Painel</b>: ele mostra um código de 6 números. Digite o
-              código aqui.
+              No gadget, abra <b className="text-paper">Ajustes › Painel</b> e aponte a câmera do celular para o QR Code, ou
+              digite aqui os seis números.
             </p>
             <Button size="lg" onClick={() => setAdding(true)}>
               <Plus /> Adicionar gadget
@@ -376,7 +376,7 @@ function AddDialog({
           <DialogHeader>
             <DialogTitle>Adicionar gadget</DialogTitle>
             <DialogDescription>
-              No gadget, abra Ajustes › Painel e digite o código de 6 números que aparece na tela.
+              No gadget, abra Ajustes › Painel e digite os seis números, ou aponte a câmera do celular para o QR Code.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">

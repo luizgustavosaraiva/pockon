@@ -1,5 +1,5 @@
 // The link to the Pockon service (pockon/cloud.h). The gadget's token lives in the key "dev_token" and never goes to a
-// log. The service's address is the port's default, or the key "server" when set.
+// log. The service's address is the key "server"; without it, the port's default, which may be none.
 //
 // While the gadget has no owner it asks every minute, and every 5 seconds with the Painel screen open, so the pairing
 // shows up at once. Once it has an owner, each request waits at the service for up to WAIT_S seconds: a request from
@@ -43,7 +43,10 @@
 static const char *version_, *board_, *model_;
 static void (*fill_)(pk_ui_status_t *st);
 static char base[96], token[64];
-static char own_base[96], next_base[96];  // the firmware's own address; and one to change to, under the port's lock
+static char own_base[96], next_base[96];  // the firmware's own address, or none; and one to change to, under the port's lock
+static bool moving;                       // next_base waits, which may be none
+// Until 0.3.19 this was the firmware's own address, and nobody's choice was written down.
+#define FORMER_BASE "https://pockon.cubo.company"
 static volatile bool pairing, attentive;  // a screen waits on the service: no long waits
 
 static pk_cloud_t cloud;       // what the screen shows, under the port's lock
@@ -888,7 +891,8 @@ bool pk_cloud_set_server(const char *url, pk_tx_t *why) {
   }
   *why = TX_NONE;
   pk_port_cloud_lock();
-  snprintf(next_base, sizeof next_base, "%s", strcmp(to, base) ? to : "");
+  moving = strcmp(to, base) != 0;
+  memcpy(next_base, to, sizeof next_base);
   pk_port_cloud_unlock();
   pk_port_cloud_wake();
   return true;
@@ -896,7 +900,7 @@ bool pk_cloud_set_server(const char *url, pk_tx_t *why) {
 
 void pk_cloud_server(char *out, size_t len) {
   pk_port_cloud_lock();
-  snprintf(out, len, "%s", next_base[0] ? next_base : base);
+  snprintf(out, len, "%s", moving ? next_base : base);
   pk_port_cloud_unlock();
 }
 
@@ -905,16 +909,17 @@ bool pk_cloud_link(char *url, size_t url_len, const char *path, char *bearer, si
   snprintf(url, url_len, "%s%s", base, path);
   snprintf(bearer, len, "%s", token);
   pk_port_cloud_unlock();
-  return bearer[0];
+  return base[0] && bearer[0];
 }
 
 // Between two exchanges, in the link's own task. The token goes first: cut off here, the gadget is only unlinked.
 static void change_server(void) {
   char to[sizeof base];
   pk_port_cloud_lock();
-  memcpy(to, next_base, sizeof to), next_base[0] = 0;
+  bool move = moving;
+  memcpy(to, next_base, sizeof to), moving = false;
   pk_port_cloud_unlock();
-  if (!to[0]) return;
+  if (!move) return;
   save_token("");
   pk_port_kv_set("server", strcmp(to, own_base) ? to : "");
   pk_port_cloud_lock();
@@ -936,12 +941,16 @@ uint32_t pk_cloud_step(void) {
   change_server();
   pk_rec_keep();
   if (on_trial && pk_port_now_us() > TRIAL_US) pk_port_ota_confirm(), on_trial = false;  // ran a minute: kept
+  if (!base[0]) {  // until the person gives one, which wakes this
+    set(PK_CLOUD_NONE, NULL);
+    return 30000;
+  }
   if (!pk_port_online()) {
     set(PK_CLOUD_OFFLINE, NULL);
     return 2000;
   }
   pk_port_cloud_lock();
-  if (cloud.state == PK_CLOUD_OFFLINE) cloud.state = PK_CLOUD_CONNECTING;
+  if (cloud.state == PK_CLOUD_OFFLINE || cloud.state == PK_CLOUD_NONE) cloud.state = PK_CLOUD_CONNECTING;
   pk_port_cloud_unlock();
   pk_note_t why = {0};
   if (!token[0] && !do_register(&why)) return failed_with(&why, why.id == TX_CLOUD_REFUSED || why.id == TX_CLOUD_STRANGE);
@@ -965,7 +974,7 @@ void pk_cloud_status(pk_cloud_t *out) {
   pk_port_cloud_lock();
   *out = cloud;
   // Without a network the screen says so at once, even while a request still waits at the service.
-  if (!pk_port_online()) out->state = PK_CLOUD_OFFLINE, out->code[0] = out->find_id[0] = 0, out->why.id = 0, out->no_internet = false;
+  if (out->state != PK_CLOUD_NONE && !pk_port_online()) out->state = PK_CLOUD_OFFLINE, out->code[0] = out->find_id[0] = 0, out->why.id = 0, out->no_internet = false;
   int64_t left = code_until_us - pk_port_now_us();
   out->code_left_min = left > 0 ? (int)((left + 59999999) / 60000000) : 0;
   pk_port_cloud_unlock();
@@ -1046,12 +1055,15 @@ void pk_cloud_init(const char *default_url, const char *version, const char *boa
     }
   }
   snprintf(own_base, sizeof own_base, "%s", default_url);
-  if (!pk_port_kv_get("server", base, sizeof base) || !base[0]) snprintf(base, sizeof base, "%s", default_url);
+  if (!pk_port_kv_get("server", base, sizeof base)) base[0] = 0;
   if (!pk_port_kv_get("dev_token", token, sizeof token)) token[0] = 0;
+  if (!base[0]) snprintf(base, sizeof base, "%s", default_url);
+  // Registered, with no address written: it is at the one that older firmware had built in, and stays there.
+  if (!base[0] && token[0]) snprintf(base, sizeof base, FORMER_BASE), pk_port_kv_set("server", base);
   cloud.known = token[0] != 0;
   char is[4] = "";
   cloud.linked = cloud.known && pk_port_kv_get("linked", is, sizeof is) && is[0] == '1';
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
-  cloud.state = PK_CLOUD_OFFLINE;
+  cloud.state = base[0] ? PK_CLOUD_OFFLINE : PK_CLOUD_NONE;
   pk_rec_init();
 }

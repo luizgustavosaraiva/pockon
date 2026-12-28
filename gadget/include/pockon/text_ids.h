@@ -43,6 +43,7 @@ typedef enum {
   TX_BUTTON_START,  // Start
   TX_BUTTON_PAUSE,  // Pause
   TX_BUTTON_RESUME,  // Resume
+  TX_BUTTON_CONTINUE,  // Continue
   TX_BUTTON_LAP,  // Lap
   TX_BUTTON_RESET,  // Reset
   TX_BUTTON_LATER,  // Later
@@ -169,9 +170,11 @@ typedef enum {
   TX_SETUP_BAD_ADDRESS,  // Invalid dashboard address.
   TX_SETUP_CONNECTING,  // Connecting to {ssid}…
   TX_SETUP_CONNECTING_HELP,  // Pockon shows the result on its screen too.
+  TX_SETUP_SAVED,  // Address saved
+  TX_SETUP_SAVED_HELP,  // Go on at the Pockon's screen.
   TX_SETUP_PANEL,  // Dashboard
   TX_SETUP_PANEL_ADDRESS,  // Dashboard address
-  TX_SETUP_PANEL_HINT,  // Change it only if you run your own dashboard. Another address unlinks Pockon from its account. Empty goes back to the original.
+  TX_SETUP_PANEL_HINT,  // The address you open in the browser to enter your Pockon. Another one unlinks the gadget from its account.
   TX_SERVER_ONLY_ADDRESS,  // Use only the address, like dashboard.example.com.
   TX_SERVER_HTTPS,  // Outside the home network the address must be https.
   TX_CLOUD_TITLE,  // DASHBOARD
@@ -182,9 +185,6 @@ typedef enum {
   TX_CLOUD_ACCOUNT,  // {owner}'s account.
   TX_CLOUD_ACCOUNT_NAME,  // {owner}'s account. In the dashboard, this one is {name}.
   TX_CLOUD_ASKING,  // Asking for a code…
-  TX_CLOUD_CODE_HELP,  // Add a gadget there and type this code.
-  TX_CLOUD_CODE_MINUTES,  // Good for {minutes} minutes
-  TX_CLOUD_CODE_MINUTE,  // Good for 1 more minute
   TX_CLOUD_REFUSED,  // The dashboard refused to register (error {code}).
   TX_CLOUD_STRANGE,  // The dashboard answered something I don't understand.
   TX_CLOUD_ERROR,  // The dashboard answered error {code}. Trying again in 1 minute.
@@ -192,6 +192,23 @@ typedef enum {
   TX_CLOUD_NO_MEMORY,  // No memory to talk to the dashboard.
   TX_CLOUD_SILENT,  // {host} did not answer. Trying again in 1 minute.
   TX_CLOUD_BROKEN,  // The connection to {host} failed ({error}).
+  TX_LINK_STEP_1,  // 1/2: WI-FI
+  TX_LINK_STEP_2,  // 2/2: DASHBOARD
+  TX_LINK_ASK,  // Got a dashboard?
+  TX_LINK_ASK_HELP,  // Your AI, plugins and talks live there.
+  TX_LINK_NO,  // No
+  TX_LINK_YES,  // Yes
+  TX_LINK_CREATE_TITLE,  // NEW DASHBOARD
+  TX_LINK_CREATE,  // See how to make yours
+  TX_LINK_CREATE_WHERE,  // pockon.com/en/dashboard
+  TX_LINK_SCAN,  // Scan it or type the code
+  TX_LINK_DONE_TITLE,  // READY
+  TX_LINK_DONE,  // All linked
+  TX_LINK_SILENT,  // The dashboard is silent
+  TX_LINK_SILENT_HELP,  // Is this address right?
+  TX_LINK_ADDRESS,  // Address
+  TX_LINK_CARD,  // No dashboard yet
+  TX_LINK_CARD_HELP,  // Tap to link it
   TX_UPDATE_TITLE,  // UPDATE
   TX_UPDATE_NEW,  // New version
   TX_UPDATE_DID_NOT_START,  // Did not start
@@ -209,6 +226,7 @@ typedef enum {
   TX_UPDATE_OFFLINE_HELP,  // Pockon looks for new versions when it has internet.
   TX_UPDATE_NONE,  // Up to date
   TX_UPDATE_NONE_HELP,  // Version {version}. Pockon looks for new versions by itself.
+  TX_UPDATE_NO_PANEL_HELP,  // New versions come through the dashboard. Link one in Settings, Dashboard.
   TX_UPDATE_TOO_LONG,  // The file is bigger than the version announced.
   TX_UPDATE_GITHUB,  // GitHub answered error {code} when downloading {version}.
   TX_UPDATE_STOPPED,  // The download stopped midway ({got} of {size} KB). Try again.
@@ -475,7 +493,6 @@ enum {
   TX_SETUP_CONNECTING_N = 1,  // ssid
   TX_CLOUD_ACCOUNT_N = 1,  // owner
   TX_CLOUD_ACCOUNT_NAME_N = 2,  // owner, name
-  TX_CLOUD_CODE_MINUTES_N = 1,  // minutes
   TX_CLOUD_REFUSED_N = 1,  // code
   TX_CLOUD_ERROR_N = 1,  // code
   TX_CLOUD_SILENT_N = 1,  // host

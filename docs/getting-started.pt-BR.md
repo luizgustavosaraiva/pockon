@@ -54,12 +54,14 @@ mais cria conta nele.
 
 ## 3. Ponha o gadget no Wi-Fi e no seu painel
 
-1. No gadget, **Ajustes › Wi-Fi › Adicionar rede › Pelo celular**, e aponte a câmera para o QR Code. O celular entra na rede do gadget
-   e a página abre.
-2. Escolha a sua rede (2,4 GHz) e digite a senha.
-3. Na mesma página, em **Endereço do painel**, troque o que está pelo que o instalador mostrou: `pockon.seudominio.com`, ou em casa o
-   endereço inteiro, como `http://192.168.0.10:8080`. **Não pule este passo:** de fábrica o gadget aponta para outro painel.
-4. No gadget, **Ajustes › Painel** mostra seis números. No painel, **Gadgets › Adicionar gadget**, digite-os.
+1. Na primeira vez que liga, o gadget pergunta o idioma e mostra **1 DE 2: WI-FI** com um QR Code. Aponte a câmera do celular: ele
+   entra na rede do gadget e uma página abre. (Depois: **Ajustes › Wi-Fi › Adicionar rede › Pelo celular**.)
+2. Escolha a sua rede (2,4 GHz) e digite a senha. Em **Painel**, ponha o endereço que o instalador mostrou: `pockon.seudominio.com`,
+   ou em casa o endereço inteiro, como `http://192.168.0.10:8080`.
+3. O gadget mostra **2 DE 2: PAINEL**, com outro QR Code. Aponte a câmera de novo, entre no seu painel, confira se os seis números são
+   os mesmos e toque em **Ligar à minha conta**. Sem câmera, digite-os em **Dispositivos › Adicionar gadget**.
+
+Voltar deixa para depois: o gadget funciona como relógio, e o Início mostra **Falta o painel** até ele ser ligado.
 
 ## 4. Ligue a inteligência e a voz
 

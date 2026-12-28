@@ -206,6 +206,11 @@ Tela apaga e Desligamento.
 - **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Meu dia, Ajustes, Lanterna, Relógio.
 - **Conectar por QR:** o gadget abre uma rede própria e mostra um QR; o celular entra nela e abre a
   [página de configuração](setup-page.pt-BR.md).
+- **Ligar como uma TV** (aprovado em 28/12/2026, [`first.py`](../design/first.py)): 1 de 2, o Wi-Fi; 2 de 2, o painel, com QR Code e seis
+  números. Sem painel, a pergunta "Você já tem um painel?" e o QR que ensina a criar um. Mudo, o endereço em amarelo com Endereço e
+  Tentar. Deixado para depois, o cartão "Falta o painel" no Início.
+
+![O primeiro uso na placa quadrada](../design/preview/first-square.png)
 
 ## Responsivo
 

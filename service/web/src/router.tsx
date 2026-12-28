@@ -15,6 +15,7 @@ import { ApiPage } from "@/pages/api";
 import { BrainPage } from "@/pages/brain";
 import { CallsPage } from "@/pages/calls";
 import { DevicesPage } from "@/pages/devices";
+import { LinkPage } from "@/pages/link";
 import { LoginPage } from "@/pages/login";
 import { McpPage } from "@/pages/mcp";
 import { PermitPage } from "@/pages/permit";
@@ -55,6 +56,7 @@ export function makeRouter(client: QueryClient) {
       HydrateFallback: Waking,
       children: [
         { path: "permitir", Component: PermitPage, ErrorBoundary: ScreenFailed },
+        { path: "g/:code?", Component: LinkPage, ErrorBoundary: ScreenFailed }, // the QR code on a gadget's screen
         {
           Component: Inside,
           loader: async () => {

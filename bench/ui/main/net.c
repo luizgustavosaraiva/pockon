@@ -426,13 +426,16 @@ static esp_err_t setup_get(httpd_req_t *req) {
   pk_cloud_server(at, sizeof at);
   json_str(url, sizeof url, at);
   // Sections of the page beyond the Wi-Fi: plugins add theirs here.
-  char label[48], hint[256];
+  char label[48], hint[256], on[80];
+  xSemaphoreTake(lock, portMAX_DELAY);
+  json_str(on, sizeof on, net.state == PK_WIFI_CONNECTED ? net.ssid : "");
+  xSemaphoreGive(lock);
   json_str(name, sizeof name, pk_t(TX_SETUP_PANEL));
   json_str(label, sizeof label, pk_t(TX_SETUP_PANEL_ADDRESS));
   json_str(hint, sizeof hint, pk_t(TX_SETUP_PANEL_HINT));
   k += snprintf(out + k, 4096 - k,
-                "],\"sections\":[{\"id\":\"panel\",\"title\":%s,\"fields\":[{\"id\":\"server\",\"label\":%s,"
-                "\"type\":\"url\",\"value\":%s,\"hint\":%s}]}]}", name, label, url, hint);
+                "],\"connected\":%s,\"sections\":[{\"id\":\"panel\",\"title\":%s,\"fields\":[{\"id\":\"server\",\"label\":%s,"
+                "\"type\":\"url\",\"value\":%s,\"hint\":%s}]}]}", on, name, label, url, hint);
   httpd_resp_set_type(req, "application/json");
   esp_err_t e = httpd_resp_send(req, out, k);
   free(out);
@@ -478,7 +481,20 @@ static esp_err_t setup_post(httpd_req_t *req) {
   const char *server = cJSON_GetStringValue(cJSON_GetObjectItem(cJSON_GetObjectItem(j, "values"), "panel.server"));
   pk_tx_t why = TX_NONE;
   esp_err_t e;
-  if (!ssid || !ssid[0] || strlen(ssid) > 32) {
+  if (!wifi && server && net_online() && net.setup.phase != PK_SETUP_TRYING) {  // only the dashboard: the network stays
+    if (pk_cloud_set_server(server, &why)) {
+      xSemaphoreTake(lock, portMAX_DELAY);
+      net.setup.phase = PK_SETUP_DONE, net.setup.ok = true, net.setup.here = false;
+      net.setup.message = TX_SETUP_SAVED;
+      pk_note_plain(&net.setup.detail, TX_SETUP_SAVED_HELP);
+      xSemaphoreGive(lock);
+      setup_cmd_t done = SETUP_DONE;
+      xQueueSend(setup_q, &done, 0);
+      e = answer(req, true, false, pk_t(TX_SETUP_SAVED), pk_t(TX_SETUP_SAVED_HELP));
+    } else {
+      e = answer(req, false, false, pk_t(TX_SETUP_BAD_ADDRESS), pk_t(why));
+    }
+  } else if (!ssid || !ssid[0] || strlen(ssid) > 32) {
     e = answer(req, false, false, pk_t(TX_SETUP_BAD_NETWORK), pk_t(TX_SETUP_BAD_NETWORK_HELP));
   } else if (!pk_wifi_password_ok(pass)) {
     e = answer(req, false, false, pk_t(TX_SETUP_BAD_PASSWORD), pk_t(TX_SETUP_BAD_PASSWORD_HELP));

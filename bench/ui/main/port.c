@@ -27,7 +27,7 @@
 #include "pockon/talk.h"
 
 #ifndef SERVICE_URL
-#define SERVICE_URL "https://pockon.cubo.company"
+#define SERVICE_URL ""  // each person has their own; a build of your own may have one
 #endif
 
 static SemaphoreHandle_t lock;

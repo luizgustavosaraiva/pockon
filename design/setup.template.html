@@ -49,7 +49,8 @@ footer{margin-top:36px;color:var(--dim);font-size:13px;text-align:center}
   </header>
 
   <form id="form" novalidate>
-    <h2 data-t="network"></h2>
+    <h2 id="nethead" data-t="network"></h2>
+    <p class="hint" id="on" style="margin-bottom:10px" hidden></p>
     <div class="list" id="nets" role="list"></div>
     <button class="again" type="button" id="again" data-t="look" hidden></button>
     <div id="manual" hidden>
@@ -75,7 +76,7 @@ footer{margin-top:36px;color:var(--dim);font-size:13px;text-align:center}
 const ICONS = /*ICONS*/;
 const TEXTS = /*TEXTS*/;
 const $ = id => document.getElementById(id);
-const DEMO = new URLSearchParams(location.search).has("demo");
+const ASK = new URLSearchParams(location.search), DEMO = ASK.has("demo");
 // The gadget serves this page in its own language, in <html lang> (tools/pack_page.py); ?demo&lang=en shows the other one.
 const LANG = DEMO && new URLSearchParams(location.search).get("lang") || document.documentElement.lang;
 const t = (key, values = {}) => (TEXTS[LANG] || TEXTS.en)[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
@@ -84,6 +85,7 @@ document.title = t("title");
 for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
 $("pass").placeholder = t("password_hint");
 const DEMO_DATA = {
+  connected: ASK.get("on") || "",
   device: {name: "Pockon-4F2A", version: "1.0.0", board: "Waveshare ESP32-S3-Touch-LCD-1.54"},
   networks: [{ssid: "Casa", rssi: -48, secure: true}, {ssid: "Casa_Visitas", rssi: -61, secure: true},
              {ssid: "Escritório", rssi: -79, secure: true}, {ssid: "Café Aberto", rssi: -83, secure: false}],
@@ -162,15 +164,22 @@ function render() {
       if (f.hint) box.append(el("p", {class: "hint"}, f.hint));
     }
   }
+  // On a network already, the dashboard's address is what the person came for.
+  if (data.connected) {
+    $("nethead").before(box);
+    $("on").textContent = t("connected", {ssid: data.connected}), $("on").hidden = false;
+  }
   ready();
 }
 
+const only = () => data.connected && !chosen && $("manual").hidden;  // no network picked: only the address
 function ready() {
   const ssid = chosen ? chosen.ssid : $("ssid").value.trim();
   const pass = $("pass").value.length;
   const badPass = chosen ? chosen.secure && pass < 8 : pass > 0 && pass < 8;  // a typed network may be open
   const missing = [...document.querySelectorAll("[data-required]")].some(i => !i.value.trim());
-  $("go").disabled = !ssid || badPass || missing;
+  $("go").disabled = only() ? ![...$("sections").querySelectorAll("input")].some(i => i.value.trim()) : !ssid || badPass || missing;
+  $("go").textContent = t(only() ? "save" : "connect");
 }
 
 $("ssid").oninput = ready;
@@ -203,9 +212,9 @@ $("form").onsubmit = async ev => {
   ev.preventDefault();
   const values = {};
   for (const i of $("sections").querySelectorAll("input")) values[i.name] = i.value.trim();
-  const body = {wifi: {ssid: chosen ? chosen.ssid : $("ssid").value.trim(), password: $("pass").value, typed: !chosen}, values};
+  const alone = only(), body = alone ? {values} : {wifi: {ssid: chosen ? chosen.ssid : $("ssid").value.trim(), password: $("pass").value, typed: !chosen}, values};
   $("go").disabled = true;
-  show("warn", t("connecting", body.wifi), t("connecting_help"));
+  show("warn", alone ? t("saving") : t("connecting", body.wifi), alone ? "" : t("connecting_help"));
   try {
     let res;
     if (DEMO) res = await new Promise(r => setTimeout(() => r({ok: true, message: t("demo_done"), detail: t("demo_done_help")}), 900));

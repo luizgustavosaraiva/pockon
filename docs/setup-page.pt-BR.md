@@ -117,10 +117,15 @@ delas, esqueça-a.
 ## O endereço do painel
 
 A página tem uma seção própria, "Painel", com o endereço do [serviço](service.pt-BR.md) com que o gadget fala
-(`panel.server`). Ela já vem preenchida; vazia, volta ao do firmware. É para quem tem o próprio serviço.
+(`panel.server`). Ele já vem preenchido quando existe um. O firmware publicado não tem endereço próprio:
+sem um, o gadget não fala com ninguém, e diz isso ([ligando um gadget](service.pt-BR.md#ligando-um-gadget)).
+
+Com o gadget já numa rede, o `GET /api/setup` diz qual em `connected`, a página põe o endereço primeiro, e o `POST` pode vir sem `wifi`:
+só o endereço muda.
 
 - Só `nome` ou `nome:porta`, com `https://` ou nada antes. O `http` simples só é aceito em casa (`localhost`, `*.local`,
   `10.*`, `127.*`, `172.16.*` a `172.31.*`, `192.168.*`), pois o token do gadget vai em todo pedido.
 - Outro endereço é outra conta: o gadget apaga o token **antes** de falar com o serviço novo, descarta os avisos e a
   atualização que guardava e mostra um código novo para ligar.
-- Ajustes › Painel mostra o endereço em uso, ligado ou não.
+- Um painel que não responde: o gadget mostra o endereço em uso, com **Endereço** para trocar e **Tentar**.
+- Um gadget ligado antes da 0.3.20, cujo firmware trazia um endereço dentro, continua nele: ele é anotado quando a versão nova liga.

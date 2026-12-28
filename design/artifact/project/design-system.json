@@ -404,7 +404,9 @@
     "notices-square.png",
     "notices-round.png",
     "day-square.png",
-    "day-round.png"
+    "day-round.png",
+    "first-square.png",
+    "first-round.png"
    ],
    "files": {
     "board-screens.png": {
@@ -433,14 +435,14 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "003bbea0ec03c2008923916770e31a17",
-     "size": 1362986,
+     "blob": "4c03fc29c62f6b4a77288badf86a4097",
+     "size": 1454588,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "891b71d547a4690743e1039cc99fc354",
-     "size": 4514206,
+     "blob": "8df580fb5a73337cfec0a83bebf9c123",
+     "size": 4831052,
      "type": "image/png"
     },
     "icons.png": {
@@ -514,6 +516,18 @@
      "blob": "44ad8a45f0022025cc2c3ec0fb89c943",
      "size": 248151,
      "type": "image/png"
+    },
+    "first-square.png": {
+     "name": "first-square.png",
+     "blob": "c5df987be6cca1922197d91c5751298c",
+     "size": 83080,
+     "type": "image/png"
+    },
+    "first-round.png": {
+     "name": "first-round.png",
+     "blob": "f5cd163ea6440ae8f268adab2f986547",
+     "size": 178625,
+     "type": "image/png"
     }
    }
   },
@@ -526,7 +540,7 @@
    "files": {
     "setup-page.png": {
      "name": "setup-page.png",
-     "blob": "d0281e3ac0d85ad20351964f9801872f",
+     "blob": "758acb64a5e9e677975f1f48f9a1672b",
      "size": 98223,
      "type": "image/png"
     }

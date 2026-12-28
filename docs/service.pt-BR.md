@@ -27,10 +27,13 @@ O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde
 
 1. O gadget **se registra sozinho** na primeira vez que está na internet: `POST /api/device/register` dá a ele uma
    chave (token), que ele guarda (o serviço guarda só o hash dela).
-2. No gadget, **Ajustes › Painel** mostra um **código de 6 números**. Ele vale por 10 minutos; o gadget pega outro
-   quando falta menos de um minuto.
-3. No painel, **Adicionar gadget** recebe o código (e um nome). Em até 5 segundos o gadget sabe que tem dono e mostra
-   "Ligado ao painel" com o nome do dono.
+2. No gadget, **Ajustes › Painel** mostra um **QR Code e seis números**, como uma TV. O código vale por 10 minutos; o gadget pega outro
+   quando falta menos de um minuto, e cada vez que essa tela abre.
+3. O QR Code abre `<painel>/g/<código>` no celular. Depois do login, a página mostra qual placa está esperando e os números, e
+   **Ligar à minha conta** liga. Nada é ligado sem esse toque, então um link mandado por alguém não faz nada sozinho.
+   **Adicionar gadget** recebe os mesmos números digitados. Em até 5 segundos o gadget sabe que tem dono.
+
+A página pergunta em `POST /api/devices/pair/look {"code"}`, que responde `{"board"}`, e liga com `POST /api/devices/pair {"code", "name"?}`.
 
 Um código errado é recusado com o motivo; dez códigos errados em 10 minutos bloqueiam novas tentativas por um tempo,
 então não dá para adivinhar. **Remover da conta** libera o gadget: ele continua funcionando e mostra um código novo
@@ -65,8 +68,8 @@ e sem acender, e `whole` diz que há mais para ler.
 O gadget manda o estado a cada `statusEvery` segundos (60), a cada 5 segundos com a tela Painel aberta, e só pede
 código (`wantCode`) nessa tela. Um `401` quer dizer que o serviço não conhece mais o gadget: ele se registra de novo.
 Um gadget com dono deixa um pedido em espera (veja [Encontrando um gadget](#encontrando-um-gadget)). Um gadget sem
-notícias há 2,5 minutos aparece offline. O endereço do serviço vem no firmware (`SERVICE_URL`, hoje
-`https://pockon.cubo.company`); o campo "Endereço do painel" da
+notícias há 2,5 minutos aparece offline. O endereço do serviço pode vir no firmware (`SERVICE_URL`, vazio
+no que é publicado, pois cada pessoa tem o próprio painel: decisão 138); o campo "Endereço do painel" da
 [página de configuração](setup-page.pt-BR.md#o-endereço-do-painel) o substitui (NVS `pockon`/`server`).
 
 ## Encontrando um gadget
