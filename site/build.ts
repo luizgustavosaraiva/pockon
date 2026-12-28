@@ -31,6 +31,9 @@ function words(text: string, dot: number) {
   }
   return svg(x - 1, 10, dot, body, text);
 }
+/** Pixel text broken where it fits: a line has at most 17 letters. */
+const lines = (text: string, dot: number) =>
+  text.split(" ").reduce<string[]>((all, w) => ((all.at(-1) ?? w).length + w.length < 17 && all.length ? [...all.slice(0, -1), `${all.at(-1)} ${w}`] : [...all, w]), []).map((l) => words(l, dot)).join("");
 const icon = (name: string, dot: number) => {
   const rows = (pixel.icons as Record<string, string[]>)[name]!;
   return svg(rows[0]!.length, rows.length, dot, rows.map((r, y) => row(r, 0, y)).join(""));
@@ -39,7 +42,7 @@ const logo = (dot: number) => svg(pixel.logo[0]!.length, pixel.logo.length, dot,
 
 // ---------------------------------------------------------------- the pages
 
-type Spec = { id: string; title: string; model: string; maker: string; flash_mb: number; screen: { diagonal_in: number; width_px: number; height_px: number } };
+type Spec = { id: string; title: string; model: string; maker: string; flash_mb: number; psram_mb: number; screen: { diagonal_in: number; width_px: number; height_px: number } };
 const specs = new Map<string, Spec>();
 for await (const f of new Bun.Glob("*/*/board.json").scan(here("../boards"))) {
   const b = (await Bun.file(here(`../boards/${f}`)).json()) as Spec;
@@ -52,8 +55,7 @@ function page(name: "index" | "install", t: Texts) {
   const home = name === "install" ? "../" : "./", install = name === "install" ? "./" : t.lang === "en" ? "install/" : "instalar/";
   const docs = t.lang === "en" ? "" : ".pt-BR";
   const other = `${up}${t.lang === "en" ? "" : "en/"}${name === "install" ? (t.lang === "en" ? "instalar/" : "install/") : ""}`;
-  const dev = (shape: string, screen: string) =>
-    `<div class="dev ${shape}"><i></i><i></i>${shape === "square" ? "<i></i>" : ""}<img src="${up}img/${shape}-${screen}.png" alt=""></div>`;
+  const still = (b: { screen: string }) => `<img src="${up}img/board-${b.screen}.webp" alt="" width="640" height="640">`;
   const code = (...lines: string[]) => `<div class="code"><pre>${lines.join("\n")}</pre><button class="btn" data-copy type="button">${t.copy}</button></div>`;
   const get = `curl -fsSLO ${RAW}/service/selfhost/install.sh`;
   const where = `<div class="pick" role="tablist" aria-label="${esc(t.panel!)}">
@@ -72,32 +74,43 @@ function page(name: "index" | "install", t: Texts) {
     <a class="keep" href="${other}" hreflang="${t.lang === "en" ? "pt-BR" : "en"}">${t.other}</a>
     ${name === "index" ? `<a class="btn" href="${install}">${t.nav_install}</a>` : ""}</header>`;
 
-  const index = () => `<div class="hero"><img src="${up}img/hero.webp" alt="${esc(t.alt_hero!)}" fetchpriority="high">${header}
-    <div class="say"><h1 aria-label="${esc(t.hero!)}">${words(t.hero_1!, 7)}${words(t.hero_2!, 7)}</h1><p>${t.hero_text}</p>
-    <div class="btns"><a class="btn go" href="${install}">${t.hero_go}</a><a class="btn" href="#boards">${t.hero_boards}</a></div></div></div>
-  <main>
-  <section class="band"><div class="in"><div class="head"><h2>${words(t.does!, 4)}</h2></div>
-    <div class="does">${["talk", "told", "approve"].map((k) => `<div><img src="${up}img/${k}.webp" alt="${esc(t[`alt_${k}`]!)}" loading="lazy" width="760" height="760"><h3>${t[k]}</h3><p>${t[`${k}_text`]}</p></div>`).join("")}</div>
-    <p class="works">${t.works}</p></div></section>
+  // A moment of the scroll: from and to are the take's frames (3d/scroll.py), x where the gadget is, in widths of the window.
+  const act = (key: string, scene: string, from: number, to: number, x: number, long: number, body: string) =>
+    `<section class="act ${x > 0.5 ? "left" : "right"}" id="${key}" data-scene="${scene}" data-from="${from}" data-to="${to}" data-x="${x}" style="--long:${long}"><div class="say">${body}</div></section>`;
+  const moment = (key: string) => `<h2 aria-label="${esc(t[key]!)}">${lines(t[key]!, 5)}</h2><p>${t[`${key}_text`]}</p>`;
+  const rows = ["screen", "resolution", "touch", "buttons", "sound", "battery", "memory", "size", "body"] as const;
+  const fact = (b: (typeof boards)[number], k: (typeof rows)[number]) =>
+    ({ screen: t[`${b.screen}_screen`], resolution: `${b.spec.screen.width_px} × ${b.spec.screen.height_px}`, touch: t.touch_yes, buttons: t[`${b.screen}_buttons`], sound: t.sound_all,
+       battery: t[`${b.screen}_battery`], memory: `${b.spec.flash_mb} MB + ${b.spec.psram_mb} MB PSRAM`, size: t[`${b.screen}_size`], body: t[`${b.screen}_body`] })[k];
+  const index = () => `${header}<main>
+  <div class="film"><div class="stage"><div class="gadget"><img class="poster" src="${up}img/hero.webp" alt="${esc(t.alt_hero!)}" fetchpriority="high"></div></div>
+    <div class="acts">${[
+      act("hero", "home", 0, 16, 0.7, 1.5, `<h1 aria-label="${esc(t.hero!)}">${words(t.hero_1!, 7)}${words(t.hero_2!, 7)}</h1><p>${t.hero_text}</p><div class="btns"><a class="btn go" href="${install}">${t.hero_go}</a><a class="btn" href="#boards">${t.hero_boards}</a></div>`),
+      act("talk", "talk", 56, 82, 0.26, 1.8, moment("talk")),
+      act("told", "notice", 108, 128, 0.7, 1.6, moment("told")),
+      act("approve", "ask", 150, 178, 0.26, 1.8, moment("approve")),
+      act("plugins", "apps", 206, 252, 0.7, 2.4, moment("plugins")),
+      act("try", "home", 280, 287, 0.26, 1.6, moment("try")),
+    ].join("")}</div></div>
   <section class="band lead" id="boards"><div class="in"><div class="head"><h2>${words(t.boards!, 4)}</h2><p>${t.boards_text}</p></div>
-    <div class="boards">${boards.map((b) => `<article class="board"><div class="stage">${dev(b.screen, "01-face")}</div>
-      <div class="name"><h3>${t[b.id]}</h3><p class="soft">${t[`${b.id}_text`]}</p></div>
-      <dl><dt>${t.model}</dt><dd>${b.buy.models}</dd><dt>${t.screen}</dt><dd>${b.spec.screen.diagonal_in.toLocaleString(t.lang)}", ${t[b.screen]}, ${b.spec.screen.width_px} × ${b.spec.screen.height_px}</dd><dt>${t.battery}</dt><dd>${t[`${b.id}_battery`]}</dd></dl>
+    <div class="boards">${boards.map((b) => `<article class="board"><div class="turn" data-board="${b.screen}"></div><h3>${b.buy.models}</h3>
+      <dl>${rows.map((k) => `<div><dt>${t[k]}</dt><dd>${fact(b, k)}</dd></div>`).join("")}</dl>
       <div class="btns"><a class="btn go" href="${install}?${b.id}">${t.install_this}</a><a class="btn" href="${b.buy.url}" target="_blank" rel="noopener">${t.buy}</a></div></article>`).join("")}</div>
     <div class="after"><p>${t.model_note}</p><p><strong>${t.more_boards}</strong> ${t.more_boards_text} <a href="${REPO}/blob/main/docs/adding-a-board${docs}.md">${t.more_boards_go}</a></p></div></div></section>
-  <section class="band" id="panel"><div class="in"><div class="head"><h2>${words(t.panel!, 4)}</h2><p>${t.panel_text}</p></div>
-    <div class="two"><div>${where}</div><img src="${up}img/panel.webp" alt="${esc(t.alt_panel!)}" loading="lazy"></div></div></section>
-  <section class="band lead"><div class="in"><div class="head"><h2>${words(t.faq!, 4)}</h2></div>
+  <section class="band" id="panel"><div class="in two"><div><div class="head"><h2>${words(t.panel!, 4)}</h2><p>${t.panel_text}</p></div>${where}</div><img src="${up}img/panel.webp" alt="${esc(t.alt_panel!)}" loading="lazy" width="780" height="1553"></div></section>
+  <section class="band lead" id="ai"><div class="in"><div class="head"><h2 aria-label="${esc(t.ai!)}">${lines(t.ai!, 4)}</h2><p>${t.ai_text}</p></div>
+    <div class="plans">${(["go", "key", "claude", "chatgpt"] as const).map((k, i) => `<div><small${i < 2 ? ' class="on"' : ""}>${i < 2 ? t.ai_now : t.ai_soon}</small><h3>${t[`ai_${k}`]}</h3><p>${t[`ai_${k}_text`]}</p></div>`).join("")}</div><p class="note">${t.ai_voice}</p></div></section>
+  <section class="band"><div class="in"><div class="head"><h2>${words(t.faq!, 4)}</h2></div>
     <div class="faq">${[1, 2, 3, 4].map((n) => `<div><h3>${t[`q${n}`]}</h3><p>${t[`a${n}`]}</p></div>`).join("")}</div></div></section>
-  </main>`;
+  </main><script type="module" src="${up}home.js"></script>`;
 
   const field = (id: string, label: string, more: string) =>
     `<div class="field"><label for="${id}">${label}</label><div><input id="${id}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="${id}-e" ${more}></div><p class="err" id="${id}-e" role="alert"></p></div>`;
-  const acts = (back: boolean, next: string) => `<div class="acts">${back ? `<button class="btn" type="button" data-back>${t.back}</button>` : ""}<button class="btn go" type="submit">${next}</button></div>`;
+  const acts = (back: boolean, next: string) => `<div class="acts-row">${back ? `<button class="btn" type="button" data-back>${t.back}</button>` : ""}<button class="btn go" type="submit">${next}</button></div>`;
   const setup = () => `${header}<main class="setup"><div><h1 aria-label="${esc(t.i_h!)}">${words(t.i_h!, 4)}</h1>
     <ol class="steps">${["board", "panel", "wifi", "install", "link"].map((s) => `<li data-at="${s}">${t[`s_${s}`]}</li>`).join("")}</ol>
     <form class="step" data-step="board"><h2 tabindex="-1">${t.i_board}</h2><p>${t.i_board_text}</p>
-      <div class="choose">${boards.map((b) => `<label><input type="radio" name="board" value="${b.id}">${dev(b.screen, "01-face")}<strong>${t[b.id]}</strong><small>${b.buy.models}</small></label>`).join("")}</div>
+      <div class="choose">${boards.map((b) => `<label><input type="radio" name="board" value="${b.id}">${still(b)}<strong>${b.buy.models}</strong></label>`).join("")}</div>
       <a class="text" href="${home}#boards">${t.no_board}</a>${acts(false, t.next!)}</form>
     <form class="step" data-step="panel" hidden novalidate><h2 tabindex="-1">${t.i_panel}</h2><p>${t.i_panel_text}</p>
       ${field("address", t.address!, `inputmode="url" placeholder="${t.address_ex}"`)}<p class="note" id="address-n"></p>
@@ -113,16 +126,16 @@ function page(name: "index" | "install", t: Texts) {
       <div class="fail" id="fail" role="alert" hidden><strong></strong><p></p></div>${acts(true, t.go!)}</form>
     <form class="step" data-step="link" hidden><h2 tabindex="-1">${t.i_link}</h2><p>${t.i_link_text}</p>
       <ol class="links"><li><div id="l1">${t.l_1}</div></li><li><div>${t.l_2}</div></li><li><div>${t.l_3}</div></li></ol><p class="soft small">${t.dark}</p>
-      <div class="acts"><button class="btn" type="submit">${t.another}</button><a class="btn go" id="open" target="_blank" rel="noopener">${t.open_panel}</a></div></form></div>
-    <aside><div class="show">${boards.map((b) => `<div data-dev="${b.id}" hidden>${dev(b.screen, "01-face")}</div>`).join("")}</div>
+      <div class="acts-row"><button class="btn" type="submit">${t.another}</button><a class="btn go" id="open" target="_blank" rel="noopener">${t.open_panel}</a></div></form></div>
+    <aside><div class="show">${boards.map((b) => `<div data-dev="${b.id}" hidden>${still(b)}</div>`).join("")}</div>
       <div><h3>${t.need}</h3><ul>${[1, 2, 3, 4].map((n) => `<li>${icon("check", 2)}<span>${t[`n_${n}`]}</span></li>`).join("")}</ul></div></aside></main>
-    <script type="application/json" id="data">${JSON.stringify({ up, demo: DEMO, language: t.lang, boards: boards.map((b) => ({ id: b.id, flash: b.spec.flash_mb, name: `${t[b.id]} (${b.buy.models})` })), t: Object.fromEntries(Object.entries(t).filter(([k]) => /^(e_|x_|p_|at_home|show|hide|again|go$|l_1|sum_later)/.test(k))) }).replaceAll("<", "\\u003c")}</script>
+    <script type="application/json" id="data">${JSON.stringify({ up, demo: DEMO, language: t.lang, boards: boards.map((b) => ({ id: b.id, flash: b.spec.flash_mb, name: b.buy.models })), t: Object.fromEntries(Object.entries(t).filter(([k]) => /^(e_|x_|p_|at_home|show|hide|again|go$|l_1|sum_later)/.test(k))) }).replaceAll("<", "\\u003c")}</script>
     <script type="module" src="${up}install.js"></script>`;
 
   const title = name === "index" ? t.title! : t.i_title!, about = name === "index" ? t.description! : t.i_description!;
   return `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title>${DEMO ? `<meta name="claude:search" content="${esc(about)}">` : ""}
 <meta name="description" content="${esc(about)}"><meta name="theme-color" content="#000000"><link rel="icon" href="${up}img/icon.svg"><link rel="stylesheet" href="${up}style.css">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}"></head><body>
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}"></head><body data-up="${up}">
 ${name === "index" ? index() : setup()}
 <footer><p>${t.foot}</p><a href="${REPO}">GitHub</a><a href="${REPO}/issues">Issues</a></footer><script type="module" src="${up}page.js"></script></body></html>`;
 }
@@ -133,9 +146,11 @@ const whole = (html: string) => (DEMO ? html.replace(/(<a [^>]*href=")((?!https?
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 await cp(here("img"), `${OUT}img`, { recursive: true });
+await cp(here("film"), `${OUT}film`, { recursive: true });
+await cp(here("gadget/pockon.wasm"), `${OUT}pockon.wasm`);
 await cp(here("src/style.css"), `${OUT}style.css`);
 await cp(here("node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"), `${OUT}inter.woff2`);
-const built = await Bun.build({ entrypoints: [here("src/install.ts"), here("src/page.ts")], outdir: OUT, target: "browser", minify: true });
+const built = await Bun.build({ entrypoints: [here("src/install.ts"), here("src/page.ts"), here("src/home.ts")], outdir: OUT, target: "browser", minify: true });
 if (!built.success) throw new AggregateError(built.logs);
 for (const [t, folder, install] of [[pt, "", "instalar/"], [en, "en/", "install/"]] as const) {
   await Bun.write(`${OUT}${folder}index.html`, whole(page("index", t)));
