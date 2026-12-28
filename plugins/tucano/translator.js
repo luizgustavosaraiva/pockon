@@ -13,7 +13,7 @@
   const services = new Map(), skills = new Map(); // id -> name
   const told = new Set(), keys = new Set(); // what was already sent, and the plugin's requests already done
   const shown = new Map(); // message id -> the words that went with its question, not to be said again
-  const mine = new Map(); // conversation -> until when a message of the person there is the one said on the gadget
+  const mine = new Map(); // conversation -> what the person just said there on the gadget: { from, text, id: of its message once it came }
   const recent = new Map(); // the last replies and questions, wherever they were: message id -> message
   const wrote = new Map(), unread = new Map(); // conversation -> when the person last wrote there in the app, and what they have not seen
   const places = new Map(); // agent -> their one conversation with the person. Tuca has several: Tucano says which, each time
@@ -189,12 +189,22 @@
     for (const g of await pockon.gadgets()) if (g.id !== gadget.id) await pockon.send({ type: "decided", id }, { gadget: g.id, ttl: 6 * 3600 });
   }
 
+  /** Whether this message of the person is the one they said on the gadget. The next one there is of the app. */
+  function ours(m) {
+    const e = mine.get(m.conversationId);
+    if (!e || e.id) return !!e && e.id === m.id;
+    if (Date.now() - e.from > 15000 || m.at < e.from - 5000 || (e.text && e.text.trim() !== (m.text || "").trim())) return false;
+    e.id = m.id;
+    return true;
+  }
+
   /** `called`: Tucano calls the person to it, so it goes to the gadget even when the talk is not there. */
   function message(m, called = false) {
     if (m.author.kind === "person" && m.author.id === me) {
-      if (!((mine.get(m.conversationId) || 0) > Date.now())) wrote.set(m.conversationId, m.at);
+      if (ours(m)) return;
+      wrote.set(m.conversationId, Math.max(m.at, wrote.get(m.conversationId) || 0));
       // The person went on in the app: the conversation is there now.
-      if (kept.here[m.conversationId] && !((mine.get(m.conversationId) || 0) > Date.now()) && m.at > kept.at) delete kept.here[m.conversationId], pockon.keep(kept);
+      if (kept.here[m.conversationId] && m.at > kept.at) delete kept.here[m.conversationId], pockon.keep(kept);
       return;
     }
     const r = m.run;
@@ -425,8 +435,8 @@
     if (!places.has(agent)) places.set(agent, await live("openDm", { agentId: agent }));
     return places.get(agent);
   };
-  function here(conversation, agent, gadget) {
-    mine.set(conversation, Date.now() + 15000);
+  function here(conversation, agent, gadget, text) {
+    mine.set(conversation, { from: Date.now(), text });
     delete kept.here[conversation]; // the newest goes last, and the oldest leaves
     kept.here[conversation] = agent, kept.on[conversation] = gadget.id;
     for (const old of Object.keys(kept.here).slice(0, -60)) delete kept.here[old];
@@ -443,7 +453,7 @@
       if (key && !some(keys, key)) return {};
       try {
         const conversationId = await place(agent);
-        here(conversationId, agent, gadget);
+        here(conversationId, agent, gadget, text);
         await live("sendMessage", { conversationId, text });
       } catch (e) {
         keys.delete(key), places.delete(agent); // it may be said again
