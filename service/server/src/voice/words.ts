@@ -9,11 +9,11 @@ import { NAMES } from "./providers";
 type Language = "pt-BR" | "en";
 
 const DOES: Record<Language, Record<Part, string>> = {
-  "pt-BR": { hear: "ouvir", think: "responder", speak: "falar", small: "responder", work: "responder", decide: "decidir", search: "buscar" },
-  en: { hear: "hear", think: "answer", speak: "speak", small: "answer", work: "answer", decide: "decide", search: "search" },
+  "pt-BR": { hear: "ouvir", think: "responder", speak: "falar", small: "responder", work: "responder", spare: "responder", decide: "decidir", search: "buscar" },
+  en: { hear: "hear", think: "answer", speak: "speak", small: "answer", work: "answer", spare: "answer", decide: "decide", search: "search" },
 };
 
-const WHY: Record<Language, Record<Reason, (who: string, does: string) => string>> = {
+const WHY: Record<Language, Record<Reason, (who: string, does: string, when: string) => string>> = {
   "pt-BR": {
     key: (w) => `${w} recusou a chave. Troque em IA, no painel.`,
     permission: (w, d) => `A chave de ${w} não tem permissão para ${d}. Troque em IA, no painel.`,
@@ -22,6 +22,9 @@ const WHY: Record<Language, Record<Reason, (who: string, does: string) => string
     paidVoice: (w) => `Essa voz de ${w} pede um plano pago. Escolha outra no painel.`,
     model: (w, d) => `${w} não tem o modelo escolhido para ${d}. Troque em IA, no painel.`,
     busy: (w) => `${w} está ocupado agora. Tente de novo em um minuto.`,
+    limit: (w, _, at) => `${w} chegou ao limite.${at ? ` Volta às ${at}.` : ""} Escolha outra conta em IA, no painel.`,
+    signin: (w) => `A entrada em ${w} terminou. Entre de novo em IA, no painel.`,
+    program: (w) => `Este servidor não tem o programa de ${w}. Atualize o painel.`,
     effort: (w) => `${w} não aceita esse nível de esforço. Escolha outro em IA, no painel.`,
     blocked: (w) => `${w} bloqueou a conta gratuita. Confira a conta lá.`,
     silent: (w) => `${w} não respondeu. Tente de novo.`,
@@ -36,6 +39,9 @@ const WHY: Record<Language, Record<Reason, (who: string, does: string) => string
     paidVoice: (w) => `That ${w} voice needs a paid plan. Pick another on the dashboard.`,
     model: (w, d) => `${w} does not have the model chosen to ${d}. Change it in IA, on the dashboard.`,
     busy: (w) => `${w} is busy now. Try again in a minute.`,
+    limit: (w, _, at) => `${w} is at its limit.${at ? ` Back at ${at}.` : ""} Pick another account in IA, on the dashboard.`,
+    signin: (w) => `The sign-in to ${w} ended. Sign in again in IA, on the dashboard.`,
+    program: (w) => `This server does not have the program of ${w}. Update the dashboard.`,
     effort: (w) => `${w} does not take that effort level. Pick another in IA, on the dashboard.`,
     blocked: (w) => `${w} blocked the free account. Check your account there.`,
     silent: (w) => `${w} did not answer. Try again.`,
@@ -96,9 +102,17 @@ const called = (id: string) => CALLED[id] ?? id;
 const language = (l: string): Language => (l === "en" ? "en" : "pt-BR");
 export const say = (l: string, id: keyof (typeof OTHER)["en"]) => OTHER[language(l)][id];
 
-export function whyWords(l: string, e: unknown): string {
+/** When a limit is over, with the day when it is not today. */
+export function clock(lang: string, iso: string, timeZone: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const o = { timeZone, hour: "2-digit", minute: "2-digit" } as const;
+  return at.toLocaleString(lang === "en" ? "en-US" : "pt-BR", at.getTime() - Date.now() < 20 * 3600_000 ? o : { ...o, day: "2-digit", month: "2-digit" });
+}
+
+export function whyWords(l: string, e: unknown, timeZone?: string): string {
   if (!(e instanceof VoiceError)) return say(l, "broken");
   const lang = language(l), own = e.provider === "custom";
   const who = own ? (lang === "en" ? "Your server" : "Seu servidor") : called(e.provider);
-  return WHY[lang][e.reason](who, DOES[lang][e.part]);
+  return WHY[lang][e.reason](who, DOES[lang][e.part], e.reason === "limit" && timeZone ? clock(lang, e.detail, timeZone) : "");
 }

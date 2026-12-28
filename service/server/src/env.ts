@@ -29,5 +29,7 @@ export const env = {
   releasesEverySeconds: Number(process.env.RELEASES_EVERY_S ?? 600),
   // The plugins that come with the service (docs/plugins.md), each signed by the project.
   libraryDir: process.env.LIBRARY_DIR ?? new URL("../library", import.meta.url).pathname,
+  // Where the AI plans' own programs keep the person's sign-in (docs/ai-plans.md): a volume, or it is lost at each update.
+  plansDir: process.env.PLANS_DIR ?? new URL("../.plans", import.meta.url).pathname,
   migrationsDir: process.env.MIGRATIONS_DIR ?? new URL("../drizzle", import.meta.url).pathname,
 };

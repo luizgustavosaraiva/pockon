@@ -344,7 +344,7 @@ brainApi.post("/say", async (c) => {
   try {
     first = await answer.next();
   } catch (e) {
-    return c.json(words(whyWords("pt-BR", e)), 424);
+    return c.json(words(whyWords("pt-BR", e, (await brainOf(userId)).timeZone)), 424);
   }
   if (first.done) return c.json(words(say("pt-BR", "empty")), 424);
   const encode = new TextEncoder();
@@ -357,7 +357,7 @@ brainApi.post("/say", async (c) => {
           if (done) s.close();
           else s.enqueue(encode.encode(value));
         } catch (e) {
-          s.enqueue(encode.encode(`\n${whyWords("pt-BR", e)}`)), s.close();
+          s.enqueue(encode.encode(`\n${whyWords("pt-BR", e, (await brainOf(userId)).timeZone)}`)), s.close();
         }
       },
       cancel: () => void answer.return().catch(() => {}),

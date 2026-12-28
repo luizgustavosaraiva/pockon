@@ -8,7 +8,7 @@ Da caixa até falar com um agente. Você precisa de três coisas:
   ESP32-S3-Touch-AMOLED-1.75C (redonda), e um cabo USB **de dados**;
 - um computador que fique ligado, ou um servidor, com [Docker](https://docs.docker.com/engine/install). É onde fica o seu
   painel: cada pessoa tem o próprio, e nada passa por nós;
-- uma chave de IA, se quiser falar com o Assistente do Pockon ou por voz com os seus agentes.
+- um plano do Claude ou do ChatGPT, ou uma chave de IA, e mais uma chave de voz, se quiser falar com o Assistente do Pockon ou por voz com os seus agentes.
 
 ## 1. Grave a placa
 
@@ -65,7 +65,8 @@ mais cria conta nele.
 
 No painel, em **IA**:
 
-1. **Modelo** é quem pensa a resposta. Escolha o provedor, cole a chave, aperte **Testar** e escolha o modelo.
+1. **Modelo** é quem pensa a resposta. Entre com o [plano do Claude ou do ChatGPT](ai-plans.pt-BR.md) que você já paga, ou escolha um
+   provedor e cole a chave dele. Depois escolha o modelo e aperte **Testar**.
 2. **Voz** é quem ouve e fala. Pode ser outro provedor: Gemini, OpenAI e ElevenLabs fazem os dois; a Groq só ouve.
 
 No gadget, abra o **Assistente**, segure a tela, fale e solte. Os provedores, os modelos e os custos de cada escolha estão em

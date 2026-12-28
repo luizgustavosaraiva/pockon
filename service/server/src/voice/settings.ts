@@ -9,6 +9,8 @@ import { db } from "../db";
 import { type AccountKind, type VoicePart, voiceKey, voiceSettings } from "../db/schema";
 import { DECIDE, DECIDE_PROVIDERS, deciders, proveDecide } from "../brain/decide";
 import { proveSearch, SEARCH, SEARCH_PROVIDERS } from "../brain/web";
+import { begin, cancel, code, forgetPlan, look } from "../plans/accounts";
+import { installed, type PlanId, stateOf } from "../plans/session";
 import { sealer } from "../seal";
 import { type Access, type Part, PARTS, VoiceError } from "./ask";
 import { wav } from "./audio";
@@ -22,17 +24,17 @@ const { seal, open } = sealer("pockon voice keys v1");
 type KeyRow = typeof voiceKey.$inferSelect;
 type Does = Partial<Record<Part, { model: string; voice?: string }>>;
 const KINDS = ["model", "voice", "decide", "search"] as const;
-const KIND: Record<Part, AccountKind> = { hear: "voice", speak: "voice", think: "model", small: "model", work: "model", decide: "decide", search: "search" };
+const KIND: Record<Part, AccountKind> = { hear: "voice", speak: "voice", think: "model", small: "model", work: "model", spare: "model", decide: "decide", search: "search" };
 const kindOf = (part: Part) => KIND[part];
 /** What a part needs to be chosen whole: a search has no model, and who speaks has a voice. */
 const whole = (part: Part, p?: { model: string; voice?: string } | null) => !!p && (part === "search" || !!p.model) && (part !== "speak" || !!p.voice);
 
 // What an account of each provider can do, with the model used until the owner picks another.
-const OFFERS: Record<AccountKind, { id: string; name: string; where?: string; does: Does; account?: boolean }[]> = {
+const OFFERS: Record<AccountKind, { id: string; name: string; where?: string; does: Does; account?: boolean; plan?: boolean }[]> = {
   model: MODEL_PROVIDERS.map((id) => {
-    const m: { name: string; where?: string; model?: string } = MODELS[id];
+    const m: { name: string; where?: string; model?: string; plan?: object } = MODELS[id];
     const usual = { model: m.model ?? "" };
-    return { id, name: m.name, where: m.where, does: { think: usual, small: usual, work: usual } };
+    return { id, name: m.name, where: m.where, does: { think: usual, small: usual, work: usual, spare: usual }, plan: !!m.plan };
   }),
   voice: PROVIDERS.map((id) => ({ id, name: NAMES[id], where: WHERE[id], does: DEFAULTS[id] })),
   decide: DECIDE_PROVIDERS.map((id) => {
@@ -55,6 +57,12 @@ const access = (r: KeyRow): Access => ({
   account: r.account,
 });
 
+const isPlan = (provider: string) => !!OFFERS.model.find((o) => o.id === provider)?.plan;
+const blocked = (a: Access) => {
+  const s = stateOf(a.account ?? "");
+  return !!(s.out || s.until);
+};
+
 export type Ready = { access: Access; model: string; voice: string; effort?: Effort };
 export type Voice = Record<Part, Ready | null>;
 
@@ -64,15 +72,18 @@ export async function voiceOf(userId: string): Promise<Voice> {
     db.select().from(voiceSettings).where(eq(voiceSettings.userId, userId)),
     db.select().from(voiceKey).where(eq(voiceKey.userId, userId)),
   ]);
-  const out: Voice = { hear: null, think: null, speak: null, small: null, work: null, decide: null, search: null };
+  const out: Voice = { hear: null, think: null, speak: null, small: null, work: null, spare: null, decide: null, search: null };
   for (const part of PARTS) {
     const p = s?.[part], k = p && keys.find((k) => k.kind === kindOf(part) && k.provider === p.provider);
     if (p && k && whole(part, p)) out[part] = { access: access(k), model: p.model, voice: p.voice ?? "", effort: p.effort };
   }
   // Nobody chosen: the fast model of who answers, as light as it comes, and who answers.
-  const fast = out.think && (MODELS[out.think.access.provider as ModelProvider] as { model?: string }).model;
+  const own = out.think && (MODELS[out.think.access.provider as ModelProvider] as { model?: string; quick?: string });
+  const fast = own && (own.quick ?? own.model);
   out.small ??= out.think && { ...out.think, model: fast ?? out.think.model, effort: undefined };
   out.work ??= out.think;
+  // A plan known to be at its limit, or without its sign-in, is not even tried while there is another.
+  if (out.spare) for (const part of ["think", "small", "work"] as const) if (out[part] && isPlan(out[part].access.provider) && blocked(out[part].access)) out[part] = out.spare;
   return out;
 }
 
@@ -101,6 +112,10 @@ async function view(userId: string) {
       const k = keys.find((k) => k.kind === kind && k.provider === o.id);
       // A key that no longer opens counts as missing, so the dashboard asks for it again.
       const lost = !!k?.keyEncrypted && access(k).key === null;
+      if (o.plan) {
+        const s = k?.account ? stateOf(k.account) : {};
+        return { ...o, set: !!k && !s.out, lost: !!k && !!s.out, hint: k?.hint ?? null, baseUrl: null, accountId: null, here: installed(o.id as PlanId), until: s.until ? new Date(s.until).toISOString() : null };
+      }
       return { ...o, set: !!k && !lost, lost, hint: k?.hint ?? null, baseUrl: k?.baseUrl ?? null, accountId: k?.account ?? null };
     });
   return {
@@ -130,7 +145,7 @@ const Key = z.object({
 aiApi.put("/accounts/:kind/:provider", async (c) => {
   const userId = c.get("user")!.id, provider = c.req.param("provider"), kind = c.req.param("kind") as AccountKind;
   const o = offer(kind, provider);
-  if (!o) return c.json(words("Esse provedor não existe."), 404);
+  if (!o || o.plan) return c.json(words("Esse provedor não existe."), 404);
   const body = Key.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json(words("Confira a chave e o endereço: o endereço começa com http:// ou https://."), 400);
   const { key } = body.data, baseUrl = provider === "custom" ? (body.data.baseUrl ?? null) : null;
@@ -151,7 +166,13 @@ aiApi.put("/accounts/:kind/:provider", async (c) => {
       return c.json(words("Seu SearXNG não aceita pedidos de programas. Acrescente json em search.formats, no settings.yml dele."), 400);
     return c.json(words(whyWords("pt-BR", e)), 400);
   }
-  const row = { keyEncrypted: key ? seal(key, `${userId}:${provider}`) : null, hint: key.length >= 12 ? key.slice(-4) : null, baseUrl, account };
+  await keep(userId, kind, provider, { keyEncrypted: key ? seal(key, `${userId}:${provider}`) : null, hint: key.length >= 12 ? key.slice(-4) : null, baseUrl, account });
+  return c.json(await view(userId));
+});
+
+async function keep(userId: string, kind: AccountKind, provider: string, row: { keyEncrypted: string | null; hint: string | null; baseUrl: string | null; account: string | null }) {
+  const o = offer(kind, provider)!;
+  const first = !(await db.select().from(voiceKey).where(and(eq(voiceKey.userId, userId), eq(voiceKey.kind, kind), eq(voiceKey.provider, provider)))).length;
   await db.insert(voiceKey).values({ userId, kind, provider, ...row }).onConflictDoUpdate({ target: [voiceKey.userId, voiceKey.kind, voiceKey.provider], set: { ...row, updatedAt: new Date() } });
   // The first account of its kind does all it can, so one of each is enough to talk.
   const [s] = await db.select().from(voiceSettings).where(eq(voiceSettings.userId, userId));
@@ -160,18 +181,56 @@ aiApi.put("/accounts/:kind/:provider", async (c) => {
     const d = o.does[part];
     if (!s?.[part] && d && whole(part, d)) fill[part] = { provider, ...d };
   }
+  // A plan that just came in answers from now on, and who answered stays for when it is at its limit.
+  if (isPlan(provider) && o.does.think && s?.think && first) {
+    fill.think = { provider, ...o.does.think };
+    if (!s.spare) fill.spare = s.think;
+  }
   if (Object.keys(fill).length)
     await db.insert(voiceSettings).values({ userId, ...fill }).onConflictDoUpdate({ target: voiceSettings.userId, set: { ...fill, updatedAt: new Date() } });
   changed(userId);
-  return c.json(await view(userId));
+}
+
+// A plan has no key: the person signs in on its maker's own page (docs/ai-plans.md).
+const planOf = (id: string) => (isPlan(id) ? (id as PlanId) : null);
+const accountOf = async (userId: string, id: PlanId) =>
+  (await db.select().from(voiceKey).where(and(eq(voiceKey.userId, userId), eq(voiceKey.kind, "model"), eq(voiceKey.provider, id))))[0]?.account;
+
+aiApi.post("/plans/:plan", async (c) => {
+  const userId = c.get("user")!.id, id = planOf(c.req.param("plan"));
+  if (!id) return c.json(words("Esse plano não existe."), 404);
+  if (!installed(id)) return c.json(words("Este servidor ainda não tem o programa desse plano. Atualize o Pockon."), 409);
+  const s = await begin(userId, id, async (account, plan) => {
+    const old = await accountOf(userId, id);
+    await keep(userId, "model", id, { keyEncrypted: null, hint: plan || null, baseUrl: null, account });
+    if (old) void forgetPlan(id, old).catch((e) => console.warn(`${id}: ${(e as Error).message}`));
+  });
+  return s.state === "failed" ? c.json(words(s.error!), 424) : c.json(s);
+});
+aiApi.get("/plans/:plan", (c) => {
+  const id = planOf(c.req.param("plan")), s = id && look(c.get("user")!.id, id);
+  return s ? c.json(s) : c.json(words("Essa entrada já terminou. Comece de novo."), 404);
+});
+aiApi.put("/plans/:plan/code", async (c) => {
+  const id = planOf(c.req.param("plan")), body = z.object({ code: z.string().trim().regex(/^[\x21-\x7e]{4,2000}$/) }).safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json(words("Cole o código inteiro que a página mostrou."), 400);
+  const s = id && code(c.get("user")!.id, id, body.data.code);
+  return s ? c.json(s) : c.json(words("Essa entrada já terminou. Comece de novo."), 404);
+});
+aiApi.delete("/plans/:plan", (c) => {
+  const id = planOf(c.req.param("plan"));
+  if (id) cancel(c.get("user")!.id, id, c.req.query("id"));
+  return c.json({ ok: true });
 });
 
 aiApi.delete("/accounts/:kind/:provider", async (c) => {
   const userId = c.get("user")!.id, provider = c.req.param("provider"), kind = z.enum(KINDS).safeParse(c.req.param("kind")).data;
   if (!kind) return c.json(words("Essa conta não existe."), 404);
+  const plan = kind === "model" ? planOf(provider) : null, account = plan && (await accountOf(userId, plan));
   await db.delete(voiceKey).where(and(eq(voiceKey.userId, userId), eq(voiceKey.kind, kind), eq(voiceKey.provider, provider)));
   const [s] = await db.select().from(voiceSettings).where(eq(voiceSettings.userId, userId));
   const gone = PARTS.filter((p) => kindOf(p) === kind && s?.[p]?.provider === provider);
+  if (plan && account) await forgetPlan(plan, account).catch((e) => console.warn(`${plan}: ${(e as Error).message}`));
   if (gone.length) await db.update(voiceSettings).set(Object.fromEntries(gone.map((p) => [p, null]))).where(eq(voiceSettings.userId, userId));
   changed(userId);
   return c.json(await view(userId));
@@ -186,6 +245,7 @@ const Choose = z
     speak: chosen(SPEAKERS),
     small: thinks,
     work: thinks,
+    spare: thinks,
     decide: chosen(DECIDE_PROVIDERS),
     search: z.object({ provider: z.enum(SEARCH_PROVIDERS) }).transform((p) => ({ ...p, model: "" })).nullable(),
   })

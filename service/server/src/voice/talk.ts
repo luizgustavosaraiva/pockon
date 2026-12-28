@@ -8,6 +8,7 @@
 //         f it failed: why   v a note under the answer, such as why it has no voice   e the end (without it the answer was cut off)
 import { and, eq, isNull } from "drizzle-orm";
 import type { Context } from "hono";
+import { brainOf } from "../brain/state";
 import { converse } from "../brain/think";
 import { db } from "../db";
 import { message, note, work } from "../db/schema";
@@ -87,7 +88,7 @@ function answering(d: Gadget, make: (send: Send, signal: AbortSignal) => Promise
     .catch(async (e) => {
       if (stop.signal.aborted) return;
       console.warn(`voice: ${(e as Error).message}`); // never what was said, nor a key
-      await send("f", forGadget(whyWords(d.language, e)));
+      await send("f", forGadget(whyWords(d.language, e, d.ownerId ? (await brainOf(d.ownerId)).timeZone : undefined)));
     })
     .catch(() => {})
     .finally(() => {

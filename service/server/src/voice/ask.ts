@@ -3,8 +3,9 @@
 
 import type { Effort } from "./efforts";
 
-// The last four are the brain's (docs/brain.md): `small` and `work` also think, for what is quick and what takes long.
-export const PARTS = ["hear", "think", "speak", "small", "work", "decide", "search"] as const;
+// The last five are the brain's (docs/brain.md): `small` and `work` also think, for what is quick and what takes long,
+// and `spare` answers while a plan is at its limit.
+export const PARTS = ["hear", "think", "speak", "small", "work", "spare", "decide", "search"] as const;
 export type Part = (typeof PARTS)[number];
 
 export type Access = { provider: string; key: string | null; baseUrl: string | null; account?: string | null };
@@ -22,6 +23,9 @@ export type Reason =
   | "paidVoice"
   | "model"
   | "busy"
+  | "limit" // the plan's: `detail` has when it is over
+  | "signin" // the plan's ended
+  | "program" // the plan's is not on this server
   | "effort" // the model does not have the chosen level
   | "blocked"
   | "silent" // no answer

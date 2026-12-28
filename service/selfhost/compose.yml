@@ -12,6 +12,7 @@ services:
       DATABASE_URL: postgres://postgres:${DB_PASSWORD:?}@db:5432/pockon
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
       SETUP_CODE: ${SETUP_CODE:?}
+    volumes: ["data:/data"] # the sign-ins of the AI plans
     ports: ["${LISTEN:-127.0.0.1:8080}:3000"]
 
   db:
@@ -36,5 +37,6 @@ services:
     volumes: ["https:/data"]
 
 volumes:
+  data:
   db:
   https:

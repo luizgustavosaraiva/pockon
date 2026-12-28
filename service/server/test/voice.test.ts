@@ -260,7 +260,7 @@ describe("the model accounts", () => {
 
   test("each has its own key, tried before it is kept, even where the list of models is open to anyone", async () => {
     await api("/accounts/voice/gemini", "PUT", { key: KEY });
-    for (const id of Object.keys(MODELS).filter((id) => id !== "custom")) {
+    for (const [id] of Object.entries(MODELS).filter(([id, m]) => id !== "custom" && !("plan" in m))) {
       const bad = await api(`/accounts/model/${id}`, "PUT", { key: "wrong" });
       expect([id, bad.status]).toEqual([id, 400]);
       expect(((await bad.json()) as any).error).toContain(`${MODELS[id as keyof typeof MODELS].name} recusou a chave`);
