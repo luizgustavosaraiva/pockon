@@ -6,7 +6,7 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
-- **The assistant's routines, lists and notes, and "My day" on the gadget (decision 132, [The brain](brain.md#routines-lists-and-notes)):** in the service and in firmware 0.3.19. Tested on the computer and end to end on the simulator of both screens, with stand-ins for the AI. Not on a board, nor with a real AI. The dashboard shows routines but does not yet make one with days or times, nor shows lists and notes: its screens wait for the owner's approval.
+- **The assistant's routines, lists and notes, and "My day" on the gadget (decision 132, [The brain](brain.md#routines-lists-and-notes)):** in the service and in firmware 0.3.19. Tested on the computer and end to end on the simulator of both screens, with stand-ins for the AI. Not on a board, nor with a real AI. The dashboard makes and changes a routine with days and times, and has the lists and the notes.
 - **A Wi-Fi with no internet says so (decision 133), and a tap is told at once (decision 134):** in firmware 0.3.19. Tested on the simulator of both screens; how the board finds that there is no internet was only compiled.
 - **The assistant searches the internet with no key (decision 131).** Tried against the real Parallel and Firecrawl; Exa only at its limit. Not yet tried from the server, nor by voice on a gadget.
 - **Fixed in the service on 2026-12-28:** a plugin updated on the gadget could speak with the translator of the version before for up to 6 hours, seen by the owner as Tucano 0.3.0's menu failing. The translator now follows the store at each look, every 10 minutes.

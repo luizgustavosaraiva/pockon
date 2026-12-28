@@ -9,7 +9,7 @@ import type { State as Plugins } from "@/components/plugins";
 import type { SpeakersState } from "@/components/speakers";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
-import type { Brain, Listed, Memory, Older, Reminder, Score, Service, Skill, Turn, Work } from "@/lib/brain";
+import type { Brain, List, Listed, Memory, Note, Older, Reminder, Score, Service, Skill, Turn, Work } from "@/lib/brain";
 import type { Connection } from "@/pages/agents";
 import type { Answer, Shown } from "@/pages/calls";
 import type { Device } from "@/pages/devices";
@@ -98,6 +98,8 @@ export const history = (id: number) =>
   queryOptions({ queryKey: ["brain", "history", id], queryFn: async () => (await api<{ history: Older[] }>(`/api/brain/memories/${id}/history`)).history });
 export const skills = queryOptions({ queryKey: ["brain", "skills"], queryFn: async () => (await api<{ skills: Skill[] }>("/api/brain/skills")).skills });
 export const reminders = queryOptions({ queryKey: ["brain", "reminders"], queryFn: async () => (await api<{ reminders: Reminder[] }>("/api/brain/reminders")).reminders });
+export const notes = queryOptions({ queryKey: ["brain", "notes"], queryFn: async () => (await api<{ notes: Note[] }>("/api/brain/notes")).notes });
+export const lists = queryOptions({ queryKey: ["brain", "lists"], queryFn: async () => (await api<{ lists: List[] }>("/api/brain/lists")).lists });
 export const services = queryOptions({ queryKey: ["brain", "services"], queryFn: async () => (await api<{ services: Service[] }>("/api/brain/services")).services });
 export const findServices = (name: string) =>
   queryOptions({

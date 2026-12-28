@@ -4,55 +4,35 @@ import { BellRing, CalendarClock, Plus, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Empty } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import { type Brain, REPEAT, type Repeat, send, toolWords, useChange, when, type Work } from "@/lib/brain";
+import { type Reminder, send, toolWords, useChange, when, type Work } from "@/lib/brain";
 import * as q from "@/lib/queries";
 import { Asking, Tag } from "./parts";
+import { ReminderForm, ReminderRow } from "./reminder";
 
 export function AgendaTab() {
   const { data: b } = useQuery(q.brain);
   const { data: reminders } = useQuery(q.reminders);
   const { data: works } = useQuery(q.works);
   const change = useChange();
-  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Reminder | "new" | null>(null);
   if (!b || !reminders || !works) return null;
   return (
     <div className="grid gap-8">
       <section className="grid gap-3" aria-labelledby="agenda-reminders">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="agenda-reminders" className="text-lg font-semibold">
-            Lembretes
+            Rotinas e lembretes
           </h2>
-          <Button onClick={() => setAdding(true)}>
-            <Plus /> Novo lembrete
+          <Button onClick={() => setEditing("new")}>
+            <Plus /> Novo
           </Button>
         </div>
         {!reminders.length ? (
-          <Empty icon={BellRing} title="Nada marcado" text="Peça no gadget: “me lembra de tomar o remédio às oito, todo dia”. Ou “toda manhã, me diga o tempo”." />
+          <Empty icon={BellRing} title="Nada marcado" text="Peça no gadget: “me lembra de tomar o remédio às oito, todo dia”. Ou “de segunda a sexta às oito, as notícias, só se houver novidade”." />
         ) : (
           <ul className="grid gap-2">
             {reminders.map((r) => (
-              <li key={r.id} className="notch-sm flex items-start gap-3 bg-card px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm">{r.text}</p>
-                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-silver">
-                    {r.words}
-                    {r.gadget && ` · ${r.gadget}`}
-                    {r.paused && <Tag>pausado</Tag>}
-                    {r.newsOnly && <Tag>só avisa se houver novidade</Tag>}
-                    {r.act && <Tag>ele faz e manda o resultado</Tag>}
-                    {r.own && <Tag>ideia dele</Tag>}
-                  </p>
-                </div>
-                <Button variant="ghost" size="icon" aria-label={`Cancelar o lembrete: ${r.text}`} onClick={() => void change(`/reminders/${r.id}`, send("DELETE"), "Lembrete cancelado.")}>
-                  <Trash2 />
-                </Button>
-              </li>
+              <ReminderRow key={r.id} r={r} onEdit={() => setEditing(r)} />
             ))}
           </ul>
         )}
@@ -72,7 +52,7 @@ export function AgendaTab() {
           </ul>
         )}
       </section>
-      <Add key={String(adding)} open={adding} onClose={() => setAdding(false)} b={b} />
+      {editing && <ReminderForm r={editing === "new" ? null : editing} zone={b.timeZone} onClose={() => setEditing(null)} />}
     </div>
   );
 }
@@ -110,6 +90,7 @@ function WorkRow({ w, onStop, onErase }: { w: Work; onStop: () => void; onErase:
         <details className="text-sm">
           <summary className="cursor-pointer py-1 text-silver">Ver o resultado</summary>
           <p className="mt-1 break-words whitespace-pre-line">{w.result}</p>
+          {w.source && <p className="mt-1 text-xs break-words text-silver">Fonte: {w.source}</p>}
         </details>
       )}
       {w.tools.length > 0 && (
@@ -126,69 +107,5 @@ function WorkRow({ w, onStop, onErase }: { w: Work; onStop: () => void; onErase:
         </details>
       )}
     </li>
-  );
-}
-
-function Add({ open, onClose, b }: { open: boolean; onClose: () => void; b: Brain }) {
-  const change = useChange();
-  const [text, setText] = useState("");
-  const [at, setAt] = useState("");
-  const [repeat, setRepeat] = useState<Repeat>("never");
-  const [act, setAct] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    const ok = await change("/reminders", send("POST", { text, at, repeat, act }), "Lembrete marcado.");
-    setBusy(false);
-    if (ok) onClose();
-  };
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-dvh overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Novo lembrete</DialogTitle>
-          <DialogDescription>Chega com som em todos os gadgets ligados, na hora de {b.timeZone.split("/").pop()!.replace(/_/g, " ")}.</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={submit} className="grid gap-4">
-          <div className="grid gap-1">
-            <Label htmlFor="reminder-text">{act ? "O que fazer" : "O que lembrar"}</Label>
-            <Textarea id="reminder-text" className="min-h-16" placeholder={act ? "Diga o tempo de hoje em Recife" : "Tomar o remédio"} maxLength={280} value={text} onChange={(e) => setText(e.target.value)} />
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1">
-              <Label htmlFor="reminder-at">Quando</Label>
-              <Input id="reminder-at" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="reminder-repeat">Repetir</Label>
-              <Select value={repeat} onValueChange={(v) => setRepeat(v as Repeat)}>
-                <SelectTrigger id="reminder-repeat">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(REPEAT).filter(([id]) => id !== "days").map(([id, name]) => (
-                    <SelectItem key={id} value={id}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <Label htmlFor="reminder-act" className="font-normal">
-              Ele faz isso na hora e manda o resultado
-            </Label>
-            <Switch id="reminder-act" checked={act} onCheckedChange={setAct} />
-          </div>
-          <DialogFooter>
-            <Button type="submit" disabled={busy || text.trim().length < 2 || !at}>
-              Marcar
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

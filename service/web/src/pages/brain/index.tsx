@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import * as q from "@/lib/queries";
 import { AgendaTab } from "./agenda";
 import { MemoryTab } from "./memory";
+import { NotesTab } from "./notes";
 import { ScoreTab } from "./score";
 import { ServicesTab } from "./services";
 import { SettingsTab } from "./settings";
@@ -19,6 +20,7 @@ const TABS = [
   { id: "habilidades", name: "Habilidades", Tab: SkillsTab },
   { id: "servicos", name: "Serviços", Tab: ServicesTab },
   { id: "agenda", name: "Agenda", Tab: AgendaTab },
+  { id: "notas", name: "Listas e notas", Tab: NotesTab },
   { id: "placar", name: "Placar", Tab: ScoreTab },
   { id: "ajustes", name: "Ajustes", Tab: SettingsTab },
 ];

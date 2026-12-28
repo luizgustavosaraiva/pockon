@@ -55,7 +55,11 @@ export type Skill = {
 };
 export type Repeat = "never" | "daily" | "weekdays" | "days" | "weekly" | "monthly";
 /** `words`: when it is, as the service says it. `nextAt` is null while it is paused. */
-export type Reminder = { id: number; title: string | null; text: string; act: boolean; own: boolean; repeat: Repeat; words: string; nextAt: string | null; paused: boolean; newsOnly: boolean; gadget: string | null };
+export type Reminder = { id: number; title: string | null; text: string; act: boolean; own: boolean; repeat: Repeat; words: string; nextAt: string | null; paused: boolean; newsOnly: boolean; gadget: string | null;
+  days: number[] | null; times: string[] | null; startsAt: string; last: { at: string; end: "told" | "nothing" | "failed" | null; told: string | null } | null; fails: number };
+export type Note = { id: number; text: string; outside: boolean; createdAt: string; updatedAt: string };
+export type Item = { id: number; text: string; done: boolean };
+export type List = { id: number; name: string; updatedAt: string; items: Item[] };
 export type ToolUse = { name: string; about: string; ok: boolean; waits?: boolean };
 export type Rule = "free" | "ask" | "off";
 export type Service = {
@@ -71,6 +75,7 @@ export type Service = {
 /** One of the public list. `own`: published by whoever has the site it is on. `named`: and the site has the name looked for. */
 export type Listed = { title: string; about: string; url: string; site: string; own: boolean; named: boolean; keyed: boolean };
 export type Work = {
+  source: string | null;
   id: number;
   title: string;
   request: string;
@@ -154,11 +159,11 @@ export const send = (method: string, body?: unknown): RequestInit => ({ method, 
 /** Changes something of the brain, and brings what the screens show up to date. False when the service refused. */
 export function useChange() {
   const client = useQueryClient();
-  return async (path: string, init: RequestInit, done?: string): Promise<boolean> => {
+  return async (path: string, init: RequestInit, done?: string, undo?: () => void): Promise<boolean> => {
     try {
       await api(`/api/brain${path}`, init);
       await client.invalidateQueries({ queryKey: ["brain"] });
-      if (done) toast.success(done);
+      if (done) toast.success(done, undo && { action: { label: "Desfazer", onClick: undo } });
       return true;
     } catch (e) {
       toast.error((e as Error).message);

@@ -36,6 +36,8 @@ export const ANSWERS: Record<string, unknown> = {
   "/api/brain/skills": { skills: [] },
   "/api/brain/services": { services: [] },
   "/api/brain/reminders": { reminders: [] },
+  "/api/brain/notes": { notes: [] },
+  "/api/brain/lists": { lists: [] },
   "/api/brain/works": { works: [] },
   "/api/recordings": { keep: "ask", recordings: [] },
   "/api/keys": { keys: [] },

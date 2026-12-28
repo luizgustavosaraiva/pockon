@@ -180,22 +180,102 @@ test("a skill can be written, locked and undone", async () => {
   ]);
 });
 
-test("the agenda: a reminder in the person's time zone, a new one, and stopping a work", async () => {
-  answers["/api/brain/reminders"] = { reminders: [{ id: 4, text: "Tomar o remédio", act: false, own: false, repeat: "daily", words: "Todo dia, às 08:00", paused: false, newsOnly: true, title: null, nextAt: "2026-12-24T11:00:00.000Z", gadget: null }] };
-  answers["/api/brain/works"] = { works: [{ id: 7, title: "Comparar celulares", request: "", own: false, state: "working", doing: "Lendo uma página", tools: [], result: null, why: null, createdAt: at, endedAt: null, gadget: "Mesa" }] };
+const REMINDER = { id: 4, title: null, text: "Tomar o remédio", act: false, own: false, repeat: "daily", days: null, times: null, words: "Todo dia, às 08:00", startsAt: "2026-12-24T08:00", nextAt: "2026-12-24T11:00:00.000Z", paused: false, newsOnly: false, once: false, last: null, fails: 0, gadget: null };
+const choose = async (row: string, item: string) => {
+  await act(async () => void fireEvent.keyDown(screen.getByRole("button", { name: `Opções de ${row}` }), { key: "Enter" }));
+  await act(async () => void fireEvent.click(await screen.findByRole("menuitem", { name: item })));
+};
+const save = (dialog: HTMLElement) => act(async () => void fireEvent.submit(dialog.querySelector("form")!));
+
+test("the agenda: what is set and when, a new reminder, and stopping a work", async () => {
+  answers["/api/brain/reminders"] = { reminders: [REMINDER] };
+  answers["/api/brain/works"] = { works: [{ id: 7, title: "Comparar celulares", request: "", own: false, state: "working", doing: "Lendo uma página", tools: [], result: null, source: null, why: null, createdAt: at, endedAt: null, gadget: "Mesa" }] };
   await open("/cerebro/agenda");
-  expect((await screen.findByText(/Todo dia/)).textContent).toContain("08:00");
+  expect(await screen.findByText("Todo dia, às 08:00")).toBeTruthy();
   expect(screen.getByText("Lendo uma página")).toBeTruthy();
   await click(screen.getByRole("button", { name: "Parar" }));
-  await click(screen.getByRole("button", { name: "Novo lembrete" }));
+  await click(screen.getByRole("button", { name: "Novo" }));
   const dialog = await screen.findByRole("dialog");
   await type(within(dialog).getByLabelText("O que lembrar"), "Pagar a luz");
-  await type(within(dialog).getByLabelText("Quando"), "2026-12-30T09:00");
-  await click(within(dialog).getByRole("switch"));
-  await act(async () => void fireEvent.submit(dialog.querySelector("form")!));
+  await type(within(dialog).getByLabelText("Dia"), "2026-12-30");
+  await type(within(dialog).getByLabelText("Hora"), "09:00");
+  await save(dialog);
   expect(sent).toEqual([
     { path: "/api/brain/works/7/cancel", method: "POST", body: null },
-    { path: "/api/brain/reminders", method: "POST", body: { text: "Pagar a luz", at: "2026-12-30T09:00", repeat: "never", act: true } },
+    { path: "/api/brain/reminders", method: "POST", body: { title: null, text: "Pagar a luz", act: false, newsOnly: false, repeat: "never", at: "2026-12-30T09:00" } },
+  ]);
+});
+
+test("a routine on chosen days, at two hours, that tells only what is new; and one every two hours", async () => {
+  await open("/cerebro/agenda");
+  await click(await screen.findByRole("button", { name: "Novo" }));
+  let dialog = await screen.findByRole("dialog");
+  await click(within(dialog).getByRole("button", { name: "Fazer" }));
+  await type(within(dialog).getByLabelText("O que ele faz na hora"), "Diga o preço do dólar");
+  await type(within(dialog).getByLabelText("Nome curto, para o gadget"), "Dólar");
+  await pick(within(dialog).getByRole("combobox", { name: "Repetir" }), "Em alguns dias da semana");
+  const mark = within(dialog).getByRole("button", { name: "Marcar" }) as HTMLButtonElement;
+  expect(mark.disabled).toBe(true); // no day yet
+  await click(within(dialog).getByRole("button", { name: "segunda" }));
+  await click(within(dialog).getByRole("button", { name: "quarta" }));
+  await type(within(dialog).getByLabelText("Hora"), "18:00");
+  await click(within(dialog).getByRole("button", { name: "Horário" }));
+  expect(mark.disabled).toBe(true); // the second hour is empty
+  await type(within(dialog).getByLabelText("Horário 2"), "09:00");
+  await click(within(dialog).getByRole("switch"));
+  await save(dialog);
+  expect(sent.pop()!.body).toMatchObject({ title: "Dólar", act: true, newsOnly: true, repeat: "days", days: [1, 3], times: ["09:00", "18:00"], at: expect.stringMatching(/T09:00$/) });
+
+  await click(screen.getByRole("button", { name: "Novo" }));
+  dialog = await screen.findByRole("dialog");
+  await type(within(dialog).getByLabelText("O que lembrar"), "Beber água");
+  await pick(within(dialog).getByRole("combobox", { name: "Repetir" }), "Todo dia");
+  await pick(within(dialog).getByRole("combobox", { name: "No dia" }), "A cada 2 horas");
+  await type(within(dialog).getByLabelText("Das"), "08:00");
+  await type(within(dialog).getByLabelText("Até as"), "20:00");
+  await save(dialog);
+  expect(sent.pop()!.body).toMatchObject({ repeat: "daily", every_minutes: 120, until_time: "20:00", at: expect.stringMatching(/T08:00$/) });
+});
+
+test("a routine runs now, pauses, goes on, is changed and is erased", async () => {
+  const times = ["08:00", "10:00", "12:00"];
+  answers["/api/brain/reminders"] = { reminders: [{ ...REMINDER, act: true, title: "Notícias", text: "As notícias", times, last: { at, end: "nothing", told: "x" } }, { ...REMINDER, id: 5, text: "Regar", paused: true, nextAt: null }] };
+  await open("/cerebro/agenda");
+  expect(await screen.findByText(/sem novidade/)).toBeTruthy();
+  await choose("Notícias", "Rodar já");
+  await choose("Notícias", "Pausar");
+  await choose("Regar", "Continuar");
+  await choose("Regar", "Apagar");
+  await choose("Notícias", "Editar");
+  const dialog = await screen.findByRole("dialog");
+  expect((within(dialog).getByLabelText("Até as") as HTMLInputElement).value).toBe("12:00"); // three hours alike are "every two hours" again
+  await save(dialog);
+  expect(sent.map((s) => `${s.method} ${s.path.slice(10)}`)).toEqual(["POST /reminders/4/run", "POST /reminders/4/pause", "POST /reminders/5/resume", "DELETE /reminders/5", "PATCH /reminders/4"]);
+  expect(sent.at(-1)!.body).toMatchObject({ title: "Notícias", every_minutes: 120, until_time: "12:00", repeat: "daily" });
+});
+
+test("lists and notes: an item is added, done and taken off, and what was erased comes back", async () => {
+  answers["/api/brain/lists"] = { lists: [{ id: 2, name: "Mercado", updatedAt: at, items: [{ id: 9, text: "Café", done: false }, { id: 8, text: "Leite", done: true }] }] };
+  answers["/api/brain/notes"] = { notes: [{ id: 3, text: "A chave ficou com o porteiro.", outside: false, createdAt: at, updatedAt: at }] };
+  await open("/cerebro/notas");
+  expect(await screen.findByText("1 a fazer")).toBeTruthy();
+  await click(screen.getByRole("checkbox", { name: "Café" }));
+  await click(screen.getByRole("button", { name: "Tirar Leite" }));
+  await type(screen.getByLabelText("Novo item em Mercado"), "Pão ");
+  await click(screen.getByRole("button", { name: "Pôr em Mercado" }));
+  await click(screen.getByRole("button", { name: /Apagar a nota/ }));
+  await click(await screen.findByRole("button", { name: "Desfazer" }));
+  await click(screen.getByRole("button", { name: "Nova lista" }));
+  const dialog = await screen.findByRole("dialog");
+  await type(within(dialog).getByLabelText("Nome"), "Viagem");
+  await save(dialog);
+  expect(sent).toEqual([
+    { path: "/api/brain/items/9", method: "PATCH", body: { done: true } },
+    { path: "/api/brain/items/8", method: "DELETE", body: null },
+    { path: "/api/brain/lists/2/items", method: "POST", body: { items: ["Pão"] } },
+    { path: "/api/brain/notes/3", method: "DELETE", body: null },
+    { path: "/api/brain/notes/3", method: "PATCH", body: { gone: false } },
+    { path: "/api/brain/lists", method: "POST", body: { name: "Viagem" } },
   ]);
 });
 
