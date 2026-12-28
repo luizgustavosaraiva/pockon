@@ -6,6 +6,7 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
+- **Fixed in the service on 2026-12-28:** a plugin updated on the gadget could speak with the translator of the version before for up to 6 hours, seen by the owner as Tucano 0.3.0's menu failing. The translator now follows the store at each look, every 10 minutes.
 - **Tucano's menu on the gadget (Tucano 0.3.0, decision 130):** what waits for the person, talks and channels to read and speak in, routines to turn on, off or run now, and the day, where what failed goes on. Its translator was tested with a real Tucano 0.9.1 and a stand-in for the AI, its screens on the simulator of both screens. Not on a board. Lists show up to 24 rows. A list no longer opens scrolled after a screen that went to its end; that fix is in firmware 0.3.18.
 - **Connecting Tucano with only its link (decision 130):** the dashboard asks for the link that the app copies, or opens the Pro address from its name, and the plugin's page says how, step by step. Seen in a real browser with stand-in data.
 - **Every answer is heard (firmware 0.3.17, Tucano 0.2.6, agentes.chat 0.6.1, decision 129):** the light going off left the plugin under the lock screen, and what came then was refused its voice and its sound. Now it comes back lit. An answer that waits for another one's voice is said after it, and one whose voice does not come rings. Plugin API 0.12. Reproduced first, then right, on the simulator of both screens. Not on a board yet.

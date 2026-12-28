@@ -350,12 +350,14 @@ export async function refreshLinks() {
   }
 }
 
+/** Follows the store: a gadget may take a new version as soon as it is there, and it speaks with a translator as new. */
+export async function translatorsFromStore() {
+  for (const { id, about } of shelf()) await renewTranslators(about, () => fileOf(id, ""));
+}
+
 const LINKS_EVERY_MS = 6 * 60 * 60 * 1000; // GitHub answers 60 questions an hour to who has no account
 export function startLinks() {
-  const translators = async () => {
-    for (const { id, about } of shelf()) await renewTranslators(about, () => fileOf(id, ""));
-  };
-  const run = () => void refreshLinks().then(translators).catch((e) => console.error(`plugins: ${(e as Error).message}`));
+  const run = () => void refreshLinks().catch((e) => console.error(`plugins: ${(e as Error).message}`));
   run();
   setInterval(run, LINKS_EVERY_MS).unref();
 }

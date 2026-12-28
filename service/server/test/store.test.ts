@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
-import { migrateDb } from "../src/db";
-import { refreshLinks } from "../src/plugins";
+import { eq } from "drizzle-orm";
+import { db, migrateDb } from "../src/db";
+import { platformLink, platformTranslator, user } from "../src/db/schema";
+import { refreshLinks, translatorsFromStore } from "../src/plugins";
 import { readPackage } from "../src/plugins/package";
 import { refreshStore, storeStatus } from "../src/plugins/store";
 import { repos, setStore, spoilStore } from "./fake-github";
@@ -61,6 +63,37 @@ test("a gadget is offered the update, and gets the store's file", async () => {
 
   spoilStore("level-9.0.0.pockon", made("level", "9.0.1"));
   expect((await get()).status).toBe(424);
+});
+
+// A plugin of a platform, with only what the service reads: how one connects, and the translator.
+function talks(id: string, version: string, code: string) {
+  const { connect } = JSON.parse(readFileSync(`${import.meta.dir}/../../../plugins/tucano/manifest.json`, "utf8"));
+  const parts: [number, string, Buffer][] = [[6, "", Buffer.from(JSON.stringify(connect))], [8, "js", Buffer.from(code)]];
+  const head = Buffer.alloc(128 + 44 * parts.length);
+  head.write("PKON"), head.writeUInt16LE(2, 4), head.writeUInt16LE(parts.length, 6);
+  head.writeUInt16LE(9, 20), head.write(id, 24), head.write(version, 48);
+  let at = head.length;
+  parts.forEach(([kind, name, body], i) => {
+    const p = head.subarray(128 + 44 * i);
+    p.writeUInt32LE(kind, 0), p.write(name, 4), p.writeUInt32LE(at, 32), p.writeUInt32LE(body.length, 36), p.writeUInt32LE(crc32(body), 40);
+    at += body.length;
+  });
+  head.writeUInt32LE(at, 8), head.writeUInt32LE(crc32(head), 12);
+  return new Uint8Array(Buffer.concat([head, ...parts.map((p) => p[2])]));
+}
+
+test("a connected plugin gets the translator of the version that the store has now", async () => {
+  const [me] = await db.select({ id: user.id }).from(user).limit(1), id = crypto.randomUUID();
+  await db.insert(platformLink).values({ id, userId: me!.id, pluginId: "parrot", name: "Parrot", server: "https://parrot.test", path: "/", clientId: "", tokens: "", secret: "", lost: true });
+  await db.insert(platformTranslator).values({ linkId: id, version: "0.2.0", signed: false, code: "old" });
+  const runs = async () => (await db.select().from(platformTranslator).where(eq(platformTranslator.linkId, id)))[0];
+  setStore({ "parrot-0.3.0.pockon": talks("parrot", "0.3.0", "new") });
+  await refreshStore(), await translatorsFromStore();
+  expect(await runs()).toMatchObject({ version: "0.3.0", code: "new" });
+  setStore({ "parrot-0.1.0.pockon": talks("parrot", "0.1.0", "older") });
+  await refreshStore(), await translatorsFromStore();
+  expect(await runs()).toMatchObject({ version: "0.3.0", code: "new" });
+  await db.delete(platformLink).where(eq(platformLink.id, id));
 });
 
 test("a file that is not the listed one is left out, and the others stay", async () => {

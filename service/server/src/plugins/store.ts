@@ -84,7 +84,9 @@ export async function storeFile(id: string): Promise<Uint8Array | undefined> {
   return item && download(item.url, fileOf(item));
 }
 
-export function startStore() {
-  void refreshStore();
-  setInterval(refreshStore, env.releasesEverySeconds * 1000).unref();
+/** `after`: what follows each look at the store, as the service's part of a plugin that has a newer version there. */
+export function startStore(after: () => Promise<void>) {
+  const run = () => void refreshStore().then(after).catch((e) => console.error(`store: ${(e as Error).message}`));
+  run();
+  setInterval(run, env.releasesEverySeconds * 1000).unref();
 }
