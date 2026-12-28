@@ -61,6 +61,11 @@ describe.skipIf(!at)("the agent's computer", () => {
     expect((await run("yes", { seconds: 2 })).out.length).toBeLessThan(60_000);
     await run("b(){ b|b & }; b; sleep 3", { seconds: 4 });
     await run("python3 -c \"x=bytearray(6*1024**3)\"", { seconds: 8 });
+    // Little by little, up to the container's end: the program goes, and the computer and the others stay.
+    const other = run("sleep 6; echo fim", {}, "bia");
+    const born = (await run("cut -d' ' -f22 /proc/1/stat")).out;
+    expect((await run("python3 -c \"x=[]\nwhile 1: x.append(b'a'*2**20)\"; echo saiu", { seconds: 20 })).out).toContain("saiu");
+    expect((await run("cut -d' ' -f22 /proc/1/stat")).out).toBe(born), expect((await other).out).toBe("fim\n");
     expect((await run("echo vivo")).out).toBe("vivo\n");
   }, 60_000);
   test("what is changed or deleted comes back", async () => {

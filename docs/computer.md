@@ -58,7 +58,7 @@ install` work after a yes, and stay in the person's folder.
 |---|---|
 | Files of an account | 1 GB (`ACCOUNT_MB`), and twice that of older versions and trash |
 | One file | 100 MB |
-| One command | 2 minutes, up to 10 when it asks; 700 MB of memory for one program (`RUN_MB`); 200 processes |
+| One command | 2 minutes, up to 10 when it asks; about 700 MB of memory for one program (`RUN_MB`; what Node reserves for its code and does not use is not counted); 200 processes |
 | The container | 1 GB of memory, 1 processor, in `selfhost/compose.yml` |
 
 At rest the two use about 70 MB of memory.

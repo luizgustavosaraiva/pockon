@@ -58,7 +58,7 @@ install` funcionam depois de um sim, e ficam na pasta da pessoa.
 |---|---|
 | Arquivos de uma conta | 1 GB (`ACCOUNT_MB`), e o dobro disso de versões antigas e lixeira |
 | Um arquivo | 100 MB |
-| Um comando | 2 minutos, até 10 quando pede; 700 MB de memória por programa (`RUN_MB`); 200 processos |
+| Um comando | 2 minutos, até 10 quando pede; cerca de 700 MB de memória por programa (`RUN_MB`; o que o Node reserva para o código e não usa não conta); 200 processos |
 | O contêiner | 1 GB de memória, 1 processador, em `selfhost/compose.yml` |
 
 Parados, os dois usam cerca de 70 MB de memória.
