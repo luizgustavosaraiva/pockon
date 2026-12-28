@@ -84,9 +84,10 @@ function page(name: "index" | "install", t: Texts) {
       act("try", "home", 280, 287, 0.26, 1.6, moment("try")),
     ].join("")}</div></div>
   <section class="band lead" id="boards"><div class="in"><div class="head"><h2>${words(t.boards!, 4)}</h2><p>${t.boards_text}</p></div>
-    <div class="boards">${boards.map((b) => `<article class="board"><div class="turn" data-board="${b.screen}"></div><h3>${b.buy.models}</h3>
+    <div class="boards">${boards.map((b) => `<article class="board"><div class="turn" data-board="${b.screen}"></div><h3>${b.model}</h3>
       <dl>${rows.map((k) => `<div><dt>${t[k]}</dt><dd>${fact(b, k)}</dd></div>`).join("")}</dl>
-      <div class="btns"><a class="btn go" href="${install}?${b.id}">${t.install_this}</a><a class="btn" href="${b.buy.url}" target="_blank" rel="noopener">${t.buy}</a></div></article>`).join("")}</div>
+      <div><p class="soft small">${t.search_for}</p>${code(`${b.maker} ${b.model}`)}</div>
+      <div class="btns"><a class="btn go" href="${install}?${b.id}">${t.install_this}</a></div></article>`).join("")}</div>
     <div class="after"><p>${t.model_note}</p><p><strong>${t.more_boards}</strong> ${t.more_boards_text} <a href="${REPO}/blob/main/docs/adding-a-board${docs}.md">${t.more_boards_go}</a></p></div></div></section>
   <section class="band" id="panel"><div class="in two"><div><div class="head"><h2>${words(t.panel!, 4)}</h2><p>${t.panel_text}</p></div>${where}</div><img src="${up}img/panel.webp" alt="${esc(t.alt_panel!)}" loading="lazy" width="780" height="1553"></div></section>
   <section class="band lead" id="ai"><div class="in"><div class="head"><h2 aria-label="${esc(t.ai!)}">${lines(t.ai!, 4)}</h2><p>${t.ai_text}</p></div>
@@ -101,7 +102,7 @@ function page(name: "index" | "install", t: Texts) {
   const setup = () => `${header}<main class="setup"><div><h1 aria-label="${esc(t.i_h!)}">${words(t.i_h!, 4)}</h1>
     <p class="note">${t.i_new} <a href="${REPO}/issues">${t.i_new_go}</a></p><ol class="steps">${["board", "panel", "wifi", "install", "link"].map((s) => `<li data-at="${s}">${t[`s_${s}`]}</li>`).join("")}</ol>
     <form class="step" data-step="board"><h2 tabindex="-1">${t.i_board}</h2><p>${t.i_board_text}</p>
-      <div class="choose">${boards.map((b) => `<label><input type="radio" name="board" value="${b.id}">${still(b)}<strong>${b.buy.models}</strong></label>`).join("")}</div>
+      <div class="choose">${boards.map((b) => `<label><input type="radio" name="board" value="${b.id}">${still(b)}<strong>${b.model}</strong></label>`).join("")}</div>
       <a class="text" href="${home}#boards">${t.no_board}</a>${acts(false, t.next!)}</form>
     <form class="step" data-step="panel" hidden novalidate><h2 tabindex="-1">${t.i_panel}</h2><p>${t.i_panel_text}</p>
       ${field("address", t.address!, `inputmode="url" placeholder="${t.address_ex}"`)}<p class="note" id="address-n"></p>
@@ -120,7 +121,7 @@ function page(name: "index" | "install", t: Texts) {
       <div class="acts-row"><button class="btn" type="submit">${t.another}</button><a class="btn go" id="open" target="_blank" rel="noopener">${t.open_panel}</a></div></form></div>
     <aside><div class="show">${boards.map((b) => `<div data-dev="${b.id}" hidden>${still(b)}</div>`).join("")}</div>
       <div><h3>${t.need}</h3><ul>${[1, 2, 3, 4].map((n) => `<li>${icon("check", 2)}<span>${t[`n_${n}`]}</span></li>`).join("")}</ul></div></aside></main>
-    <script type="application/json" id="data">${JSON.stringify({ up, demo: DEMO, language: t.lang, boards: boards.map((b) => ({ id: b.id, flash: b.spec.flash_mb, name: b.buy.models })), t: Object.fromEntries(Object.entries(t).filter(([k]) => /^(e_|x_|p_|at_home|show|hide|again|go$|l_1|sum_later)/.test(k))) }).replaceAll("<", "\\u003c")}</script>
+    <script type="application/json" id="data">${JSON.stringify({ up, demo: DEMO, language: t.lang, boards: boards.map((b) => ({ id: b.id, flash: b.spec.flash_mb, name: b.model })), t: Object.fromEntries(Object.entries(t).filter(([k]) => /^(e_|x_|p_|at_home|show|hide|again|go$|l_1|sum_later)/.test(k))) }).replaceAll("<", "\\u003c")}</script>
     <script type="module" src="${up}install.js"></script>`;
 
   const title = name === "index" ? t.title! : t.i_title!, about = name === "index" ? t.description! : t.i_description!;

@@ -26,7 +26,7 @@ ${Object.entries(meta).map(([k, v]) => `<meta property="${k}" content="${esc(v)}
 ${name === "index" ? json({ "@context": "https://schema.org", "@graph": about_us }) : ""}`;
 }
 
-export async function extras(out: string, pt: Texts, en: Texts, boards: { buy: { models: string; url: string } }[]) {
+export async function extras(out: string, pt: Texts, en: Texts, boards: { maker: string; model: string }[]) {
   const write = (file: string, text: string) => Bun.write(out + file, text);
   await write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   const pages = (["index", "install"] as const).flatMap((n) => ["pt-BR", "en"].map((l) => `  <url><loc>${at(n, l)}</loc>${["pt-BR", "en"].map((o) => `<xhtml:link rel="alternate" hreflang="${o}" href="${at(n, o)}"/>`).join("")}</url>`));
@@ -42,7 +42,7 @@ Pockon is firmware for small ready-made ESP32-S3 boards with a touch screen, a s
 
 AI that works today: an OpenCode Go plan, or an API key. Claude and ChatGPT plans are not available yet. Voice uses its own key.
 
-Supported boards: ${boards.map((b) => `[${b.buy.models}](${b.buy.url})`).join(", ")}.
+Supported boards: ${boards.map((b) => `${b.maker} ${b.model}`).join(", ")}. To buy one, search for its whole name.
 
 ## Pages
 

@@ -58,10 +58,11 @@ header .btn { min-height: 44px; padding: 8px 18px; font-size: 16px; }
 .say p { font-size: 20px; color: var(--silver); }
 
 .boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
-.board { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 4; row-gap: 24px; }
+.board { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 5; row-gap: 24px; }
 .turn { width: min(620px, 44vw); margin: -5% 0 -7%; justify-self: center; }
 .board { background: #000; clip-path: var(--notch); --d: 6px; padding: 12px clamp(20px, 2.6vw, 36px) clamp(24px, 2.6vw, 36px); }
-.board .btn { --d: 4px; }
+.board .btn, .board .code { --d: 4px; }
+.board .code { background: var(--lead); align-items: center; margin-top: 8px; } .board .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .board h3 { position: relative; z-index: 1; font-size: clamp(20px, 2vw, 25px); overflow-wrap: anywhere; }
 .board dl { display: block; }
 .board dl div { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 16px; padding: 11px 0; border-top: 1px solid var(--card); }
