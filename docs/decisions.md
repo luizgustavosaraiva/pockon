@@ -142,6 +142,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 | 133 | A Wi-Fi with no internet is said: its icon whole in orange, a card on Home, and a screen with the reason, "Try again" and "Networks" | The owner on 2026-12-28, who chose orange over red (recording and errors) and yellow (the action). It is said only after two failures and when two public addresses do not answer either, so a service that is down is not taken for it. Nothing is sent to those addresses. | 2026-12-28 |
 | 134 | What the person does on the gadget is told at once: it leaves the request that was only waiting for news | Seen in the test of "Run now": the tap waited up to 20 seconds, and was lost if the gadget was turned off. It costs a new connection, only when something was done. | 2026-12-28 |
 | 135 | An answer is told only on the gadget where the person asked, also when each gadget has a connection of its own to the same account | The owner on 2026-12-28, on the real gadgets: asked on the square one, answered on both. To Tucano they are two phones of one person: it calls every device and does not say where the words came from. So the connections tell each other, through the service, where the talk is now. A routine that ran by itself, and what is written in the app, still reach all of them. This narrows 128. | 2026-12-28 |
+| 136 | The site is `site/`, ready-made pages on Cloudflare Workers at `pockon.com`, with the firmware inside. The gadget is 3D rendered beforehand, and its screen is the firmware itself in WebAssembly | The owner bought the domain, approved the page and asked for it to go there on 2026-12-28. GitHub does not let a page download a release's files, so the installer reads them from the site itself. The live screen never differs from the gadget, speaks the page's language and answers to touch. A board goes by its model's name. | 2026-12-28 |
 
 ## Later
 
@@ -150,7 +151,7 @@ crossed out in the history at the bottom, so the reasoning isn't lost.
 
 ## Open
 
-- Buying the domains.
+- How an install without a dashboard starts: today the firmware carries a default address, and the installer changes it to the person's.
 
 ## History
 

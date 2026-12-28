@@ -170,5 +170,10 @@
   "n_4": "O nome e a senha do Wi-Fi",
   "demo": "Prévia: nada é gravado numa placa.",
   "version": "Versão",
-  "ai_voice": "A voz usa uma chave à parte, porque os planos não incluem ouvir e falar: Gemini, OpenAI, ElevenLabs, Groq (só ouvir) ou um servidor seu."
+  "ai_voice": "A voz usa uma chave à parte, porque os planos não incluem ouvir e falar: Gemini, OpenAI, ElevenLabs, Groq (só ouvir) ou um servidor seu.",
+  "share": "Fale com eles, aprove o que pedem e saiba quando terminam. Um gadget de código aberto.",
+  "i_new": "Este instalador é novo e ainda não foi testado numa placa de verdade. Se algo falhar,",
+  "i_new_go": "conte para a gente no GitHub.",
+  "lost": "Esta página não existe",
+  "lost_go": "Ir para o início"
 }

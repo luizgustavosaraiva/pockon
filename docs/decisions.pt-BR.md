@@ -142,6 +142,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 | 133 | Um Wi-Fi sem internet é dito: o ícone inteiro em laranja, um cartão no Início e uma tela com o motivo, "Tentar" e "Redes" | O dono em 28/12/2026, que escolheu o laranja em vez do vermelho (gravação e erros) e do amarelo (a ação). Só é dito depois de duas falhas e quando dois endereços públicos também não respondem, para um serviço fora do ar não ser confundido com isso. Nada é enviado a esses endereços. | 28/12/2026 |
 | 134 | O que a pessoa faz no gadget é contado na hora: ele larga o pedido que só esperava novidades | Visto no teste do "Rodar já": o toque esperava até 20 segundos, e se perdia se o gadget fosse desligado. Custa uma conexão nova, só quando algo foi feito. | 28/12/2026 |
 | 135 | Uma resposta sai só no gadget em que a pessoa perguntou, também quando cada gadget tem uma conexão própria com a mesma conta | O dono em 28/12/2026, nos gadgets de verdade: pediu no quadrado e os dois responderam. Para o Tucano eles são dois celulares de uma pessoa: ele chama todos os aparelhos e não diz de onde vieram as palavras. Então as conexões contam uma à outra, pelo serviço, onde a conversa está agora. Uma rotina que rodou sozinha, e o que é escrito no aplicativo, continuam chegando a todos. Isto restringe a 128. | 28/12/2026 |
+| 136 | O site é `site/`, páginas prontas no Cloudflare Workers em `pockon.com`, com o firmware dentro. O gadget é um 3D renderizado antes, e a tela dele é o próprio firmware em WebAssembly | O dono comprou o domínio, aprovou a página e pediu que ela fosse para lá em 28/12/2026. O GitHub não deixa uma página baixar os arquivos de uma release, então o instalador os lê do próprio site. A tela viva nunca fica diferente do gadget, fala a língua da página e responde ao toque. Uma placa aparece pelo nome do modelo. | 28/12/2026 |
 
 ## Para depois
 
@@ -150,7 +151,7 @@ riscadas no histórico, no fim, para o raciocínio não se perder.
 
 ## Em aberto
 
-- Comprar os domínios.
+- Como uma instalação sem painel começa: hoje o firmware traz um endereço padrão, e o instalador o troca pelo da pessoa.
 
 ## Histórico
 

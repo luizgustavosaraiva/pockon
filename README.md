@@ -13,6 +13,8 @@
 [![Languages: en | pt-BR](https://img.shields.io/badge/languages-en%20%7C%20pt--BR-green.svg)](docs/languages.md)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
+**[pockon.com](https://pockon.com)**: see it, choose a board and install from the browser.
+
 Pockon is an open pocket gadget for AI agents that works with any platform. One firmware runs the
 gadget, and a single plugin file connects it to the platform you already use: agentes.chat, tucano.sh, OpenBot,
 or your own agent through a generic API and MCP. Like a mod for a game: you drop one package in, and the gadget gains

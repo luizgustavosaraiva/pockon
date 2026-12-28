@@ -5,34 +5,19 @@
 import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { $ } from "bun";
-import pixel from "../service/web/src/design/pixel.json";
 import { BOARDS } from "./boards";
+import { esc, icon, lines, logo, words } from "./pixels";
+import { extras, head } from "./seo";
 import en from "./src/texts.en.json";
 import pt from "./src/texts.pt-BR.json";
 
 type Texts = Record<string, string>;
 const REPO = "https://github.com/luizgustavosaraiva/pockon", RAW = "https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main";
 const here = (p: string) => new URL(p, import.meta.url).pathname, OUT = here("dist/"), DEMO = !!process.env.DEMO;
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const missing = [...Object.keys(pt).filter((k) => !(k in en)), ...Object.keys(en).filter((k) => !(k in pt))];
 if (missing.length) throw new Error(`not in both languages: ${missing.join(", ")}`);
 
-// ---------------------------------------------------------------- the pixel art, from the design system's own dots
-
-const GLYPHS = pixel.glyphs as unknown as Record<string, { w: number; rows: Record<string, string> }>, COLORS = pixel.colors as Texts;
-const row = (line: string, x: number, y: number) => [...line].map((ch, i) => (ch === "." || ch === " " ? "" : `<path d="M${x + i} ${y}h1v1h-1z"${ch === "#" ? "" : ` fill="${COLORS[ch]}"`}/>`)).join("");
-const svg = (w: number, h: number, dot: number, body: string, label = "") =>
-  `<svg class="px" ${label ? `role="img" aria-label="${esc(label)}"` : "aria-hidden=true"} viewBox="0 0 ${w} ${h}" width="${w * dot}" fill="currentColor" shape-rendering="crispEdges">${body}</svg>`;
-function words(text: string, dot: number) {
-  let x = 0, body = "";
-  for (const ch of text.toUpperCase()) {
-    const g = GLYPHS[ch] ?? GLYPHS["?"]!;
-    for (const [y, line] of Object.entries(g.rows)) body += row(line, x, Number(y) + 2);
-    x += g.w + 1;
-  }
-  return svg(x - 1, 10, dot, body, text);
-}
 /** The frames as plain pictures, four in each: a preview is kept where a file of many pictures in one can't be. */
 async function sheets(name: string) {
   const list = await Bun.file(here(`film/${name}.json`)).json(), bytes = await Bun.file(here(`film/${name}.bin`)).bytes(), dir = `${OUT}film/${name}/`, ends: number[] = [];
@@ -45,14 +30,6 @@ async function sheets(name: string) {
   await Bun.write(`${OUT}film/${name}.json`, JSON.stringify({ ...list, ends, sheets: true }));
   await rm(all, { recursive: true });
 }
-/** Pixel text broken where it fits: a line has at most 17 letters. */
-const lines = (text: string, dot: number) =>
-  text.split(" ").reduce<string[]>((all, w) => ((all.at(-1) ?? w).length + w.length < 17 && all.length ? [...all.slice(0, -1), `${all.at(-1)} ${w}`] : [...all, w]), []).map((l) => words(l, dot)).join("");
-const icon = (name: string, dot: number) => {
-  const rows = (pixel.icons as Record<string, string[]>)[name]!;
-  return svg(rows[0]!.length, rows.length, dot, rows.map((r, y) => row(r, 0, y)).join(""));
-};
-const logo = (dot: number) => svg(pixel.logo[0]!.length, pixel.logo.length, dot, pixel.logo.map((r, y) => row(r, 0, y)).join(""), "Pockon");
 
 // ---------------------------------------------------------------- the pages
 
@@ -122,7 +99,7 @@ function page(name: "index" | "install", t: Texts) {
     `<div class="field"><label for="${id}">${label}</label><div><input id="${id}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="${id}-e" ${more}></div><p class="err" id="${id}-e" role="alert"></p></div>`;
   const acts = (back: boolean, next: string) => `<div class="acts-row">${back ? `<button class="btn" type="button" data-back>${t.back}</button>` : ""}<button class="btn go" type="submit">${next}</button></div>`;
   const setup = () => `${header}<main class="setup"><div><h1 aria-label="${esc(t.i_h!)}">${words(t.i_h!, 4)}</h1>
-    <ol class="steps">${["board", "panel", "wifi", "install", "link"].map((s) => `<li data-at="${s}">${t[`s_${s}`]}</li>`).join("")}</ol>
+    <p class="note">${t.i_new} <a href="${REPO}/issues">${t.i_new_go}</a></p><ol class="steps">${["board", "panel", "wifi", "install", "link"].map((s) => `<li data-at="${s}">${t[`s_${s}`]}</li>`).join("")}</ol>
     <form class="step" data-step="board"><h2 tabindex="-1">${t.i_board}</h2><p>${t.i_board_text}</p>
       <div class="choose">${boards.map((b) => `<label><input type="radio" name="board" value="${b.id}">${still(b)}<strong>${b.buy.models}</strong></label>`).join("")}</div>
       <a class="text" href="${home}#boards">${t.no_board}</a>${acts(false, t.next!)}</form>
@@ -148,8 +125,8 @@ function page(name: "index" | "install", t: Texts) {
 
   const title = name === "index" ? t.title! : t.i_title!, about = name === "index" ? t.description! : t.i_description!;
   return `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title>${DEMO ? `<meta name="claude:search" content="${esc(about)}">` : ""}
-<meta name="description" content="${esc(about)}"><meta name="theme-color" content="#000000"><link rel="icon" href="${up}img/icon.svg"><link rel="stylesheet" href="${up}style.css">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}"></head><body data-up="${up}"${DEMO ? ' data-sheets="1"' : ""}>
+<meta name="description" content="${esc(about)}"><meta name="theme-color" content="#000000"><link rel="stylesheet" href="${up}style.css">
+${head(name, t, up, title, about, DEMO)}</head><body data-up="${up}"${DEMO ? ' data-sheets="1"' : ""}>
 ${name === "index" ? index() : setup()}
 <footer><p>${t.foot}</p><a href="${REPO}">GitHub</a><a href="${REPO}/issues">Issues</a></footer><script type="module" src="${up}page.js"></script></body></html>`;
 }
@@ -163,6 +140,7 @@ await cp(here("img"), `${OUT}img`, { recursive: true });
 if (DEMO) await Promise.all(["take-1200", "round", "square"].map(sheets));
 else await cp(here("film"), `${OUT}film`, { recursive: true });
 await cp(here("gadget/pockon.wasm"), `${OUT}pockon.wasm`);
+if (!DEMO) await cp(here("public"), OUT, { recursive: true });
 await cp(here("src/style.css"), `${OUT}style.css`);
 await cp(here("node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"), `${OUT}inter.woff2`);
 const built = await Bun.build({ entrypoints: [here("src/install.ts"), here("src/page.ts"), here("src/home.ts")], outdir: OUT, target: "browser", minify: true });
@@ -171,6 +149,7 @@ for (const [t, folder, install] of [[pt, "", "instalar/"], [en, "en/", "install/
   await Bun.write(`${OUT}${folder}index.html`, whole(page("index", t)));
   await Bun.write(`${OUT}${folder}${install}index.html`, whole(page("install", t)));
 }
+if (!DEMO) await extras(OUT, pt, en, boards);
 if (process.env.FIRMWARE) {
   const from = process.env.FIRMWARE, files = await readdir(from), { version } = (await Bun.file(`${from}/manifest.json`).json()) as { version: string };
   const list: Record<string, { file: string; size: number; sha256: string }> = {};

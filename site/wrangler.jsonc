@@ -1,0 +1,9 @@
+// pockon.com: plain files, no code of ours runs there. deploy.sh builds and sends them.
+{
+  "name": "pockon-site",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "./dist/", "not_found_handling": "404-page", "html_handling": "force-trailing-slash" },
+  "routes": [{ "pattern": "pockon.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
