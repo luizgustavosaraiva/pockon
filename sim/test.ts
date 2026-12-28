@@ -937,7 +937,11 @@ await step("endereço do painel: outro serviço nunca recebe o token deste, e vo
   await shot("cloud-other");
   other.stop(true);
   expect(heard[0]!.path === "/api/device/register" && heard.every((h) => !h.auth.includes(token)), "o token foi para o outro serviço");
+  // Empty: no dashboard at all, for the firmware has none of its own.
   await sim("/api/server", { url: "" });
+  await until("ficar sem painel", state, (s) => s.cloud.state === "none" && !s.cloud.host, 5000);
+  expect(!existsSync(join(stateDir, "kv", "dev_token")) && !existsSync(join(stateDir, "kv", "server")), "guardou algo do painel anterior");
+  await sim("/api/server", { url: service });
   const s = await until("um código novo", state, (s) => /^\d{6}$/.test(s.cloud.code), 15000);
   expect(s.cloud.state === "unpaired", `estado ${s.cloud.state}`);
   // Linked again, for the steps below; the old entry leaves the account first.
