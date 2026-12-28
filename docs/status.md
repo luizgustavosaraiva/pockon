@@ -15,7 +15,7 @@ Read this first when coming back to the project, and update it in the same commi
 - **Every answer is heard (firmware 0.3.17, Tucano 0.2.6, agentes.chat 0.6.1, decision 129):** the light going off left the plugin under the lock screen, and what came then was refused its voice and its sound. Now it comes back lit. An answer that waits for another one's voice is said after it, and one whose voice does not come rings. Plugin API 0.12. Reproduced first, then right, on the simulator of both screens. Not on a board yet.
 - **At the computer, quiet (Tucano 0.2.6):** what the person reads in the app within two minutes of writing there does not call them on the gadget; a question or an approval still open after that does. With the page left open and nobody there, an answer that comes within those two minutes is not told.
 
-- **Released:** firmware 0.3.18, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.19, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
 - **One queue for the notices, 2026-12-27** (decision 125, [Notices](notices.md)): with several plugins calling at once, no notice is lost
   any more. Plugin API 0.11. Tucano 0.2.0 and agentes.chat 0.6.0 use the queue, and need firmware 0.3.16. Tested on the computer, on the
