@@ -26,7 +26,7 @@ ${Object.entries(meta).map(([k, v]) => `<meta property="${k}" content="${esc(v)}
 ${name === "index" ? json({ "@context": "https://schema.org", "@graph": about_us }) : ""}`;
 }
 
-export async function extras(out: string, pt: Texts, en: Texts, boards: { maker: string; model: string }[]) {
+export async function extras(out: string, pt: Texts, en: Texts, boards: { maker: string; model: string; shop: string }[]) {
   const write = (file: string, text: string) => Bun.write(out + file, text);
   await write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   const pages = (["index", "install"] as const).flatMap((n) => ["pt-BR", "en"].map((l) => `  <url><loc>${at(n, l)}</loc>${["pt-BR", "en"].map((o) => `<xhtml:link rel="alternate" hreflang="${o}" href="${at(n, o)}"/>`).join("")}</url>`));
@@ -40,9 +40,9 @@ export async function extras(out: string, pt: Texts, en: Texts, boards: { maker:
 
 Pockon is firmware for small ready-made ESP32-S3 boards with a touch screen, a speaker and microphones, plus a dashboard that each person hosts. Plugins connect it to an agent platform and bring that platform's screens. It is free and open source (Apache-2.0). ${en.ai_text}
 
-AI that works today: an OpenCode Go plan, or an API key. Claude and ChatGPT plans are not available yet. Voice uses its own key.
+AI that works today: a Claude or ChatGPT plan the person already pays, signing in from the dashboard; an OpenCode Go plan; or an API key. Voice uses its own key.
 
-Supported boards: ${boards.map((b) => `${b.maker} ${b.model}`).join(", ")}. To buy one, search for its whole name.
+Supported boards: ${boards.map((b) => `${b.maker} ${b.model} ([AliExpress](https://www.aliexpress.com/item/${b.shop}.html))`).join(", ")}. The first one only works in its touch version.
 
 ## Pages
 

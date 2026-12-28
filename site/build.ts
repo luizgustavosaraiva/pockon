@@ -86,12 +86,12 @@ function page(name: "index" | "install", t: Texts) {
   <section class="band lead" id="boards"><div class="in"><div class="head"><h2>${words(t.boards!, 4)}</h2><p>${t.boards_text}</p></div>
     <div class="boards">${boards.map((b) => `<article class="board"><div class="turn" data-board="${b.screen}"></div><h3>${b.model}</h3>
       <dl>${rows.map((k) => `<div><dt>${t[k]}</dt><dd>${fact(b, k)}</dd></div>`).join("")}</dl>
-      <div><p class="soft small">${t.search_for}</p>${code(`${b.maker} ${b.model}`)}</div>
-      <div class="btns"><a class="btn go" href="${install}?${b.id}">${t.install_this}</a></div></article>`).join("")}</div>
+      <div><p class="soft small">${t.search_for}</p>${code(`${b.maker} ${b.model}`)}<p class="soft small pick">${t[`pick_${b.screen}`]}</p></div>
+      <div class="btns"><a class="btn go" href="${install}?${b.id}">${t.install_this}</a><a class="btn" href="https://${t.shop_host}/item/${b.shop}.html" target="_blank" rel="noopener nofollow">${t.buy}</a></div></article>`).join("")}</div>
     <div class="after"><p>${t.model_note}</p><p><strong>${t.more_boards}</strong> ${t.more_boards_text} <a href="${REPO}/blob/main/docs/adding-a-board${docs}.md">${t.more_boards_go}</a></p></div></div></section>
   <section class="band" id="panel"><div class="in two"><div><div class="head"><h2>${words(t.panel!, 4)}</h2><p>${t.panel_text}</p></div>${where}</div><img src="${up}img/panel.webp" alt="${esc(t.alt_panel!)}" loading="lazy" width="780" height="1553"></div></section>
   <section class="band lead" id="ai"><div class="in"><div class="head"><h2 aria-label="${esc(t.ai!)}">${lines(t.ai!, 4)}</h2><p>${t.ai_text}</p></div>
-    <div class="plans">${(["go", "key", "claude", "chatgpt"] as const).map((k, i) => `<div><small${i < 2 ? ' class="on"' : ""}>${i < 2 ? t.ai_now : t.ai_soon}</small><h3>${t[`ai_${k}`]}</h3><p>${t[`ai_${k}_text`]}</p></div>`).join("")}</div><p class="note">${t.ai_voice}</p></div></section>
+    <div class="plans">${(["claude", "chatgpt", "go", "key"] as const).map((k) => `<div><small class="on">${t.ai_now}</small><h3>${t[`ai_${k}`]}</h3><p>${t[`ai_${k}_text`]}</p></div>`).join("")}</div><p class="note">${t.ai_voice}</p></div></section>
   <section class="band"><div class="in"><div class="head"><h2>${words(t.faq!, 4)}</h2></div>
     <div class="faq">${[1, 2, 3, 4].map((n) => `<div><h3>${t[`q${n}`]}</h3><p>${t[`a${n}`]}</p></div>`).join("")}</div></div></section>
   </main><script type="module" src="${up}home.js"></script>`;
