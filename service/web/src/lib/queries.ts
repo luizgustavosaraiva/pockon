@@ -13,6 +13,7 @@ import type { Brain, List, Listed, Memory, Note, Older, Reminder, Score, Service
 import type { Connection } from "@/pages/agents";
 import type { Answer, Shown } from "@/pages/calls";
 import type { Device } from "@/pages/devices";
+import type { FileFull, Files } from "@/pages/files";
 import type { Recording, Recordings } from "@/pages/recordings";
 
 export type User = { name: string; email: string };
@@ -165,6 +166,9 @@ export const makeClient = () =>
 
 // The list follows a recording that goes on or whose minutes are being made.
 const going = (state?: string) => state === "live" || state === "writing";
+export const files = queryOptions({ queryKey: ["files", "all"], queryFn: () => api<Files>("/api/files"), refetchOnWindowFocus: "always" });
+export const file = (id: string) => queryOptions({ queryKey: ["files", "one", id], queryFn: () => api<FileFull>(`/api/files/${id}`) });
+
 export const recordings = queryOptions({
   queryKey: ["recordings", "all"],
   queryFn: () => api<Recordings>("/api/recordings"),

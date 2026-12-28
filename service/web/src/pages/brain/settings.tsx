@@ -12,6 +12,7 @@ import * as q from "@/lib/queries";
 const HOURS = Array.from({ length: 24 }, (_, h) => ({ id: String(h), name: `${h}h` }));
 const SOUNDS = [0, 1, 2, 3, 5, 10, 20, 50].map((n) => ({ id: String(n), name: n === 0 ? "Nenhum" : `Até ${n}` }));
 const NEVER = "never";
+const RUNS = [{ id: "ask", name: "Perguntar sempre" }, { id: "once", name: "Perguntar uma vez por tarefa" }, { id: "free", name: "Rodar sem perguntar" }, { id: "never", name: "Nunca rodar" }];
 
 export function SettingsTab() {
   const { data: b } = useQuery(q.brain);
@@ -44,6 +45,21 @@ export function SettingsTab() {
         {quiet && <Pick id="quiet-to" name="Até" value={String(b.quietTo)} list={HOURS.filter((h) => h.id !== String(b.quietFrom))} onPick={(v) => set({ quietTo: Number(v) })} />}
         <Toggle id="day" name="Resumo do dia" text="Um cartão com os lembretes de hoje e o que ficou em aberto." on={b.day} onSet={(day) => set({ day })} />
         {b.day && <Pick id="day-hour" name="Hora do resumo" value={String(b.dayHour)} list={HOURS} onPick={(v) => set({ dayHour: Number(v) })} />}
+      </Group>
+
+      <Group title="Programas e arquivos">
+        <Pick
+          id="runs"
+          name="Rodar programas"
+          text="Para ler planilhas e montar relatórios, num computador só dos seus arquivos."
+          value={b.runs}
+          list={RUNS}
+          onPick={(v) => set({ runs: v as Brain["runs"] })}
+          wide
+        />
+        {b.runs !== "never" && (
+          <Toggle id="runs-net" name="Internet sem perguntar" text="Desligado, você aprova no gadget cada site que um programa quiser abrir." on={b.runsNet} onSet={(runsNet) => set({ runsNet })} />
+        )}
       </Group>
 
       <Group title="Como funciona">

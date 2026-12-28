@@ -14,6 +14,8 @@ export type Brain = {
   soundsPerDay: number;
   quietFrom: number;
   quietTo: number;
+  runs: "ask" | "once" | "free" | "never"; // programs of the agent's own
+  runsNet: boolean;
   day: boolean;
   dayHour: number;
   summary: string;

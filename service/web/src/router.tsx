@@ -17,6 +17,7 @@ import { CallsPage } from "@/pages/calls";
 import { DevicesPage } from "@/pages/devices";
 import { LinkPage } from "@/pages/link";
 import { LoginPage } from "@/pages/login";
+import { FilePage, FilesPage } from "@/pages/files";
 import { McpPage } from "@/pages/mcp";
 import { PermitPage } from "@/pages/permit";
 import { InstalledPage } from "@/pages/plugins/installed";
@@ -72,6 +73,8 @@ export function makeRouter(client: QueryClient) {
             screen("plugins/:plugin/ajustes", PluginSettingsPage, () => [plugins()]),
             screen("agentes", AgentsPage, () => [connections()]),
             screen("cerebro/:tab?", BrainPage, () => [brain(), ai()]),
+            screen("arquivos", FilesPage, () => [client.query(q.files)]),
+            screen("arquivos/:id", FilePage),
             screen("gravacoes", RecordingsPage, () => [recordings()]),
             screen("gravacoes/:id", RecordingPage),
             screen("ia", AiPage, () => [ai()]),
