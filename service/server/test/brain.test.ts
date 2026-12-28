@@ -8,7 +8,7 @@ import { doJobs, promote } from "../src/brain/learn";
 import { alike, find, keep, secret } from "../src/brain/memory";
 import { daily, reminders, tidy, works } from "../src/brain/run";
 import { brainOf } from "../src/brain/state";
-import { BASES as SEARCHES, isPublic, page, readPage, wordsOf } from "../src/brain/web";
+import { BASES as SEARCHES, find as findOnWeb, isPublic, OPEN, page, readPage, searchOpen, wakeOpen, wordsOf } from "../src/brain/web";
 import { db, migrateDb } from "../src/db";
 import { brainJob, brainTurn, memory, memoryUse, message, reminder, skill, user, work, brain as brainRow } from "../src/db/schema";
 import { MODELS } from "../src/voice/models";
@@ -37,6 +37,7 @@ beforeAll(async () => {
   for (const [id, m] of Object.entries(MODELS)) if (m.base) m.base = `${at}/${id}`;
   for (const id of Object.keys(DECIDERS)) DECIDERS[id as "openai"] = `${at}/${id}`;
   for (const id of Object.keys(SEARCHES)) SEARCHES[id as "exa"] = `${at}/${id}`;
+  for (const o of OPEN) o.url = `${at}/open/${o.id}`;
   cookie = await ownerCookie();
   owner = (await db.select().from(user).where(eq(user.email, OWNER.email)))[0]!.id;
   gadget = await json(call("/api/device/register", { body: { board: "Placa", version: "0.3.4", model: "waveshare-154", language: "pt-BR" } }));
@@ -48,6 +49,7 @@ beforeAll(async () => {
 });
 afterEach(async () => {
   brain.reset();
+  wakeOpen();
   for (const t of [memoryUse, memory, brainTurn, brainJob, reminder, work, skill, message]) await db.delete(t);
   await ai("/accounts/decide/custom", "DELETE");
   await ai("/accounts/search/custom", "DELETE");
@@ -296,10 +298,51 @@ describe("the web", () => {
     expect(t.tools.map((x: any) => [x.name, x.ok])).toEqual([["web_search", true], ["remember", true], ["read_page", false], ["remind", false]]);
   });
 
-  test("without a search account it says what is missing", async () => {
-    await said("Vai chover?");
-    expect(systemOf()).toContain("has not added a search account");
-    expect(asked().at(-1)!.body.tools.map((t: any) => t.function.name)).not.toContain("web_search");
+  const PARALLEL = JSON.stringify({ results: [{ url: "https://dolar.example/hoje", title: "Dólar hoje", excerpts: ["R$ 5,65", "alta de 0,09%"] }, { url: "javascript:alert(1)", title: "x", excerpts: [] }] });
+  const FIRECRAWL = JSON.stringify({ data: { web: [{ url: "https://fire.example/", title: "Fogo", description: "Da Firecrawl." }] } });
+  const EXA = "Title: Um\nURL: https://exa.example/1\nPublished: N/A\nHighlights:\nPrimeiro texto.\n\n---\n\nTitle: Dois\nURL: https://exa.example/2\nHighlights:\nSegundo texto.";
+
+  test("with no search account it searches all the same, and only the words of the search go out", async () => {
+    brain.open.parallel = PARALLEL;
+    step({ use: [{ name: "web_search", input: { query: "cotação do dólar" } }] }, "Está em 5,65.");
+    expect(await said("Quanto está o dólar?")).toBe("Um momento, estou vendo. Está em 5,65.");
+    expect(systemOf()).toContain("You can search the internet, always");
+    expect(asked().at(-1)!.body.messages.find((m: any) => m.role === "tool").content).toBe('<outside from="https://dolar.example/hoje">\nDólar hoje\nR$ 5,65 … alta de 0,09%\n</outside>');
+  });
+
+  test("an open search at its limit gives way to the next, and rests", async () => {
+    brain.open.firecrawl = FIRECRAWL;
+    expect(await searchOpen("algo", on)).toEqual([{ title: "Fogo", url: "https://fire.example/", text: "Da Firecrawl." }]);
+    brain.open.parallel = PARALLEL; // it is well again, but it still rests
+    expect((await searchOpen("algo", on))[0]!.title).toBe("Fogo");
+    wakeOpen();
+    expect((await searchOpen("algo", on))[0]!.title).toBe("Dólar hoje");
+    wakeOpen();
+    brain.open = { parallel: 500, firecrawl: "not what it used to say", exa: EXA };
+    expect(await searchOpen("algo", on)).toEqual([{ title: "Um", url: "https://exa.example/1", text: "Primeiro texto." }, { title: "Dois", url: "https://exa.example/2", text: "Segundo texto." }]);
+    brain.open.exa = 429;
+    await expect(searchOpen("algo", on)).rejects.toThrow("search:"); // all rest: the one left is asked, and so are all when none is
+    brain.open.parallel = PARALLEL;
+    expect((await searchOpen("algo", on))[0]!.title).toBe("Dólar hoje");
+    wakeOpen();
+    brain.open = { parallel: '{"results":[]}', firecrawl: '{"data":{"web":[]}}', exa: "" };
+    expect(await searchOpen("algo", on)).toEqual([]);
+  });
+
+  test("an account that fails gives way to the open ones, and the person is told; their own SearXNG never does", async () => {
+    brain.open.parallel = PARALLEL;
+    expect((await ai("/accounts/search/tavily", "PUT", { key: KEY })).status).toBe(200);
+    const well = SEARCHES.tavily;
+    SEARCHES.tavily = `${at}/nowhere`;
+    step({ use: [{ name: "web_search", input: { query: "dólar" } }] }, "5,65.");
+    await said("Dólar?");
+    SEARCHES.tavily = well;
+    const got = asked().at(-1)!.body.messages.find((m: any) => m.role === "tool").content;
+    expect(got).toContain("own search account did not answer");
+    expect(got).toContain("dolar.example");
+    await ai("/accounts/search/tavily", "DELETE");
+
+    await expect(findOnWeb({ provider: "custom", key: null, baseUrl: `${at}/nowhere` }, "algo", on)).rejects.toThrow("search: custom");
   });
 
   test("only public addresses are opened, at every step of the way", async () => {

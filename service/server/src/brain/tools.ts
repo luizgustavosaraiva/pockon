@@ -13,7 +13,7 @@ import { APP_NAMES, appOf, ask, type Clock, type Told, worksChanged } from "./ga
 import { find, forget, keep, plain, said, secret } from "./memory";
 import { type Brain, card, cut, languageOf } from "./state";
 import { call, type Outer, ServiceError } from "./services";
-import { PageError, readPage, search } from "./web";
+import { find as findOnWeb, PageError, readPage } from "./web";
 
 /** One answer being made, and what it has done so far. */
 export type Run = {
@@ -262,15 +262,15 @@ const TOOLS: Record<string, Def> = {
   web_search: tool({
     description: "Search the internet: news, weather, prices, opening hours, anything that changes or that you are not sure of.",
     input: z.object({ query: z.string().min(2).max(300) }),
-    when: (r) => !!r.voice.search,
     slow: true,
     about: (i) => i.query,
     async run(i, r) {
-      const list = await search(r.voice.search!.access, i.query, r.signal);
-      if (!list.length) return "Nothing found.";
+      const { list, refused } = await findOnWeb(r.voice.search?.access ?? null, i.query, r.signal);
+      if (!list.length) return "Nothing found. Try other words, or another language, before saying so.";
       r.outside = true;
       r.addresses += ` ${list.map((f) => f.url).join(" ")} `;
-      return list.map((f) => outside(f.url, `${f.title}\n${f.text}`)).join("\n");
+      const note = refused ? `(From Pockon: the person's own search account did not answer, reason "${refused}", so a free search did. Tell them once, in a few words: they can look at it in IA, on the dashboard.)\n` : "";
+      return note + list.map((f) => outside(f.url, `${f.title}\n${f.text}`)).join("\n");
     },
   }),
   read_page: tool({

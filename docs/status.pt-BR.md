@@ -6,6 +6,7 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
+- **O assistente busca na internet sem chave (decisão 131).** Testado com a Parallel e a Firecrawl de verdade; a Exa, só no limite. Ainda não testado a partir do servidor, nem por voz num gadget.
 - **Corrigido no serviço em 28/12/2026:** um plugin atualizado no gadget podia falar com o tradutor da versão anterior por até 6 horas, o que o dono viu como o menu do Tucano 0.3.0 falhando. O tradutor agora acompanha a loja a cada olhada, de 10 em 10 minutos.
 - **O menu do Tucano no gadget (Tucano 0.3.0, decisão 130):** o que espera a pessoa, conversas e canais para ler e falar, rotinas para ligar, desligar ou rodar já, e o dia, onde o que falhou continua. O tradutor foi testado com um Tucano 0.9.1 de verdade e um substituto no lugar da IA, e as telas no simulador das duas telas. Não numa placa. As listas mostram até 24 linhas. Uma lista não abre mais rolada depois de uma tela que foi até o fim; essa correção está no firmware 0.3.18.
 - **Conectar o Tucano só com o link (decisão 130):** o painel pede o link que o app copia, ou abre o endereço do Pro a partir do nome, e a página do plugin diz como, passo a passo. Visto num navegador de verdade, com dados de mentira.
@@ -192,8 +193,8 @@ banner e descrição de cada plugin, separada do que está instalado.
 
 - As telas de plugins (21 a 21i), a Memória (23), o Trabalhando (24 a 24d) e os Plugins do painel: já construídas, para aprovar ou mudar.
 - Guardar uma cópia da chave de assinatura num lugar seguro.
-- Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma conta de busca faz ele alcançar a internet, e
-  uma de decisão deixa a memória mais segura.
+- Colocar uma conta de modelo em **IA** e conversar: o primeiro teste com uma chave de verdade. Uma
+  conta de decisão deixa a memória mais segura.
 - Conectar um serviço dele em **Cérebro › Serviços**: o primeiro login de verdade.
 - Atualizar os dois gadgets para a 0.3.12 e depois o plugin do agentes.chat para a 0.4.0, e usar o redondo na bateria, para ler o registro dele.
 

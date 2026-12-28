@@ -93,11 +93,11 @@ const KINDS: { id: Kind; title: string; text: string; add: string; none: string;
     title: "Busca",
     text: "São os olhos na internet: notícias, tempo, preços, horários. Só lê: para fora vai apenas o texto da busca.",
     add: "Adicionar conta de busca",
-    none: "Nenhuma conta de busca. Sem ela, o Pockon não pesquisa na internet: só abre uma página se você disser o endereço.",
+    none: "Nenhuma conta, e nem precisa: o Pockon já pesquisa em buscadores abertos (Parallel, Firecrawl e Exa), que têm um limite de uso. Uma conta sua é usada primeiro.",
     dialog: "Conta de busca",
     of: "de busca",
     optional: true,
-    parts: [{ id: "search", label: "Quem busca", icon: Globe, nobody: "Ninguém: sem internet" }],
+    parts: [{ id: "search", label: "Quem busca", icon: Globe, nobody: "Os buscadores abertos, sem chave" }],
   },
 ];
 

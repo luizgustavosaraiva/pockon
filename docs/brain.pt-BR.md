@@ -26,7 +26,7 @@ no painel e no gadget**, e testadas com substitutos: nenhuma chave de verdade fo
 | Cartões | Ele manda um aviso, ou pede para a pessoa escolher, nos cartões que já existem ([API](api.pt-BR.md)) | 2, feita |
 | Lembretes | "Me lembra às cinco", todo dia se a pessoa pedir. Ou algo a fazer na hora: "toda manhã, me diga o tempo" | 2, feita |
 | Trabalhos demorados | Ele avisa na hora e trabalha sem ninguém esperando; o resultado chega num cartão | 2, feita |
-| A internet, para ler | Uma busca, com a conta de busca do dono, e páginas públicas | 2, feita |
+| A internet, para ler | Uma busca, sem precisar de chave, e páginas públicas | 2, feita |
 | O gadget | Timer, volume, brilho, abrir um app; o trabalho na tela, com um botão para parar; avisos sem som | 3, feita |
 | Ferramentas de fora | O dono conecta servidores MCP, e tudo o que muda algo fora pede um sim num cartão | 4, feito |
 
@@ -39,8 +39,12 @@ No **IA** do painel. Só a primeira conta é necessária para escrever para ele,
 | Modelo | pensa. Um modelo rápido pode fazer as tarefas rápidas, e outro os trabalhos demorados | [os 14 da conversa](voice.pt-BR.md#ligar) | nada responde |
 | Voz | ouve e fala | [os mesmos](voice.pt-BR.md#ligar) | só por escrito, no painel |
 | Decisão | julga, numa fração de segundo | OpenCode Go, TypeSafe, OpenRouter, Cloudflare, Gemini, OpenAI, um servidor seu | veja abaixo |
-| Busca | acha coisas na internet | Brave, Tavily, Exa, Firecrawl, o seu SearXNG | ele só abre uma página se você disser o endereço |
+| Busca | acha coisas na internet | Brave, Tavily, Exa, Firecrawl, o seu SearXNG | os buscadores abertos respondem, sem chave |
 
+- **Buscar sem chave.** Parallel, Firecrawl e Exa mantêm, cada um, um servidor MCP que qualquer um pode usar, com um limite que não
+  divulgam. Eles são consultados nessa ordem, até um responder; o que recusa descansa 10 minutos. Só o texto da busca vai para eles.
+  Uma conta sua é consultada primeiro e, se falhar, eles respondem e o assistente avisa. Com o **seu SearXNG**, o texto da busca nunca
+  vai para outro lugar, nem quando ele falha.
 - **Cloudflare** pede também o número da conta.
 - **Um servidor de decisão seu** fala o formato System One da TypeSafe, no endereço exato que você escrever.
 - **SearXNG** precisa aceitar programas: acrescente `json` em `search.formats`, no `settings.yml` dele.

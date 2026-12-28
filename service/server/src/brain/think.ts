@@ -54,7 +54,7 @@ export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills 
     o.outer?.length
       ? "Outside Pockon you only act through the tools of the services the person connected, whose names have two underscores. Those that change something ask the person for a yes on a card, by themselves: never ask for it in words first, and never say that it is done before it is. When one needs what another gives, or there are several steps, use start_work."
       : "You cannot buy, send or change anything outside Pockon: say so if asked. The person can connect services (mail, calendar, tasks) on the dashboard, in Cérebro, Serviços.",
-    v.search ? "" : "You cannot search the internet: the person has not added a search account (IA, on the dashboard). Say so when it is needed.",
+    "You can search the internet, always: use it for anything that changes with time or that you are not sure of, instead of saying that you do not know.",
     b.remembers ? "" : "The person turned your memory off: you only know this conversation.",
     block("What the person wants of you", b.instructions.trim()),
     block("Their rules, preferences and what they pinned", lines(o.memories.map(told), CORE_CHARS)),

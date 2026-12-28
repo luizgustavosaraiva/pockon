@@ -11,10 +11,11 @@ export const brain = {
   decide: null as null | ((questions: Record<string, any>, state: any) => Record<string, any>),
   asked: [] as { path: string; body: any }[],
   down: false,
+  open: {} as Record<string, string | number>, // what each open search says: its words, or the status it refuses with. Not here: its limit was hit
   refuse: null as null | ((body: any) => boolean), // a request it does not take
   pages: {} as Record<string, { status?: number; type?: string; to?: string; body?: string }>,
   reset() {
-    Object.assign(brain, { steps: [], json: [], decide: null, asked: [], pages: {}, down: false, refuse: null });
+    Object.assign(brain, { steps: [], json: [], decide: null, asked: [], pages: {}, down: false, refuse: null, open: {} });
   },
 };
 
@@ -83,6 +84,13 @@ export const server = Bun.serve({
     if (page) return new Response(page.body ?? "", { status: page.to ? 302 : (page.status ?? 200), headers: { "content-type": page.type ?? "text/html; charset=utf-8", ...(page.to ? { location: page.to } : {}) } });
     const body = req.method === "POST" ? await req.json() : Object.fromEntries(url.searchParams);
     brain.asked.push({ path, body });
+    if (path.startsWith("/open/")) {
+      const say = brain.open[path.slice(6)] ?? "limit";
+      if (typeof say === "number") return new Response("no", { status: say });
+      const result = say === "limit" ? { isError: true, content: [{ type: "text", text: "You've hit the free rate limit" }] } : { content: [{ type: "text", text: say }] };
+      const text = JSON.stringify({ jsonrpc: "2.0", id: 1, result });
+      return path.endsWith("/parallel") ? new Response(text, { headers: { "content-type": "application/json" } }) : new Response(`event: message\ndata: ${text}\n\n`, { headers: { "content-type": "text/event-stream" } });
+    }
     const key = req.headers.get("x-goog-api-key") ?? req.headers.get("x-api-key") ?? req.headers.get("x-subscription-token") ?? req.headers.get("authorization")?.replace("Bearer ", "");
     if (key !== KEY && !path.startsWith("/searx")) return Response.json({ error: { code: "invalid_api_key" } }, { status: 401 });
     if (path.endsWith("/models")) return Response.json({ data: [{ id: "m", name: "M", type: "decision" }], models: [] });

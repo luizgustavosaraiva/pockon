@@ -26,7 +26,7 @@ service, the dashboard and the gadget**, and tested against stand-ins: no real k
 | Cards | It sends a notice, or asks the person to choose, on the cards that exist today ([API](api.md)) | 2, built |
 | Reminders | "Remind me at five", every day if asked. Or something to do at that time: "every morning, tell me the weather" | 2, built |
 | Long works | It says so at once and works with nobody waiting; the result arrives on a card | 2, built |
-| The internet, to read | A search, with the owner's search account, and public pages | 2, built |
+| The internet, to read | A search, with no key needed, and public pages | 2, built |
 | The gadget | Timer, volume, brightness, opening an app; the work on the screen, with a button to stop it; notices without sound | 3, built |
 | Tools from outside | The owner connects MCP servers, and anything that changes something outside asks for a yes on a card | 4, built |
 
@@ -39,8 +39,12 @@ In the dashboard's **IA** (AI). Only the first is needed to write to it, and the
 | Model | thinks. A fast model can do the quick tasks, and another the long works | [the 14 of the talk](voice.md#turning-it-on) | nothing answers |
 | Voice | hears and speaks | [the same](voice.md#turning-it-on) | only writing, in the dashboard |
 | Decision | judges, in a fraction of a second | OpenCode Go, TypeSafe, OpenRouter, Cloudflare, Gemini, OpenAI, a server of yours | see below |
-| Search | finds things on the internet | Brave, Tavily, Exa, Firecrawl, your own SearXNG | it opens a page only when told its address |
+| Search | finds things on the internet | Brave, Tavily, Exa, Firecrawl, your own SearXNG | the open searches answer, with no key |
 
+- **Searching with no key.** Parallel, Firecrawl and Exa each keep an MCP server that anyone may use, with a limit they do not
+  publish. They are asked in this order, until one answers; one that refuses is left alone for 10 minutes. Only the words of the
+  search go to them. An account of yours is asked first, and if it fails they answer and the assistant tells you. With **your own
+  SearXNG**, the words never go anywhere else, not even when it fails.
 - **Cloudflare** also asks for the account's number.
 - **A decision server of yours** speaks TypeSafe's System One format, at the exact address you type.
 - **SearXNG** has to accept programs: add `json` to `search.formats` in its `settings.yml`.

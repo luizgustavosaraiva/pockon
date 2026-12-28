@@ -1,10 +1,10 @@
-// The web, only to read (docs/brain.md): the search accounts, and opening a public page. What comes from here is
+// The web, only to read (docs/brain.md): the open searches and the search accounts, and opening a public page. What comes from here is
 // someone else's words: it is marked as such for the model, and nothing learned from it is taken as the owner's.
 import { lookup as dns } from "node:dns/promises";
 import { type IncomingMessage, request as http } from "node:http";
 import { request as https } from "node:https";
 import { BlockList, isIP } from "node:net";
-import { type Access, ask, json, trim } from "../voice/ask";
+import { type Access, ask, json, trim, VoiceError } from "../voice/ask";
 
 export type Found = { title: string; url: string; text: string };
 
@@ -26,11 +26,94 @@ export const BASES = {
   firecrawl: "https://api.firecrawl.dev/v2",
 };
 
+// The open searches: each one's own MCP server, which its maker offers to anyone without a key, with a limit it does not
+// publish. In the order they are tried: the first is the fastest and brings the most of each page.
+type Open = { id: string; url: string; tool: string; input: (q: string) => object; read: (text: string) => any[] };
+export const OPEN: Open[] = [
+  {
+    id: "parallel", url: "https://search.parallel.ai/mcp", tool: "web_search",
+    input: (q) => ({ objective: q, search_queries: [q] }),
+    read: (t) => JSON.parse(t).results.map((r: any) => ({ ...r, highlights: r.excerpts })),
+  },
+  {
+    id: "firecrawl", url: "https://mcp.firecrawl.dev/v2/mcp", tool: "firecrawl_search",
+    input: (q) => ({ query: q, objective: q, limit: 6 }),
+    read: (t) => JSON.parse(t).data.web,
+  },
+  {
+    id: "exa", url: "https://mcp.exa.ai/mcp", tool: "web_search_exa",
+    input: (q) => ({ query: q, objective: q, numResults: 6 }),
+    // Not JSON: blocks between lines of dashes, each with its Title:, its URL: and then its words.
+    read: (t) => t.split(/\n-{3,}\n/).map((b) => ({ url: /^URL: *(\S+)/m.exec(b)?.[1], title: /^Title: *(.+)/m.exec(b)?.[1], content: b.split(/^(?:Highlights|Text|Summary):/m)[1] })),
+  },
+];
+const REST_MS = 10 * 60_000; // one that refused is left alone for a while: insisting only makes its limit last
+const resting = new Map<string, number>();
+export const wakeOpen = () => resting.clear(); // for the tests
+
 const HOW_MANY = 6;
 const short = (s: unknown, max: number) => {
   const t = String(s ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
+
+const tidy = (list: any, max: number): Found[] =>
+  (Array.isArray(list) ? list : [])
+    .filter((r) => /^https?:\/\//.test(r?.url ?? ""))
+    .slice(0, HOW_MANY)
+    .map((r) => ({ title: short(r.title, 140), url: String(r.url), text: short([r.description ?? r.content, ...(r.extra_snippets ?? r.highlights ?? [])].filter(Boolean).join(" … "), max) }));
+
+/** One call to an open search. What it answers is JSON, or the same JSON as an event. */
+async function askOpen(o: Open, q: string, signal: AbortSignal): Promise<Found[]> {
+  const init = json({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: o.tool, arguments: o.input(q) } });
+  const res = await ask({ provider: o.id, key: null, baseUrl: null }, "search", o.url, { ...init, headers: { ...(init.headers as object), accept: "application/json, text/event-stream" } }, signal, 12);
+  const body = await res.text();
+  let result: any, list: any;
+  try {
+    result = JSON.parse(/^data: *(\{.*)$/m.exec(body)?.[1] ?? body).result;
+    if (!result.isError) list = o.read(result.content.map((c: any) => c.text ?? "").join(""));
+  } catch {
+    throw new VoiceError("search", o.id, "odd", "shape");
+  }
+  // A limit comes as an answer like any other, with an error inside.
+  if (result.isError) throw new VoiceError("search", o.id, "busy", short(result.content?.[0]?.text, 80));
+  return tidy(list, 1000);
+}
+
+/** Without an account: the open searches, one after the other, until one finds something. */
+export async function searchOpen(query: string, signal: AbortSignal): Promise<Found[]> {
+  const q = query.slice(0, 380);
+  const awake = OPEN.filter((o) => (resting.get(o.id) ?? 0) <= Date.now());
+  let last: unknown, answered = false;
+  for (const o of awake.length ? awake : OPEN) {
+    try {
+      const list = await askOpen(o, q, signal);
+      resting.delete(o.id);
+      if (list.length) return list;
+      answered = true;
+    } catch (e) {
+      if (signal.aborted || !(e instanceof VoiceError)) throw e;
+      console.warn(`brain: ${e.message}`);
+      resting.set(o.id, Date.now() + REST_MS);
+      last = e;
+    }
+  }
+  if (!answered) throw last;
+  return [];
+}
+
+/** The owner's account first, when there is one. If it fails, the open ones answer, and `refused` says why. Not so with
+ * their own SearXNG: who keeps one does not want the words of their searches anywhere else. */
+export async function find(a: Access | null, query: string, signal: AbortSignal): Promise<{ list: Found[]; refused?: string }> {
+  if (!a) return { list: await searchOpen(query, signal) };
+  try {
+    return { list: await search(a, query, signal) };
+  } catch (e) {
+    if (signal.aborted || !(e instanceof VoiceError) || a.provider === "custom") throw e;
+    console.warn(`brain: ${e.message}`);
+    return { list: await searchOpen(query, signal), refused: e.reason };
+  }
+}
 
 export async function search(a: Access, query: string, signal: AbortSignal): Promise<Found[]> {
   const q = query.slice(0, 380);
@@ -41,10 +124,7 @@ export async function search(a: Access, query: string, signal: AbortSignal): Pro
   else if (a.provider === "exa") list = (await get(`${BASES.exa}/search`, json({ query: q, numResults: HOW_MANY, contents: { highlights: true } }))).results;
   else if (a.provider === "firecrawl") list = (await get(`${BASES.firecrawl}/search`, json({ query: q, limit: HOW_MANY }))).data?.web;
   else list = (await get(`${trim(a.baseUrl ?? "")}/search?${new URLSearchParams({ q, format: "json" })}`)).results;
-  return (Array.isArray(list) ? list : [])
-    .filter((r) => /^https?:\/\//.test(r?.url ?? ""))
-    .slice(0, HOW_MANY)
-    .map((r) => ({ title: short(r.title, 140), url: String(r.url), text: short([r.description ?? r.content, ...(r.extra_snippets ?? r.highlights ?? [])].filter(Boolean).join(" … "), 700) }));
+  return tidy(list, 700);
 }
 
 /** Refuses a key that does not work, before it is kept. Tavily tells it for free; the others need a search. */

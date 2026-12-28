@@ -6,6 +6,7 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
+- **The assistant searches the internet with no key (decision 131).** Tried against the real Parallel and Firecrawl; Exa only at its limit. Not yet tried from the server, nor by voice on a gadget.
 - **Fixed in the service on 2026-12-28:** a plugin updated on the gadget could speak with the translator of the version before for up to 6 hours, seen by the owner as Tucano 0.3.0's menu failing. The translator now follows the store at each look, every 10 minutes.
 - **Tucano's menu on the gadget (Tucano 0.3.0, decision 130):** what waits for the person, talks and channels to read and speak in, routines to turn on, off or run now, and the day, where what failed goes on. Its translator was tested with a real Tucano 0.9.1 and a stand-in for the AI, its screens on the simulator of both screens. Not on a board. Lists show up to 24 rows. A list no longer opens scrolled after a screen that went to its end; that fix is in firmware 0.3.18.
 - **Connecting Tucano with only its link (decision 130):** the dashboard asks for the link that the app copies, or opens the Pro address from its name, and the plugin's page says how, step by step. Seen in a real browser with stand-in data.
@@ -192,7 +193,7 @@ description of each plugin, apart from what is installed.
 
 - The plugin screens (21 to 21i), Memory (23), Working (24 to 24d) and the dashboard's Plugins: built already, to be approved or changed.
 - Keeping a copy of the signing key somewhere safe.
-- Adding a model account in **IA** and talking to it: the first try with a real key. A search account makes it reach the internet, and a decision
+- Adding a model account in **IA** and talking to it: the first try with a real key. A decision
   account makes the memory safer.
 - Connecting a service of theirs in **Cérebro › Serviços**: the first real login.
 - Updating the two gadgets to 0.3.12 and then the agentes.chat plugin to 0.4.0, and using the round one on the battery, to read its battery log.
