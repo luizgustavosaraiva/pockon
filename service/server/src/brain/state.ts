@@ -1,7 +1,7 @@
 // The owner's brain: how they set it (docs/brain.md), and how it reaches them.
 import { and, countDistinct, eq, gte } from "drizzle-orm";
 import { db } from "../db";
-import { brain, device, message } from "../db/schema";
+import { brain, device, type Look, message } from "../db/schema";
 import { type About, cancelAsk, forGadget, gadgetsOf, sendAsk, type AskResult, sendNotice, type Sender } from "../messages";
 import { dayOf, HERE, hourOf, midnight, quietNow } from "./clock";
 
@@ -57,10 +57,12 @@ export async function card(b: Brain, deviceId: string | null, title: string, tex
 }
 
 /** Asks for the person's yes, or for a choice between two, and waits. Only the option tapped counts. */
-export async function askPerson(b: Brain, deviceId: string | null, title: string, text: string, options: string[], signal: AbortSignal, sent?: (id: string) => Promise<void>, more: { seconds?: number; quiet?: boolean; own?: boolean } = {}): Promise<AskResult> {
+export async function askPerson(b: Brain, deviceId: string | null, title: string, text: string, options: string[], signal: AbortSignal, sent?: (id: string) => Promise<void>, more: { seconds?: number; quiet?: boolean; own?: boolean; look?: Look } = {}): Promise<AskResult> {
   const whole = (await languageOf(deviceId, b.userId)) === "en" ? " (whole on the dashboard)" : " (inteiro no painel)";
-  if (forGadget(text).trim().length > 280) text = cut(text, 280 - whole.length) + whole;
-  const a = await sendAsk(sender(b.userId, await to(b.userId, deviceId), more.own), { title: cut(title, 60), text: cut(text, 280), from: "Pockon", options: options.map((o) => cut(o, 12)), timeoutSec: more.seconds ?? 240, quiet: more.quiet }, 240, signal, sent);
+  // A command is shown as far as the gadget can: 512 bytes.
+  const max = more.look ? 440 : 280;
+  if (forGadget(text).trim().length > max) text = cut(text, max - whole.length) + whole;
+  const a = await sendAsk(sender(b.userId, await to(b.userId, deviceId), more.own), { title: cut(title, 60), text: cut(text, max), from: "Pockon", options: options.map((o) => cut(o, 12)), timeoutSec: more.seconds ?? 240, quiet: more.quiet, look: more.look && { how: more.look.how, code: cut(more.look.code.replace(/\s+/g, " "), 80), note: more.look.note.split("\n").map((l) => cut(l, 48)).join("\n") } }, 240, signal, sent);
   if (signal.aborted) await cancelAsk(b.userId, a.id); // the work was stopped: the card leaves the gadget
   return a;
 }

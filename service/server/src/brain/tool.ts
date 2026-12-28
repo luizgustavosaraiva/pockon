@@ -1,6 +1,6 @@
 // What the brain's tools are made of: tools.ts and files.ts.
 import type { z } from "zod";
-import type { ToolUse } from "../db/schema";
+import type { Look, ToolUse } from "../db/schema";
 import type { AskResult } from "../messages";
 import type { Voice } from "../voice/settings";
 import type { Outer } from "./services";
@@ -30,7 +30,7 @@ export type Run = {
   routine?: { id: number; trusts: string[] };
   approved?: string[]; // the commands they approved in it, by their print
   doing?: (about: string) => Promise<void>; // a work says what it is at
-  ask?: (title: string, text: string, options: string[]) => Promise<AskResult>; // a work asks the person, and waits
+  ask?: (title: string, text: string, options: string[], look?: Look) => Promise<AskResult>; // a work asks the person, and waits
   outer?: Outer[]; // the tools of the services the person connected
   found?: Set<string>; // of those, when they are many, the ones it looked for
 };

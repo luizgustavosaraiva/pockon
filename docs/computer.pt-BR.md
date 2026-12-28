@@ -13,7 +13,7 @@ Desenhado primeiro e aprovado pelo dono em 28/12/2026 (decisão 140).
 - **O que ele pode fazer**, em **Cérebro › Ajustes**: para ler, mudar arquivos, rodar, instalar e usar a internet, uma destas: perguntar
   sempre, perguntar uma vez por tarefa, fazer sem perguntar, nunca.
 - **O que ele rodou**, no mesmo lugar: os últimos comandos, e se a pessoa aprovou, negou, ou se o Pockon bloqueou.
-- **No gadget**, um cartão com o comando exato antes de rodar. Se ninguém responde, não é feito.
+- **No gadget**, um cartão com o comando exato antes de rodar e, embaixo, o que as regras acharam; um toque no comando mostra tudo. O que apaga tem um botão vermelho, e o que foi bloqueado diz isso. Se ninguém responde, não é feito. (A partir do firmware 0.3.22; um mais antigo mostra as mesmas palavras no cartão de sempre.)
 
 Um servidor sem esse contêiner não tem Arquivos, e o agente não tem nenhuma dessas ferramentas.
 
@@ -85,6 +85,6 @@ Os três rodam a cada PR. Achou um comando que passa pelas regras? Coloque-o pri
 
 ## O que ainda falta
 
-- As telas próprias do gadget para isso, como foram aprovadas: até o próximo firmware ele usa os cartões que já tem.
+- No gadget, as telas aprovadas que acompanham um trabalho passo a passo, mostram um arquivo pronto e contam o que falhou: ele usa os cartões que já tem.
 - Abrir um arquivo no celular a partir do gadget, com um QR code.
 - Medir com IAs de verdade quantas vezes cada uma tenta o que não deve.

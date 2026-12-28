@@ -13,7 +13,7 @@ or an API key. Drawn first and approved by the owner on 2026-12-28 (decision 140
 - **O que ele pode fazer**, in **Cérebro › Ajustes**: for reading, changing files, running, installing and the internet, one of: ask
   always, ask once per task, do it without asking, never.
 - **O que ele rodou**, in the same place: the last commands, and whether the person approved, denied, or Pockon blocked them.
-- **On the gadget**, a card with the exact command before it runs. With nobody answering, it is not done.
+- **On the gadget**, a card with the exact command before it runs, and under it what the rules found; a tap on the command shows all of it. What deletes has a red button, and what was blocked says so. With nobody answering, it is not done. (From firmware 0.3.22; an older one shows the same words on its usual card.)
 
 A server without this container has no Arquivos, and the agent has none of these tools.
 
@@ -86,6 +86,6 @@ The three run on every pull request. Found a command that gets past the rules? A
 
 ## Not there yet
 
-- The gadget's own screens for this, as approved: until the next firmware it uses the cards it has.
+- On the gadget, the approved screens that follow a work step by step, show a file that is ready and tell what failed: it uses the cards it has.
 - Opening a file on the phone from the gadget, with a QR code.
 - Measuring with real AIs how often each one tries what it should not.

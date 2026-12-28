@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import * as pc from "../computer";
 import { db } from "../db";
-import { ran, reminder } from "../db/schema";
+import { type Look, ran, reminder } from "../db/schema";
 import { SendError } from "../messages";
 import { judge as second } from "./decide";
 import { graver, judge, judgeCode, type Judged, type Kind, type Why } from "./guard";
@@ -22,14 +22,14 @@ const SAY = {
     deny: "Negar", allow: "Permitir", erase: "Apagar", send: "Enviar", stop: "Parar tudo", on: "Continuar", ask: "Perguntar", let: "Deixar",
     run: "Rodar um comando?", net: "Rodar com internet?", install: "Instalar um programa?", write: "Mudar um arquivo?", make: "Criar um arquivo?", read: "Abrir um arquivo?", download: "Baixar um arquivo?",
     gone: (n: number | null) => (n === null ? "Apagar arquivos?" : n === 1 ? "Apagar 1 arquivo?" : `Apagar ${n} arquivos?`), alone: "Deixar rodar sozinha?", blocked: "Bloqueei um comando",
-    safe: "Só na pasta dele, sem internet.", sites: "Sites:", back: "Fica 30 dias na lixeira.", kept: "A versão de agora fica guardada.", danger: "Perigoso.", program: "O programa dele:", again: (n: number) => `Só ${n === 1 ? "este comando" : `estes ${n} comandos`}. Se mudar algo, eu pergunto.`,
+    safe: "Só na pasta dele, sem internet.", sites: "Sites:", back: "Fica 30 dias na lixeira.", kept: "A versão de agora fica guardada.", danger: "Perigoso.", grave: "Comando perigoso", only: "Só no computador dele.", program: "O programa dele:", again: (n: number) => `Só ${n === 1 ? "este comando" : `estes ${n} comandos`}. Se mudar algo, eu pergunto.`,
     why: { outside: "Mexe fora da pasta dele.", admin: "Quer virar administrador.", hidden: "Esconde o que faz.", pipe: "Roda algo da internet que ninguém viu.", flood: "Trava o computador dele.", erases: "Apaga arquivos.", replaces: "Troca arquivos por cima.", unread: "Não dá para saber tudo o que faz.", sends: "Manda seus dados para fora." } satisfies Record<Why, string>,
   },
   en: {
     deny: "Deny", allow: "Allow", erase: "Delete", send: "Send", stop: "Stop it all", on: "Go on", ask: "Ask me", let: "Let it",
     run: "Run a command?", net: "Run with internet?", install: "Install a program?", write: "Change a file?", make: "Make a file?", read: "Open a file?", download: "Download a file?",
     gone: (n: number | null) => (n === null ? "Delete files?" : n === 1 ? "Delete 1 file?" : `Delete ${n} files?`), alone: "Let it run alone?", blocked: "I blocked a command",
-    safe: "Only in its folder, no internet.", sites: "Sites:", back: "It stays 30 days in the trash.", kept: "The version of now is kept.", danger: "Dangerous.", program: "Its program:", again: (n: number) => `Only ${n === 1 ? "this command" : `these ${n} commands`}. If anything changes, I ask.`,
+    safe: "Only in its folder, no internet.", sites: "Sites:", back: "It stays 30 days in the trash.", kept: "The version of now is kept.", danger: "Dangerous.", grave: "Dangerous command", only: "Only on its computer.", program: "Its program:", again: (n: number) => `Only ${n === 1 ? "this command" : `these ${n} commands`}. If anything changes, I ask.`,
     why: { outside: "It goes outside its folder.", admin: "It wants to be administrator.", hidden: "It hides what it does.", pipe: "It runs something from the internet that nobody saw.", flood: "It freezes its computer.", erases: "It deletes files.", replaces: "It writes over files.", unread: "Not all it does can be known.", sends: "It sends your data out." } satisfies Record<Why, string>,
   },
 };
@@ -46,11 +46,11 @@ const wordsFor = async (r: Run) => SAY[await languageOf(r.deviceId, r.brain.user
 const who = (r: Run) => ({ by: "agent" as const, from: r.about ?? null });
 const note = (r: Run, command: string, end: (typeof ran.$inferInsert)["end"], why: string | null = null) => db.insert(ran).values({ userId: r.brain.userId, command: command.slice(0, 4000), from: r.about?.slice(0, 100) ?? null, end, why });
 
-type Card = { title: string; text: string; yes?: string };
+type Card = { title: string; text: string; yes?: string; look?: Look };
 /** The person's yes to this one thing. No answer is not a yes. */
 async function yes(r: Run, c: Card): Promise<"yes" | "no" | "silence"> {
   const say = await wordsFor(r);
-  const a = await r.ask!(c.title, c.text, [say.deny, c.yes ?? say.allow]).catch((e) => {
+  const a = await r.ask!(c.title, c.text, [say.deny, c.yes ?? say.allow], c.look).catch((e) => {
     if (r.signal.aborted || !(e instanceof SendError)) throw e;
   });
   return a?.status === "answered" ? (a.index === 1 ? "yes" : "no") : "silence";
@@ -139,7 +139,7 @@ async function runCommand(i: { command: string; sites?: string[]; seconds?: numb
     // They hear of it once, and may stop everything there.
     if (!r.allowed?.has("blocked")) {
       (r.allowed ??= new Set()).add("blocked");
-      const a = await r.ask!(say.blocked, `${say.why[j.why!]} ${command}`, [say.stop, say.on]).catch(() => undefined);
+      const a = await r.ask!(say.blocked, `${say.why[j.why!]} ${command}`, [say.stop, say.on], { how: "blocked", code: command, note: say.why[j.why!] }).catch(() => undefined);
       if (a?.status === "answered" && a.index === 0) return (r.stopped = true), no(STOPPED);
     }
     return no(`Not run, and it never will be: ${SAY.en.why[j.why!]} Do it in a plain way, inside the folder, or say that it cannot be done.`);
@@ -158,8 +158,13 @@ async function runCommand(i: { command: string; sites?: string[]; seconds?: numb
         sites.length ? `${say.sites} ${sites.join(", ")}.` : "",
       ].filter(Boolean).join(" ");
       // What it does comes first when the command is long: the end of a long one does not fit on the card.
-      const text = command.length + about.length > 270 ? `${about}\n${command}` : `${command}\n${about}`;
-      return { title: erases ? say.gone(n) : j.installs ? say.install : sites.length ? say.net : say.run, text, yes: erases ? say.erase : undefined };
+      const text = command.length + about.length > 430 ? `${about}\n${command}` : `${command}\n${about}`;
+      const from = sites.length ? `${say.sites} ${sites.join(", ")}` : "";
+      const look: Look = {
+        how: danger ? "danger" : "command", code: command,
+        note: (danger ? [erases ? say.grave : say.why[j.why!], erases ? say.back : from] : [from || (j.installs ? say.only : say.safe)]).filter(Boolean).join("\n"),
+      };
+      return { look, title: erases ? say.gone(n) : j.installs ? say.install : sites.length ? say.net : say.run, text, yes: erases ? say.erase : undefined };
     }, danger || strange);
     if ("made" in g) return await note(r, command, "refused"), g.made;
     asked = g.asked;
@@ -278,7 +283,7 @@ export const FILE_TOOLS: Record<string, Def> = {
     run: guarded(async (i, r) => {
       const say = await wordsFor(r), n = await pc.countOf(r.brain.userId, i.paths, r.signal);
       if (!n.files) return no("There is nothing there to delete.");
-      const g = await may(r, ["write"], () => ({ title: say.gone(n.files), text: `${i.paths.join(", ")}\n${say.back}`, yes: say.erase }), true);
+      const g = await may(r, ["write"], () => ({ title: say.gone(n.files), text: `${i.paths.join(", ")}\n${say.back}`, yes: say.erase, look: { how: "danger", code: i.paths.join(", "), note: say.back } }), true);
       if ("made" in g) return g.made;
       return `Deleted: ${(await pc.erase(r.brain.userId, i.paths, who(r), r.signal)).length} files. The trash has them for 30 days.`;
     }),

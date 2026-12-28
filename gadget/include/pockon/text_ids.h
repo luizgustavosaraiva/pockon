@@ -249,6 +249,9 @@ typedef enum {
   TX_MESSAGE_APPROVE,  // APPROVE?
   TX_MESSAGE_URGENT,  // URGENT
   TX_MESSAGE_NOTICE,  // NOTICE
+  TX_MESSAGE_BLOCKED,  // BLOCKED
+  TX_MESSAGE_BLOCKED_TITLE,  // I did not let it run
+  TX_MESSAGE_WHOLE,  // Tap to see it all
   TX_ABOUT_TITLE,  // ABOUT
   TX_ABOUT_VERSION,  // Version {version}
   TX_ABOUT_NEWS,  // New versions arrive over the internet, in Settings.

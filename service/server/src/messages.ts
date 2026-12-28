@@ -10,7 +10,7 @@ import { and, asc, eq, getTableColumns, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "./db";
-import { apiToken, device, message, recording, work } from "./db/schema";
+import { apiToken, device, type Look, message, recording, work } from "./db/schema";
 
 // How long a notice waits for a gadget that is off, and the limits of an approval.
 const NOTICE_FOR_MS = 24 * 60 * 60 * 1000;
@@ -111,6 +111,9 @@ export type GadgetMessage = {
   web?: string; // the site it came from
   watch?: boolean; // the person can ask to be told when it changes (brain/day.ts)
   minutes?: boolean; // it tells of a recording made here: its button opens the minutes
+  look?: Look["how"]; // a command: the gadget shows `code` and `note`, and `text` when asked for all of it
+  code?: string;
+  note?: string;
 };
 
 // The messages open on this gadget, oldest first, at most GADGET_MAX.
@@ -135,6 +138,7 @@ export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
     ...(m.workId ? { whole: true } : {}),
     ...(m.web ? { web: forGadget(m.web).slice(0, 60), ...(m.routine ? {} : { watch: true }) } : {}),
     ...(m.minutes ? { minutes: true } : {}),
+    ...(m.look ? { look: m.look.how, code: m.look.code, note: m.look.note } : {}),
   }));
 }
 
@@ -297,7 +301,7 @@ async function targets(by: Sender, gadget?: string) {
   return chosen;
 }
 
-async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partial<Ask>, ms: number) {
+async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partial<Ask> & { look?: Look }, ms: number) {
   const gadgets = await targets(by, input.gadget);
   await allow(by, kind === "ask" ? "ask" : "notify");
   const groupId = crypto.randomUUID();
@@ -314,6 +318,7 @@ async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partia
       title: input.title,
       body: input.text ?? "",
       options: kind === "ask" ? (input.options ?? ["Negar", "Aprovar"]) : null,
+      look: input.look ?? null,
       urgent: !!input.urgent,
       quiet: !!input.quiet,
       workId: input.workId ?? null,
@@ -334,7 +339,7 @@ export type AskResult =
   | { id: string; status: "answered"; choice: string; index: number; gadget: { id: string; name: string } }
   | { id: string; status: "timeout" | "pending" | "cancelled" };
 
-export async function sendAsk(by: Sender, input: Ask & { quiet?: boolean }, waitS = HTTP_WAIT_MAX_S, signal?: AbortSignal, sent?: (id: string) => Promise<void>) {
+export async function sendAsk(by: Sender, input: Ask & { quiet?: boolean; look?: Look }, waitS = HTTP_WAIT_MAX_S, signal?: AbortSignal, sent?: (id: string) => Promise<void>) {
   const timeout = input.timeoutSec ?? ASK_DEFAULT_S;
   const { groupId, gadgets, expiresAt } = await create(by, "ask", input, timeout * 1000);
   expireLater(

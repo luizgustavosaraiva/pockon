@@ -63,6 +63,8 @@ typedef enum {
 // A notice or an approval sent through the service's API or MCP (docs/api.md). Text is UTF-8 in the fonts' characters
 // (the service brings it to them).
 #define PK_MSG_MAX 4
+// A command the agent wants to run on its computer (docs/computer.md), or one that was not let run.
+typedef enum { PK_LOOK_NONE, PK_LOOK_COMMAND, PK_LOOK_DANGER, PK_LOOK_BLOCKED } pk_look_t;
 typedef struct {
   char id[40];
   bool ask;     // an approval: the person picks one of `options`
@@ -75,6 +77,8 @@ typedef struct {
   char from[64], title[160], text[512];
   char options[2][40];
   int noptions;
+  uint8_t look;               // pk_look_t of an `ask`: `code` is the command and `note` what it does, as the service judged it;
+  char code[100], note[120];  // `text` has all of it
 } pk_msg_t;
 
 // What came of a recording made here (docs/recorder.md).

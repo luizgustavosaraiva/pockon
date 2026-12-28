@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Files and commands: what the gadget asks before the agent acts, what is never done, how it follows the work and how a file gets to
-the person. A proposal, not approved yet. Run: python3 design/files.py. Output in design/out/files/."""
+the person. Approved on 2026-12-28. Run: python3 design/files.py. Output in design/out/files/."""
 import icons
 from build import C, card, qr, qr_modules, scrollbar, title_bar
 from day import sheets

@@ -111,13 +111,13 @@ async function perform(w: Work) {
     const [on] = await db.update(work).set({ doing: about.slice(0, 200), tools: did }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
     if (on) worksChanged(w.deviceId);
   };
-  const ask: Run["ask"] = async (title, text, options) => {
+  const ask: Run["ask"] = async (title, text, options, look) => {
     clearTimeout(limit), (left -= Date.now() - since);
     try {
       await show(`${words.yes}: ${title}`);
       return w.ask && w.call?.state === "asking"
         ? await askResult(w.userId, w.ask.id, 240, stop.signal) // asked before a restart: the card is still there
-        : await askPerson(b, w.deviceId, title, text, options, stop.signal, async (id) => void (await db.update(work).set({ ask: { id, title, text, options } }).where(eq(work.id, w.id))));
+        : await askPerson(b, w.deviceId, title, text, options, stop.signal, async (id) => void (await db.update(work).set({ ask: { id, title, text, options } }).where(eq(work.id, w.id))), { look });
     } finally {
       (since = Date.now()), (limit = setTimeout(() => stop.abort("long"), left));
       await db.update(work).set({ ask: null }).where(eq(work.id, w.id));

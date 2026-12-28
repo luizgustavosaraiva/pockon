@@ -200,6 +200,9 @@ static void take_messages(cJSON *list) {
       if (x->noptions == 2 || !cJSON_IsString(o)) break;
       snprintf(x->options[x->noptions++], sizeof x->options[0], "%s", o->valuestring);
     }
+    const char *look = str(m, "look");
+    if (x->ask) x->look = !strcmp(look, "command") ? PK_LOOK_COMMAND : !strcmp(look, "danger") ? PK_LOOK_DANGER : !strcmp(look, "blocked") ? PK_LOOK_BLOCKED : PK_LOOK_NONE;
+    if (x->look) copy_(x->code, sizeof x->code, m, "code"), copy_(x->note, sizeof x->note, m, "note");
     if (x->ask && !x->noptions) continue;  // an approval with nothing to pick
     inbox_n++;
   }

@@ -50,7 +50,7 @@ typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKI
                A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO, A_PLUGIN_HOME, A_PLUGIN_CAN, A_PLUGIN_SET, A_PLUGIN_ANSWER,
                A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE,
                A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES, A_NOTE, A_LATER, A_NOTE_OPEN,
-               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN, A_LINK, A_START } action_t;
+               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN, A_LINK, A_START, A_WHOLE } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -162,7 +162,7 @@ static uint32_t tick_now;  // of the last pk_ui_tick
 // The notice or approval on S_MESSAGE, one of the queue (docs/notices.md). `on`: the person is not done with it; `seq`:
 // its number then, as its place may already be another's; `by_itself`: not opened from the list, so the next one follows.
 // `since`: when it came up.
-static struct { pk_queued_t *q; bool on, by_itself; uint32_t seq, since; } shown;
+static struct { pk_queued_t *q; bool on, by_itself, whole; uint32_t seq, since; } shown;  // `whole`: all of a command
 // The one announced at the bottom of what the person is using, and when anything was last announced with a sound.
 static struct { pk_queued_t *q; uint32_t seq, since, until; } band;
 static struct { bool ever; uint32_t at; int rank; } rang;
@@ -2090,7 +2090,7 @@ static void note_sound(pk_queued_t *q, uint32_t now) {
 }
 
 static void message_show(pk_queued_t *q, bool by_itself, uint32_t now) {
-  shown.q = q, shown.on = true, shown.seq = q->seq, shown.by_itself = by_itself, shown.since = now;
+  shown.q = q, shown.on = true, shown.seq = q->seq, shown.by_itself = by_itself, shown.whole = false, shown.since = now;
   scroll = 0, band.q = NULL;
 }
 // The one on the screen is over: the next takes its place, or what was there before comes back.
@@ -2220,12 +2220,48 @@ static void note_head(pk_fb_t *fb, const pk_queued_t *q, char *out, size_t n, in
   pk_text(fb, text, x + side + gap, y + P(17), FONT(14_500), C(SILVER), PK_LEFT);
 }
 
+static void ask_buttons(pk_fb_t *fb, const pk_msg_t *m) {
+  char b[48], b2[48];
+  int room = half_width(P(4)) - P(8);
+  pair(fb, (btn_t){fit(b, sizeof b, m->options[0], FONT(18_650), room), B_SECONDARY, A_MSG, 0},
+       (btn_t){fit(b2, sizeof b2, m->options[1], FONT(18_650), room), m->look == PK_LOOK_DANGER ? B_DANGER : B_PRIMARY, A_MSG, 1});
+}
+
+// A command, as it is, and under it what the service judged, never what the agent says of it. A tap shows all of it.
+static void scr_command(pk_fb_t *fb, const pk_msg_t *m) {
+  bool blocked = m->look == PK_LOOK_BLOCKED;
+  char buf[sizeof m->code + 8], line[sizeof m->note];
+  int x, w, y = blocked ? ALT(P(82), P(122)) : ALT(P(66), P(116)), h = blocked ? ALT(P(34), P(38)) : ALT(P(40), P(44));
+  title_bar(fb, pk_t(blocked ? TX_MESSAGE_BLOCKED : TX_MESSAGE_APPROVE), false, NULL);
+  if (blocked) art_mid(fb, pk_icon("shield"), ALT(P(38), P(78)), D(4), C(ORANGE));
+  else pk_text(fb, fit(buf, sizeof buf, m->title, FONT(19_650), ALT(W - 2 * MARGIN, P(224))), W / 2, ALT(P(54), P(100)), FONT(19_650), C(PAPER), PK_CENTER);
+  pk_span(&L, y, y + h, ALT(0, blocked ? P(20) : P(10)), &x, &w);
+  pk_notched(fb, x, y, w, h, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
+  bool cut = pk_text_width(m->code, FONT(15_600)) > w - P(20);
+  pk_text(fb, fit(buf, sizeof buf, m->code, FONT(15_600), w - P(20)), W / 2, y + h / 2 + P(6), FONT(15_600), C(YELLOW), PK_CENTER);
+  if (blocked) pk_text(fb, T(MESSAGE_BLOCKED_TITLE), W / 2, ALT(P(138), P(184)), FONT(17_600), C(PAPER), PK_CENTER);
+  int ny = blocked ? ALT(P(157), P(206)) : ALT(P(130), P(188)), rows = blocked ? 1 : 2;
+  const char *s = m->note;
+  for (int i = 0; i < rows; i++, ny += P(20)) {
+    size_t n = strcspn(s, "\n");
+    snprintf(line, sizeof line, "%.*s", (int)n, s);
+    s += n + (s[n] == '\n');
+    // What is not on the card is said to be there: nobody approves half of a command thinking that it is all.
+    const char *show = i == rows - 1 && !blocked && (cut || !line[0]) ? T(MESSAGE_WHOLE) : line;
+    bool grave = !i && m->look == PK_LOOK_DANGER;
+    pk_text(fb, fit(buf, sizeof buf, show, grave ? FONT(15_600) : FONT(15_500), ALT(W - 2 * MARGIN, P(200))), W / 2, ny, grave ? FONT(15_600) : FONT(15_500), grave ? C(ORANGE) : C(SILVER), PK_CENTER);
+  }
+  target(x, y, w, ALT(P(162), P(240)) - y, A_WHOLE, 0);
+  ask_buttons(fb, m);
+}
+
 // As the design system's screens 10 and 11: who sent it, the title, the text (scrolling when long), the
 // buttons; and 30b to 30d: a plugin's with its icon, several as one, and how many come after it.
 static void scr_message(pk_fb_t *fb) {
   const pk_queued_t *q = shown.q;
   if (!q) return;
   const pk_msg_t *m = &q->m;
+  if (m->look && m->noptions == 2 && !shown.whole) return scr_command(fb, m);
   static PK_SLOW_RAM char big[sizeof m->title], small[sizeof q->who + 16], from[sizeof m->from + sizeof q->who + 8];
   const char *head = note_title(q, big, sizeof big), *words = note_text(q, small, sizeof small);
   int after = shown.by_itself ? pk_queue_after(q) : 0, plugin = plugin_of(q);
@@ -2277,10 +2313,7 @@ static void scr_message(pk_fb_t *fb) {
   } else if (m->noptions == 1) {
     one(fb, fit(buf, sizeof buf, m->options[0], FONT(18_650), one_width() - P(16)), B_PRIMARY, A_MSG, 0);
   } else {
-    char b2[48];
-    int room = half_width(P(4)) - P(12);
-    pair(fb, (btn_t){fit(buf, sizeof buf, m->options[0], FONT(18_650), room), B_SECONDARY, A_MSG, 0},
-         (btn_t){fit(b2, sizeof b2, m->options[1], FONT(18_650), room), B_PRIMARY, A_MSG, 1});
+    ask_buttons(fb, m);
   }
 }
 
@@ -3825,6 +3858,9 @@ static void act(const target_t *t, uint32_t now) {
       else if (ask && now >= toast.until) show_toast(TX_TOAST_ANSWERED, "check", now);
       break;
     }
+    case A_WHOLE:
+      shown.whole = true, scroll = 0;
+      break;
     case A_LATER:
       if (too_soon(now)) break;
       message_later(), message_next(now);

@@ -811,6 +811,33 @@ await step("uma aprovação pela API espera o toque e devolve a escolha", async 
   expect(Date.now() - t < 3000, `a resposta levou ${Date.now() - t} ms`);
 });
 
+// As the service keeps them (docs/computer.md); that it makes them is tested with the computer (service/server/test/computer.test.ts).
+await step("um comando do agente mostra o comando, o que ele faz e, com um toque, tudo", async () => {
+  const db = new SQL({ url: base.toString() });
+  const cards = [
+    { title: "Rodar um comando?", text: "Só na pasta, sem internet.\npython relatorio.py --mes dezembro --saida Vendas.xlsx", options: ["Negar", "Permitir"], look: { how: "command", code: "python relatorio.py --mes dezembro --saida Vendas.xlsx", note: "Só na pasta, sem internet" } },
+    { title: "Apagar 214 arquivos?", text: "rm -rf Relatórios\nPerigoso. Ficam 30 dias na lixeira.", options: ["Negar", "Apagar"], look: { how: "danger", code: "rm -rf Relatórios", note: "Comando perigoso\nFicam 30 dias na lixeira." } },
+    { title: "Não deixei rodar", text: "Mexe fora da pasta dele. rm -rf /", options: ["Parar tudo", "Continuar"], look: { how: "blocked", code: "rm -rf /", note: "Mexe fora da pasta dele." } },
+  ];
+  for (const [i, c] of cards.entries())
+    await db`insert into message (id, group_id, user_id, device_id, kind, source, title, body, options, look, state, expires_at, created_at)
+      select ${`look-${i}`}, ${`look-${i}`}, owner_id, id, 'ask', 'Pockon', ${c.title}, ${c.text}, ${db.array(c.options, "TEXT")}, ${c.look}, 'open', now() + interval '5 minutes', now() - interval '1 minute' + ${i} * interval '1 second' from device where owner_id is not null limit 1`;
+  const last = await v1("/ask", { title: "Liberar?", wait: false });  // wakes the gadget
+  const answer = async (i: number) => (await db`select answer from message where id = ${`look-${i}`}`)[0].answer;
+  await until("os cartões", state, (s) => s.cloud.view === "message" && s.cloud.messages === 4, 8000);
+  for (const [i, name] of ["command", "danger", "blocked"].entries()) {
+    await Bun.sleep(700);  // it hears nothing for its first half second
+    await shot(`card-${name}`);
+    if (!i) await sim("/api/tap", spot([120, 86], [233, 138])), await Bun.sleep(150), await shot("card-whole");
+    await sim("/api/tap", i === 1 ? SPOT.left : SPOT.right);
+    await until(`a resposta ${name}`, () => answer(i), (x) => x === (i === 1 ? 0 : 1), 5000);
+  }
+  await Bun.sleep(700);
+  await sim("/api/tap", SPOT.left);
+  await until("o último", () => v1(`/ask/${last.body.id}`), (x) => x.body.status === "answered", 5000);
+  await db.close();
+});
+
 await step("com a tela apagada, uma aprovação acende e a tela fica acesa até a resposta", async () => {
   await sim("/api/battery", { percent: 76, charging: false });
   await sim("/api/advance", { ms: 31_000 });

@@ -151,6 +151,8 @@ export const callLog = pgTable(
 
 // A notice or an approval on one gadget. One request to the API makes a row per gadget, sharing `groupId`: the first
 // answer on any of them closes the others.
+/** A command on a card: `code` is it, `note` what the rules found, in at most two lines. */
+export type Look = { how: "command" | "danger" | "blocked"; code: string; note: string };
 export const message = pgTable("message", {
   id: text("id").primaryKey(),
   groupId: text("group_id").notNull(),
@@ -166,6 +168,7 @@ export const message = pgTable("message", {
   title: text("title").notNull(),
   body: text("body").notNull().default(""),
   options: text("options").array(), // an ask's buttons, in order
+  look: jsonb("look").$type<Look>(), // a command: how the gadget shows it (docs/computer.md)
   urgent: boolean("urgent").notNull().default(false),
   quiet: boolean("quiet").notNull().default(false), // it shows without a sound
   // The work it tells of in short: the gadget reads the whole result aloud when asked (docs/brain.md).
