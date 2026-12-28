@@ -99,6 +99,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | [Protocolo](docs/protocol.pt-BR.md) | As mensagens entre o gadget e o serviço |
 | [Integrar um client](docs/integrating-a-client.pt-BR.md) | Passo a passo para uma plataforma que quer o próprio plugin, e a API e o MCP genéricos |
 | [Design system](docs/design-system.pt-BR.md) | Cores, a fonte pixel, ícones, componentes e as telas de referência, e como são gerados |
+| [O 3D do site](docs/site-3d.pt-BR.md) | Como os gadgets que giram em pockon.com são modelados, gerados e montados |
 | [Página de configuração](docs/setup-page.pt-BR.md) | Wi-Fi por QR Code, a página que o gadget serve e os campos que os plugins acrescentam |
 | [Serviço e painel](docs/service.pt-BR.md) | O servidor e o painel: login, como levam o design system, rodar, testar e subir |
 | [Economia de energia](docs/power.pt-BR.md) | Tempo de tela, cochilar sem deixar de ser alcançado, o rádio, desligar sozinho |

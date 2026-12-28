@@ -98,6 +98,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [Protocol](docs/protocol.md) | The messages between the gadget and the service |
 | [Integrating a client](docs/integrating-a-client.md) | Step by step for a platform that wants its own plugin, plus the generic API and MCP |
 | [Design system](docs/design-system.md) | Colors, the pixel font, icons, components and the reference screens, and how they are generated |
+| [The site's 3D](docs/site-3d.md) | How the gadgets that turn on pockon.com are modeled, rendered and put together |
 | [Setup page](docs/setup-page.md) | Wi-Fi by QR code, the page the gadget serves, and the fields plugins add |
 | [Service and dashboard](docs/service.md) | The server and dashboard: login, how they carry the design system, running, testing and deploying |
 | [Saving power](docs/power.md) | Screen time, dozing while reachable, the radio, turning off by itself |
