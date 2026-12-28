@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Files and running code: what the gadget asks before a program runs, how it follows the work and how a file gets to
+"""Files and commands: what the gadget asks before the agent acts, what is never done, how it follows the work and how a file gets to
 the person. A proposal, not approved yet. Run: python3 design/files.py. Output in design/out/files/."""
 import icons
 from build import C, card, qr, qr_modules, scrollbar, title_bar
@@ -12,31 +12,69 @@ SHEET = ["#######..", "#.....##.", "#.....###", "#.......#", "#.yy.yy.#", "#....
 FILE = ["#######..", "#.....##.", "#.....###", "#.......#", "#.yyyyy.#", "#.......#", "#.yyy...#", "#.......#", "#########"]
 
 
-def ask(r, big, lines, right="Permitir", note=None):
+def ask(r, big, lines, right="Permitir", kind="primary", who="Pockon"):
     g = Page(r)
     title_bar(g.s, "APROVAR?", back=False)
-    head(g, "pockon", "Pockon", g.at(40, 78))
+    head(g, "pockon", who, g.at(40, 78))
     words(g, big, lines, g.at(92, 134), g.at(116, 160))
-    if note:
-        g.mid(note, g.at(156, 234), 13, Y) if r else g.s.text(note, 12, 156, 13, Y, 500)
-    g.pair("Negar", right)
+    g.pair("Negar", right, ("secondary", kind))
     return g.s
 
 
+def order(r, big, line, effect, right="Permitir", kind="primary", color=S):
+    """A command, as it is: what runs, and under it what the system guarantees or counted, never what the agent says."""
+    g = Page(r)
+    s, L = g.s, g.L
+    title_bar(s, "APROVAR?", back=False)
+    s.text(big, L.cx, g.at(54, 100), L.font(19), P, 650, "middle")
+    y, h = g.at(66, 116), g.at(40, 44)
+    x, w = L.span(y, y + h, L.px(10) if r else 0)
+    card(s, x, y, w, h)
+    s.text(line, L.cx, y + g.at(26, 28), L.font(15), Y, 600, "middle")
+    for i, l in enumerate(effect):
+        s.text(l, L.cx, g.at(130, 188) + i * L.px(20), L.font(15), color if i == 0 else S, 600 if i == 0 and color != S else 500, "middle")
+    g.pair("Negar", right, ("secondary", kind))
+    return s
+
+
 def run(r):
-    return ask(r, "Rodar um programa?", ["Lê vendas.xlsx e", "monta o relatório."], note="Sem acesso à internet")
+    return order(r, "Rodar um comando?", "python relatorio.py", ["Só na pasta, sem internet", "Toque para ver tudo"])
+
+
+def open_(r):
+    return ask(r, "Mudar um arquivo?", ["Vendas de dezembro.xlsx", "A versão atual fica guardada."])
 
 
 def net(r):
-    return ask(r, "Usar a internet?", ["O programa baixa um", "arquivo de bcb.gov.br"])
+    return ask(r, "Abrir um site?", ["Para baixar um arquivo:", "bcb.gov.br"])
+
+
+def danger(r):
+    return order(r, "Apagar 214 arquivos?", "rm -rf Relatórios", ["Comando perigoso", "Fica 30 dias na lixeira."], "Apagar", "danger", O)
+
+
+def blocked(r):
+    g = Page(r)
+    s, L = g.s, g.L
+    title_bar(s, "BLOQUEADO", back=True)
+    d = L.dot(4)
+    s.pixels(icons.SYSTEM["shield"], L.cx - len(icons.SYSTEM["shield"][0]) * d // 2, g.at(38, 78), d, O)
+    y, h = g.at(82, 122), g.at(34, 38)
+    x, w = L.span(y, y + h, L.px(20) if r else 0)
+    card(s, x, y, w, h)
+    s.text("rm -rf /", L.cx, y + g.at(23, 25), L.font(15), Y, 600, "middle")
+    g.mid("Não deixei rodar", g.at(138, 184), 17, P, 650)
+    g.mid("Mexe fora da pasta dele.", g.at(157, 206), 14)
+    g.pair("Parar tudo", "Continuar", ("secondary", "primary"))
+    return s
 
 
 def routine(r):
     g = Page(r)
     title_bar(g.s, "APROVAR?", back=False)
     head(g, "pockon", "Relatório das 8h", g.at(40, 78))
-    words(g, "Rodar sem perguntar?", ["Só nesta rotina. Dá para", "mudar no painel."], g.at(92, 134), g.at(116, 160))
-    g.pair("Perguntar", "Sempre")
+    words(g, "Deixar rodar sozinha?", ["Só estes 3 comandos. Se", "mudar algo, eu pergunto."], g.at(92, 134), g.at(116, 160))
+    g.pair("Perguntar", "Deixar")
     return g.s
 
 
@@ -103,6 +141,7 @@ def failed(r):
     return g.s
 
 
-SCREENS = [("1-run", run), ("2-net", net), ("3-routine", routine), ("4-work", work), ("5-ready", ready), ("6-phone", phone), ("7-send", send), ("8-failed", failed)]
+SCREENS = [("01-run", run), ("02-change", open_), ("03-net", net), ("04-danger", danger), ("05-blocked", blocked), ("06-routine", routine),
+           ("07-work", work), ("08-ready", ready), ("09-phone", phone), ("10-send", send), ("11-failed", failed)]
 if __name__ == "__main__":
     sheets("files", SCREENS)

@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 
+/** How far the agent goes by itself in one kind of thing. */
+export type How = "ask" | "task" | "free" | "never";
 export type Brain = {
   instructions: string;
   timeZone: string;
@@ -14,8 +16,8 @@ export type Brain = {
   soundsPerDay: number;
   quietFrom: number;
   quietTo: number;
-  runs: "ask" | "once" | "free" | "never"; // programs of the agent's own
-  runsNet: boolean;
+  can: Record<"read" | "write" | "run" | "install" | "net", How>;
+  ran: { id: number; command: string; from: string; at: string; end: "asked" | "free" | "refused" | "blocked" }[];
   day: boolean;
   dayHour: number;
   summary: string;
