@@ -77,5 +77,5 @@ const near = new IntersectionObserver(
 for (const b of boards) near.observe(b.el);
 
 place();
-main.open(up, innerWidth * devicePixelRatio > 1100 ? "take-1200" : "take-720", true, english).then(() => film.classList.add("live"), console.error);
+main.open(up, document.body.dataset.sheets || innerWidth * devicePixelRatio > 1100 ? "take-1200" : "take-720", true, english).then(() => film.classList.add("live"), console.error);
 requestAnimationFrame(loop);

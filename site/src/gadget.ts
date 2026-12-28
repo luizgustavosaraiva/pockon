@@ -68,7 +68,8 @@ export class Screen {
 
 // ---------------------------------------------------------------- the frames
 
-type List = { size: number; ends: number[]; glass: (number[] | null)[] };
+// `sheets`: the frames come as pictures of their own, four in each (a preview, where only plain pictures can be kept).
+type List = { size: number; ends: number[]; glass: (number[] | null)[]; sheets?: boolean };
 export class Film {
   private bytes = new Uint8Array(0);
   private have = 0;
@@ -79,19 +80,20 @@ export class Film {
   }
   static async open(url: string, ready: () => void) {
     const film = new Film((await (await fetch(`${url}.json`)).json()) as List, ready);
-    void film.fill(`${url}.bin`);
+    void film.fill(film.list.sheets ? film.list.ends.map((_, i) => `${url}/${i}.webp`) : [`${url}.bin`]);
     return film;
   }
   get count() {
-    return this.list.ends.length;
+    return this.list.glass.length;
   }
-  private async fill(url: string) {
-    const body = (await fetch(url)).body!.getReader();
-    for (let part = await body.read(); !part.done; part = await body.read()) {
-      this.bytes.set(part.value, this.have);
-      const first = !this.made.size && this.have < this.list.ends[0]!;
-      this.have += part.value.length;
-      if (first || part.value.length) this.ready();
+  private async fill(urls: string[]) {
+    for (const url of urls) {
+      const body = (await fetch(url)).body!.getReader();
+      for (let part = await body.read(); !part.done; part = await body.read()) {
+        this.bytes.set(part.value, this.have);
+        this.have += part.value.length;
+        this.ready();
+      }
     }
   }
   /** The frame, or the nearest one there is; it asks for the right one, and `ready` says when to look again. */
@@ -105,9 +107,12 @@ export class Film {
     return { picture, n: best };
   }
   private make(n: number) {
-    if (n < 0 || n >= this.count || this.made.has(n) || this.making.has(n) || this.making.size > 6 || this.list.ends[n]! > this.have) return;
+    if (n < 0 || n >= this.count || this.made.has(n) || this.making.has(n) || this.making.size > 6) return;
+    const { sheets, ends, size } = this.list, k = sheets ? n >> 2 : n;
+    if (ends[k]! > this.have) return;
     this.making.add(n);
-    void createImageBitmap(new Blob([this.bytes.subarray(this.list.ends[n - 1] ?? 0, this.list.ends[n])], { type: "image/webp" })).then((picture) => {
+    const file = new Blob([this.bytes.subarray(ends[k - 1] ?? 0, ends[k])], { type: "image/webp" });
+    void (sheets ? createImageBitmap(file, (n & 1) * size, ((n >> 1) & 1) * size, size, size) : createImageBitmap(file)).then((picture) => {
       this.making.delete(n), this.made.set(n, picture);
       for (const [k, old] of this.made) {
         if (this.made.size <= 24) break;

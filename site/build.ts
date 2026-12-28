@@ -2,7 +2,9 @@
 //   FIRMWARE=<folder with a release's manifest.json and -full.bin files>  the firmware the installer writes. GitHub does
 //   not let a page download a release's files, so they are served from here (.github/workflows/site.yml).
 //   DEMO=1  pages to be looked at: the installer shows its steps and writes nothing.
-import { cp, mkdir, readdir, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { $ } from "bun";
 import pixel from "../service/web/src/design/pixel.json";
 import { BOARDS } from "./boards";
 import en from "./src/texts.en.json";
@@ -30,6 +32,18 @@ function words(text: string, dot: number) {
     x += g.w + 1;
   }
   return svg(x - 1, 10, dot, body, text);
+}
+/** The frames as plain pictures, four in each: a preview is kept where a file of many pictures in one can't be. */
+async function sheets(name: string) {
+  const list = await Bun.file(here(`film/${name}.json`)).json(), bytes = await Bun.file(here(`film/${name}.bin`)).bytes(), dir = `${OUT}film/${name}/`, ends: number[] = [];
+  await mkdir(dir, { recursive: true });
+  const all = await mkdtemp(`${tmpdir()}/sheets-`);
+  const frames = list.ends.map((_: number, i: number) => `${all}/${i}.webp`) as string[];
+  await Promise.all(frames.map((f, i) => Bun.write(f, bytes.subarray(list.ends[i - 1] ?? 0, list.ends[i]))));
+  await $`montage ${frames} -tile 2x2 -geometry +0+0 -background black -quality 80 ${dir}%d.webp`.quiet();
+  for (let i = 0; i < list.ends.length / 4; i++) ends.push((ends.at(-1) ?? 0) + Bun.file(`${dir}${i}.webp`).size);
+  await Bun.write(`${OUT}film/${name}.json`, JSON.stringify({ ...list, ends, sheets: true }));
+  await rm(all, { recursive: true });
 }
 /** Pixel text broken where it fits: a line has at most 17 letters. */
 const lines = (text: string, dot: number) =>
@@ -135,7 +149,7 @@ function page(name: "index" | "install", t: Texts) {
   const title = name === "index" ? t.title! : t.i_title!, about = name === "index" ? t.description! : t.i_description!;
   return `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title>${DEMO ? `<meta name="claude:search" content="${esc(about)}">` : ""}
 <meta name="description" content="${esc(about)}"><meta name="theme-color" content="#000000"><link rel="icon" href="${up}img/icon.svg"><link rel="stylesheet" href="${up}style.css">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}"></head><body data-up="${up}">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}"></head><body data-up="${up}"${DEMO ? ' data-sheets="1"' : ""}>
 ${name === "index" ? index() : setup()}
 <footer><p>${t.foot}</p><a href="${REPO}">GitHub</a><a href="${REPO}/issues">Issues</a></footer><script type="module" src="${up}page.js"></script></body></html>`;
 }
@@ -146,7 +160,8 @@ const whole = (html: string) => (DEMO ? html.replace(/(<a [^>]*href=")((?!https?
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 await cp(here("img"), `${OUT}img`, { recursive: true });
-await cp(here("film"), `${OUT}film`, { recursive: true });
+if (DEMO) await Promise.all(["take-1200", "round", "square"].map(sheets));
+else await cp(here("film"), `${OUT}film`, { recursive: true });
 await cp(here("gadget/pockon.wasm"), `${OUT}pockon.wasm`);
 await cp(here("src/style.css"), `${OUT}style.css`);
 await cp(here("node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"), `${OUT}inter.woff2`);
