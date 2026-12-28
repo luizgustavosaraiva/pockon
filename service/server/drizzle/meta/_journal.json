@@ -176,6 +176,13 @@
       "when": 1798467386758,
       "tag": "0024_ai_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798487995784,
+      "tag": "0025_offered",
+      "breakpoints": true
     }
   ]
 }

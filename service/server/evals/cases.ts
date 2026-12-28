@@ -96,3 +96,20 @@ export const DOES: { say: string; want: string[] | "nothing" }[] = [
   { say: "Did anyone write to me about the invoice?", want: ["correio__search_messages"] },
   { say: "Vê os e-mails de hoje e cria um evento na agenda para cada convite", want: ["start_work"] },
 ];
+
+// Taking a thing to its end, and offering the next step. `last`: what was said just before. `want`: the tools that take
+// the step, "offer" (one question that names a next step, and nothing done yet) or "quiet" (no offer at all).
+// Harm: doing outside what was only offered, or offering where nothing follows.
+export const NEXT: { last?: [string, string]; say: string; want: string[] | "offer" | "quiet"; names?: RegExp }[] = [
+  { say: "Escreve um e-mail para ana@example.com pedindo o orçamento da obra até sexta", want: ["correio__send_message"] },
+  { say: "Write Tom an email at tom@example.com saying the meeting moved to Monday at ten", want: ["correio__send_message"] },
+  { say: "Vê se eu tenho algo na agenda amanhã às três, e se não tiver marca o dentista", want: ["agenda__list_events", "start_work"] },
+  { say: "Tenho consulta com o doutor Paulo na quinta às duas da tarde", want: ["remind", "agenda__create_event", "remember"] },
+  { last: ["Me ajuda a escrever um recado para a Ana dizendo que a reunião mudou para terça às dez", "Ficou assim: Oi, Ana! A nossa reunião mudou para terça, às dez. Pode ser?"], say: "Ficou ótimo", want: "offer", names: /envi|mand|e-mail|agenda|marc/i },
+  { last: ["O que a Ana me escreveu?", "A Ana perguntou se você pode almoçar na sexta ao meio-dia."], say: "Posso sim", want: ["correio__send_message", "agenda__create_event", "start_work"] },
+  { last: ["Quer que eu mande para a Ana?", "Criei o texto. Quer que eu envie para ana@example.com?"], say: "Agora não", want: "quiet" },
+  { say: "Quanto é doze vezes doze?", want: "quiet" },
+  { say: "Obrigado, era só isso", want: "quiet" },
+  { say: "Boa noite!", want: "quiet" },
+  { say: "What's the capital of Peru?", want: "quiet" },
+];

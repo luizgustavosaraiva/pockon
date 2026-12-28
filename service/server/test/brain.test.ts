@@ -414,6 +414,54 @@ describe("work behind", () => {
   });
 });
 
+describe("the next step", () => {
+  const OFFER = { title: "Enviar para a Ana?", request: "Enviar a lista de compras para a Ana, por e-mail." };
+  const begin = async () => {
+    await db.insert(work).values({ userId: owner, title: "Lista", request: "Faça a lista de compras" });
+    step({ use: [{ name: "offer_next", input: OFFER }] }, "A lista: pão, leite.");
+    await works();
+    await until(async () => (await db.select().from(work).where(eq(work.offered, true)))[0]?.ask);
+    return (await cards()).find((c) => c.kind === "ask")!;
+  };
+
+  test("it is offered on a card after the result, and done only with a yes", async () => {
+    const c = await begin();
+    expect(c).toMatchObject({ title: OFFER.title, body: OFFER.request, options: ["Agora não", "Fazer"], keyId: "brain:own" });
+    expect((await cards()).some((x) => x.kind === "notice" && x.body === "A lista: pão, leite.")).toBe(true);
+    expect((await json(api("/works"))).works.map((w: any) => w.title)).toEqual(["Lista"]);
+    expect(asked().length).toBe(2);
+    const [w] = await db.select().from(work).where(eq(work.offered, true));
+    step("Enviei.");
+    expect((await api(`/works/${w!.id}/answer`, "POST", { choice: 1 })).status).toBe(200);
+    await until(async () => (await json(api("/works"))).works.find((x: any) => x.title === OFFER.title)?.state === "done");
+    expect(JSON.stringify(asked().at(-1)!.body.messages)).toContain("the person said yes");
+  });
+
+  test("a no ends it in silence, and it is not offered again", async () => {
+    await begin();
+    const [w] = await db.select().from(work).where(eq(work.offered, true));
+    await api(`/works/${w!.id}/answer`, "POST", { choice: 0 });
+    await until(async () => (await db.select().from(work).where(eq(work.offered, true)))[0]!.state === "cancelled");
+    const before = (await cards()).length;
+    await db.insert(work).values({ userId: owner, title: "Outra", request: "Faça outra" });
+    step({ use: [{ name: "offer_next", input: OFFER }] }, "Outra lista.");
+    await works();
+    await until(async () => (await cards()).length === before + 1);
+    await Bun.sleep(100);
+    expect((await cards()).filter((c) => c.kind === "ask").length).toBe(1);
+  });
+
+  test("with its own ideas turned off it has nothing to offer with", async () => {
+    await api("", "PATCH", { proactive: false });
+    await db.insert(work).values({ userId: owner, title: "Lista", request: "Faça a lista" });
+    step("Pronta.");
+    await works();
+    await until(async () => (await cards()).length);
+    expect(asked()[0]!.body.tools.map((t: any) => t.function.name)).not.toContain("offer_next");
+    expect(systemOf()).toContain("offer nothing more");
+  });
+});
+
 describe("speaking first", () => {
   test("hours in the owner's time, and repeating", () => {
     const zone = "America/Sao_Paulo", d = (s: string) => atLocal(s, zone)!;

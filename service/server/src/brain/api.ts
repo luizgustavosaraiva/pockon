@@ -1,6 +1,6 @@
 // The brain in the dashboard, /api/brain (docs/brain.md): everything it knows, does and did can be seen, corrected and
 // erased here, and everything it may do is set here.
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "../auth";
@@ -270,7 +270,7 @@ brainApi.delete("/items/:id", async (c) => ((await notes.dropItems(c.get("user")
 // ---------------------------------------------------------------- works
 
 brainApi.get("/works", async (c) => {
-  const rows = await db.select({ w: work, gadget: device.name }).from(work).leftJoin(device, eq(device.id, work.deviceId)).where(and(eq(work.userId, c.get("user")!.id), eq(work.hidden, false))).orderBy(desc(work.id)).limit(50);
+  const rows = await db.select({ w: work, gadget: device.name }).from(work).leftJoin(device, eq(device.id, work.deviceId)).where(and(eq(work.userId, c.get("user")!.id), eq(work.hidden, false), or(eq(work.offered, false), notInArray(work.state, ["offered", "cancelled"])))).orderBy(desc(work.id)).limit(50);
   return c.json({ works: rows.map(({ w, gadget }) => ({ id: w.id, title: w.title, request: w.request, own: w.own, state: w.state, doing: w.doing, tools: w.tools, ask: w.ask, result: w.result, source: w.source, why: w.why, createdAt: w.createdAt, endedAt: w.endedAt, gadget })) });
 });
 brainApi.post("/works/:id/cancel", async (c) => ((await cancelWork(c.get("user")!.id, idOf(c))) ? c.json({ ok: true }) : c.json(words("Esse trabalho já terminou."), 409)));

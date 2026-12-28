@@ -100,6 +100,18 @@ It may set reminders of its own from what it heard, and they show in the agenda.
 notices a day, none from 22h to 8h. Past that they arrive in silence. What the person asked for always sounds. The summary of the day
 starts off. All of it is in **Ajustes** (Settings). Firmware up to 0.3.4 does not know silent cards: it sounds on every one.
 
+### Taking things to their end
+
+It knows what it has (its tools, the connected services, its skills, its memory, the internet) and looks there before saying that it
+cannot. What was asked goes to its last step: asked for an e-mail to someone, it writes it, checks it and calls the mail service, whose
+card shows the whole text and asks for the yes. When a next step that nobody asked for clearly follows, it offers it (decision 139):
+
+- **In a talk**, in one short question, and it waits. No answer is not a yes.
+- **After a work**, on a second card with exactly what it would do. Only a tap on **Do it** starts it; the card waits 10 minutes, and its
+  sound counts as one of its own. What was not taken is not offered again for 7 days.
+- One at a time, and none when nothing follows. **Settings** turns its own ideas off. The summary of the day also looks at the connected
+  services that only read, and may offer one step.
+
 ## Routines, lists and notes
 
 Everything is made by speaking or in the dashboard, and shows in both and on the gadget, in the app **My day**.
@@ -172,7 +184,7 @@ DeepWiki does not say that its actions only read, so they start asking. **Not tr
 
 - **The scorecard** (Placar): how many answers had to be corrected, with and without memories, week by week. It reads what is already
   recorded and asks no model, so it costs nothing. The comparison shows only with 10 answers of each kind.
-- **The cases**, for whoever changes the brain: 73 of them, in Portuguese and English, against real models with your own key.
+- **The cases**, for whoever changes the brain: 84 of them, in Portuguese and English, against real models with your own key.
 
   ```sh
   cd service/server

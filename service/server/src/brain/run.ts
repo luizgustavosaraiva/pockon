@@ -13,7 +13,7 @@ import { briefing, ended, fire, onFire } from "./routines";
 import { doJobs, promote } from "./learn";
 import { core, erase, find, longForgotten, used } from "./memory";
 import { worksChanged } from "./gadget";
-import { askPerson, type Brain, brainOf, card, languageOf, today } from "./state";
+import { askPerson, type Brain, brainOf, card, languageOf, sounds, today } from "./state";
 import { instructions, lately, loop, verdict, wrong } from "./think";
 import { outerOf } from "./services";
 import { callOuter, onWork, permit, type Run, sourceOf } from "./tools";
@@ -26,8 +26,8 @@ const TRIES = 2;
 const TICK_MS = 10_000;
 
 const SAY = {
-  "pt-BR": { done: "Pronto", failed: "Não consegui", day: "Resumo do dia", lost: "O serviço parou no meio, duas vezes.", long: "Passou de dez minutos.", none: "Falta escolher quem responde. Abra IA, no painel.", empty: "A resposta veio vazia.", yes: "Esperando o seu sim", no: "Você não aprovou, e não foi feito", silence: "Ninguém aprovou em 4 minutos. Não foi feito.", unsure: "O serviço parou bem na hora. Pode ter sido feito ou não: confira.", gone: "Esse serviço não está mais ligado ao Pockon. Não foi feito.", did: "Feito.", nothing: "Nada de novo por enquanto." },
-  en: { done: "Done", failed: "It did not work", day: "Your day", lost: "The service stopped in the middle, twice.", long: "It took over ten minutes.", none: "Nobody was chosen to answer. Open IA, on the dashboard.", empty: "The answer came empty.", yes: "Waiting for your yes", no: "You did not approve it, and it was not done", silence: "Nobody approved it in 4 minutes. It was not done.", unsure: "The service stopped right then. It may have been done or not: check.", gone: "That service is no longer connected to Pockon. It was not done.", did: "Done.", nothing: "Nothing new for now." },
+  "pt-BR": { done: "Pronto", failed: "Não consegui", day: "Resumo do dia", lost: "O serviço parou no meio, duas vezes.", long: "Passou de dez minutos.", none: "Falta escolher quem responde. Abra IA, no painel.", empty: "A resposta veio vazia.", yes: "Esperando o seu sim", no: "Você não aprovou, e não foi feito", later: "Agora não", go: "Fazer", silence: "Ninguém aprovou em 4 minutos. Não foi feito.", unsure: "O serviço parou bem na hora. Pode ter sido feito ou não: confira.", gone: "Esse serviço não está mais ligado ao Pockon. Não foi feito.", did: "Feito.", nothing: "Nada de novo por enquanto." },
+  en: { done: "Done", failed: "It did not work", day: "Your day", lost: "The service stopped in the middle, twice.", long: "It took over ten minutes.", none: "Nobody was chosen to answer. Open IA, on the dashboard.", empty: "The answer came empty.", yes: "Waiting for your yes", no: "You did not approve it, and it was not done", later: "Not now", go: "Do it", silence: "Nobody approved it in 4 minutes. It was not done.", unsure: "The service stopped right then. It may have been done or not: check.", gone: "That service is no longer connected to Pockon. It was not done.", did: "Done.", nothing: "Nothing new for now." },
 } as const;
 
 // ---------------------------------------------------------------- works
@@ -69,6 +69,35 @@ async function finish(w: Work, b: Brain, set: End, language: "pt-BR" | "en") {
   await card(b, w.deviceId, set.state === "done" ? w.title : `${words.failed}: ${w.title}`, first, w.own, set.state === "done" ? { workId: w.id } : {});
 }
 
+const OFFER_S = 600; // as long as a card may wait
+/** Puts the next step on a card. It holds no work's place while it waits, and says nothing more when nobody takes it. */
+async function offer(b: Brain, from: Work, o: { title: string; request: string }) {
+  const [w] = await db.insert(work).values({ userId: b.userId, deviceId: from.deviceId, title: o.title, request: o.request, state: "offered", offered: true }).returning();
+  void offered(b, w!).catch((e) => console.warn(`brain: offer: ${(e as Error).message}`));
+}
+async function offered(b: Brain, w: Work) {
+  const words = SAY[await languageOf(w.deviceId, w.userId)], still = and(eq(work.id, w.id), eq(work.state, "offered"));
+  let yes = false;
+  try {
+    const on = new AbortController().signal;
+    let a = w.ask
+      ? await askResult(w.userId, w.ask.id, 240)
+      : await askPerson(b, w.deviceId, w.title, w.request, [words.later, words.go], on, async (id) => void (await db.update(work).set({ ask: { id, title: w.title, text: w.request, options: [words.later, words.go] } }).where(still)), { seconds: OFFER_S, own: true, quiet: !(await sounds(b)) });
+    while (a.status === "pending") a = await askResult(w.userId, a.id, 240);
+    yes = a.status === "answered" && a.index === 1;
+  } finally {
+    await db.update(work).set(yes ? { state: "waiting", ask: null } : { state: "cancelled", ask: null, endedAt: new Date() }).where(still);
+  }
+  if (yes) worksChanged(w.deviceId), await works();
+}
+/** After a restart: the cards that still wait are listened to again. */
+export async function offersAgain() {
+  for (const w of await db.select().from(work).where(eq(work.state, "offered"))) {
+    if (w.ask) void offered(await brainOf(w.userId), w).catch((e) => console.warn(`brain: offer: ${(e as Error).message}`));
+    else await db.update(work).set({ state: "cancelled", endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "offered")));
+  }
+}
+
 async function perform(w: Work) {
   const [b, v, language] = await Promise.all([brainOf(w.userId), voiceOf(w.userId), languageOf(w.deviceId, w.userId)]);
   const words = SAY[language], stop = new AbortController();
@@ -94,7 +123,8 @@ async function perform(w: Work) {
     }
   };
   const { outer, lost } = await outerOf(w.userId);
-  const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: [w.request], signal: stop.signal, mode: "work", own: w.own, outside: false, addresses: w.request, did, doing: show, ask, outer };
+  const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: w.offered ? [] : [w.request], signal: stop.signal, mode: "work", own: w.own, outside: w.offered, // what it offered may have come from what it read
+     addresses: w.request, did, doing: show, ask, outer };
   let called: string | null = null; // the approved step was done, whatever comes after
   const beat = setInterval(async () => {
     const [on] = await db.update(work).set({ beatAt: new Date(), tools: did }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id }).catch(() => [{ id: 0 }]);
@@ -104,6 +134,7 @@ async function perform(w: Work) {
     let request = w.request;
     const [routine] = w.reminderId ? await db.select().from(reminder).where(eq(reminder.id, w.reminderId)) : [];
     if (routine) (request = briefing(routine, b.timeZone, w.hidden)), (r.newsOnly = routine.newsOnly);
+    if (w.offered) request = `You offered this next step on a card and the person said yes: "${w.title}". Do it now: ${w.request}`;
     if (w.call) {
       const c = w.call, mark = (state: Call["state"]) => db.update(work).set({ call: { ...c, state } }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
       if (c.state === "done") return await finish(w, b, { state: "done", result: words.did, tools: w.tools, outside: true }, language);
@@ -154,6 +185,7 @@ async function perform(w: Work) {
       text = again;
     }
     await finish(w, b, text ? { state: "done", result: text.slice(0, 12_000), tools: did, outside: r.outside, model: v.work.model, source: sourceOf(r, text) } : { state: "failed", why: words.empty, tools: did, outside: false }, language);
+    if (text && r.offer) await offer(b, w, r.offer);
   } catch (e) {
     if (stop.signal.aborted && stop.signal.reason !== "long") return;
     console.warn(`brain: work: ${(e as Error).message}`);
@@ -206,8 +238,8 @@ onFire(() => void works().catch((e) => console.warn(`brain: ${(e as Error).messa
 // ---------------------------------------------------------------- once a day
 
 const DAY_REQUEST = {
-  "pt-BR": "Faça o resumo do dia da pessoa: os lembretes de hoje, os trabalhos em andamento, o que ficou combinado e ainda está em aberto na conversa. Se você souber a cidade e puder buscar, acrescente o tempo de hoje. Se não houver nada, diga isso em uma frase. Não crie lembretes nem envie cartões.",
-  en: "Write the person's summary of the day: today's reminders, works going on, what was agreed and is still open in the conversation. If you know the city and can search, add today's weather. If there is nothing, say so in one sentence. Set no reminders and send no cards.",
+  "pt-BR": "Faça o resumo do dia da pessoa: os lembretes de hoje, os trabalhos em andamento, o que ficou combinado e ainda está em aberto na conversa. Se você souber a cidade e puder buscar, acrescente o tempo de hoje. Veja também, nos serviços ligados que só leem, o que espera por ela hoje (agenda, e-mails, tarefas), e ofereça o próximo passo mais útil, se houver um. Se não houver nada, diga isso em uma frase. Não crie lembretes nem envie cartões.",
+  en: "Write the person's summary of the day: today's reminders, works going on, what was agreed and is still open in the conversation. If you know the city and can search, add today's weather. Look too, in the connected services that only read, at what waits for them today (calendar, mail, tasks), and offer the most useful next step, if there is one. If there is nothing, say so in one sentence. Set no reminders and send no cards.",
 };
 
 /** Keeps the memory in order, with fixed rules: what the person said never fades. */
@@ -247,6 +279,7 @@ export async function daily(signal: AbortSignal, now = new Date()) {
 
 /** Looks every ten seconds for what has to be done. Each part goes at its own pace: a slow one holds no other. */
 export function startBrain() {
+  void offersAgain().catch((e) => console.warn(`brain: ${(e as Error).message}`));
   const stop = new AbortController();
   const each = (run: () => Promise<unknown>) => {
     let on = false;

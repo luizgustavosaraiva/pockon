@@ -1,0 +1,1 @@
+ALTER TABLE "work" ADD COLUMN "offered" boolean DEFAULT false NOT NULL;

@@ -334,7 +334,7 @@ export type AskResult =
   | { id: string; status: "answered"; choice: string; index: number; gadget: { id: string; name: string } }
   | { id: string; status: "timeout" | "pending" | "cancelled" };
 
-export async function sendAsk(by: Sender, input: Ask, waitS = HTTP_WAIT_MAX_S, signal?: AbortSignal, sent?: (id: string) => Promise<void>) {
+export async function sendAsk(by: Sender, input: Ask & { quiet?: boolean }, waitS = HTTP_WAIT_MAX_S, signal?: AbortSignal, sent?: (id: string) => Promise<void>) {
   const timeout = input.timeoutSec ?? ASK_DEFAULT_S;
   const { groupId, gadgets, expiresAt } = await create(by, "ask", input, timeout * 1000);
   expireLater(

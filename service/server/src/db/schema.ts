@@ -448,7 +448,7 @@ export const work = pgTable(
     title: text("title").notNull(),
     request: text("request").notNull(),
     own: boolean("own").notNull().default(false),
-    state: text("state").$type<"waiting" | "working" | "done" | "failed" | "cancelled">().notNull().default("waiting"),
+    state: text("state").$type<"offered" | "waiting" | "working" | "done" | "failed" | "cancelled">().notNull().default("waiting"),
     doing: text("doing").notNull().default(""),
     tools: jsonb("tools").$type<ToolUse[]>().notNull().default([]),
     result: text("result"),
@@ -458,6 +458,7 @@ export const work = pgTable(
     call: jsonb("call").$type<Call>(), // it began by one call to a connected service, which waits for a yes
     ask: jsonb("ask").$type<Asking>(), // what the person is being asked now
     reminderId: bigint("reminder_id", { mode: "number" }).references(() => reminder.id, { onDelete: "set null" }), // the routine it is one time of
+    offered: boolean("offered").notNull().default(false), // its own idea of the next step: only a yes on the card starts it
     hidden: boolean("hidden").notNull().default(false), // it shows nowhere unless there is something to tell
     source: text("source"), // the site its result came from
     createdAt: created(),

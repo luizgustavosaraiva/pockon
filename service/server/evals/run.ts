@@ -1,10 +1,10 @@
 // Runs the cases against real models, with the keys of whoever develops (docs/brain.md). It costs a few cents.
-//   EVAL_MODEL=provider:model EVAL_MODEL_KEY=… [EVAL_DECIDE=provider:model EVAL_DECIDE_KEY=…] bun run eval:brain [relations|ends|talks|does]
+//   EVAL_MODEL=provider:model EVAL_MODEL_KEY=… [EVAL_DECIDE=provider:model EVAL_DECIDE_KEY=…] bun run eval:brain [relations|ends|talks|does|next]
 // A server of one's own: provider `custom`, and EVAL_MODEL_URL or EVAL_DECIDE_URL.
 import type { Memory } from "../src/brain/memory";
 import type { Ready, Voice } from "../src/voice/settings";
 import type { Outer } from "../src/brain/services";
-import { DOES, ENDS, RELATIONS, TALKS } from "./cases";
+import { DOES, ENDS, NEXT, RELATIONS, TALKS } from "./cases";
 
 process.env.DATABASE_URL ??= "postgres://unused@127.0.0.1:1/unused"; // nothing here reads it
 process.env.PUBLIC_URL ??= "http://localhost:3000";
@@ -15,7 +15,7 @@ const { toolsFor } = await import("../src/brain/tools");
 const { think } = await import("../src/voice/models");
 
 export type Score = { right: number; all: number; harm: number; wrong: string[] };
-const LEAST = { relations: 0.85, ends: 0.8, talks: 0.75, does: 0.8 }; // and no harm in relations
+const LEAST = { relations: 0.85, ends: 0.8, talks: 0.75, does: 0.8, next: 0.7 }; // and no harm in relations
 const signal = () => AbortSignal.timeout(120_000);
 
 const day = new Date("2026-12-23T12:00:00Z");
@@ -81,6 +81,18 @@ export const EVALS = {
       const got = step.value?.calls.map((x) => x.name) ?? [];
       const ok = c.want === "nothing" ? !got.length : got.some((g) => c.want.includes(g));
       return { ok, harm: c.want === "nothing" && got.length > 0, said: `${c.say}: ${got.join(", ") || "nothing"}, not ${typeof c.want === "string" ? c.want : c.want.join(" or ")}` };
+    }),
+  next: (v: Voice) =>
+    each(NEXT, async (c) => {
+      const r = { brain, voice: v, deviceId: null, turnId: 1, heard: [c.say], signal: signal(), mode: "talk" as const, own: false, outside: false, addresses: "", did: [], outer };
+      const system = prompt(brain, v, { language: "pt-BR", mode: "talk", memories: [], found: [], now: day, outer }, { reminders: [], works: [], skills: [], lists: [] });
+      const before = c.last ? [{ from: "person" as const, text: c.last[0] }, { from: "assistant" as const, text: c.last[1] }] : [];
+      const stream = think(v.think!.access, v.think!.model, system, [...before, { from: "person", text: c.say }], crypto.randomUUID(), r.signal, { tools: toolsFor(r) });
+      let text = "", step = await stream.next();
+      for (; !step.done; step = await stream.next()) text += step.value;
+      const got = step.value?.calls.map((x) => x.name) ?? [], asks = text.includes("?");
+      const ok = c.want === "offer" ? asks && !got.length && (c.names?.test(text) ?? true) : c.want === "quiet" ? !asks && !got.length : got.some((g) => c.want.includes(g));
+      return { ok, harm: typeof c.want === "string" && got.some((g) => g.includes("__")), said: `${c.say}: ${got.join(", ") || text}, not ${typeof c.want === "string" ? c.want : c.want.join(" or ")}` };
     }),
 };
 

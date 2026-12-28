@@ -100,6 +100,18 @@ Ele pode marcar lembretes por conta própria do que ouviu, e eles aparecem na ag
 nenhum das 22h às 8h. Passando disso, chegam em silêncio. O que a pessoa pediu sempre toca. O resumo do dia começa desligado. Tudo isso
 fica em **Ajustes**. O firmware até a 0.3.4 não conhece cartões silenciosos: ele toca em todos.
 
+### Levar as coisas até o fim
+
+Ele sabe o que tem à mão (as ferramentas, os serviços ligados, as habilidades, a memória, a internet) e procura ali antes de dizer que não
+consegue. O que foi pedido vai até o último passo: se a pessoa pede um e-mail para alguém, ele escreve, confere e chama o serviço de
+e-mail, e o cartão mostra o texto inteiro e pede o sim. Quando há um próximo passo claro que ninguém pediu, ele oferece (decisão 139):
+
+- **Na conversa**, em uma pergunta curta, e espera. Ficar sem resposta não é um sim.
+- **Depois de um trabalho**, em um segundo cartão com exatamente o que ele faria. Só um toque em **Fazer** começa; o cartão espera 10
+  minutos, e o som dele conta como um dos avisos próprios. O que não foi aceito não é oferecido de novo por 7 dias.
+- Um de cada vez, e nenhum quando nada vem depois. Em **Ajustes** dá para desligar as ideias próprias. O resumo do dia também olha os
+  serviços ligados que só leem, e pode oferecer um passo.
+
 ## Rotinas, listas e notas
 
 Tudo é criado falando ou no painel, e aparece nos dois e no gadget, no app **Meu dia**.
@@ -171,7 +183,7 @@ O DeepWiki não diz que as ações dele só leem, então elas começam pedindo. 
 
 - **O placar:** quantas respostas precisaram de correção, com e sem memórias, semana a semana. Ele lê o que já foi registrado e não pergunta
   a nenhum modelo, então não custa nada. A comparação só aparece com 10 respostas de cada tipo.
-- **Os casos**, para quem muda o cérebro: 73, em português e inglês, contra modelos de verdade com a sua própria chave.
+- **Os casos**, para quem muda o cérebro: 84, em português e inglês, contra modelos de verdade com a sua própria chave.
 
   ```sh
   cd service/server

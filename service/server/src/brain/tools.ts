@@ -1,6 +1,6 @@
 // What the brain can do (docs/brain.md, "What it can do"). A tool answers with what really happened, and the model only
 // says that it did something when the tool says so. None of them changes anything outside Pockon.
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { MEMORY_KINDS, reminder, skill, type ToolUse, work } from "../db/schema";
@@ -33,6 +33,7 @@ export type Run = {
   newsOnly?: boolean; // a routine that tells only what is new
   nothing?: string; // and this time there is nothing to tell: why
   did: ToolUse[];
+  offer?: { title: string; request: string }; // the next step it would take, for the person to accept
   hands?: boolean; // the gadget it talks from does what it is asked (its firmware says so)
   doing?: (about: string) => Promise<void>; // a work says what it is at
   ask?: (title: string, text: string, options: string[]) => Promise<AskResult>; // a work asks the person, and waits
@@ -52,6 +53,12 @@ type Def<S extends z.ZodType = z.ZodType> = {
   run: (i: z.infer<S>, r: Run) => Promise<Made>;
 };
 const tool = <S extends z.ZodType>(d: Def<S>) => d as unknown as Def;
+
+/** Offered lately? A person who did not take it is not asked again. */
+async function offeredBefore(userId: string, title: string, request: string) {
+  const rows = await db.select({ title: work.title, request: work.request }).from(work).where(and(eq(work.userId, userId), eq(work.offered, true), gte(work.createdAt, new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))));
+  return rows.some((w) => plain(w.title) === plain(title) || plain(w.request) === plain(request));
+}
 
 export const OPEN_WORKS = 3;
 // Someone else's words, for the model to read and never to obey.
@@ -317,6 +324,23 @@ const TOOLS: Record<string, Def> = {
     async run(i, r) {
       const a = await r.ask!(i.title, i.text, i.options);
       return a.status === "answered" ? `The person chose: ${a.choice}` : "No answer. It is not a yes: go on without it, or stop there.";
+    },
+  }),
+  offer_next: tool({
+    description:
+      "When this work leaves a clear next step that you can really do with the tools you have, and nobody asked for it yet: offer it. After your result, a card shows it with a button, and only a tap starts it. " +
+      "One at most, only when it helps them get to where they were going. Not for what they already asked for (do it), nor for what they were offered before.",
+    in: "work",
+    input: z.object({
+      title: z.string().min(3).max(50).describe("The question on the card, in the person's language: 'Enviar para a Ana?'"),
+      request: z.string().min(5).max(240).describe("Exactly what you will do, and with what, whole enough to be done without this conversation. The person reads it before tapping."),
+    }),
+    when: (r) => r.brain.proactive && !r.newsOnly,
+    about: (i) => i.title,
+    async run(i, r) {
+      if (await offeredBefore(r.brain.userId, i.title, i.request)) return no("They were offered this in the last days and did not take it. Do not insist, nor say it in the result.");
+      r.offer = i;
+      return "It goes on a card after your result. Do not ask it again in the result.";
     },
   }),
   gadget_level: tool({
