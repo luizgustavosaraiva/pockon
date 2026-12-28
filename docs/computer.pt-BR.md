@@ -66,7 +66,8 @@ Parados, os dois usam cerca de 70 MB de memória.
 ## Colocar para rodar
 
 O `install.sh` já faz isso. À mão, copie as partes `computer` e `door` do [compose.yml](../service/selfhost/compose.yml), **com as redes e
-os limites delas**, e dê ao serviço `COMPUTER_URL=http://door:4000` e a mesma `COMPUTER_KEY` (24 letras ou mais).
+os limites delas**, e dê ao serviço a mesma `COMPUTER_KEY` (24 letras ou mais), em uma variável ou no arquivo
+`/run/secrets/computer_key`. Ele procura a porta em `http://pockon-door:4000`; `COMPUTER_URL` diz outro endereço.
 
 ## Testar
 

@@ -66,7 +66,9 @@ At rest the two use about 70 MB of memory.
 ## Running it
 
 `install.sh` already does it. By hand, copy the `computer` and `door` parts of [compose.yml](../service/selfhost/compose.yml), **with
-their networks and limits**, and give the service `COMPUTER_URL=http://door:4000` and the same `COMPUTER_KEY` (24 characters or more).
+their networks and limits**, and give the service the same `COMPUTER_KEY` (24
+characters or more), as a variable or in the file `/run/secrets/computer_key`. It looks for the door at `http://pockon-door:4000`;
+`COMPUTER_URL` says another address.
 
 ## Testing
 

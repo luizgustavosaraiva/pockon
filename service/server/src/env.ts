@@ -1,9 +1,14 @@
 // The service's settings, from the environment. Missing required ones stop the start with a sentence saying which.
+import { existsSync, readFileSync } from "node:fs";
+
 const need = (name: string, fallback?: string): string => {
   const v = process.env[name] ?? fallback;
   if (!v) throw new Error(`${name} is not set: see service/.env.example`);
   return v;
 };
+
+const secret = "/run/secrets/computer_key";
+const computerKey = process.env.COMPUTER_KEY || (existsSync(secret) ? readFileSync(secret, "utf8").trim() : "");
 
 const dev = process.env.NODE_ENV !== "production";
 
@@ -32,8 +37,8 @@ export const env = {
   // Where the AI plans' own programs keep the person's sign-in (docs/ai-plans.md): a volume, or it is lost at each update.
   plansDir: process.env.PLANS_DIR ?? new URL("../.plans", import.meta.url).pathname,
   // The agent's computer (docs/computer.md): where its door answers, and the key both know. Without them the agent has
-  // neither files nor commands.
-  computerUrl: process.env.COMPUTER_KEY ? (process.env.COMPUTER_URL ?? "").replace(/\/$/, "") : "",
-  computerKey: process.env.COMPUTER_KEY ?? "",
+  // neither files nor commands. The key may come as a Docker secret, in a file.
+  computerUrl: computerKey ? (process.env.COMPUTER_URL || "http://pockon-door:4000").replace(/\/$/, "") : "",
+  computerKey,
   migrationsDir: process.env.MIGRATIONS_DIR ?? new URL("../drizzle", import.meta.url).pathname,
 };

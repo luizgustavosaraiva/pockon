@@ -12,7 +12,6 @@ services:
       DATABASE_URL: postgres://postgres:${DB_PASSWORD:?}@db:5432/pockon
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
       SETUP_CODE: ${SETUP_CODE:?}
-      COMPUTER_URL: http://door:4000
       COMPUTER_KEY: ${COMPUTER_KEY:?}
     volumes: ["data:/data"] # the sign-ins of the AI plans
     ports: ["${LISTEN:-127.0.0.1:8080}:3000"]
@@ -30,7 +29,7 @@ services:
       retries: 20
 
   # Where the agent keeps files and runs commands (docs/computer.md): apart from the service and its secrets, and with no
-  # internet. Take these two out, with the two COMPUTER_ lines above, and the agent has no computer.
+  # internet. Take these two out, with the COMPUTER_KEY above, and the agent has no computer.
   computer:
     image: ghcr.io/luizgustavosaraiva/pockon-computer:latest
     restart: unless-stopped
@@ -57,7 +56,9 @@ services:
     depends_on: [computer]
     environment:
       COMPUTER_KEY: ${COMPUTER_KEY:?}
-    networks: [inside, default]
+    networks:
+      inside:
+      default: { aliases: [pockon-door] }
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
