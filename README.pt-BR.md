@@ -13,6 +13,8 @@
 [![Idiomas: en | pt-BR](https://img.shields.io/badge/idiomas-en%20%7C%20pt--BR-green.svg)](docs/languages.pt-BR.md)
 [![PRs bem-vindos](https://img.shields.io/badge/PRs-bem--vindos-brightgreen.svg)](CONTRIBUTING.pt-BR.md)
 
+**[pockon.com](https://pockon.com)**: veja, escolha uma placa e instale pelo navegador.
+
 O Pockon é um gadget de bolso aberto para agentes de IA, que funciona com qualquer plataforma. Um firmware faz o
 gadget funcionar, e um único arquivo de plugin liga o gadget à plataforma que você já usa: agentes.chat, tucano.sh,
 OpenBot, ou o seu próprio agente pela API e pelo MCP genéricos. É como um mod de jogo: você instala um pacote e o
