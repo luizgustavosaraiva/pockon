@@ -125,7 +125,7 @@ the gadget says how it went, so a restart in the middle loses nothing.
 The packages come from two places, and each plugin shows once, in its newest version:
 
 - **The store**, the `store` release of the repository in `RELEASES_API`, read every `RELEASES_EVERY_S`
-  ([how it is filled](publishing-a-plugin.md#option-1-the-store)). `/api/health` says how many it has and what went wrong.
+  ([how it is filled](publishing-a-plugin.md#option-1-the-store)). `/api/health` says how many it has and what went wrong, and if the agent's computer answers (`computer`: `ok`, `silent`, `key` when the two keys differ, or `null` without one).
 - [`service/server/library`](../service/server/library), which comes with the service and works without GitHub.
 
 ## How it is made

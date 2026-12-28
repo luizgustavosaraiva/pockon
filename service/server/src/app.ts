@@ -5,6 +5,7 @@ import { auth, hasOwner, type Session } from "./auth";
 import { CLIENT_PATH, clientMetadata } from "./brain/services";
 import { brainApi } from "./brain/api";
 import { callsApi } from "./calls";
+import { computerStatus } from "./computer";
 import { dashboardApi, gadgetApi } from "./devices";
 import { keysApi, publicApi } from "./messages";
 import { env } from "./env";
@@ -85,7 +86,7 @@ app.post("/api/auth/oauth2/register", async (_c, next) => {
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
-app.get("/api/health", (c) => c.json({ ok: true, releases: releasesStatus(), store: storeStatus() }));
+app.get("/api/health", async (c) => c.json({ ok: true, releases: releasesStatus(), store: storeStatus(), computer: await computerStatus() }));
 
 // What the login screen needs before anyone is in: whether to ask for an account or for the owner's first one.
 app.get("/api/state", async (c) => {

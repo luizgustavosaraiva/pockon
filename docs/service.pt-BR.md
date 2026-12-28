@@ -126,7 +126,7 @@ até o gadget dizer como foi, então reiniciar no meio não perde nada.
 Os pacotes vêm de dois lugares, e cada plugin aparece uma vez, na versão mais nova:
 
 - **A loja**, a release `store` do repositório em `RELEASES_API`, lida a cada `RELEASES_EVERY_S`
-  ([como ela é preenchida](publishing-a-plugin.pt-BR.md#opção-1-a-loja)). O `/api/health` diz quantos ela tem e o que deu errado.
+  ([como ela é preenchida](publishing-a-plugin.pt-BR.md#opção-1-a-loja)). O `/api/health` diz quantos ela tem e o que deu errado, e se o computador do agente responde (`computer`: `ok`, `silent`, `key` quando as duas chaves são diferentes, ou `null` sem um).
 - [`service/server/library`](../service/server/library), que vem com o serviço e funciona sem o GitHub.
 
 ## Como é feito

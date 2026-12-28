@@ -16,6 +16,22 @@ export class ComputerError extends Error {
 }
 export const hasComputer = () => !!env.computerUrl;
 
+let seen: { at: number; is: Promise<"ok" | "key" | "silent"> } | null = null;
+/** For /api/health, looked at once in 30 seconds: `key` is a door that answers but has another key. Null: there is none. */
+export function computerStatus() {
+  if (!env.computerUrl) return null;
+  if (!seen || Date.now() - seen.at > 30_000)
+    seen = {
+      at: Date.now(),
+      is: (async () => {
+        const at = (path: string) => fetch(`${env.computerUrl}${path}`, { headers: { authorization: `Bearer ${env.computerKey}` }, signal: AbortSignal.timeout(1500) });
+        const [up, key] = await Promise.all([at("/health"), at("/")]); // the second has no account: past the key, it is refused
+        return key.status === 401 ? "key" : up.ok ? "ok" : "silent";
+      })().catch(() => "silent" as const),
+    };
+  return seen.is;
+}
+
 async function call(userId: string, method: string, path: string, { query, json, body, signal, seconds = 60 }: { query?: Record<string, string | undefined>; json?: unknown; body?: Body; signal?: AbortSignal; seconds?: number } = {}): Promise<Response> {
   if (!env.computerUrl) throw new ComputerError("silent");
   const q = new URLSearchParams(Object.entries(query ?? {}).filter((x): x is [string, string] => x[1] !== undefined));

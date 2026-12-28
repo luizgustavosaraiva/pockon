@@ -88,6 +88,10 @@ describe.skipIf(!real)("the agent on its computer", () => {
     expect((await json(api(""))).ran).toMatchObject([{ command: "python3 Relatórios/soma.py", from: "Relatório", end: "asked" }]);
   }, 30_000);
 
+  test("the health page tells if it answers", async () => {
+    expect(await json(call("/api/health"))).toMatchObject({ ok: true, computer: "ok" });
+  });
+
   test("a no is a no, and nothing of it happens", async () => {
     await go([run("touch nao.txt")], [0]);
     expect(told().at(-1)).toContain("said no");
