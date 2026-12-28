@@ -36,6 +36,8 @@ BETTER_AUTH_SECRET=$(random 32)
 ENV
   )
 fi
+# Newer than some installs: the key of the agent's computer.
+grep -q '^COMPUTER_KEY=' .env || printf 'COMPUTER_KEY=%s\n' "$(random 32)" >> .env
 
 docker compose pull --quiet
 docker compose up -d --wait

@@ -269,6 +269,51 @@ jobs:
       - name: Build the container
         run: docker build -t pockon-service .
 
+  # The agent's computer (docs/computer.md), as whoever hosts their own gets it: attacked from inside, and then used by
+  # the service with a stand-in for the AI and the person's yes and no.
+  computer:
+    name: The agent's computer
+    runs-on: ubuntu-latest
+    env:
+      COMPUTER_KEY: only-for-this-run-0000000000
+      COMPUTER_TEST: http://127.0.0.1:4400
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Build and start it
+        working-directory: service
+        run: |
+          docker build -t ghcr.io/luizgustavosaraiva/pockon-computer:latest computer
+          PUBLIC_URL=x DB_PASSWORD=x BETTER_AUTH_SECRET=x SETUP_CODE=x docker compose -f selfhost/compose.yml -f computer/test.yml up -d --wait computer door
+
+      - name: Attack it from inside
+        working-directory: service
+        run: bun test computer/computer.test.ts
+
+      - name: Use it from the service
+        working-directory: service
+        env:
+          TEST_DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+        run: |
+          bun install --frozen-lockfile
+          cd server && bun test test/computer.test.ts
+
+      - name: What it said, when it fails
+        if: failure()
+        run: docker logs pockon-computer-1; docker logs pockon-door-1
+
   tools:
     name: Tools (Python)
     runs-on: ubuntu-latest

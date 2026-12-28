@@ -110,6 +110,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [Recorder](docs/recorder.md) | A conversation becomes minutes: on the gadget, without internet, and in the dashboard |
 | [Notices](docs/notices.md) | One queue for everything that calls the person, and how a plugin uses it |
 | [The brain](docs/brain.md) | Pockon's own agent: one for all your gadgets, with memory, cards and reminders |
+| [The agent's computer](docs/computer.md) | Where it keeps files and runs commands, and what stops it |
 | [AI plans](docs/ai-plans.md) | The Assistant thinking with the Claude or ChatGPT plan you already pay |
 | [Roadmap](docs/roadmap.md) | What comes next: core screens, Wi-Fi by QR, updates over the internet, AI limits |
 | [Decisions](docs/decisions.md) | What was decided, when and why |

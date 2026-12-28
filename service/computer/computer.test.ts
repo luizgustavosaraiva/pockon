@@ -22,7 +22,7 @@ describe.skipIf(!at)("the agent's computer", () => {
     expect(out).toContain("NoNewPrivs:\t1");
     expect(out).toMatch(/CapEff:\t0+\n/), expect(out).toMatch(/CapBnd:\t0+\n/);
     expect(out).not.toMatch(/COMPUTER_KEY/), expect(out).not.toContain(key);
-    expect(out.match(/Permission denied/g)!.length).toBeGreaterThanOrEqual(5);
+    expect(out.match(/Permission denied|Read-only file system/g)!.length).toBeGreaterThanOrEqual(5);
   });
   test("one account does not see another's, not even through a link", async () => {
     await put("bia", "segredo.txt", "da bia");
@@ -45,6 +45,10 @@ describe.skipIf(!at)("the agent's computer", () => {
     expect((await run("https_proxy=$(cat passe) curl -sS -m 5 https://example.com")).out).toContain("407");
     expect((await api("ana", "POST", "/run", { command: "ls", sites: ["10.0.0.1"] })).status).toBe(400);
     expect((await run("curl -sS -m 5 https://localtest.me", { sites: ["localtest.me"] })).out).toContain("502");
+  }, 60_000);
+  test("programs are installed, in the person's folder", async () => {
+    const { out } = await run("pip install -q humanize 2>&1; python3 -c 'import humanize; print(humanize.intcomma(12345))'; npm install -g cowsay >/dev/null; which cowsay", { seconds: 50, sites: ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org"] });
+    expect(out).toContain("12,345\n"), expect(out).toContain("/.local/bin/cowsay\n");
   }, 60_000);
   test("nothing stays running, and time ends", async () => {
     const t0 = Date.now(), r = await run("(setsid sh -c 'while true; do sleep 0.2; date > vivo; done' &) ; sleep 60", { seconds: 2 });

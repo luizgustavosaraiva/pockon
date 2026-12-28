@@ -1,0 +1,8 @@
+# Over selfhost/compose.yml, for the tests: the door answers on this machine (docs/computer.md, "Testing").
+services:
+  door:
+    ports: ["127.0.0.1:4400:4000"]
+    dns: [1.1.1.1]
+networks:
+  inside: { ipam: { config: [{ subnet: 10.213.11.0/24 }] } }
+  default: { ipam: { config: [{ subnet: 10.213.12.0/24 }] } }

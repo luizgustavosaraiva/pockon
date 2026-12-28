@@ -12,6 +12,7 @@ if (KEY.length < 24) throw new Error("COMPUTER_KEY is not set, or is shorter tha
 const LIMIT = Number(process.env.ACCOUNT_MB ?? 1024) * 1024 ** 2; // what one account may keep
 const FILE_MAX = 100 * 1024 ** 2;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000; // how long an older version, or a deleted file, can come back
+const RUN_MAX = Number(process.env.RUN_MB ?? 700) * 1024 ** 2; // the memory of one program
 const OUT_MAX = 48_000; // letters of what a command said
 const FIRST_UID = 20_001;
 
@@ -151,11 +152,12 @@ class Account {
     for (const b of readdirSync(`${this.keep}/blobs`)) if (!used.has(b)) rmSync(`${this.keep}/blobs/${b}`);
   }
 
+  // With `choom`, when memory ends it is the command that goes, and not this program.
   async run(o: { command: string; seconds: number; proxy?: string } & By, signal: AbortSignal) {
     const before = await this.look(o); // what is there now can come back, whatever the command does
     const proxy = o.proxy ? { https_proxy: o.proxy, HTTPS_PROXY: o.proxy, http_proxy: o.proxy, HTTP_PROXY: o.proxy } : {};
-    const limits = ["--nproc=200", "--nofile=1024", `--fsize=${2 * FILE_MAX}`, "--core=0", `--data=${1536 * 1024 ** 2}`];
-    const p = Bun.spawn([...this.as(limits), "bash", "--noprofile", "--norc", "-c", `exec 2>&1\n${o.command}`], { cwd: this.home, env: this.env(proxy), stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const limits = ["--nproc=200", "--nofile=1024", `--fsize=${2 * FILE_MAX}`, "--core=0", `--data=${RUN_MAX}`];
+    const p = Bun.spawn([...this.as(limits), "choom", "-n", "1000", "--", "bash", "--noprofile", "--norc", "-c", `exec 2>&1\n${o.command}`], { cwd: this.home, env: this.env(proxy), stdin: "ignore", stdout: "pipe", stderr: "ignore" });
     let why: "" | "time" | "room" | "stopped" = "";
     const stop = (w: typeof why) => ((why ||= w), this.killAll());
     const clock = setTimeout(() => stop("time"), o.seconds * 1000), left = () => void stop("stopped");
