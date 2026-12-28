@@ -44,6 +44,8 @@ quando pedirem.
 | `POST /api/device/status` com `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?, "event"?, "works"?, "stop"?, "order"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "event"?, "works"?, "order"?, "statusEvery"}` |
 | `POST /api/device/plugin/<id>` com o mesmo token | o que o plugin manda, até 2048 bytes | a resposta da plataforma dele, ou o motivo em palavras: veja [Conectar uma plataforma](connecting-a-platform.pt-BR.md) |
 | `POST /api/device/read?id=<aviso>` com o mesmo token | | o resultado inteiro de um trabalho, como uma conversa responde |
+| `POST /api/device/day` com o mesmo token | | a agenda, as listas e as notas do dono, uma linha para cada e um tab entre as partes; `day` no status leva a etiqueta delas e o que foi feito ali |
+| `POST /api/device/read?note=<id>` com o mesmo token | | uma nota, como uma conversa responde |
 | `POST /api/device/talk` com o mesmo token | a voz da pessoa | a resposta, escrita e falada: veja [Voz](voice.pt-BR.md#como-funciona) |
 | `POST /api/device/hear` com o mesmo token | a voz da pessoa, para um plugin | só as palavras: nenhum cérebro roda |
 | `POST /api/device/say` com o mesmo token; `?as=plugin/quem` para um dos que falam | um texto, de até 1500 caracteres | ele falado, como a resposta de uma conversa |

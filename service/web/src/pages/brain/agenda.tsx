@@ -41,9 +41,10 @@ export function AgendaTab() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm">{r.text}</p>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-silver">
-                    {new Date(r.nextAt).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: b.timeZone })}
-                    {r.repeat !== "never" && ` · ${REPEAT[r.repeat].toLowerCase()}`}
+                    {r.words}
                     {r.gadget && ` · ${r.gadget}`}
+                    {r.paused && <Tag>pausado</Tag>}
+                    {r.newsOnly && <Tag>só avisa se houver novidade</Tag>}
                     {r.act && <Tag>ele faz e manda o resultado</Tag>}
                     {r.own && <Tag>ideia dele</Tag>}
                   </p>
@@ -166,7 +167,7 @@ function Add({ open, onClose, b }: { open: boolean; onClose: () => void; b: Brai
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.entries(REPEAT).map(([id, name]) => (
+                  {Object.entries(REPEAT).filter(([id]) => id !== "days").map(([id, name]) => (
                     <SelectItem key={id} value={id}>
                       {name}
                     </SelectItem>

@@ -16,3 +16,4 @@ int net_heard(pk_heard_t out[PK_HEARD_MAX], bool *still);
 void net_join(const char *ssid, const char *pass, bool by_name);
 void net_connect(const char *ssid);  // to a saved network now, and first from now on
 bool net_online(void);  // joined a network and has an address
+bool net_internet(void);  // something out there answers; up to 5 s

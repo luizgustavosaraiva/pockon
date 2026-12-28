@@ -491,6 +491,78 @@ await step("Parar no gadget cancela o trabalho no serviço", async () => {
   await sim("/api/open", { screen: "home" });
 });
 
+// "Meu dia" (docs/brain.md): what the person keeps with the assistant is on the gadget, and what is done there is done.
+const row = (n: number) => (round ? { x: 233, y: 144 + n * 88 } : { x: 120, y: 71 + n * 66 });
+
+await step("a agenda, as listas e as notas aparecem no gadget, e o que se faz lá vale na conta", async () => {
+  const made = await api("/api/brain/reminders", { body: { text: "Diga as notícias do dia.", title: "Notícias do dia", act: true, at: "2030-01-07T08:00", repeat: "days", days: [1, 2, 3, 4, 5], times: ["08:00"], newsOnly: true } });
+  expect(made.status < 300, `rotina ${JSON.stringify(made.body)}`);
+  const list = await api("/api/brain/lists", { body: { name: "Mercado" } });
+  const id = (await api("/api/brain/lists")).body.lists[0].id;
+  expect(list.status < 300, `lista ${JSON.stringify(list.body)}`);
+  await api(`/api/brain/lists/${id}/items`, { body: { items: ["Leite", "Café"] } });
+  await api("/api/brain/notes", { body: { text: "O portão novo abre com a tag azul." } });
+  await until("chegar no gadget", state, (s) => `${s.cloud.day}` === "1,1,1", 8000);
+  await sim("/api/open", { screen: "reminders" });
+  await Bun.sleep(200);
+  await shot("day");
+  await sim("/api/tap", row(0));
+  await until("a agenda", state, (s) => s.cloud.view === "agenda", 3000);
+  await shot("day-agenda");
+  await sim("/api/tap", row(0));
+  await until("a rotina", state, (s) => s.cloud.view === "routine", 3000);
+  await shot("day-routine");
+  await sim("/api/tap", SPOT.left);
+  const saved = async () => (await api("/api/brain/reminders")).body.reminders[0];
+  await until("pausada na conta", saved, (r) => r.paused === true, 8000);
+  await Bun.sleep(300);
+  await shot("day-paused");
+  await sim("/api/tap", SPOT.left);
+  await until("de volta na conta", saved, (r) => !r.paused, 8000);
+  await sim("/api/open", { screen: "lists" });
+  await Bun.sleep(200);
+  await sim("/api/tap", row(0));
+  await until("a lista", state, (s) => s.cloud.view === "list", 3000);
+  // Two taps in a row: both are told.
+  await sim("/api/tap", row(0)), await sim("/api/tap", row(1));
+  await until("os dois feitos na conta", async () => (await api("/api/brain/lists")).body.lists[0].items, (items) => items.length === 2 && items.every((i: { done: boolean }) => i.done), 10000);
+  await Bun.sleep(300);
+  await shot("day-list");
+  await sim("/api/open", { screen: "notes" });
+  await Bun.sleep(200);
+  await sim("/api/tap", row(0));
+  await until("a nota", state, (s) => s.cloud.view === "note", 3000);
+  await shot("day-note");
+  voices.answer = "Não é para responder.";
+  await sim("/api/tap", SPOT.right);
+  const read = await until("a leitura", state, (s) => s.cloud.talk.state === "done", 20000);
+  expect(read.cloud.talk.reply === "O portão novo abre com a tag azul.", JSON.stringify(read.cloud.talk));
+  await sim("/api/open", { screen: "notes" });
+  await Bun.sleep(200);
+  await sim("/api/tap", row(0));
+  await until("a nota", state, (s) => s.cloud.view === "note", 3000);
+  await sim("/api/tap", SPOT.left);
+  await until("a nota apagada", async () => (await api("/api/brain/notes")).body.notes, (n) => n.length === 0, 8000);
+  await until("e no gadget", state, (s) => `${s.cloud.day}` === "1,1,0", 5000);
+  await sim("/api/open", { screen: "home" });
+});
+
+await step("uma rede sem internet é dita na Home, com o que fazer, e a volta também", async () => {
+  await sim("/api/wifi", { on: true, internet: false });
+  await until("saber que não há internet", state, (s) => s.cloud.noInternet, 45000);
+  await Bun.sleep(300);
+  await shot("no-internet-home");
+  await sim("/api/tap", running);
+  await until("o motivo", state, (s) => s.cloud.view === "no-internet", 3000);
+  await shot("no-internet");
+  await sim("/api/tap", SPOT.left);
+  await Bun.sleep(300);
+  await shot("no-internet-trying");
+  await sim("/api/wifi", { on: true });
+  await until("a volta", state, (s) => s.cloud.state === "paired" && !s.cloud.noInternet && s.cloud.view === "home", 20000);
+  await shot("internet-back");
+});
+
 // The recorder (docs/recorder.md): a conversation becomes minutes, with and without internet, and over a restart.
 const kept = async () => (await api("/api/recordings")).body.recordings as { id: string; title: string; state: string; audio: string; seconds: number }[];
 const minutes = (title: string) => (brain.json = [{ has: "the minutes of a recorded conversation", answer: {

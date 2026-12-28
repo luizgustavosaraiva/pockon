@@ -53,8 +53,9 @@ export type Skill = {
   usedAt: string | null;
   canUndo: boolean;
 };
-export type Repeat = "never" | "daily" | "weekdays" | "weekly" | "monthly";
-export type Reminder = { id: number; text: string; act: boolean; own: boolean; repeat: Repeat; nextAt: string; gadget: string | null };
+export type Repeat = "never" | "daily" | "weekdays" | "days" | "weekly" | "monthly";
+/** `words`: when it is, as the service says it. `nextAt` is null while it is paused. */
+export type Reminder = { id: number; title: string | null; text: string; act: boolean; own: boolean; repeat: Repeat; words: string; nextAt: string | null; paused: boolean; newsOnly: boolean; gadget: string | null };
 export type ToolUse = { name: string; about: string; ok: boolean; waits?: boolean };
 export type Rule = "free" | "ask" | "off";
 export type Service = {
@@ -114,7 +115,7 @@ export type Score = {
 };
 
 export const KIND: Record<Kind, string> = { rule: "Regra", preference: "Preferência", fact: "Fato", decision: "Decisão", lesson: "Lição", how_to: "Como fazer" };
-export const REPEAT: Record<Repeat, string> = { never: "Uma vez", daily: "Todo dia", weekdays: "De segunda a sexta", weekly: "Toda semana", monthly: "Todo mês" };
+export const REPEAT: Record<Repeat, string> = { never: "Uma vez", daily: "Todo dia", weekdays: "De segunda a sexta", days: "Em alguns dias da semana", weekly: "Toda semana", monthly: "Todo mês" };
 export const RULE: Record<Rule, string> = { free: "Sem pedir", ask: "Pede o seu sim", off: "Não usa" };
 const TOOL: Record<string, string> = {
   find_tools: "Procurou nos serviços",
@@ -123,7 +124,11 @@ const TOOL: Record<string, string> = {
   search_memory: "Procurou na memória",
   use_skill: "Usou a habilidade",
   remind: "Marcou",
-  cancel_reminder: "Cancelou o lembrete",
+  cancel_reminder: "Cancelou o lembrete", // of before change_reminder
+  change_reminder: "Mudou na agenda",
+  nothing_new: "Viu que não há novidade",
+  notes: "Notas",
+  lists: "Listas",
   start_work: "Começou",
   cancel_work: "Parou o trabalho",
   send_card: "Mandou o cartão",

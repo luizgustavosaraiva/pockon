@@ -21,6 +21,7 @@
 #include "pockon/cloud.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -74,6 +75,23 @@ static int stops[PK_WORK_MAX], nstops;
 static PK_SLOW_RAM pk_minutes_t minutes;
 static char minutes_tag[16];
 static struct { char id[sizeof minutes.id]; pk_minutes_do_t what; } minutes_did;
+
+// Something the person did, to tell at once: a request that is only waiting for news is left, and the next one tells it.
+static volatile bool waits;
+static volatile unsigned hurries, hurries_told;
+static void hurry(void) { hurries++, pk_port_cloud_wake(); }
+bool pk_cloud_cut(void) { return waits && hurries != hurries_told; }
+
+// "Meu dia": what the service sent, the tag of it, and what the person did there, to tell one by one. `n` is another each
+// time, so one that is told twice is done once.
+static PK_SLOW_RAM pk_plan_t plans[PK_PLAN_MAX];
+static PK_SLOW_RAM pk_list_t lists[PK_LIST_MAX];
+static PK_SLOW_RAM pk_memo_t memos[PK_MEMO_MAX];
+static char day_tag[16];
+#define DID_MAX 16
+typedef struct { char n[20], msg[40]; pk_day_do_t what; int id; } day_did_t;
+static PK_SLOW_RAM day_did_t day_did[DID_MAX];
+static int ndid;
 // What the brain asked for, one at a time: here until the screen's task did it, then told until the service heard it.
 static enum { ORDER_NONE, ORDER_HERE, ORDER_DONE } order_step;
 static PK_SLOW_RAM pk_order_t order;
@@ -172,6 +190,7 @@ static void take_messages(cJSON *list) {
     x->urgent = cJSON_IsTrue(cJSON_GetObjectItem(m, "urgent"));
     x->quiet = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "quiet"));
     x->minutes = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "minutes"));
+    copy_(x->web, sizeof x->web, m, "web"), x->watch = x->web[0] && cJSON_IsTrue(cJSON_GetObjectItem(m, "watch"));
     x->whole = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "whole"));
     cJSON *o;
     cJSON_ArrayForEach(o, cJSON_GetObjectItem(m, "options")) {
@@ -225,6 +244,104 @@ static void take_minutes(cJSON *m) {
 }
 static void no_minutes(void) { cloud.minutes = false, cloud.minutes_rev++, minutes_tag[0] = minutes_did.id[0] = 0; }
 
+static void no_day(void) {
+  memset(cloud.day_n, 0, sizeof cloud.day_n), memset(cloud.day_all, 0, sizeof cloud.day_all), memset(cloud.day_line, 0, sizeof cloud.day_line);
+  cloud.day = cloud.days = false, cloud.day_rev++, day_tag[0] = 0, ndid = 0;
+}
+
+// The next part of a line, which ends at a tab or with the line; what is after it is left in `at`.
+static char *part_of(char **at) {
+  char *s = *at, *end = strchr(s, '\t');
+  if (end) *end = 0, *at = end + 1;
+  else *at = s + strlen(s);
+  return s;
+}
+#define PUT(to, s) snprintf(to, sizeof(to), "%s", s)
+
+// Under the lock: what service/server/src/brain/day.ts wrote (`wire`), read where it is. One cut on the way has no dot at
+// the end, and is not taken.
+static void take_day(char *s) {
+  size_t len = strlen(s);
+  if (len < 2 || strcmp(s + len - 2, "\n.")) return;
+  int *n = cloud.day_n, part = 0;
+  memset(cloud.day_n, 0, sizeof cloud.day_n);
+  for (char *line = s, *next; line; line = next) {
+    if ((next = strchr(line, '\n'))) *next++ = 0;
+    char *at = line;
+    const char *kind = part_of(&at), *first = part_of(&at);
+    int id = atoi(first);
+    if (*kind == 'T') PUT(day_tag, first);
+    else if (*kind == 'S' && part < PK_DAY_PARTS) cloud.day_all[part] = id, PUT(cloud.day_line[part], part_of(&at)), part++;
+    else if (*kind == 'A' && n[PK_DAY_AGENDA] < PK_PLAN_MAX) {
+      pk_plan_t *p = &plans[n[PK_DAY_AGENDA]++];
+      const char *f = part_of(&at);
+      *p = (pk_plan_t){.id = id, .act = strchr(f, 'a'), .paused = strchr(f, 'p'), .news = strchr(f, 'n'), .today = strchr(f, 't')};
+      PUT(p->name, part_of(&at)), PUT(p->when, part_of(&at));
+    } else if (*kind == 'L') {
+      if (n[PK_DAY_LISTS] == PK_LIST_MAX) break;  // its items would go to the one before
+      pk_list_t *l = &lists[n[PK_DAY_LISTS]++];
+      l->id = id, l->n = 0, PUT(l->name, part_of(&at));
+    } else if (*kind == 'I' && n[PK_DAY_LISTS] && lists[n[PK_DAY_LISTS] - 1].n < PK_ITEM_MAX) {
+      pk_list_t *l = &lists[n[PK_DAY_LISTS] - 1];
+      pk_item_t *i = &l->items[l->n++];
+      i->id = id, i->done = *part_of(&at) == 'x', PUT(i->text, part_of(&at));
+    } else if (*kind == 'N' && n[PK_DAY_NOTES] < PK_MEMO_MAX) {
+      pk_memo_t *m = &memos[n[PK_DAY_NOTES]++];
+      m->id = id, PUT(m->when, part_of(&at)), PUT(m->text, part_of(&at));
+    }
+  }
+  cloud.day = true, cloud.day_rev++;
+}
+
+static void fetch_day(void) {
+  pk_note_t why = {0};
+  if (post("/api/device/day", "{}", 15000, reply, REPLY_LEN, &why) != 200) return;  // the next status asks for it again
+  pk_port_cloud_lock();
+  if (!ndid && cloud.state == PK_CLOUD_PAIRED) take_day(reply);  // else it is from before what the person has just done
+  pk_port_cloud_unlock();
+}
+
+#define DAY_GET(name, type, list_, part)                  \
+  bool name(int i, type *out) {                           \
+    pk_port_cloud_lock();                                 \
+    bool some = i >= 0 && i < cloud.day_n[part];          \
+    if (some) *out = list_[i];                            \
+    pk_port_cloud_unlock();                               \
+    return some;                                          \
+  }
+DAY_GET(pk_cloud_plan, pk_plan_t, plans, PK_DAY_AGENDA)
+DAY_GET(pk_cloud_list, pk_list_t, lists, PK_DAY_LISTS)
+DAY_GET(pk_cloud_memo, pk_memo_t, memos, PK_DAY_NOTES)
+
+// It shows now; the service hears of it at once, and sends what came of it.
+bool pk_cloud_day_do(pk_day_do_t what, int id, const char *msg) {
+  static unsigned count;
+  pk_port_cloud_lock();
+  bool room = ndid < DID_MAX;
+  if (room) {
+    day_did_t *d = &day_did[ndid++];
+    *d = (day_did_t){.what = what, .id = id};
+    snprintf(d->n, sizeof d->n, "%llx-%x", (unsigned long long)pk_port_now_us() & 0xffffffffffull, count++ & 0xffff);
+    if (msg) PUT(d->msg, msg);
+    int *n = cloud.day_n;
+    for (int i = 0; i < n[PK_DAY_AGENDA] && what <= PK_DAY_CANCEL; i++)
+      if (plans[i].id == id) {
+        if (what == PK_DAY_PAUSE || what == PK_DAY_RESUME) plans[i].paused = what == PK_DAY_PAUSE;
+        if (what == PK_DAY_CANCEL) memmove(plans + i, plans + i + 1, (size_t)(--n[PK_DAY_AGENDA] - i) * sizeof *plans), cloud.day_all[PK_DAY_AGENDA]--;
+      }
+    for (int l = 0; l < n[PK_DAY_LISTS] && (what == PK_DAY_TICK || what == PK_DAY_UNTICK); l++)
+      for (int i = 0; i < lists[l].n; i++)
+        if (lists[l].items[i].id == id) lists[l].items[i].done = what == PK_DAY_TICK;
+    for (int i = 0; i < n[PK_DAY_NOTES] && what == PK_DAY_ERASE; i++)
+      if (memos[i].id == id) memmove(memos + i, memos + i + 1, (size_t)(--n[PK_DAY_NOTES] - i) * sizeof *memos), cloud.day_all[PK_DAY_NOTES]--;
+    strcpy(day_tag, "-");  // nothing has this tag: what comes is taken, also when the service could not do it
+    cloud.day_rev++;
+  }
+  pk_port_cloud_unlock();
+  if (room) hurry();
+  return room;
+}
+
 bool pk_cloud_minutes(pk_minutes_t *out) {
   pk_port_cloud_lock();
   bool some = cloud.minutes;
@@ -240,7 +357,7 @@ void pk_cloud_minutes_done(const char *id, pk_minutes_do_t what) {
   if (!strcmp(id, minutes.id)) cloud.minutes = false, cloud.minutes_rev++;
   strcpy(minutes_tag, "-");  // nothing has this tag: the next answer says what there is
   pk_port_cloud_unlock();
-  pk_port_cloud_wake();
+  hurry();
 }
 
 static int which(const char *s, const char *const *names, int n) {
@@ -287,7 +404,7 @@ void pk_cloud_work_stop(int id) {
   if (nstops < PK_WORK_MAX) stops[nstops++] = id;
   strcpy(works_tag, "-");  // no list has this tag: the next answer brings it whole
   pk_port_cloud_unlock();
-  pk_port_cloud_wake();
+  hurry();
 }
 
 bool pk_cloud_order(pk_order_t *out) {
@@ -328,6 +445,17 @@ static uint32_t retry_in(void) {
   return misses < (int)sizeof soon ? soon[misses++] * 1000u : RETRY_MS;
 }
 
+// An exchange that failed. Nobody answered, twice: is it the service that is away, or has the network no internet?
+static uint32_t failed_with(const pk_note_t *why, int code) {
+  uint32_t next = retry_in();
+  bool none = code <= 0 && misses > 1 && pk_port_online() && !pk_port_internet();
+  set(PK_CLOUD_FAILED, why);
+  pk_port_cloud_lock();
+  cloud.no_internet = none;
+  pk_port_cloud_unlock();
+  return next;
+}
+
 // Sends the status and reads what the service wants; returns how long to wait for the next exchange.
 static uint32_t send_status(void) {
   if (!reply || !inbox) {
@@ -362,6 +490,11 @@ static uint32_t send_status(void) {
   char m_tag[sizeof minutes_tag], m_id[sizeof minutes_did.id];
   pk_minutes_do_t m_what = minutes_did.what;
   memcpy(m_tag, minutes_tag, sizeof m_tag), memcpy(m_id, minutes_did.id, sizeof m_id);
+  char d_tag[sizeof day_tag];
+  hurries_told = hurries;
+  static PK_SLOW_RAM day_did_t did;
+  did = ndid ? day_did[0] : (day_did_t){0};
+  memcpy(d_tag, day_tag, sizeof d_tag);
   pk_order_done_t how_it_went = order_how;
   if (order_step == ORDER_DONE) memcpy(order_id, order.id, sizeof order_id);
   // What the person did, and what the gadget still holds.
@@ -406,6 +539,15 @@ static uint32_t send_status(void) {
   cJSON *rec = cJSON_AddObjectToObject(b, "rec");
   cJSON_AddStringToObject(rec, "tag", m_tag);
   if (m_id[0]) cJSON_AddStringToObject(rec, "id", m_id), cJSON_AddStringToObject(rec, "do", DID[m_what]);
+  cJSON *day = cJSON_AddObjectToObject(b, "day");
+  cJSON_AddStringToObject(day, "tag", d_tag);
+  if (did.n[0]) {
+    static const char *const DO[] = {"pause", "resume", "run", "cancel", "tick", "untick", "erase", "watch"};
+    cJSON *x = cJSON_AddObjectToObject(day, "did");
+    cJSON_AddStringToObject(x, "n", did.n), cJSON_AddStringToObject(x, "do", DO[did.what]);
+    if (did.msg[0]) cJSON_AddStringToObject(x, "id", did.msg);
+    else cJSON_AddNumberToObject(x, "id", did.id);
+  }
   if (order_id[0]) {
     static const char *const CLOCK[] = {"", "idle", "running", "paused"};
     cJSON *o = cJSON_AddObjectToObject(b, "order");
@@ -429,7 +571,7 @@ static uint32_t send_status(void) {
   bool look = attentive && !looked;
   looked = attentive;
   bool wait = paired && !look && !found[0] && !ringing[0] && !updating[0] && !failed[0] && !asking && !told_n && wants_event &&
-              !stopped && !order_id[0] && !m_id[0];
+              !stopped && !order_id[0] && !m_id[0] && !did.n[0];
   // While an update waits to be installed or a work goes on, shorter waits: a tap on "Atualizar" or "Parar" reaches the
   // other side within seconds.
   int wait_s = cloud.works || cloud.update == PK_UPDATE_AVAILABLE || cloud.update == PK_UPDATE_FAILED ? 5 : WAIT_S;
@@ -439,8 +581,11 @@ static uint32_t send_status(void) {
   char *out = reply;
   pk_note_t why = {0};
   int64_t sent = pk_port_now_us();
+  waits = wait;
   int code = body ? post("/api/device/status", body, (wait ? wait_s + 15 : 15) * 1000, out, REPLY_LEN, &why) : -1;
+  waits = false;
   cJSON_free(body);
+  if (code == PK_HTTP_CUT) return 1;
   if (code == 401) {  // the service no longer knows this gadget: register again
     save_token("");
     set(PK_CLOUD_CONNECTING, NULL);
@@ -449,10 +594,9 @@ static uint32_t send_status(void) {
   if (code != 200) {
     if (code > 0) pk_note(&why, TX_CLOUD_ERROR, PK_NUM(code));
     else if (!why.id) pk_note_plain(&why, TX_CLOUD_NO_MEMORY);
-    set(PK_CLOUD_FAILED, &why);
-    return retry_in();
+    return failed_with(&why, code);
   }
-  misses = 0;
+  misses = 0, cloud.no_internet = false;
   cJSON *j = cJSON_Parse(out);
   cJSON *every = cJSON_GetObjectItem(j, "statusEvery");
   uint32_t next = cJSON_IsNumber(every) ? (uint32_t)every->valueint * 1000 : 60000;
@@ -472,7 +616,11 @@ static uint32_t send_status(void) {
   if (m_id[0] && !strcmp(m_id, minutes_did.id) && m_what == minutes_did.what) minutes_did.id[0] = 0;
   if (!minutes_did.id[0]) take_minutes(cJSON_GetObjectItem(j, "rec"));
   take_order(cJSON_GetObjectItem(j, "order"));
-  bool order_here = order_step == ORDER_HERE, tell_now = order_step == ORDER_DONE || nstops || minutes_did.id[0];
+  if (did.n[0] && ndid && !strcmp(did.n, day_did[0].n)) memmove(day_did, day_did + 1, (size_t)--ndid * sizeof *day_did);
+  const char *new_day = str(j, "day");
+  bool day_news = !ndid && new_day[0] && strcmp(new_day, day_tag);
+  cloud.days = new_day[0] != 0;
+  bool order_here = order_step == ORDER_HERE, tell_now = order_step == ORDER_DONE || nstops || minutes_did.id[0] || ndid;
   bool told = failed[0] && !strcmp(failed, report_failed);
   if (told) report_failed[0] = 0;
   // An update for this board: offered until installed. The dashboard's "install" starts it here.
@@ -516,7 +664,7 @@ static uint32_t send_status(void) {
   } else {
     cloud.state = PK_CLOUD_UNPAIRED, cloud.owner[0] = cloud.name[0] = cloud.find_id[0] = 0;
     inbox_n = 0, cloud.messages = 0, cloud.messages_rev++;
-    no_works(), no_minutes(), order_step = ORDER_NONE;
+    no_works(), no_minutes(), no_day(), order_step = ORDER_NONE;
     const char *c = str(j, "code");
     cJSON *left = cJSON_GetObjectItem(j, "codeExpiresIn");
     if (strlen(c) == 6 && cJSON_IsNumber(left)) {
@@ -534,6 +682,7 @@ static uint32_t send_status(void) {
   set_linked(now_paired);
   if (!now_paired) pk_rec_forget();  // whoever recorded it is not the owner any more
   cJSON_Delete(j);
+  if (now_paired && day_news && !now_ringing) fetch_day();
   // The next request waits at the service. A service that keeps answering at once without waiting (an older
   // one) gets a pause, so the gadget never asks in a tight loop. One quick answer is only news that came right after the
   // request: pausing there would hold the next approval for 5 s.
@@ -776,7 +925,7 @@ static void change_server(void) {
   memcpy(cloud.rolled_back, rolled, sizeof rolled);
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
   inbox_n = 0, ndone = 0, install = false, event_step = EVENT_NONE;
-  order_step = ORDER_NONE, no_works(), no_minutes();
+  order_step = ORDER_NONE, no_works(), no_minutes(), no_day();
   job.id[0] = job_done.id[0] = 0, plugins_told = 0;
   found_id[0] = report_failed[0] = update_url[0] = 0;
   pk_port_cloud_unlock();
@@ -795,10 +944,7 @@ uint32_t pk_cloud_step(void) {
   if (cloud.state == PK_CLOUD_OFFLINE) cloud.state = PK_CLOUD_CONNECTING;
   pk_port_cloud_unlock();
   pk_note_t why = {0};
-  if (!token[0] && !do_register(&why)) {
-    set(PK_CLOUD_FAILED, &why);
-    return retry_in();
-  }
+  if (!token[0] && !do_register(&why)) return failed_with(&why, why.id == TX_CLOUD_REFUSED || why.id == TX_CLOUD_STRANGE);
   if (cloud.state == PK_CLOUD_PAIRED) (void)tell_plugins();  // when it fails, the status below says why on the screen
   uint32_t next = send_status();
   if (cloud.state != PK_CLOUD_PAIRED) plugins_told = 0;  // the next account hears it all
@@ -819,7 +965,7 @@ void pk_cloud_status(pk_cloud_t *out) {
   pk_port_cloud_lock();
   *out = cloud;
   // Without a network the screen says so at once, even while a request still waits at the service.
-  if (!pk_port_online()) out->state = PK_CLOUD_OFFLINE, out->code[0] = out->find_id[0] = 0, out->why.id = 0;
+  if (!pk_port_online()) out->state = PK_CLOUD_OFFLINE, out->code[0] = out->find_id[0] = 0, out->why.id = 0, out->no_internet = false;
   int64_t left = code_until_us - pk_port_now_us();
   out->code_left_min = left > 0 ? (int)((left + 59999999) / 60000000) : 0;
   pk_port_cloud_unlock();

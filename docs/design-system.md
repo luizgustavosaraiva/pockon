@@ -200,7 +200,7 @@ Turning off by itself.
   letting go cancels; three blocks think; the answer scrolls with the voice, whose progress is the bar at the bottom
   (the ring on a round screen). Without a voice to use, the microphone is crossed out and the screen says what to do.
   See [Voice](voice.md).
-- **Default apps:** Assistant, Notices, Pomodoro, Stopwatch, Timer, Alarm, Reminders, Settings, Flashlight, Clock.
+- **Default apps:** Assistant, Notices, Pomodoro, Stopwatch, Timer, Alarm, My day, Settings, Flashlight, Clock.
 - **Connect by QR:** the gadget opens its own network and shows a QR; the phone joins it and opens the
   [setup page](setup-page.md).
 
@@ -308,3 +308,18 @@ Screens 30 to 30f, of the core ([Notices](notices.md)), approved by the owner on
 ![On the round board](../design/preview/notices-round.png)
 
 Build: `python3 design/notices.py`.
+
+## My day, and a Wi-Fi with no internet
+
+Screens 31 to 32f, of the core ([The brain](brain.md#routines-lists-and-notes)), approved by the owner on 2026-12-28.
+
+- A row has two lines: what it is, and how it stands. Orange marks what is for today; what is paused is dim.
+- What is done in a list is a yellow box with a tick, and its words go dim; the row stays where it was.
+- An answer that came from the internet says from where, under it.
+- With no internet the Wi-Fi's icon is whole, in orange: red is for recording and errors, yellow for the action.
+
+![On the square board](../design/preview/day-square.png)
+
+![On the round board](../design/preview/day-round.png)
+
+Build: `python3 design/day.py`.

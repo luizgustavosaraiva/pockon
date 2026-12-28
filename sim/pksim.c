@@ -125,8 +125,10 @@ static void save_setting(const char *key, int value) {
 
 #define SIM_SSID "Simulator Wi-Fi"
 static volatile bool wifi_on = true, wifi_saved = true, radio_on = true;  // the page's switch, a network, the gadget's own
+static volatile bool cut_off;  // the network has no internet
 
 bool pk_port_online(void) { return wifi_on && wifi_saved && radio_on; }
+bool pk_port_internet(void) { return !cut_off; }  // else the computer's: when the service is out here, it is the service
 void *pk_port_big(size_t size) { return calloc(1, size); }
 void pk_port_big_free(void *ptr) { free(ptr); }
 int pk_port_wifi_rssi(void) { return pk_port_online() ? -48 : 0; }
@@ -144,6 +146,11 @@ static size_t take(char *data, size_t size, size_t n, void *arg) {
   s->got += keep;
   s->out[s->got] = 0;
   return all;  // the rest is dropped, like the board's buffer
+}
+
+static int look_up(void *arg, curl_off_t a, curl_off_t b, curl_off_t c, curl_off_t d) {
+  (void)arg, (void)a, (void)b, (void)c, (void)d;
+  return pk_cloud_cut();
 }
 
 int pk_port_http_post(const char *url, const char *bearer, const char *body, int timeout_ms, char *out, size_t out_len,
@@ -169,8 +176,11 @@ int pk_port_http_post(const char *url, const char *bearer, const char *body, int
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, take);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
   curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-  CURLcode e = curl_easy_perform(curl);
+  curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+  curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, look_up);
+  CURLcode e = cut_off ? CURLE_COULDNT_CONNECT : curl_easy_perform(curl);
   curl_slist_free_all(head);
+  if (e == CURLE_ABORTED_BY_CALLBACK) return PK_HTTP_CUT;
   if (e != CURLE_OK) {
     const char *h = strstr(url, "://") ? strstr(url, "://") + 3 : url;
     char host[41];
@@ -813,7 +823,8 @@ static const pk_ui_host_t HOST = {
     .work = pk_cloud_work, .work_stop = pk_cloud_work_stop, .order = pk_cloud_order, .order_done = pk_cloud_order_done,
     .talk = pk_talk_status, .talk_hear = pk_talk_hear, .talk_say = pk_talk_say,
     .rec_start = pk_rec_start, .rec_pause = pk_rec_pause, .rec_stop = pk_rec_stop, .rec = pk_rec_status,
-    .minutes = pk_cloud_minutes, .minutes_done = pk_cloud_minutes_done, .talk_minutes = pk_talk_minutes};
+    .minutes = pk_cloud_minutes, .minutes_done = pk_cloud_minutes_done, .talk_minutes = pk_talk_minutes,
+    .plan = pk_cloud_plan, .list = pk_cloud_list, .memo = pk_cloud_memo, .day_do = pk_cloud_day_do, .talk_memo = pk_talk_memo};
 
 // ---------------------------------------------------------------- the API for host.ts
 
@@ -922,8 +933,9 @@ void pksim_power_off(void) {
 
 int pksim_open(const char *name) { return power == RUNNING && pk_ui_open(name, now_ms()); }
 
+// 0: off. 1: on. 2: on, and it reaches nothing.
 void pksim_wifi(int on) {
-  wifi_on = on;
+  wifi_on = on, cut_off = on == 2;
   if (on) wifi_saved = true;
   pk_port_cloud_wake();
 }
@@ -986,6 +998,9 @@ int pksim_cloud(char *out, int len) {
   cJSON_AddStringToObject(u, "rolledBack", c.rolled_back);
   cJSON_AddNumberToObject(j, "messages", c.messages);
   cJSON_AddNumberToObject(j, "works", c.works);
+  cJSON_AddBoolToObject(j, "noInternet", c.no_internet);
+  cJSON *day = cJSON_AddArrayToObject(j, "day");  // how many of each are here
+  for (int i = 0; c.day && i < PK_DAY_PARTS; i++) cJSON_AddItemToArray(day, cJSON_CreateNumber(c.day_n[i]));
   static pk_talk_t talk;
   static const char *TALKS[] = {"idle", "listening", "sending", "thinking", "reply", "done", "failed"};
   pk_talk_status(&talk);

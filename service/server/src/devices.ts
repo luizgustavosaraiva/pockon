@@ -8,7 +8,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "./auth";
-import { dayFor, DayStatus, didOnDay } from "./brain/day";
+import { dayFor, DayStatus, didOnDay, wire } from "./brain/day";
 import { type Told, onGadgetNews, orderFor, orderTold, worksFor } from "./brain/gadget";
 import { cancelWork } from "./brain/run";
 import { db } from "./db";
@@ -282,7 +282,7 @@ gadgetApi.post("/status", async (c) => {
 gadgetApi.post("/day", async (c) => {
   const d = await gadgetOf(c);
   if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
-  return d.ownerId ? c.json(await dayFor(d.ownerId, d.language)) : c.json({ tag: "" });
+  return c.text(d.ownerId ? wire(await dayFor(d.ownerId, d.language)) : ".");
 });
 gadgetApi.post("/talk", talk);
 gadgetApi.post("/read", read);

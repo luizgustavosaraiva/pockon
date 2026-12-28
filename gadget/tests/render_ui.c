@@ -203,6 +203,32 @@ static void talk_minutes(const char *id, bool voice) {
   (void)voice, snprintf(reading, sizeof reading, "m:%s", id);
   said = (pk_talk_t){.state = PK_TALK_THINKING, .rev = said.rev + 1, .heard = "Reunião de vendas"};
 }
+// "Meu dia", and what the person did there.
+static pk_plan_t plans[PK_PLAN_MAX];
+static pk_list_t lists[2];
+static pk_memo_t memos[2];
+static struct { int n, id; pk_day_do_t what; char msg[40]; bool full; } dayed;
+static int read_memo;
+static bool plan_n(int i, pk_plan_t *out) { return i < cloud.day_n[PK_DAY_AGENDA] && (*out = plans[i], true); }
+static bool list_n(int i, pk_list_t *out) { return i < cloud.day_n[PK_DAY_LISTS] && (*out = lists[i], true); }
+static bool memo_n(int i, pk_memo_t *out) { return i < cloud.day_n[PK_DAY_NOTES] && (*out = memos[i], true); }
+static bool day_do(pk_day_do_t what, int id, const char *msg) {
+  if (dayed.full) return false;
+  dayed.n++, dayed.what = what, dayed.id = id, snprintf(dayed.msg, sizeof dayed.msg, "%s", msg ? msg : "");
+  if (what == PK_DAY_PAUSE || what == PK_DAY_RESUME)
+    for (int i = 0; i < PK_PLAN_MAX; i++) plans[i].paused = plans[i].id == id ? what == PK_DAY_PAUSE : plans[i].paused;
+  if (what == PK_DAY_TICK || what == PK_DAY_UNTICK)
+    for (int i = 0; i < lists[0].n; i++) lists[0].items[i].done = lists[0].items[i].id == id ? what == PK_DAY_TICK : lists[0].items[i].done;
+  if (what == PK_DAY_ERASE) memos[0] = memos[1], cloud.day_n[PK_DAY_NOTES]--;
+  if (what == PK_DAY_CANCEL) memmove(plans, plans + 1, sizeof plans - sizeof *plans), cloud.day_n[PK_DAY_AGENDA]--;
+  return cloud.day_rev++, true;
+}
+static void talk_memo(int id, bool voice) {
+  (void)voice, read_memo = id;
+  said = (pk_talk_t){.state = PK_TALK_THINKING, .rev = said.rev + 1, .heard = "Sua nota"};
+}
+static int retries;
+static void retry(void) { retries++; }
 static pk_order_t wanted;
 static pk_order_done_t went;
 static bool order(pk_order_t *out) { return wanted.id[0] && (*out = wanted, true); }
@@ -217,7 +243,8 @@ static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_set
                                   .talk_stop = talk_stop, .talk = talk_now, .talk_read = talk_read,
                                   .work = work_n, .work_stop = work_stop, .order = order, .order_done = order_done,
                                   .rec_start = rec_start, .rec_pause = rec_pause, .rec_stop = rec_stop, .rec = rec_status,
-                                  .minutes = minutes, .minutes_done = minutes_done, .talk_minutes = talk_minutes};
+                                  .minutes = minutes, .minutes_done = minutes_done, .talk_minutes = talk_minutes,
+                                  .plan = plan_n, .list = list_n, .memo = memo_n, .day_do = day_do, .talk_memo = talk_memo, .retry = retry};
 
 #define EXPECT(cond, ...) \
   if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
@@ -1247,6 +1274,123 @@ int main(int argc, char **argv) {
     cloud = was, said = (pk_talk_t){.rev = said.rev + 1};
     pk_ui_tick(g += 100);
   }
+  // "Meu dia": the agenda, the lists and the notes, and a network without internet.
+  {
+    uint32_t g = 3600000;
+    const pk_cloud_t was = cloud;
+    bool en = saved_lang == PK_LANG_EN;
+#define ROW_AT(n) touch_at(panel->w / 2, pk_px(panel, (panel->round ? 74 + 31 : 40 + 31) + (n) * (panel->round ? 68 : 66)), g += 600)
+#define SAYS(to, pt, us) snprintf(to, sizeof(to), "%s", en ? us : pt)
+    inbox_n = 0, sync_inbox();
+    cloud = (pk_cloud_t){.state = PK_CLOUD_UNPAIRED};
+    pk_ui_open("reminders", g), SHOW("day-unlinked");
+    cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .talks = true};
+    SHOW("day-old");
+    cloud.days = true, cloud.day_rev = 1;
+    SHOW("day-loading");
+    cloud.day = true, SAYS(cloud.day_line[0], "Nada marcado", "Nothing set"), SAYS(cloud.day_line[1], "Nenhuma ainda", "None yet"), SAYS(cloud.day_line[2], "Nenhuma ainda", "None yet");
+    cloud.day_rev++;
+    SHOW("day-empty");
+    pk_ui_open("agenda", g += 100), SHOW("agenda-empty"), pk_ui_open("lists", g += 100), SHOW("lists-empty"), pk_ui_open("notes", g += 100), SHOW("notes-empty");
+    memset(plans, 0, sizeof plans), memset(lists, 0, sizeof lists), memset(memos, 0, sizeof memos);
+    plans[0] = (pk_plan_t){.id = 11, .today = true}, plans[1] = (pk_plan_t){.id = 12, .act = true, .news = true}, plans[2] = (pk_plan_t){.id = 13, .act = true, .paused = true};
+    plans[3] = (pk_plan_t){.id = 14, .act = true, .news = true};
+    SAYS(plans[0].name, "Tomar o remédio", "Take the medicine"), SAYS(plans[0].when, "Hoje, às 18:00", "Today, 18:00");
+    SAYS(plans[1].name, "Notícias do dia", "News of the day"), SAYS(plans[1].when, "Seg a sex, às 08:00", "Mon to Fri, 08:00");
+    SAYS(plans[2].name, "Preço do dólar", "Price of the dollar"), SAYS(plans[2].when, "Todo dia, às 10:00", "Every day, 10:00");
+    SAYS(plans[3].name, "Passagens de avião para Lisboa em promoção", "Flights to Lisbon that are on sale now"), SAYS(plans[3].when, "Seg, qua e sex, a cada 2 h, 08:00 às 18:00", "Mon, Wed and Fri, every 2 h, 08:00 to 18:00");
+    lists[0] = (pk_list_t){.id = 21, .n = 5, .items = {{.id = 1}, {.id = 2}, {.id = 3, .done = true}, {.id = 4}, {.id = 5}}}, lists[1] = (pk_list_t){.id = 22};
+    SAYS(lists[0].name, "Mercado", "Shopping"), SAYS(lists[1].name, "Férias à praia", "Holiday at the beach");
+    SAYS(lists[0].items[0].text, "Leite", "Milk"), SAYS(lists[0].items[1].text, "Café", "Coffee"), SAYS(lists[0].items[2].text, "Pão", "Bread");
+    SAYS(lists[0].items[3].text, "Queijo minas meia cura", "A big piece of old cheese"), SAYS(lists[0].items[4].text, "Ovos", "Eggs");
+    memos[0] = (pk_memo_t){.id = 31}, memos[1] = (pk_memo_t){.id = 32};
+    SAYS(memos[0].text, "O portão novo abre com a tag azul. Pegar outra com o síndico.", "The new gate opens with the blue tag. Get another from the doorman."), SAYS(memos[0].when, "Hoje, às 14:02", "Today, 14:02");
+    SAYS(memos[1].text, "Ideias para o aniversário: bolo de laranja, chamar o pessoal do trabalho, ver se o salão do prédio está livre no sábado, e pedir a caixa de som emprestada antes de sexta. Comprar velas.",
+         "Ideas for the birthday: orange cake, ask the people from work, see whether the room downstairs is free on Saturday, and borrow the speaker before Friday. Buy candles.");
+    SAYS(memos[1].when, "Ontem, às 21:40", "Yesterday, 21:40");
+    cloud.day_n[0] = 4, cloud.day_n[1] = cloud.day_n[2] = 2, cloud.day_all[0] = 4, cloud.day_all[1] = 2, cloud.day_all[2] = 7;
+    SAYS(cloud.day_line[0], "Próximo às 18:00", "Next, 18:00"), SAYS(cloud.day_line[1], "Mercado, Viagem", "Shopping, Holiday"), SAYS(cloud.day_line[2], "Última: hoje", "Last: today");
+    cloud.day_rev++;
+    pk_ui_open("reminders", g += 100), SHOW("day");
+    ROW_AT(0), SHOW("agenda");
+    ON("agenda");
+    ROW_AT(1), SHOW("routine");
+    ON("routine");
+    tap(RIGHT_BTN, g += 600);
+    EXPECT(dayed.n == 1 && dayed.what == PK_DAY_RUN && dayed.id == 12, "run: %d of %d", dayed.what, dayed.id);
+    SHOW("routine-run");
+    pk_ui_tick(g += 3000), draw(&fb, g), tap(LEFT_BTN, g += 600), SHOW("routine-paused");
+    EXPECT(dayed.what == PK_DAY_PAUSE && plans[1].paused, "pause: %d", dayed.what);
+    dayed.full = true, tap(LEFT_BTN, g += 600), SHOW("day-slow"), dayed.full = false;
+    EXPECT(plans[1].paused, "it did what could not be told");
+    pk_ui_tick(g += 3000), draw(&fb, g), tap(LEFT_BTN, g += 600), pk_ui_tick(g += 100), draw(&fb, g);
+    EXPECT(dayed.what == PK_DAY_RESUME && !plans[1].paused, "resume: %d", dayed.what);
+    pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g += 100), draw(&fb, g), ROW_AT(0), SHOW("routine-reminder");
+    tap(LEFT_BTN, g += 600), SHOW("reminder-gone");
+    EXPECT(dayed.what == PK_DAY_CANCEL && dayed.id == 11, "cancel: %d of %d", dayed.what, dayed.id);
+    ON("agenda");
+    plans[0] = plans[2], cloud.day_rev++;  // the long one
+    pk_ui_tick(g += 3000), draw(&fb, g), ROW_AT(0), SHOW("routine-long");
+    cloud.day_n[0] = 0, cloud.day_rev++, pk_ui_tick(g += 100);  // erased somewhere else, under the person's eyes
+    ON("agenda");
+    pk_ui_open("lists", g += 100), SHOW("lists");
+    ROW_AT(0), SHOW("list");
+    ON("list");
+    ROW_AT(1), SHOW("list-ticked");
+    EXPECT(dayed.what == PK_DAY_TICK && dayed.id == 2 && lists[0].items[1].done, "tick: %d of %d", dayed.what, dayed.id);
+    ROW_AT(1), pk_ui_tick(g += 100), draw(&fb, g);
+    EXPECT(dayed.what == PK_DAY_UNTICK && !lists[0].items[1].done, "untick: %d", dayed.what);
+    drag(120, 180, 60, g += 600), g += 400;
+    SHOW("list-end");
+    ON("list");
+    pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g += 100), draw(&fb, g), ROW_AT(1), SHOW("list-empty");
+    ON("list");
+    pk_ui_open("notes", g += 100), SHOW("notes");
+    ROW_AT(1), SHOW("note-long"), drag(120, 130, 60, g += 100), pk_ui_tick(g += 400), draw(&fb, g), save(&fb, dir, "note-long-end");
+    pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g += 100), draw(&fb, g), ROW_AT(0), SHOW("note");
+    tap(RIGHT_BTN, g += 600), pk_ui_tick(g += 100), draw(&fb, g);
+    EXPECT(read_memo == 31, "read note %d", read_memo);
+    ON("assistant");
+    said.state = PK_TALK_IDLE, said.rev++, pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g += 100), draw(&fb, g);
+    ON("note");
+    tap(LEFT_BTN, g += 600), pk_ui_tick(g += 100), draw(&fb, g);
+    EXPECT(dayed.what == PK_DAY_ERASE && dayed.id == 31, "erase: %d of %d", dayed.what, dayed.id);
+    ON("notes");
+    // What came from the internet says from where, and can be watched.
+    pk_ui_open("home", g += 4000), pk_ui_tick(g += 31000);
+    pk_msg_t found = {.id = "a1", .from = "Pockon", .whole = true, .watch = true, .web = "valemoney.com.br"};
+    SAYS(found.title, "Dólar a R$ 5,65", "Dollar at R$ 5.65"), SAYS(found.text, "Subiu 0,09% hoje. No ano, alta de 3,15%.", "Up 0.09% today. This year it went up 3.15%.");
+    push_message(found), SHOW("answer");
+    tap(LEFT_BTN, g += 600), SHOW("answer-watched");
+    EXPECT(dayed.what == PK_DAY_WATCH && !strcmp(dayed.msg, "a1") && !strcmp(done_id, "a1"), "watch: %d %s", dayed.what, dayed.msg);
+    found.watch = false, snprintf(found.id, sizeof found.id, "a2");
+    SAYS(found.text, "O dólar comercial fechou em alta de 0,09% nesta segunda, cotado a R$ 5,65 na venda, depois de oscilar entre R$ 5,61 e R$ 5,68 ao longo do dia, com o mercado de olho nos juros.",
+         "The dollar closed 0.09% higher this Monday, at R$ 5.65, after moving between R$ 5.61 and R$ 5.68 during the day, with the market watching the interest rates.");
+    pk_ui_tick(g += 3000), push_message(found), SHOW("answer-long");
+    tap(LEFT_BTN, g += 600), pk_ui_tick(g += 100), draw(&fb, g);
+    EXPECT(!strcmp(done_id, "a2") && dayed.what == PK_DAY_WATCH && !strcmp(dayed.msg, "a1"), "OK on an answer of a routine");
+    // The network has no internet.
+    for (int what = PK_DO_TIMER; what <= PK_DO_POMODORO; what++) wanted = (pk_order_t){.id = "o", .what = (pk_do_t)what, .act = PK_ACT_STOP}, pk_ui_tick(g += 100);
+    cloud.state = PK_CLOUD_FAILED, cloud.no_internet = true;
+    pk_ui_open("home", g += 3000), SHOW("no-internet-home");
+    pk_ui_touch(true, panel->w / 2, panel->round ? 285 : 181, g += 100), pk_ui_touch(false, 0, 0, g += 50), SHOW("no-internet");
+    ON("no-internet");
+    int before = retries;
+    tap(LEFT_BTN, g += 600), SHOW("no-internet-trying");
+    EXPECT(retries == before + 1, "it did not try again");
+    tap(LEFT_BTN, g += 600), pk_ui_tick(g += 100);
+    EXPECT(retries == before + 1, "it tried twice");
+    pk_ui_tick(g += 9000), draw(&fb, g), tap(RIGHT_BTN, g += 600), SHOW("no-internet-wifi");
+    ON("wifi");
+    pk_ui_open("assistant", g += 100), SHOW("no-internet-assistant");
+    pk_ui_open("reminders", g += 100), cloud.day = false, SHOW("no-internet-day");
+    pk_ui_open("home", g += 100), pk_ui_tick(g += 100), draw(&fb, g);
+    pk_ui_touch(true, panel->w / 2, panel->round ? 285 : 181, g += 100), pk_ui_touch(false, 0, 0, g += 50), pk_ui_tick(g += 100), draw(&fb, g);
+    cloud.state = PK_CLOUD_PAIRED, cloud.no_internet = false, SHOW("no-internet-back");
+    ON("home");
+    cloud = was, pk_ui_open("home", g += 4000), pk_ui_tick(g);
+  }
+
   // The brain on the gadget: its works, a silent notice, a result to hear, and what it asks for.
   {
     uint32_t g = 4000000;

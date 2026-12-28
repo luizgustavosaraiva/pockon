@@ -43,16 +43,18 @@ typedef enum {
   S_QUICK, S_LOCK, S_LANGUAGE, S_APP_STYLE, S_TALK,
   S_PLUGINS, S_PLUGIN, S_PLUGIN_REMOVE, S_PLUGIN_ASK, S_PLUGIN_CAN, S_PLUGIN_APP, S_MEMORY, S_WORK,
   S_NETS, S_NET_NAME, S_NET_PASS, S_JOIN, S_REC, S_REC_STOP,
+  S_DAY, S_AGENDA, S_ROUTINE, S_LISTS, S_LIST, S_MEMOS, S_MEMO, S_NO_NET,
 } screen_t;
 
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE,
                A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO, A_PLUGIN_HOME, A_PLUGIN_CAN, A_PLUGIN_SET, A_PLUGIN_ANSWER,
                A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE,
-               A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES, A_NOTE, A_LATER, A_NOTE_OPEN } action_t;
+               A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES, A_NOTE, A_LATER, A_NOTE_OPEN,
+               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
-typedef enum { INFO_ALARM, INFO_REMINDERS } info_t;
+typedef enum { INFO_ALARM } info_t;
 
 static const pk_ui_host_t *host;
 // What the host says now. It is over a kilobyte: one copy for whoever asks, not one on the stack of each, and in the
@@ -205,6 +207,9 @@ static const int POMO_MIN[] = {25, 5, 15};
 
 // The brain (docs/brain.md): the work S_WORK shows, and the app to open when the answer ends.
 static int work_at;
+// "Meu dia": the reminder, the list or the note on the screen, by its number; and when Tentar was tapped (S_NO_NET).
+static int plan_id, list_id, memo_id;
+static uint32_t again_at;
 static struct { char app[24]; uint32_t at; } wish;
 
 // ---------------------------------------------------------------- navigation
@@ -485,6 +490,10 @@ static const char *wifi_icon(const pk_ui_status_t *st) {
   return st->wifi == PK_WIFI_CONNECTED ? "wifi" : st->wifi == PK_WIFI_CONNECTING ? "wifi-searching" : "wifi-off";
 }
 
+// Connected to a network that does not reach the internet: the icon whole, in orange.
+static bool no_net(const pk_ui_status_t *st) { return st->wifi == PK_WIFI_CONNECTED && st->cloud.no_internet; }
+static uint16_t wifi_color(const pk_ui_status_t *st) { return no_net(st) ? C(ORANGE) : C(PAPER); }
+
 // A newer version is out: the update icon, in yellow, until it is installed (Ajustes › Atualizar).
 // Not for a version that already failed to start here: Ajustes › Atualizar says so and offers to try again.
 static bool update_news(const pk_ui_status_t *st) {
@@ -498,7 +507,7 @@ static void status_bar(pk_fb_t *fb, const pk_ui_status_t *st) {
   if (L.round) {  // the circle has no corners: the icons alone, centered (the clock below has the time)
     int n = 1 + (bat != NULL) + update_news(st), x = W / 2 - (n * side + (n - 1) * P(10)) / 2, y = P(34);
     if (update_news(st)) pk_art(fb, pk_icon("update"), x, y, D(2), C(YELLOW)), x += side + P(10);
-    pk_art(fb, pk_icon(wifi_icon(st)), x, y, D(2), C(PAPER)), x += side + P(10);
+    pk_art(fb, pk_icon(wifi_icon(st)), x, y, D(2), wifi_color(st)), x += side + P(10);
     if (bat) pk_art(fb, pk_icon(bat), x, y, D(2), C(PAPER));
     return;
   }
@@ -508,7 +517,7 @@ static void status_bar(pk_fb_t *fb, const pk_ui_status_t *st) {
   pk_ptext(fb, t, MARGIN, P(6), D(2), C(PAPER), PK_LEFT);
   int x = W - MARGIN - side;
   if (bat) pk_art(fb, pk_icon(bat), x, P(3), D(2), C(PAPER)), x -= side + P(4);
-  pk_art(fb, pk_icon(wifi_icon(st)), x, P(3), D(2), C(PAPER));
+  pk_art(fb, pk_icon(wifi_icon(st)), x, P(3), D(2), wifi_color(st));
   if (update_news(st)) pk_art(fb, pk_icon("update"), x - side - P(4), P(3), D(2), C(YELLOW));
 }
 
@@ -875,10 +884,22 @@ static void rec_card(pk_fb_t *fb, int y) {
   pk_text(fb, rec_time(t, sizeof t), x + tx, y + ALT(P(48), P(51)), FONT(18_650), C(PAPER), PK_LEFT);
 }
 
+// The network has no internet: nothing arrives, and a tap says what can be done.
+static void no_net_card(pk_fb_t *fb, int y) {
+  int x, w, h = ALT(P(62), P(66)), dot = D(3);
+  pk_span(&L, y, y + h, ALT(0, P(22)), &x, &w);
+  pk_notched(fb, x, y, w, h, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
+  target(x, y, w, h, A_OPEN, S_NO_NET);
+  pk_art(fb, pk_icon("wifi"), x + P(16), y + (h - ICON * dot) / 2, dot, C(ORANGE));
+  pk_text(fb, T(NO_INTERNET_CARD), x + P(54), y + ALT(P(27), P(29)), FONT(15_600), C(PAPER), PK_LEFT);
+  pk_text(fb, T(NO_INTERNET_CARD_HELP), x + P(54), y + ALT(P(48), P(50)), FONT(14_500), C(SILVER), PK_LEFT);
+}
+
 static void notes_card(pk_fb_t *fb, int y);
 static void running_card(pk_fb_t *fb, uint32_t now) {
   if (recording()) return rec_card(fb, ALT(P(150), P(214)));
-  if (pk_queue_waiting()) return notes_card(fb, ALT(P(150), P(214)));  // someone waits: before the clocks
+  bool cut_off = no_net(status_now());
+  if (pk_queue_waiting() && !cut_off) return notes_card(fb, ALT(P(150), P(214)));  // someone waits: before the clocks
   const char *art, *label;
   char t[8];
   uint16_t color = C(ORANGE);
@@ -894,7 +915,8 @@ static void running_card(pk_fb_t *fb, uint32_t now) {
     art = "stopwatch", label = T(APP_STOPWATCH), opens = S_STOPWATCH, paused = !sw.running, color = C(PAPER);
     fmt_mmss(t, sizeof t, sw_ms(now), false);
   } else {
-    if (pk_queue_count()) notes_card(fb, ALT(P(150), P(214)));
+    if (cut_off) no_net_card(fb, ALT(P(150), P(214)));
+    else if (pk_queue_count()) notes_card(fb, ALT(P(150), P(214)));
     else if (status_now()->cloud.works) work_card(fb, ALT(P(150), P(214)));
     return;
   }
@@ -960,7 +982,7 @@ static const tile_t TILES[] = {
     {"notices", TX_APP_NOTICES, S_NOTICES, 0},
     {"pomodoro", TX_APP_POMODORO, S_POMODORO, 0},            {"stopwatch", TX_APP_STOPWATCH, S_STOPWATCH, 0},
     {"timer", TX_APP_TIMER, S_TIMER, 0},                     {"alarm", TX_APP_ALARM, S_INFO, INFO_ALARM},
-    {"reminders", TX_APP_REMINDERS, S_INFO, INFO_REMINDERS}, {"settings", TX_APP_SETTINGS, S_SETTINGS, 0}};
+    {"reminders", TX_APP_REMINDERS, S_DAY, 0}, {"settings", TX_APP_SETTINGS, S_SETTINGS, 0}};
 #define NTILES (int)(sizeof TILES / sizeof TILES[0])
 
 // The apps the person sees: the core's, the plugins that are on, and Settings, always the last.
@@ -1355,7 +1377,7 @@ static bool room_for_keys(void) { return W * 100 / L.density >= 40 && host && ho
 static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
   const char *state = T(WIFI_DISCONNECTED), *icon = "wifi-off";
   uint16_t sc = C(PAPER);
-  if (st->wifi == PK_WIFI_CONNECTED) state = T(WIFI_CONNECTED), icon = "wifi", sc = C(YELLOW);
+  if (st->wifi == PK_WIFI_CONNECTED) state = no_net(st) ? T(NO_INTERNET_HEAD) : T(WIFI_CONNECTED), icon = "wifi", sc = no_net(st) ? C(ORANGE) : C(YELLOW);
   else if (st->wifi == PK_WIFI_CONNECTING) state = T(WIFI_CONNECTING), icon = "wifi-searching";
   else if (st->wifi == PK_WIFI_OFF) state = T(WIFI_OFF);
   else if (!st->saved) state = T(WIFI_NONE);
@@ -1370,6 +1392,7 @@ static void scr_wifi(pk_fb_t *fb, const pk_ui_status_t *st) {
   int y = LIST_Y - scroll;
   // The state in a card of its own; names never share a line with another text.
   if (st->wifi == PK_WIFI_OFF) row_toggle(fb, y, state, icon, false, A_WIFI);
+  else if (no_net(st)) row_in(fb, y, state, sc, icon, sc, NULL, 0, true, A_OPEN, S_NO_NET);
   else row_in(fb, y, state, sc, icon, C(PAPER), NULL, 0, false, A_NONE, 0);
   y += ROW_STEP;
   if (why) {
@@ -2122,16 +2145,16 @@ static void scr_message(pk_fb_t *fb) {
   static PK_SLOW_RAM char big[sizeof m->title], small[sizeof q->who + 16], from[sizeof m->from + sizeof q->who + 8];
   const char *head = note_title(q, big, sizeof big), *words = note_text(q, small, sizeof small);
   int after = shown.by_itself ? pk_queue_after(q) : 0, plugin = plugin_of(q);
-  bool pic = q->local && plugin >= 0;
-  const int top = LIST_Y, bottom = after ? ALT(P(136), P(218)) : ALT(P(162), P(252));
+  bool pic = q->local && plugin >= 0, answer = !q->local && !m->ask && m->web[0] && m->whole && host->talk_read;
+  const int top = LIST_Y, bottom = after || answer ? ALT(P(136), P(218)) : ALT(P(162), P(252));
   // From the top of the scrolling part: who sent it, the title's first baseline, the steps between lines.
-  const int who = ALT(P(10), P(14)), title = pic ? ALT(P(52), P(60)) : ALT(P(56), P(68)), tstep = ALT(P(24), P(27)), bstep = ALT(P(20), P(22)),
+  const int who = ALT(P(10), P(14)), title = answer ? ALT(P(30), P(42)) : pic ? ALT(P(52), P(60)) : ALT(P(56), P(68)), tstep = ALT(P(24), P(27)), bstep = ALT(P(20), P(22)),
             gap = pic ? ALT(P(24), P(26)) : ALT(P(26), P(31));
   const pk_font_t *tf = ALT(FONT(19_650), FONT(22_650)), *bf = ALT(FONT(15_500), FONT(16_500));
-  const pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
+  const pk_anchor_t at = answer ? PK_CENTER : ALT(PK_LEFT, PK_CENTER);
   int x, width, tl = 0, bl = 0;
   if (m->ask) title_bar(fb, T(MESSAGE_APPROVE), false, NULL);
-  else title_bar(fb, m->urgent ? T(MESSAGE_URGENT) : T(MESSAGE_NOTICE), true, pic ? NULL : "close");
+  else title_bar(fb, answer ? T(ANSWER_TITLE) : m->urgent ? T(MESSAGE_URGENT) : T(MESSAGE_NOTICE), true, pic || answer ? NULL : "close");
   // The whole width, unless it scrolls: then room for the scroll bar. A round screen has that room outside the text.
   pk_span(&L, top, bottom, 0, &x, &width);
   int view = bottom - top, content = 0;
@@ -2147,17 +2170,22 @@ static void scr_message(pk_fb_t *fb) {
   if (scroll < 0) scroll = 0;
   int y0 = top - scroll, ty = y0 + title + (tl - 1) * tstep + gap;
   char buf[160];
-  if (y0 + who >= top)
+  if (y0 + who >= top && !answer)
     pic ? note_head(fb, q, from, sizeof from, top - scroll) : kicker(fb, m->ask ? "lock" : "bell", m->ask ? C(YELLOW) : C(ORANGE), m->from, C(SILVER), y0 + who);
   wrap_in(fb, head, x, y0 + title, width, tf, C(PAPER), tstep, at, top, bottom);
   if (bl) wrap_in(fb, words, x, ty, width, bf, C(SILVER), bstep, at, top, bottom);
   scrollbar(fb, top, view, scroll, content);
-  if (after) pk_text(fb, pk_say(buf, sizeof buf, TX_NOTICES_AFTER, PK_NUM(after)), W / 2, ALT(P(150), P(232)), FONT(14_500), C(DIM), PK_CENTER);
+  if (answer) {
+    char src[96];
+    pk_text(fb, fit(buf, sizeof buf, pk_say(src, sizeof src, TX_ANSWER_SOURCE, m->web), FONT(14_500), ALT(W - 2 * MARGIN, P(236))), W / 2, ALT(P(152), P(234)), FONT(14_500), C(DIM), PK_CENTER);
+  } else if (after) pk_text(fb, pk_say(buf, sizeof buf, TX_NOTICES_AFTER, PK_NUM(after)), W / 2, ALT(P(150), P(232)), FONT(14_500), C(DIM), PK_CENTER);
   if (!m->ask && plugin >= 0) {
     pair(fb, keeps(q) ? (btn_t){T(BUTTON_LATER), B_SECONDARY, A_LATER, 0} : (btn_t){T(BUTTON_OK), B_SECONDARY, A_MSG, -1},
          (btn_t){T(BUTTON_OPEN), B_PRIMARY, A_NOTE_OPEN, 0});
   } else if (m->minutes && host->minutes && !recording()) {
     pair(fb, (btn_t){T(BUTTON_OK), B_SECONDARY, A_MSG, -1}, (btn_t){T(BUTTON_SEE), B_PRIMARY, A_MINUTES, 0});
+  } else if (answer && m->watch && host->day_do) {
+    pair(fb, (btn_t){T(ANSWER_WATCH), B_SECONDARY, A_WATCH, 0}, (btn_t){T(BUTTON_LISTEN), B_PRIMARY, A_READ, 0});
   } else if (m->whole && host->talk_read) {
     pair(fb, (btn_t){T(BUTTON_OK), B_SECONDARY, A_MSG, -1}, (btn_t){T(BUTTON_LISTEN), B_PRIMARY, A_READ, 0});
   } else if (!m->ask) {
@@ -2293,10 +2321,215 @@ static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot
 }
 
 static void scr_info(pk_fb_t *fb) {
-  if (info == INFO_ALARM)
-    message(fb, T(ALARM_TITLE), pk_app("alarm"), 3, T(SOON), T(ALARM_HELP));
-  else
-    message(fb, T(REMINDERS_TITLE), pk_app("reminders"), 3, T(SOON), T(REMINDERS_HELP));
+  message(fb, T(ALARM_TITLE), pk_app("alarm"), 3, T(SOON), T(ALARM_HELP));
+}
+
+// ---------------------------------------------------------------- "Meu dia" (docs/brain.md)
+
+// A row of two lines: what it is, and under it how it stands; `end` on the right.
+static void row_two(pk_fb_t *fb, int y, const char *icon, uint16_t ic, const char *name, uint16_t nc, const char *line, uint16_t lc,
+                    const char *end, action_t act, int arg) {
+  int x0, w;
+  if (y > H || y + ROW_H < LIST_Y || !row_place(y, &x0, &w)) return;
+  int x = row_plate(fb, x0, y, w, icon, ic), right = x0 + w - P(14);
+  char b[128];
+  if (end) {
+    pk_text(fb, end, right, ROW_BASE(y), FONT(15_600), C(SILVER), PK_RIGHT);
+    right -= pk_text_width(end, FONT(15_600)) + P(10);
+  }
+  pk_text(fb, fit(b, sizeof b, name, FONT(16_600), right - x), x, y + P(26), FONT(16_600), nc, PK_LEFT);
+  pk_text(fb, fit(b, sizeof b, line, FONT(14_500), right - x), x, y + P(46), FONT(14_500), lc, PK_LEFT);
+  target(x0, y, w, ROW_H, act, arg);
+}
+
+static bool plan_of(int id, pk_plan_t *out) {
+  for (int i = 0; host && host->plan && host->plan(i, out); i++)
+    if (out->id == id) return true;
+  return false;
+}
+static bool list_of(int id, pk_list_t *out) {
+  for (int i = 0; host && host->list && host->list(i, out); i++)
+    if (out->id == id) return true;
+  return false;
+}
+static bool memo_of(int id, pk_memo_t *out) {
+  for (int i = 0; host && host->memo && host->memo(i, out); i++)
+    if (out->id == id) return true;
+  return false;
+}
+static PK_SLOW_RAM pk_plan_t plan;  // the one being drawn or done; the next one takes its place
+static PK_SLOW_RAM pk_list_t list_;
+static PK_SLOW_RAM pk_memo_t memo;
+
+static void scr_day(pk_fb_t *fb, const pk_ui_status_t *st) {
+  const pk_cloud_t *cl = &st->cloud;
+  if (!cl->day) {  // why there is nothing to show yet
+    const pk_art_t *art = pk_app("reminders");
+    char buf[128];
+    if (cl->state == PK_CLOUD_UNPAIRED) return message(fb, T(DAY_TITLE), art, 3, T(DAY_UNLINKED), T(DAY_UNLINKED_HELP));
+    if (cl->state == PK_CLOUD_OFFLINE) return message(fb, T(DAY_TITLE), art, 3, T(CLOUD_OFFLINE), T(CLOUD_OFFLINE_HELP));
+    if (cl->state == PK_CLOUD_FAILED && no_net(st)) return message(fb, T(DAY_TITLE), art, 3, T(NO_INTERNET_HEAD), pk_say(buf, sizeof buf, TX_NO_INTERNET_WHY, st->ssid));
+    if (cl->state == PK_CLOUD_FAILED) return message(fb, T(DAY_TITLE), art, 3, T(CLOUD_FAILED), pk_note_words(&cl->why, buf, sizeof buf));
+    if (cl->state == PK_CLOUD_PAIRED && !cl->days) return message(fb, T(DAY_TITLE), art, 3, T(DAY_OLD), T(DAY_OLD_HELP));
+    return message(fb, T(DAY_TITLE), art, 3, T(DAY_LOADING), T(DAY_LOADING_HELP));
+  }
+  static const struct { pk_tx_t name; const char *icon; screen_t opens; } ROWS[PK_DAY_PARTS] = {
+      {TX_DAY_AGENDA, "clock", S_AGENDA}, {TX_DAY_LISTS, "menu", S_LISTS}, {TX_DAY_NOTES, "message", S_MEMOS}};
+  int content = PK_DAY_PARTS * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
+  list_begin(fb, content);
+  for (int i = 0; i < PK_DAY_PARTS; i++) {
+    char n[12];
+    row_two(fb, LIST_Y + i * ROW_STEP - scroll, ROWS[i].icon, C(ORANGE), pk_t(ROWS[i].name), C(PAPER), cl->day_line[i], C(SILVER),
+            cl->day_all[i] ? pk_num(n, cl->day_all[i]) : NULL, A_OPEN, ROWS[i].opens);
+  }
+  list_end(fb, content, T(DAY_TITLE));
+}
+
+static void scr_agenda(pk_fb_t *fb, const pk_ui_status_t *st) {
+  int n = st->cloud.day_n[PK_DAY_AGENDA];
+  if (!n) return message(fb, T(AGENDA_TITLE), pk_icon("clock"), 6, T(AGENDA_NONE), T(AGENDA_NONE_HELP));
+  int content = n * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
+  list_begin(fb, content);
+  for (int i = 0; i < n && host->plan(i, &plan); i++)
+    row_two(fb, LIST_Y + i * ROW_STEP - scroll, plan.paused ? "pause" : plan.act ? "clock" : "bell", plan.paused ? C(DIM) : C(ORANGE), plan.name,
+            C(PAPER), plan.paused ? T(AGENDA_PAUSED) : plan.when, plan.paused ? C(DIM) : plan.today ? C(ORANGE) : C(SILVER), NULL,
+            A_PLAN, plan.id);
+  list_end(fb, content, T(AGENDA_TITLE));
+}
+
+// A reminder or a routine: when it is, and what can be done with it here.
+static void scr_routine(pk_fb_t *fb) {
+  if (!plan_of(plan_id, &plan)) return title_bar(fb, T(ROUTINE_TITLE), true, NULL);
+  title_bar(fb, plan.act ? T(ROUTINE_TITLE) : T(ROUTINE_REMINDER), true, NULL);
+  const pk_font_t *f = ALT(FONT(19_650), FONT(22_650));
+  bool art = L.round || pk_text_width(plan.name, f) <= W - 2 * MARGIN;  // a long name takes its place on the square
+  if (art) art_mid(fb, pk_icon(plan.paused ? "pause" : plan.act ? "clock" : "bell"), ALT(P(40), P(78)), D(4), plan.paused ? C(DIM) : C(ORANGE));
+  int step = ALT(P(23), P(26)), top = art ? ALT(P(98), P(146)) : P(70), lines = wrapped_mid(fb, plan.name, top, 2, f, C(PAPER), step);
+  int y = top + lines * step;
+  y += wrapped_mid(fb, plan.when, y, art ? 3 - lines : 2, ALT(FONT(15_500), FONT(16_500)), C(SILVER), P(20)) * P(20);
+  if (plan.paused || plan.news) pk_text(fb, plan.paused ? T(AGENDA_PAUSED) : T(ROUTINE_NEWS), W / 2, y + P(1), FONT(14_500), C(DIM), PK_CENTER);
+  btn_t rest = {plan.paused ? T(BUTTON_RESUME) : T(BUTTON_PAUSE), plan.act ? B_SECONDARY : B_PRIMARY, A_DAY, plan.paused ? PK_DAY_RESUME : PK_DAY_PAUSE};
+  if (plan.act) pair(fb, rest, (btn_t){T(ROUTINE_RUN), B_PRIMARY, A_DAY, PK_DAY_RUN});
+  else pair(fb, (btn_t){T(BUTTON_ERASE), B_SECONDARY, A_DAY, PK_DAY_CANCEL}, rest);
+}
+
+static void scr_lists(pk_fb_t *fb, const pk_ui_status_t *st) {
+  int n = st->cloud.day_n[PK_DAY_LISTS];
+  if (!n) return message(fb, T(LISTS_TITLE), pk_icon("menu"), 6, T(LISTS_NONE), T(LISTS_NONE_HELP));
+  int content = n * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
+  list_begin(fb, content);
+  for (int i = 0; i < n && host->list(i, &list_); i++) {
+    int left = 0;
+    char b[48];
+    for (int k = 0; k < list_.n; k++) left += !list_.items[k].done;
+    row_two(fb, LIST_Y + i * ROW_STEP - scroll, "menu", C(ORANGE), list_.name, C(PAPER),
+            !list_.n ? T(LISTS_EMPTY) : !left ? T(LISTS_DONE) : left == 1 ? T(LISTS_LEFT_ONE) : pk_say(b, sizeof b, TX_LISTS_LEFT, PK_NUM(left)), C(SILVER),
+            NULL, A_LIST, list_.id);
+  }
+  list_end(fb, content, T(LISTS_TITLE));
+}
+
+// Words of the person in the pixel letters: capitals, and the accents those have; the others lose theirs, and what has
+// no letter at all is left out.
+static void in_pixels(char *out, size_t n, const char *s) {
+  // The second byte of the capitals it has (pixfont.py: A, E, I, O, U with their accents, and the cedilla).
+  static const char HAVE[] = "\x81\x80\x82\x83\x89\x8a\x8d\x93\x94\x95\x9a\x87", BARE[] = "AAAAAAACEEEEIIIIDNOOOOOXOUUUUY";
+  size_t at = 0;
+  for (; *s && at + 3 < n; s++) {
+    unsigned char c = (unsigned char)*s, d = (unsigned char)s[1];
+    if (c >= 'a' && c <= 'z') out[at++] = (char)(c - 32);
+    else if (c < 0x80) at += strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,:!?-+%/'()", c) ? (out[at] = (char)c, 1) : 0;
+    else if (c == 0xC3 && d) {  // Latin-1: a small letter is 32 above its capital
+      if (d >= 0xA0) d -= 32;
+      if (strchr(HAVE, (char)d)) out[at++] = (char)c, out[at++] = (char)d;
+      else if (d - 0x80 < (int)sizeof BARE - 1) out[at++] = BARE[d - 0x80];
+      s++;
+    }
+  }
+  out[at] = 0;
+}
+
+// Its name is the title, cut to the bar.
+static void scr_list(pk_fb_t *fb) {
+  char name[sizeof list_.name], b[128];
+  if (!list_of(list_id, &list_)) return title_bar(fb, T(LISTS_TITLE), true, NULL);
+  int room = ALT(W - 2 * TOUCH, P(170));
+  in_pixels(name, sizeof name, list_.name);
+  // Whole words, without one of two letters at the end; a word that is too long by itself is cut.
+  bool cut = false;
+  for (size_t len = strlen(name); len && (pk_ptext_width(name, D(2)) > room || (cut && strrchr(name, ' ') && strlen(strrchr(name, ' ')) <= 3));) {
+    char *word = strrchr(name, ' ');
+    if (word && word > name) len = (size_t)(word - name);
+    else while (--len && ((unsigned char)name[len] & 0xC0) == 0x80) {}
+    name[len] = 0, cut = true;
+  }
+  if (!list_.n) return message(fb, name, pk_icon("menu"), 6, T(LISTS_EMPTY), T(LISTS_NONE_HELP));
+  int content = list_.n * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END, side = P(28);
+  list_begin(fb, content);
+  for (int i = 0; i < list_.n; i++) {
+    const pk_item_t *it = &list_.items[i];
+    int y = LIST_Y + i * ROW_STEP - scroll, x, w;
+    if (y > H || y + ROW_H < LIST_Y || !row_place(y, &x, &w)) continue;
+    bool down = is_pressed(x, y);
+    pk_notched(fb, x, y, w, ROW_H, down ? C(RAISED) : C(GRAPHITE), 6);
+    pk_notched(fb, x + P(14), y + (ROW_H - side) / 2, side, side, it->done ? C(YELLOW) : down ? C(GRAPHITE) : C(RAISED), 3);
+    if (it->done) pk_art(fb, pk_icon("check"), x + P(14) + (side - ICON * D(2)) / 2, y + (ROW_H - ICON * D(2)) / 2, D(2), C(LEAD));
+    pk_text(fb, fit(b, sizeof b, it->text, FONT(17_600), w - P(54) - P(12)), x + P(54), ROW_BASE(y), FONT(17_600), it->done ? C(DIM) : C(PAPER), PK_LEFT);
+    target(x, y, w, ROW_H, A_ITEM, it->id);
+  }
+  list_end(fb, content, name);
+}
+
+static void scr_memos(pk_fb_t *fb, const pk_ui_status_t *st) {
+  int n = st->cloud.day_n[PK_DAY_NOTES];
+  if (!n) return message(fb, T(NOTES_TITLE), pk_icon("message"), 6, T(NOTES_NONE), T(NOTES_NONE_HELP));
+  int content = n * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
+  list_begin(fb, content);
+  for (int i = 0; i < n && host->memo(i, &memo); i++) {
+    char b[100];
+    snprintf(b, sizeof b, "%.96s", memo.text);  // more than a row has
+    for (size_t len = strlen(b); len && ((unsigned char)memo.text[len] & 0xC0) == 0x80;) b[--len] = 0;
+    row_two(fb, LIST_Y + i * ROW_STEP - scroll, "message", C(ORANGE), b, C(PAPER), memo.when, C(SILVER), NULL, A_MEMO, memo.id);
+  }
+  list_end(fb, content, T(NOTES_TITLE));
+}
+
+static void scr_memo(pk_fb_t *fb) {
+  title_bar(fb, T(NOTE_TITLE), true, NULL);
+  if (!memo_of(memo_id, &memo)) return;
+  int x, w, y = ALT(P(40), P(78)), h = ALT(P(119), P(162)), step = P(22), in = P(14);
+  pk_span(&L, y, y + h, ALT(0, P(6)), &x, &w);
+  pk_notched(fb, x, y, w, h, C(GRAPHITE), 6);
+  const pk_font_t *f = FONT(16_500);
+  int top = y + P(8), bottom = y + h - P(30), tw = w - 2 * in, lines = wrap_in(NULL, memo.text, 0, 0, tw, f, 0, step, PK_LEFT, 0, 0);
+  int content = lines * step, view = bottom - top;
+  scroll_max = content > view ? content - view : 0;
+  if (scroll > scroll_max) scroll = scroll_max;
+  if (scroll < 0) scroll = 0;
+  pk_clip(fb, x, top, w, view);
+  wrap_in(fb, memo.text, x + in, top + P(16) - scroll, tw, f, C(PAPER), step, PK_LEFT, -32768, 32767);
+  pk_unclip(fb);
+  if (scroll_max) {
+    int bar = view * view / content;
+    if (bar < P(12)) bar = P(12);
+    pk_rect(fb, x + w - P(6), top + (view - bar) * scroll / scroll_max, P(3), bar, C(DIM));
+  }
+  pk_text(fb, memo.when, x + in, y + h - P(12), FONT(14_500), C(DIM), PK_LEFT);
+  pair(fb, (btn_t){T(BUTTON_ERASE), B_SECONDARY, A_DAY, PK_DAY_ERASE},
+       (btn_t){T(BUTTON_LISTEN), status_now()->cloud.talks && host->talk_memo ? B_PRIMARY : B_DISABLED, A_MEMO_LISTEN, memo.id});
+}
+
+// Connected, and no internet: what that means and the two ways out.
+#define AGAIN_MS 8000  // what one more try may take
+static bool trying_again(uint32_t now) { return again_at && now - again_at < AGAIN_MS; }
+static void scr_no_net(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
+  char buf[128];
+  bool busy = trying_again(now);
+  title_bar(fb, T(WIFI_TITLE), true, NULL);
+  art_mid(fb, pk_icon("wifi"), ALT(P(40), P(84)), ALT(D(4), D(5)), C(ORANGE));
+  pk_text(fb, T(NO_INTERNET_HEAD), W / 2, ALT(P(103), P(172)), ALT(FONT(19_650), FONT(22_650)), C(PAPER), PK_CENTER);
+  wrapped_mid(fb, busy ? T(NO_INTERNET_TRYING) : pk_say(buf, sizeof buf, TX_NO_INTERNET_WHY, st->ssid), ALT(P(123), P(198)), 3, ALT(FONT(14_500), FONT(15_500)), C(SILVER), ALT(P(18), P(20)));
+  pair(fb, (btn_t){T(BUTTON_RETRY), busy ? B_DISABLED : B_SECONDARY, A_AGAIN, 0}, (btn_t){T(NO_INTERNET_NETWORKS), B_PRIMARY, A_OPEN, S_WIFI});
 }
 
 // ---------------------------------------------------------------- talking to the Assistant (docs/voice.md)
@@ -2309,7 +2542,9 @@ static const char *talk_not(const pk_ui_status_t *st, const char **head, char *b
     case PK_CLOUD_OFFLINE: return *head = T(CLOUD_OFFLINE), T(CLOUD_OFFLINE_HELP);
     case PK_CLOUD_CONNECTING: return *head = T(TALK_LINKING), "";
     case PK_CLOUD_UNPAIRED: return *head = T(TALK_UNLINKED), T(TALK_UNLINKED_HELP);
-    case PK_CLOUD_FAILED: return *head = T(CLOUD_FAILED), pk_note_words(&cl->why, buf, n);
+    case PK_CLOUD_FAILED:
+      if (no_net(st)) return *head = T(NO_INTERNET_HEAD), pk_say(buf, n, TX_NO_INTERNET_WHY, st->ssid);
+      return *head = T(CLOUD_FAILED), pk_note_words(&cl->why, buf, n);
     case PK_CLOUD_PAIRED: break;
   }
   return cl->talks ? NULL : (*head = T(TALK_SETUP), T(TALK_SETUP_HELP));
@@ -3078,7 +3313,7 @@ static void status_row(void) {
   else snprintf(t, sizeof t, "--:--");
   const char *bat = battery_icon(st);
   pk_ptext(canvas, t, W / 2 - P(61), P(33), D(2), C(PAPER), PK_LEFT);
-  pk_art(canvas, pk_icon(wifi_icon(st)), W / 2 + P(10), P(31), D(2), C(PAPER));
+  pk_art(canvas, pk_icon(wifi_icon(st)), W / 2 + P(10), P(31), D(2), wifi_color(st));
   if (bat) pk_art(canvas, pk_icon(bat), W / 2 + P(38), P(31), D(2), C(PAPER));
 }
 static void p_status(void) {
@@ -3576,6 +3811,37 @@ static void act(const target_t *t, uint32_t now) {
       if (screen != S_REC) go(S_REC);
       reco.wait = reco.keep = false, reco.stopped = TX_NONE, scroll = 0;
       break;
+    case A_PLAN: plan_id = t->arg, go(S_ROUTINE); break;
+    case A_LIST: list_id = t->arg, go(S_LIST); break;
+    case A_MEMO: memo_id = t->arg, go(S_MEMO); break;
+    case A_ITEM:
+      if (!list_of(list_id, &list_)) break;
+      for (int i = 0; i < list_.n; i++)
+        if (list_.items[i].id == t->arg && !host->day_do(list_.items[i].done ? PK_DAY_UNTICK : PK_DAY_TICK, t->arg, NULL)) show_toast(TX_TOAST_SLOW, "clock", now);
+      break;
+    case A_DAY:
+      if (!host->day_do((pk_day_do_t)t->arg, screen == S_MEMO ? memo_id : plan_id, NULL)) show_toast(TX_TOAST_SLOW, "clock", now);
+      else if (t->arg == PK_DAY_RUN) show_toast(TX_TOAST_RUNNING, "check", now);
+      else if (t->arg == PK_DAY_ERASE || t->arg == PK_DAY_CANCEL) back(), show_toast(TX_TOAST_ERASED, "trash", now);
+      break;
+    case A_WATCH:
+      if (too_soon(now)) break;
+      if (!host->day_do(PK_DAY_WATCH, 0, shown.q->m.id)) {
+        show_toast(TX_TOAST_SLOW, "clock", now);
+        break;
+      }
+      message_done(-1);
+      if (!message_next(now)) show_toast(TX_TOAST_WATCHING, "check", now);
+      break;
+    case A_MEMO_LISTEN:
+      go(S_TALK);
+      talk = (typeof(talk)){0}, scroll = 0;
+      host->talk_memo(t->arg, volume && !quiet);
+      break;
+    case A_AGAIN:
+      again_at = now ? now : 1;
+      if (host && host->retry) host->retry();
+      break;
     case A_WORK_NEXT: work_at++; break;  // work_step brings it round
     case A_WORK_STOP:
       if (host && host->work_stop) host->work_stop(t->arg);
@@ -3808,12 +4074,14 @@ static int slop(void) {
     case A_TOGGLE: case A_RESET: case A_LAP: case A_SKIP: case A_CONFIRM: case A_MSG: case A_UPDATE: case A_BACK:
     case A_PLUGIN_DO: case A_PLUGIN_ANSWER: case A_WORK_STOP: case A_WORK_NEXT: case A_READ:
     case A_REC: case A_REC_STOP: case A_REC_OK: case A_REC_AGAIN: case A_REC_KEEP: case A_REC_LISTEN: case A_MINUTES: case A_LATER: case A_NOTE_OPEN:
+    case A_DAY: case A_WATCH: case A_MEMO_LISTEN: case A_AGAIN:
       return P(18);
     default: return TOUCH_SLOP;
   }
 }
 
-static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || screen == S_NETS || screen == S_PLUGINS || screen == S_PLUGIN || screen == S_NOTICES || list_page(); }
+static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || screen == S_NETS || screen == S_PLUGINS || screen == S_PLUGIN || screen == S_NOTICES || list_page() ||
+  screen == S_DAY || screen == S_AGENDA || screen == S_LISTS || screen == S_LIST || screen == S_MEMOS; }
 
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   // Any touch stops the ringing, and that touch does nothing else, up to the finger leaving the screen.
@@ -3867,7 +4135,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
       touch.moved = true, pressed = -1;
       if (endless_page() && !touch.edge) apps_drag(touch.x0, touch.y0, now);
       else if (!slide_start(dx, dy))
-        touch.scrolling = (in_list() || screen == S_MESSAGE || screen == S_TALK || screen == S_REC || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
+        touch.scrolling = (in_list() || screen == S_MESSAGE || screen == S_MEMO || screen == S_TALK || screen == S_REC || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
                            (screen == S_PLUGIN_APP && part.shown)) &&
                           (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
       if (touch.scrolling && screen == S_TALK) talk.hands = true;
@@ -3973,7 +4241,7 @@ static bool focus_from(int i) {
 static void focus_first(void) { focus.at.on = false, focus.first = true, focus.drawn = false, scroll = 0; }
 
 static void focus_next(uint32_t now) {
-  if ((screen == S_MESSAGE || (screen == S_REC && rec_view() == R_MINUTES) || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
+  if ((screen == S_MESSAGE || screen == S_MEMO || (screen == S_REC && rec_view() == R_MINUTES) || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
        (screen == S_PLUGIN_APP && part.shown)) && scroll < scroll_max) {  // a long text is read before its buttons
     scroll = scroll + P(60) > scroll_max ? scroll_max : scroll + P(60), part.goal = -1;
     return;
@@ -4145,6 +4413,13 @@ bool pk_ui_tick(uint32_t now) {
   rec_step(&st->cloud, now);
   if (work_at >= st->cloud.works) work_at = 0;
   if (screen == S_WORK && !st->cloud.works) back();  // it ended: its result comes on a card
+  // What it shows is no longer there: done here, or erased on the dashboard or by voice.
+  if ((screen == S_ROUTINE && !plan_of(plan_id, &plan)) || (screen == S_LIST && !list_of(list_id, &list_)) || (screen == S_MEMO && !memo_of(memo_id, &memo))) back();
+  if (screen == S_NO_NET && !no_net(st)) {
+    bool reached = st->cloud.state != PK_CLOUD_OFFLINE && st->cloud.state != PK_CLOUD_FAILED;
+    back(), again_at = 0;
+    if (reached) show_toast(TX_TOAST_INTERNET_BACK, "wifi", now);
+  }
   message_check(&st->cloud, now);
   // An install started (here or from the dashboard): its screen opens, so the person sees the progress.
   static pk_update_state_t was_update;
@@ -4203,6 +4478,8 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, plug.i), k = hash(k, plug.screen), k = hash(k, plug.page);
   if (plugin_shows()) k = hash(k, plugins_rev);
   k = hash(k, (uint32_t)home_plug);
+  k = hash(k, st->cloud.no_internet), k = hash(k, st->cloud.day_rev), k = hash(k, st->cloud.days);
+  k = hash(k, (uint32_t)plan_id), k = hash(k, (uint32_t)list_id), k = hash(k, (uint32_t)memo_id), k = hash(k, trying_again(now));
   k = hash(k, st->cloud.works_rev), k = hash(k, (uint32_t)st->cloud.works), k = hash(k, (uint32_t)work_at);
   if (screen == S_WORK) k = hash(k, now / 300 % 3);
   for (int i = 0; screen == S_MEMORY && i < 3; i++) k = hash(k, (uint32_t)(mem[i].free >> 10));
@@ -4292,6 +4569,14 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
     case S_PLUGIN_APP: scr_plugin_app(fb); break;
     case S_MEMORY: scr_memory(fb); break;
     case S_WORK: scr_work(fb, st, now); break;
+    case S_DAY: scr_day(fb, st); break;
+    case S_AGENDA: scr_agenda(fb, st); break;
+    case S_ROUTINE: scr_routine(fb); break;
+    case S_LISTS: scr_lists(fb, st); break;
+    case S_LIST: scr_list(fb); break;
+    case S_MEMOS: scr_memos(fb, st); break;
+    case S_MEMO: scr_memo(fb); break;
+    case S_NO_NET: scr_no_net(fb, st, now); break;
   }
   if (paging()) fb->ox = 0;
   grip(fb);
@@ -4387,7 +4672,9 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"memory", S_MEMORY, 0, true},          {"work", S_WORK, 0, false},
     {"networks", S_NETS, 0, true},         {"network-name", S_NET_NAME, 0, false}, {"network-password", S_NET_PASS, 0, false},
     {"network-join", S_JOIN, 0, false},     {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
-    {"message", S_MESSAGE, 0, false}, {"lock", S_LOCK, 0, false}};
+    {"message", S_MESSAGE, 0, false}, {"lock", S_LOCK, 0, false},
+    {"reminders", S_DAY, 0, true}, {"agenda", S_AGENDA, 0, true}, {"routine", S_ROUTINE, 0, false}, {"lists", S_LISTS, 0, true},
+    {"list", S_LIST, 0, false}, {"notes", S_MEMOS, 0, true}, {"note", S_MEMO, 0, false}, {"no-internet", S_NO_NET, 0, false}};
 
 static void open_at(screen_t s, int p, plug_t pl) {
   first_start = false;
@@ -4415,7 +4702,7 @@ bool pk_ui_open(const char *name, uint32_t now) {
 }
 
 const char *pk_ui_screen_name(void) {
-  if (screen == S_INFO) return info == INFO_ALARM ? "alarm" : "reminders";
+  if (screen == S_INFO) return "alarm";
   for (size_t i = 0; i < sizeof SCREENS / sizeof SCREENS[0]; i++)
     if (SCREENS[i].s == screen && (screen != S_PAGER || SCREENS[i].page == page)) return SCREENS[i].name;
   return "?";

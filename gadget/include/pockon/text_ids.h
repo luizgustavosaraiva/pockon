@@ -67,7 +67,7 @@ typedef enum {
   TX_APP_STOPWATCH,  // Stopwatch
   TX_APP_TIMER,  // Timer
   TX_APP_ALARM,  // Alarm
-  TX_APP_REMINDERS,  // Reminders
+  TX_APP_REMINDERS,  // My day
   TX_APP_SETTINGS,  // Settings
   TX_APPS_TITLE,  // APPS
   TX_APPS_STYLE,  // APP STYLE
@@ -337,8 +337,6 @@ typedef enum {
   TX_ORDER_STOPPED,  // {what} stopped
   TX_ALARM_TITLE,  // ALARM
   TX_ALARM_HELP,  // The Alarm comes in a next version.
-  TX_REMINDERS_TITLE,  // REMINDERS
-  TX_REMINDERS_HELP,  // Reminders come in a next version.
   TX_SOON,  // Coming soon
   TX_TOAST_FOCUS,  // Time to focus
   TX_TOAST_BREAK,  // Time for a break
@@ -405,6 +403,50 @@ typedef enum {
   TX_MEMORY_BIG,  // Apps' memory
   TX_MEMORY_INTERNAL,  // System memory
   TX_MEMORY_FREE,  // Free: {free} of {total}
+  TX_DAY_TITLE,  // MY DAY
+  TX_DAY_AGENDA,  // Agenda
+  TX_DAY_LISTS,  // Lists
+  TX_DAY_NOTES,  // Notes
+  TX_DAY_UNLINKED,  // Not linked yet
+  TX_DAY_UNLINKED_HELP,  // Open Dashboard, in Settings, and type the code there.
+  TX_DAY_LOADING,  // Fetching
+  TX_DAY_LOADING_HELP,  // It comes as soon as the service answers.
+  TX_DAY_OLD,  // Older service
+  TX_DAY_OLD_HELP,  // Update your Pockon service to see your agenda, lists and notes here.
+  TX_AGENDA_TITLE,  // AGENDA
+  TX_AGENDA_NONE,  // Nothing set
+  TX_AGENDA_NONE_HELP,  // Tell the Assistant: remind me at six.
+  TX_AGENDA_PAUSED,  // Paused
+  TX_ROUTINE_TITLE,  // ROUTINE
+  TX_ROUTINE_REMINDER,  // REMINDER
+  TX_ROUTINE_NEWS,  // Tells you only what is new
+  TX_ROUTINE_RUN,  // Run now
+  TX_LISTS_TITLE,  // LISTS
+  TX_LISTS_NONE,  // No lists
+  TX_LISTS_NONE_HELP,  // Tell the Assistant: add milk to the shopping list.
+  TX_LISTS_LEFT,  // {n} to do
+  TX_LISTS_LEFT_ONE,  // 1 to do
+  TX_LISTS_DONE,  // All done
+  TX_LISTS_EMPTY,  // Empty list
+  TX_NOTES_TITLE,  // NOTES
+  TX_NOTES_NONE,  // No notes
+  TX_NOTES_NONE_HELP,  // Tell the Assistant: note that the doorman has the key.
+  TX_NOTE_TITLE,  // NOTE
+  TX_ANSWER_TITLE,  // ANSWER
+  TX_ANSWER_SOURCE,  // Source: {site}
+  TX_ANSWER_WATCH,  // Tell me
+  TX_BUTTON_ERASE,  // Delete
+  TX_TOAST_WATCHING,  // I'll tell you
+  TX_TOAST_RUNNING,  // On it now
+  TX_TOAST_ERASED,  // Deleted
+  TX_TOAST_SLOW,  // One moment
+  TX_NO_INTERNET_CARD,  // Wi-Fi, no internet
+  TX_NO_INTERNET_CARD_HELP,  // Tap to fix it
+  TX_NO_INTERNET_HEAD,  // No internet
+  TX_NO_INTERNET_WHY,  // {ssid} is connected, but it does not reach the internet.
+  TX_NO_INTERNET_TRYING,  // Trying again…
+  TX_NO_INTERNET_NETWORKS,  // Networks
+  TX_TOAST_INTERNET_BACK,  // Internet is back
 #ifdef PK_SIM_TEXTS  // only the simulator says these
   TX_SIM_WIFI_OFF,  // The simulator's Wi-Fi is off on the page. Turn it on to connect.
   TX_SIM_NO_AP,  // No network of its own here
@@ -481,4 +523,7 @@ enum {
   TX_PLUGIN_REMOVED_N = 1,  // name
   TX_PLUGIN_NOT_INSTALLED_N = 1,  // name
   TX_MEMORY_FREE_N = 2,  // free, total
+  TX_LISTS_LEFT_N = 1,  // n
+  TX_ANSWER_SOURCE_N = 1,  // site
+  TX_NO_INTERNET_WHY_N = 1,  // ssid
 };

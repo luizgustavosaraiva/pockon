@@ -764,7 +764,8 @@ static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_bri
                                   .order = pk_cloud_order, .order_done = pk_cloud_order_done,
                                   .talk = pk_talk_status, .talk_hear = pk_talk_hear, .talk_say = pk_talk_say,
                                   .rec_start = pk_rec_start, .rec_pause = pk_rec_pause, .rec_stop = pk_rec_stop, .rec = pk_rec_status,
-                                  .minutes = pk_cloud_minutes, .minutes_done = pk_cloud_minutes_done, .talk_minutes = pk_talk_minutes};
+                                  .minutes = pk_cloud_minutes, .minutes_done = pk_cloud_minutes_done, .talk_minutes = pk_talk_minutes,
+    .plan = pk_cloud_plan, .list = pk_cloud_list, .memo = pk_cloud_memo, .day_do = pk_cloud_day_do, .talk_memo = pk_talk_memo};
 
 // ---------------------------------------------------------------- main loop
 

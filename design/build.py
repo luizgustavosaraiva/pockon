@@ -222,7 +222,7 @@ def scr_face():
 
 
 APPS = [("assistant", "Assistente"), ("notices", "Avisos"), ("pomodoro", "Pomodoro"), ("stopwatch", "Cronômetro"),
-        ("timer", "Timer"), ("alarm", "Alarme"), ("reminders", "Lembretes"), ("settings", "Ajustes")]
+        ("timer", "Timer"), ("alarm", "Alarme"), ("reminders", "Meu dia"), ("settings", "Ajustes")]
 APP_STYLES = ("Infinito", "Grade", "Lista")
 
 

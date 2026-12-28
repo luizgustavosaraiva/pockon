@@ -284,7 +284,7 @@ const http = Bun.serve<undefined>({
         return json(state());
       case "POST /api/wifi":
         wifi = !!body.on;
-        sim.pksim_wifi(wifi ? 1 : 0);
+        sim.pksim_wifi(wifi ? (body.internet === false ? 2 : 1) : 0);
         return json(state());
       case "POST /api/battery":
         battery = Math.max(0, Math.min(100, Math.round(body.percent ?? battery)));

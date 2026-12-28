@@ -24,7 +24,8 @@ no painel e no gadget**, e testadas com substitutos: nenhuma chave de verdade fo
 | Aprender | Depois da conversa ele separa o que vale guardar; o que se repete vira instrução ou habilidade | 1, feita |
 | O **Cérebro** no painel | Conversa, memória, habilidades, agenda, placar e ajustes: tudo para ver, corrigir e apagar | 1, feita |
 | Cartões | Ele manda um aviso, ou pede para a pessoa escolher, nos cartões que já existem ([API](api.pt-BR.md)) | 2, feita |
-| Lembretes | "Me lembra às cinco", todo dia se a pessoa pedir. Ou algo a fazer na hora: "toda manhã, me diga o tempo" | 2, feita |
+| Lembretes e rotinas | "Me lembra às cinco", ou algo a fazer na hora: "de segunda a sexta às oito, as notícias", "a cada duas horas", "só me avisa se mudar" ([abaixo](#rotinas-listas-e-notas)) | 2, feita |
+| Listas e notas | "Põe leite na lista do mercado", "anota que a chave ficou com o porteiro" ([abaixo](#rotinas-listas-e-notas)) | 5, feita |
 | Trabalhos demorados | Ele avisa na hora e trabalha sem ninguém esperando; o resultado chega num cartão | 2, feita |
 | A internet, para ler | Uma busca, sem precisar de chave, e páginas públicas | 2, feita |
 | O gadget | Timer, volume, brilho, abrir um app; o trabalho na tela, com um botão para parar; avisos sem som | 3, feita |
@@ -99,13 +100,28 @@ Ele pode marcar lembretes por conta própria do que ouviu, e eles aparecem na ag
 nenhum das 22h às 8h. Passando disso, chegam em silêncio. O que a pessoa pediu sempre toca. O resumo do dia começa desligado. Tudo isso
 fica em **Ajustes**. O firmware até a 0.3.4 não conhece cartões silenciosos: ele toca em todos.
 
+## Rotinas, listas e notas
+
+Tudo é criado falando ou no painel, e aparece nos dois e no gadget, no app **Meu dia**.
+
+- **Quando:** uma vez, todo dia, de segunda a sexta, em dias escolhidos, toda semana ou todo mês, em um ou mais horários por dia, ou de
+  tantos em tantos minutos (15 no mínimo) entre duas horas. Até 20 rotinas e 100 lembretes.
+- **Um lembrete diz, uma rotina faz.** O que uma rotina tem a fazer é feito como um trabalho demorado, com as mesmas ferramentas, e o
+  resultado chega num cartão. Com **só o que for novidade** ela compara com o que disse por último e fica quieta se nada mudou.
+- **Pausar, rodar já, mudar ou apagar,** por voz, pela API do painel ou no gadget. A que falha cinco vezes seguidas se pausa e diz por quê.
+- **"Me avise"**, numa resposta que veio da internet, pergunta o mesmo todo dia naquela hora e só fala quando a resposta é outra.
+- **Listas** têm até 100 itens cada, 20 listas; **notas**, até 500, de 1000 letras. O que é apagado pode voltar por 7 dias.
+
+O gadget recebe os 12 mais próximos da agenda, 8 listas com 24 itens cada e as 10 notas mais novas; o serviço do painel tem todos.
+Um toque ali aparece na hora e é contado ao serviço na hora, mesmo enquanto o gadget espera novidades.
+
 ## No gadget
 
 - **Ele faz o que é pedido:** "timer de dez minutos", "volume em trinta", "abre o cronômetro". O gadget faz, mostra e avisa o serviço, e só
   então o modelo diz que está feito. Sem notícia do gadget em 6 segundos, ele diz que não conseguiu confirmar. O mesmo pedido nunca é feito
   duas vezes. Um app abre quando a resposta acaba; um toque antes disso desiste dele.
 - **Um trabalho demorado aparece** no Início e no Assistente do gadget em que foi pedido, nunca nos outros. Um toque abre: o que ele está
-  fazendo, e **Parar**. Ele sai da tela na hora; o serviço fica sabendo em até 5 segundos.
+  fazendo, e **Parar**. Ele sai da tela na hora, e o serviço fica sabendo na hora.
 - **O resultado** chega num cartão com **Ouvir**: o gadget lê ele inteiro, até cerca de 1200 letras, e o resto fica no **Cérebro** do painel.
   Segurar a tela depois continua a conversa.
 - **Um cartão silencioso** não toca nem acende a tela: ele está lá quando a pessoa olhar. O que pede uma escolha sempre toca.

@@ -64,8 +64,8 @@ export function timesEvery(every: number, from: string, to?: string | null): str
 }
 
 const WORDS = {
-  "pt-BR": { days: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], full: ["Todo domingo", "Toda segunda", "Toda terça", "Toda quarta", "Toda quinta", "Toda sexta", "Todo sábado"], today: "Hoje", tomorrow: "Amanhã", daily: "Todo dia", weekdays: "Seg a sex", month: (n: number) => `Todo dia ${n}`, at: ", às ", and: " e ", every: (s: string, a: string, b: string) => `, a cada ${s}, ${a} às ${b}`, round: (s: string) => `, a cada ${s}`, many: (n: number) => `, ${n} vezes` },
-  en: { days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], full: ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"], today: "Today", tomorrow: "Tomorrow", daily: "Every day", weekdays: "Mon to Fri", month: (n: number) => `Day ${n} of each month`, at: ", ", and: " and ", every: (s: string, a: string, b: string) => `, every ${s}, ${a} to ${b}`, round: (s: string) => `, every ${s}`, many: (n: number) => `, ${n} times` },
+  "pt-BR": { days: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], full: ["Todo domingo", "Toda segunda", "Toda terça", "Toda quarta", "Toda quinta", "Toda sexta", "Todo sábado"], today: "Hoje", tomorrow: "Amanhã", daily: "Todo dia", weekdays: "Seg a sex", month: (n: number) => `Todo dia ${n}`, at: ", às ", and: " e ", to: " a ", every: (s: string, a: string, b: string) => `, a cada ${s}, ${a} às ${b}`, round: (s: string) => `, a cada ${s}`, many: (n: number) => `, ${n} vezes` },
+  en: { days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], full: ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"], today: "Today", tomorrow: "Tomorrow", daily: "Every day", weekdays: "Mon to Fri", month: (n: number) => `Day ${n} of each month`, at: ", ", and: " and ", to: " to ", every: (s: string, a: string, b: string) => `, every ${s}, ${a} to ${b}`, round: (s: string) => `, every ${s}`, many: (n: number) => `, ${n} times` },
 };
 export type Language = keyof typeof WORDS;
 const joined = (list: string[], and: string) => (list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + and + list.at(-1));
@@ -82,7 +82,8 @@ export function ruleWords(m: { repeat: Repeat; startsAt: Date; nextAt: Date | nu
   if (m.repeat === "never") return dayWords(m.nextAt ?? m.startsAt, zone, language, now);
   const w = WORDS[language], first = local(m.startsAt, zone);
   const chosen = [...(m.days ?? [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)); // the week starts on Monday
-  const some = joined(chosen.map((d) => w.days[d]!), w.and);
+  const monday = (d: number) => (d + 6) % 7, row = chosen.length > 2 && monday(chosen.at(-1)!) - monday(chosen[0]!) === chosen.length - 1;
+  const some = row ? `${w.days[chosen[0]!]}${w.to}${w.days[chosen.at(-1)!]}` : joined(chosen.map((d) => w.days[d]!), w.and);
   const which = m.repeat === "daily" ? w.daily : m.repeat === "weekdays" ? w.weekdays
     : m.repeat === "monthly" ? w.month(first.day)
     : m.repeat === "weekly" || chosen.length === 1 ? w.full[m.repeat === "weekly" ? first.dayOfWeek % 7 : chosen[0]!]!

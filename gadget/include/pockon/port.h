@@ -7,6 +7,11 @@
 
 #include "pockon/text.h"
 
+// While a post waits for its answer the port asks this now and then (every PK_CUT_EVERY_MS or so): when true, it leaves the
+// request, closes that connection and returns PK_HTTP_CUT.
+bool pk_cloud_cut(void);
+#define PK_HTTP_CUT (-2)
+#define PK_CUT_EVERY_MS 500
 // HTTP POST of a JSON body, with "Authorization: Bearer <bearer>" when bearer is not empty. Writes the answer's body
 // into `out` (cut to out_len - 1) and returns the HTTP status, or -1 with `why` when no answer came.
 int pk_port_http_post(const char *url, const char *bearer, const char *body, int timeout_ms, char *out, size_t out_len,
@@ -23,6 +28,9 @@ void pk_port_big_free(void *ptr);
 
 int64_t pk_port_now_us(void);  // monotonic
 bool pk_port_online(void);     // joined a network with an address
+// Something on the internet answers, whoever it is: asked when the service does not, to say which of the two is out. It may
+// take some seconds.
+bool pk_port_internet(void);
 int pk_port_wifi_rssi(void);   // dBm, 0 when unknown
 
 // One lock for the link's state, shared by the link's task and the screen's.

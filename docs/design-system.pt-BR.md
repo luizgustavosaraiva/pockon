@@ -203,7 +203,7 @@ Tela apaga e Desligamento.
 - **Falar com o Assistente:** o logo convida; o microfone amarelo e a onda laranja ouvem; a lixeira vermelha diz que
   soltar cancela; três blocos pensam; a resposta rola junto com a voz, e o progresso dela é a barra embaixo (o anel na
   tela redonda). Sem voz para usar, o microfone aparece cortado e a tela diz o que fazer. Veja [Voz](voice.pt-BR.md).
-- **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Lembretes, Ajustes, Lanterna, Relógio.
+- **Apps padrão:** Assistente, Avisos, Pomodoro, Cronômetro, Timer, Alarme, Meu dia, Ajustes, Lanterna, Relógio.
 - **Conectar por QR:** o gadget abre uma rede própria e mostra um QR; o celular entra nela e abre a
   [página de configuração](setup-page.pt-BR.md).
 
@@ -314,3 +314,18 @@ Telas 30 a 30f, do core ([Avisos](notices.pt-BR.md)), aprovadas pelo dono em 27/
 ![Na placa redonda](../design/preview/notices-round.png)
 
 Gerar: `python3 design/notices.py`.
+
+## Meu dia, e um Wi-Fi sem internet
+
+Telas 31 a 32f, do core ([O cérebro](brain.pt-BR.md#rotinas-listas-e-notas)), aprovadas pelo dono em 28/12/2026.
+
+- Uma fileira tem duas linhas: o que é, e como está. O laranja marca o que é para hoje; o que está pausado fica apagado.
+- O feito numa lista é uma caixa amarela com um visto, e as palavras se apagam; a fileira fica onde estava.
+- Uma resposta que veio da internet diz de onde, embaixo dela.
+- Sem internet, o ícone do Wi-Fi fica inteiro, em laranja: o vermelho é de gravação e erros, o amarelo é da ação.
+
+![Na placa quadrada](../design/preview/day-square.png)
+
+![Na placa redonda](../design/preview/day-round.png)
+
+Gerar: `python3 design/day.py`.

@@ -46,7 +46,7 @@ static PK_SLOW_RAM struct {
   pk_talk_t shown;
   uint32_t talk;
   bool voice;                   // the answer should come with one
-  enum { TALK, READ, HEAR, SAY, MINUTES } what;
+  enum { TALK, READ, HEAR, SAY, MINUTES, MEMO } what;
   char read[80];                // the notice or the minutes to read, or who says it
   uint8_t *up, *down;
   size_t up_len, down_len, down_at;
@@ -97,6 +97,11 @@ static void begin(int what, bool voice, const char *text, const char *of) {
 void pk_talk_begin(bool voice) { begin(TALK, voice, "", ""); }
 void pk_talk_read(const char *id, bool voice) { begin(READ, voice, "", id); }
 void pk_talk_minutes(const char *id, bool voice) { begin(MINUTES, voice, "", id); }
+void pk_talk_memo(int id, bool voice) {
+  char of[12];
+  snprintf(of, sizeof of, "%d", id);
+  begin(MEMO, voice, "", of);
+}
 void pk_talk_hear(void) { begin(HEAR, false, "", ""); }
 void pk_talk_say(const char *text, const char *as) { begin(SAY, true, text, as); }
 
@@ -388,6 +393,7 @@ static void converse(uint32_t talk, int what, const char *read, bool voice) {
   if (what == HEAR) snprintf(path, sizeof path, "/api/device/hear");
   else if (what == SAY) snprintf(path, sizeof path, "/api/device/say%s%s", read[0] ? "?as=" : "", read);
   else if (what == MINUTES) snprintf(path, sizeof path, "/api/device/read?rec=%s&voice=%d", read, voice);
+  else if (what == MEMO) snprintf(path, sizeof path, "/api/device/read?note=%s&voice=%d", read, voice);
   else if (what == READ) snprintf(path, sizeof path, "/api/device/read?id=%s&voice=%d", read, voice);
   else snprintf(path, sizeof path, "/api/device/talk?hands=1&voice=%d", voice);  // hands: it does what the brain asks
   int status = -1;

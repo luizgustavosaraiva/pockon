@@ -3,6 +3,9 @@
 #include "pockon/cloud.h"
 #include "pockon/wifi.h"
 
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/poll.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -16,6 +19,7 @@
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -697,4 +701,40 @@ void net_init(const char *version, const char *board) {
   esp_wifi_start();
   xTaskCreatePinnedToCore(station_task, "wifi", 6144, NULL, 4, NULL, 0);
   xTaskCreatePinnedToCore(setup_task, "setup", 4096, NULL, 3, NULL, 0);
+}
+
+// ---------------------------------------------------------------- is there internet
+
+// Opens a connection to two of the internet's public name servers, by number, as a network without internet often has no
+// names either. Nothing is sent: one that opens is enough.
+bool net_internet(void) {
+  static const char *const WHO[] = {"1.1.1.1", "8.8.8.8"};
+  struct pollfd opening[2];
+  bool some = false;
+  int left = 0;
+  for (int i = 0; i < 2; i++) {
+    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(443)};
+    inet_pton(AF_INET, WHO[i], &to.sin_addr);
+    int s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    opening[i] = (struct pollfd){.fd = s, .events = POLLOUT};
+    if (s < 0) continue;
+    fcntl(s, F_SETFL, O_NONBLOCK);
+    if (!connect(s, (struct sockaddr *)&to, sizeof to)) some = true;
+    else if (errno == EINPROGRESS) left++;
+  }
+  int64_t end = esp_timer_get_time() + 5000000;
+  while (!some && left) {
+    int64_t ms = (end - esp_timer_get_time()) / 1000;
+    if (ms <= 0 || poll(opening, 2, (int)ms) <= 0) break;
+    for (int i = 0; i < 2; i++) {
+      if (opening[i].fd < 0 || !opening[i].revents) continue;
+      int e = 0;
+      socklen_t len = sizeof e;
+      if (!getsockopt(opening[i].fd, SOL_SOCKET, SO_ERROR, &e, &len) && !e) some = true;
+      close(opening[i].fd), opening[i].fd = -1, left--;
+    }
+  }
+  for (int i = 0; i < 2; i++)
+    if (opening[i].fd >= 0) close(opening[i].fd);
+  return some;
 }

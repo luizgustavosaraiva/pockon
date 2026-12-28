@@ -24,7 +24,8 @@ service, the dashboard and the gadget**, and tested against stand-ins: no real k
 | Learning | After a talk it looks for what is worth keeping; what repeats becomes an instruction or a skill | 1, built |
 | The dashboard's **Cérebro** (Brain) | Conversation, memory, skills, agenda, scorecard and settings: all of it to see, correct and erase | 1, built |
 | Cards | It sends a notice, or asks the person to choose, on the cards that exist today ([API](api.md)) | 2, built |
-| Reminders | "Remind me at five", every day if asked. Or something to do at that time: "every morning, tell me the weather" | 2, built |
+| Reminders and routines | "Remind me at five", or something to do at that time: "Monday to Friday at eight, the news", "every two hours", "only tell me if it changes" ([below](#routines-lists-and-notes)) | 2, built |
+| Lists and notes | "Add milk to the shopping list", "note that the doorman has the key" ([below](#routines-lists-and-notes)) | 5, built |
 | Long works | It says so at once and works with nobody waiting; the result arrives on a card | 2, built |
 | The internet, to read | A search, with no key needed, and public pages | 2, built |
 | The gadget | Timer, volume, brightness, opening an app; the work on the screen, with a button to stop it; notices without sound | 3, built |
@@ -99,13 +100,29 @@ It may set reminders of its own from what it heard, and they show in the agenda.
 notices a day, none from 22h to 8h. Past that they arrive in silence. What the person asked for always sounds. The summary of the day
 starts off. All of it is in **Ajustes** (Settings). Firmware up to 0.3.4 does not know silent cards: it sounds on every one.
 
+## Routines, lists and notes
+
+Everything is made by speaking or in the dashboard, and shows in both and on the gadget, in the app **My day**.
+
+- **When:** once, every day, Monday to Friday, on chosen days, every week or every month, at one or more times a day, or every so
+  many minutes (15 at least) between two hours. Up to 20 routines and 100 reminders.
+- **A reminder says, a routine does.** What a routine has to do is done like a long work, with the same tools, and the result arrives
+  on a card. With **only what is new** it compares with what it told last, and stays silent when nothing changed.
+- **Paused, run now, changed or erased,** by voice, on the dashboard's API or on the gadget. One that fails five times in a row pauses
+  itself and says why.
+- **"Tell me"**, on an answer that came from the internet, asks the same every day at that hour, and speaks only when the answer is another.
+- **Lists** hold up to 100 items each, 20 lists; **notes** up to 500, of 1000 letters. What is erased can come back for 7 days.
+
+The gadget gets the nearest 12 of the agenda, 8 lists with 24 items each and the newest 10 notes; the dashboard's service has them all.
+A tap there shows at once and is told to the service at once, even while the gadget waits for news.
+
 ## On the gadget
 
 - **It does what is asked:** "a ten-minute timer", "volume at thirty", "open the stopwatch". The gadget does it, shows it and tells the
   service, and only then does the model say that it is done. With no word from the gadget in 6 seconds, it says that it could not confirm.
   The same request is never done twice. An app opens when the answer ends; a touch before that gives it up.
 - **A long work shows** on Home and in the Assistant of the gadget that asked for it, never on the others. A tap opens it: what it is
-  doing, and **Parar** (Stop). It leaves the screen at once; the service hears of it within 5 seconds.
+  doing, and **Parar** (Stop). It leaves the screen at once, and the service hears of it at once.
 - **The result** arrives on a card with **Ouvir** (Listen): the gadget reads it whole, up to about 1200 letters, and the rest is in the
   dashboard's **Cérebro** (Brain). Holding the screen afterwards goes on with the conversation.
 - **A silent card** neither sounds nor lights the screen: it is there when the person looks. One that asks for a choice always sounds.

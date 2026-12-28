@@ -44,6 +44,8 @@ guessed. **Remove from account** frees the gadget: it keeps working and shows a 
 | `POST /api/device/status` with `Authorization: Bearer <token>` | `{"version", "language"?, "battery", "charging", "ssid", "rssi", "ip", "wantCode", "wait"?, "ringing"?, "found"?, "talks"?, "event"?, "works"?, "stop"?, "order"?}` | `{"paired", "owner"?, "name"?, "code"?, "codeExpiresIn"?, "find"?, "voice"?, "event"?, "works"?, "order"?, "statusEvery"}` |
 | `POST /api/device/plugin/<id>` with the same token | what the plugin sends, up to 2048 bytes | its platform's answer, or why not in words: see [Connecting a platform](connecting-a-platform.md) |
 | `POST /api/device/read?id=<notice>` with the same token | | the whole result of a work, as a talk answers |
+| `POST /api/device/day` with the same token | | the owner's agenda, lists and notes, a line for each and a tab between its parts; `day` in the status has their tag, and what was done there |
+| `POST /api/device/read?note=<id>` with the same token | | a note, as a talk answers |
 | `POST /api/device/talk` with the same token | the person's voice | the answer, written and spoken: see [Voice](voice.md#how-it-works) |
 | `POST /api/device/hear` with the same token | the person's voice, for a plugin | only the words: no brain runs |
 | `POST /api/device/say` with the same token; `?as=plugin/who` for one of those who speak | a text, up to 1500 characters | it spoken, as a talk's answer |

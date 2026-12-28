@@ -53,7 +53,7 @@ Run one simulator at a time per board: two on the same `--state` would share one
 | `POST /api/tap {x, y}` · `/api/swipe {x0, y0, x1, y1}` | A finger |
 | `POST /api/button {name, ms?}` | `BOOT`, `PLUS` or `PWR`, held for `ms` (40 by default) |
 | `POST /api/open {screen}` | Opens a screen by name (`home`, `settings`, `cloud`, `wifi`, `timer`…) |
-| `POST /api/wifi {on}` · `/api/battery {percent, charging}` | The world around it |
+| `POST /api/wifi {on, internet}` · `/api/battery {percent, charging}` | The world around it |
 | `POST /api/advance {ms}` | Moves the gadget's clock forward (timers, the 2-minute find limit) |
 | `POST /api/power-off` | As holding PWR |
 | `POST /api/mic` (16-bit mono PCM, 24 kHz) | What the microphone hears in the next talk, instead of the page's |

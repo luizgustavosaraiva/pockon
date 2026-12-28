@@ -244,14 +244,27 @@ Aprovado em 27/12/2026 (telas 30 a 30f), em **notices-square** e **notices-round
 
 ![Na placa redonda](/_blob/ba156d69a33cff94a793041b55f6a886)
 
+## Meu dia, e um Wi-Fi sem internet
+
+Aprovado em 28/12/2026 (telas 31 a 32f), em **day-square** e **day-round** (Folhas). É do core.
+
+- Uma fileira tem duas linhas: o que é, e como está. O laranja marca o que é para hoje; o que está pausado fica apagado.
+- O feito numa lista é uma caixa amarela com um visto, e a fileira fica onde estava.
+- Uma resposta que veio da internet diz de onde, embaixo dela.
+- Sem internet, o ícone do Wi-Fi fica inteiro, em laranja: o vermelho é de gravação e erros, o amarelo é da ação.
+
+![Na placa quadrada](/_blob/2ea60c4acceaf703e9ec443b8abfbbcf)
+
+![Na placa redonda](/_blob/44ad8a45f0022025cc2c3ec0fb89c943)
+
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/513d2e4ef6963d299a445bac1d97481f)
+![Todas as telas em 240 × 240](/_blob/003bbea0ec03c2008923916770e31a17)
 
-![Todas as telas na redonda](/_blob/6b4d3d699dd989ea60d8fd8e7c0d640f)
+![Todas as telas na redonda](/_blob/891b71d547a4690743e1039cc99fc354)
 
 ## Página de configuração do Wi-Fi
 

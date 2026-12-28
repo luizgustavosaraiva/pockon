@@ -51,6 +51,7 @@ void pk_talk_stop(void);
 void pk_talk_status(pk_talk_t *out);
 
 // The same, with a recording's minutes (pockon/rec.h).
+void pk_talk_memo(int id, bool voice);  // one of the person's notes
 void pk_talk_minutes(const char *id, bool voice);
 int pk_loudness(const int16_t *pcm, int samples);  // 0..100, for the bars
 

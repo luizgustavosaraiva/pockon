@@ -53,7 +53,7 @@ Rode um simulador por vez para cada placa: dois no mesmo `--state` dividiriam a 
 | `POST /api/tap {x, y}` · `/api/swipe {x0, y0, x1, y1}` | Um dedo |
 | `POST /api/button {name, ms?}` | `BOOT`, `PLUS` ou `PWR`, apertado por `ms` (40 por padrão) |
 | `POST /api/open {screen}` | Abre uma tela pelo nome (`home`, `settings`, `cloud`, `wifi`, `timer`…) |
-| `POST /api/wifi {on}` · `/api/battery {percent, charging}` | O mundo em volta |
+| `POST /api/wifi {on, internet}` · `/api/battery {percent, charging}` | O mundo em volta |
 | `POST /api/advance {ms}` | Adianta o relógio do gadget (timers, o limite de 2 minutos do encontrar) |
 | `POST /api/power-off` | Como segurar o PWR |
 | `POST /api/mic` (PCM de 16 bits, mono, 24 kHz) | O que o microfone ouve na próxima conversa, no lugar do da página |

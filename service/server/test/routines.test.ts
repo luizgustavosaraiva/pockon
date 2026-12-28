@@ -22,7 +22,20 @@ const asked = () => brain.asked.filter((a) => a.path === "/own/chat/completions"
 const told = () => asked().at(-1)!.body.messages.filter((m: any) => m.role === "tool").map((m: any) => m.content as string);
 const cards = () => db.select().from(message).orderBy(desc(message.createdAt));
 const status = (body: object = {}) => json(call("/api/device/status", { token: gadget.token, body: { version: "0.3.19", ...body } }));
-const day = () => json(call("/api/device/day", { token: gadget.token, body: {} }));
+/** What the gadget reads, back into what it means (gadget/src/cloud.c does the same). */
+const day = async () => {
+  const lines = (await (await call("/api/device/day", { token: gadget.token, body: {} })).text()).split("\n").map((l) => l.split("\t")), v: any = { counts: [], lines: [], agenda: [], lists: [], notes: [] };
+  expect(lines.at(-1)).toEqual(["."]);
+  for (const [k, id, ...x] of lines) {
+    if (k === "T") v.tag = id;
+    if (k === "S") v.counts.push(Number(id)), v.lines.push(x[0]);
+    if (k === "A") v.agenda.push({ id: Number(id), act: x[0]!.includes("a"), paused: x[0]!.includes("p"), news: x[0]!.includes("n"), name: x[1], when: x[2] });
+    if (k === "L") v.lists.push({ id: Number(id), name: x[0], items: [] });
+    if (k === "I") v.lists.at(-1).items.push({ id: Number(id), text: x[1], ...(x[0] ? { done: true } : {}) });
+    if (k === "N") v.notes.push({ id: Number(id), when: x[0], text: x[1] });
+  }
+  return v;
+};
 const did = async (d: string, id: number | string, n = crypto.randomUUID().slice(0, 8)) => status({ day: { tag: "", did: { n, do: d, id } } });
 const until = async (ok: () => Promise<unknown>) => {
   for (let i = 0; i < 200; i++) if (await ok()) return; else await Bun.sleep(20);
@@ -302,7 +315,7 @@ describe("on the gadget", () => {
     await did("tick", v.lists[0].items[0].id);
     expect((await waiting).day).not.toBe(v.tag);
     expect(Date.now() - t0).toBeLessThan(2000);
-    expect((await day()).lists[0].items).toEqual([{ id: v.lists[0].items[1].id, text: "Pão" }, { id: v.lists[0].items[0].id, text: "Leite", done: true }]);
+    expect((await day()).lists[0].items).toEqual([{ id: v.lists[0].items[0].id, text: "Leite", done: true }, { id: v.lists[0].items[1].id, text: "Pão" }]); // it stays under the finger
     await did("pause", m.id);
     expect((await day()).agenda[0].paused).toBe(true);
     await did("resume", m.id);
@@ -312,6 +325,8 @@ describe("on the gadget", () => {
     await did("run", m.id, "same"), await did("run", m.id, "same"); // the answer was lost, and it says it again
     await idle();
     expect((await db.select().from(work)).length).toBe(1);
+    await did("cancel", m.id);
+    expect((await day()).counts).toEqual([0, 1, 0]);
     await did("pause", 999_999);
     expect((await cards())[0]).toMatchObject({ title: "Não foi feito" });
   });
@@ -347,6 +362,7 @@ describe("on the gadget", () => {
     for (let n = 0; n < 12; n++) await api("/notes", "POST", { text: "çã ".repeat(300) });
     const text = await (await call("/api/device/day", { token: gadget.token, body: {} })).text();
     expect(new TextEncoder().encode(text).length).toBeLessThan(15_500);
-    expect(JSON.parse(text).counts[2]).toBe(12);
+    expect(text).toContain("S\t12\t");
+    expect(text.endsWith("\n.")).toBe(true);
   });
 });

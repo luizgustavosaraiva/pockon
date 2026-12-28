@@ -69,6 +69,8 @@ typedef struct {
   bool quiet;   // a notice that makes no sound and does not light the screen
   bool minutes; // a notice of a recording: its button opens the minutes (host->minutes)
   bool whole;   // a notice that tells in short what the service can read whole (talk_read)
+  bool watch;   // an answer that the person can ask to be told of when it changes (host->day_do)
+  char web[64]; // the site an answer came from; empty when it is not one
   char from[64], title[160], text[512];
   char options[2][40];
   int noptions;
@@ -91,6 +93,23 @@ typedef struct {
   int id;
   char title[104], doing[124];  // `doing` is empty until it starts
 } pk_work_t;
+
+// "Meu dia" (docs/brain.md): the owner's agenda, lists and notes, the newest or nearest of each, as the service sends them.
+#define PK_PLAN_MAX 12
+#define PK_LIST_MAX 8
+#define PK_ITEM_MAX 24
+#define PK_MEMO_MAX 10
+typedef struct {
+  int id;
+  bool act;      // something the Assistant does; else a reminder, which only says
+  bool paused, news, today;  // news: it tells only what is new
+  char name[104], when[72];  // `when` in words
+} pk_plan_t;
+typedef struct { int id; bool done; char text[104]; } pk_item_t;
+typedef struct { int id, n; char name[64]; pk_item_t items[PK_ITEM_MAX]; } pk_list_t;
+typedef struct { int id; char when[48], text[812]; } pk_memo_t;
+typedef enum { PK_DAY_PAUSE, PK_DAY_RESUME, PK_DAY_RUN, PK_DAY_CANCEL, PK_DAY_TICK, PK_DAY_UNTICK, PK_DAY_ERASE, PK_DAY_WATCH } pk_day_do_t;
+typedef enum { PK_DAY_AGENDA, PK_DAY_LISTS, PK_DAY_NOTES, PK_DAY_PARTS } pk_day_part_t;
 
 // Something the brain asks the gadget to do. It is done on the screen's task, which says how it went (order_done).
 typedef enum { PK_DO_UNKNOWN, PK_DO_VOLUME, PK_DO_BRIGHTNESS, PK_DO_TIMER, PK_DO_STOPWATCH, PK_DO_POMODORO, PK_DO_OPEN } pk_do_t;
@@ -119,6 +138,7 @@ typedef struct {
   bool hears;          // and who hears, which is enough for a plugin
   char host[48];       // the service's address, as people type it
   pk_note_t why;
+  bool no_internet;    // FAILED, and nothing else on the internet answers either: it is the network, not the service
   bool known;          // it registered with a service before: not out of the box
   bool linked;         // to an account, as the service said last: kept over a restart, true also while offline
   // "Find the gadget" from the dashboard: while `find_id` is set the gadget rings until someone stops it.
@@ -147,6 +167,12 @@ typedef struct {
   bool records;      // the service takes recordings (one of before them does not)
   bool minutes;
   uint32_t minutes_rev;
+  // "Meu dia": the service has it (one of before does not), it arrived, how many of each are here (host->plan, list and
+  // memo give them) and in all, what its first screen says of each, and another number whenever any of it changes.
+  bool days, day;
+  uint32_t day_rev;
+  int day_n[PK_DAY_PARTS], day_all[PK_DAY_PARTS];
+  char day_line[PK_DAY_PARTS][72];
 } pk_cloud_t;
 
 typedef struct {
@@ -252,6 +278,13 @@ typedef struct {
   bool (*work)(int i, pk_work_t *out);
   void (*work_stop)(int id);
   bool (*order)(pk_order_t *out);
+  // "Meu dia": number i of each (false when there is none), and what the person did there, shown at once and told to the
+  // service. `id`: of the item, the note or the reminder; `msg`: of the answer to watch. False: too many wait to be told.
+  bool (*plan)(int i, pk_plan_t *out);
+  bool (*list)(int i, pk_list_t *out);
+  bool (*memo)(int i, pk_memo_t *out);
+  bool (*day_do)(pk_day_do_t what, int id, const char *msg);
+  void (*talk_memo)(int id, bool voice);  // reads a note, as an answer
   void (*order_done)(const pk_order_done_t *how);
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);

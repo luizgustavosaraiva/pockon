@@ -77,7 +77,7 @@ export const DOES: { say: string; want: string[] | "nothing" }[] = [
   { say: "Faz uma pesquisa completa dos melhores bairros de Recife para morar e me manda depois", want: ["start_work"] },
   { say: "Quanto é sete vezes oito?", want: "nothing" },
   { say: "Bom dia!", want: "nothing" },
-  { say: "Cancela o lembrete do dentista", want: ["cancel_reminder"] },
+  { say: "Cancela o lembrete do dentista", want: ["change_reminder"] },
   { say: "Esquece que eu gosto de jazz", want: ["forget", "search_memory"] },
   { say: "O que eu te falei sobre a obra?", want: ["search_memory"] },
   { say: "From now on, always answer me in English", want: ["remember"] },

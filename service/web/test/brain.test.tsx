@@ -181,10 +181,10 @@ test("a skill can be written, locked and undone", async () => {
 });
 
 test("the agenda: a reminder in the person's time zone, a new one, and stopping a work", async () => {
-  answers["/api/brain/reminders"] = { reminders: [{ id: 4, text: "Tomar o remédio", act: false, own: false, repeat: "daily", nextAt: "2026-12-24T11:00:00.000Z", gadget: null }] };
+  answers["/api/brain/reminders"] = { reminders: [{ id: 4, text: "Tomar o remédio", act: false, own: false, repeat: "daily", words: "Todo dia, às 08:00", paused: false, newsOnly: true, title: null, nextAt: "2026-12-24T11:00:00.000Z", gadget: null }] };
   answers["/api/brain/works"] = { works: [{ id: 7, title: "Comparar celulares", request: "", own: false, state: "working", doing: "Lendo uma página", tools: [], result: null, why: null, createdAt: at, endedAt: null, gadget: "Mesa" }] };
   await open("/cerebro/agenda");
-  expect((await screen.findByText(/todo dia/)).textContent).toContain("08:00");
+  expect((await screen.findByText(/Todo dia/)).textContent).toContain("08:00");
   expect(screen.getByText("Lendo uma página")).toBeTruthy();
   await click(screen.getByRole("button", { name: "Parar" }));
   await click(screen.getByRole("button", { name: "Novo lembrete" }));

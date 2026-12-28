@@ -12,6 +12,7 @@
 #include "esp_http_client.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
@@ -69,7 +70,19 @@ int pk_port_http_post(const char *url, const char *bearer, const char *body, int
   }
   int len = strlen(body), status = -1;
   esp_err_t e = esp_http_client_open(client, len);
-  if (e == ESP_OK && esp_http_client_write(client, body, len) == len && esp_http_client_fetch_headers(client) >= 0) {
+  int64_t got_headers = -1, end = esp_timer_get_time() + timeout_ms * 1000LL;
+  bool sent = e == ESP_OK && esp_http_client_write(client, body, len) == len, cut = false;
+  // The answer may take as long as the service has nothing to say: looks up now and then.
+  if (sent) {
+    esp_http_client_set_timeout_ms(client, PK_CUT_EVERY_MS);
+    while ((got_headers = esp_http_client_fetch_headers(client)) == -ESP_ERR_HTTP_EAGAIN && esp_timer_get_time() < end && !(cut = pk_cloud_cut())) {}
+    esp_http_client_set_timeout_ms(client, timeout_ms);
+  }
+  if (cut) {
+    esp_http_client_close(client);
+    return PK_HTTP_CUT;
+  }
+  if (got_headers >= 0) {
     status = esp_http_client_get_status_code(client);
     int got = 0, r;
     while (got < (int)out_len - 1 && (r = esp_http_client_read(client, out + got, out_len - 1 - got)) > 0) got += r;
@@ -130,6 +143,7 @@ void *pk_port_big(size_t size) {  // the PSRAM; the internal RAM only if it is m
 }
 void pk_port_big_free(void *ptr) { heap_caps_free(ptr); }
 bool pk_port_online(void) { return net_online(); }
+bool pk_port_internet(void) { return net_internet(); }
 
 int pk_port_wifi_rssi(void) {
   wifi_ap_record_t ap;
@@ -355,5 +369,6 @@ void port_cloud_start(const char *version, const char *board, const char *model,
   lock = xSemaphoreCreateMutex();
   talk_lock = xSemaphoreCreateMutex();
   pk_cloud_init(SERVICE_URL, version, board, model, fill);
+  esp_log_level_set("HTTP_CLIENT", ESP_LOG_ERROR);  // a wait without news is not a warning (PK_CUT_EVERY_MS)
   xTaskCreatePinnedToCore(cloud_task, "cloud", 8192, NULL, 3, &task, 0);
 }
