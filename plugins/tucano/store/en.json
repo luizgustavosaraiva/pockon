@@ -6,7 +6,10 @@
     "Talk to each agent, by voice",
     "Approve, refuse and answer questions",
     "Stop a task halfway",
-    "See the last conversation"
+    "See the last conversation",
+    "See what waits for you and what is done today",
+    "Read and speak in your channels",
+    "Turn routines on and off, and run them now"
   ],
   "needs": [
     "Pockon 0.3.17 or newer",

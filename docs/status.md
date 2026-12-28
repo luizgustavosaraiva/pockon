@@ -6,10 +6,12 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
+- **Tucano's menu on the gadget (Tucano 0.3.0, decision 130):** what waits for the person, talks and channels to read and speak in, routines to turn on, off or run now, and the day, where what failed goes on. Its translator was tested with a real Tucano 0.9.1 and a stand-in for the AI, its screens on the simulator of both screens. Not on a board. Lists show up to 24 rows. A list no longer opens scrolled after a screen that went to its end; that fix is in the firmware after 0.3.17.
+- **Connecting Tucano with only its link (decision 130):** the dashboard asks for the link that the app copies, or opens the Pro address from its name, and the plugin's page says how, step by step. Seen in a real browser with stand-in data.
 - **Every answer is heard (firmware 0.3.17, Tucano 0.2.6, agentes.chat 0.6.1, decision 129):** the light going off left the plugin under the lock screen, and what came then was refused its voice and its sound. Now it comes back lit. An answer that waits for another one's voice is said after it, and one whose voice does not come rings. Plugin API 0.12. Reproduced first, then right, on the simulator of both screens. Not on a board yet.
 - **At the computer, quiet (Tucano 0.2.6):** what the person reads in the app within two minutes of writing there does not call them on the gadget; a question or an approval still open after that does. With the page left open and nobody there, an answer that comes within those two minutes is not told.
 
-- **Released:** firmware 0.3.16, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
+- **Released:** firmware 0.3.17, for the square and the round board, with voice, plugins, what a platform sends to them, and the brain on the gadget. Each gadget updates
   only when its owner says so.
 - **One queue for the notices, 2026-12-27** (decision 125, [Notices](notices.md)): with several plugins calling at once, no notice is lost
   any more. Plugin API 0.11. Tucano 0.2.0 and agentes.chat 0.6.0 use the queue, and need firmware 0.3.16. Tested on the computer, on the

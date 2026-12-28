@@ -5,7 +5,7 @@
 
 #define LINES 220
 typedef struct {
-  char *s;                 // the plugin's memory; a paragraph that starts with '\1' is a quieter one, with '\2' one in yellow
+  char *s;                 // the plugin's memory; a paragraph that starts with '\1' is a quieter one, with '\2' one in yellow, '\3' in orange
   int n;
   bool whole;              // all of it is in the lines
   int16_t width;           // units it was cut for

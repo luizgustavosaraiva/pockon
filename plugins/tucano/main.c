@@ -15,9 +15,9 @@
 
 const pk_api_t *api;
 
-enum { S_MAIN, S_AGENTS, S_CARD, S_OPTIONS, S_LAST };   // its screens
+enum { S_MAIN, S_AGENTS, S_CARD, S_OPTIONS, S_LAST, S_MENU, S_LIST, S_TALK, S_ROUTINE, S_STOPPED };   // its screens
 enum { T_FRAME = 1, T_ASK, T_WARM };                    // its timers
-enum { B_ROW = 0, B_NO = 100, B_YES, B_OK, B_DROP };  // its buttons; the rows of a list are 0 to 23
+enum { B_ROW = 0, B_MENU = 50, B_NO = 100, B_YES, B_OK, B_DROP };  // its buttons; the rows of a list are 0 to 23
 #define FRAME_MS 40
 #define AGENTS 24
 #define CARDS 6
@@ -44,6 +44,7 @@ typedef struct {
   int64_t since;
   char note[72];     // WORKING: what it says it is doing
   char *text;        // ANSWERED: what it said, waiting for the person
+  char talk[40];     // and in which conversation
   bool glad;
 } agent_t;
 
@@ -68,7 +69,8 @@ typedef struct {
 
 typedef enum { ARRIVING, HOME, LISTENING, THINKING, STOPPING, REPLY, MOOD, ASLEEP, LOADING, TROUBLE } mode_t;
 
-typedef enum { ASK_AGENTS, ASK_SAY, ASK_DECIDE, ASK_CREATE, ASK_STOP, ASK_ANSWER, ASK_DROP, ASK_CARD, ASK_LAST, ASK_FACE } ask_t;  // CREATE: who the agents are changes
+typedef enum { ASK_AGENTS, ASK_SAY, ASK_DECIDE, ASK_CREATE, ASK_STOP, ASK_ANSWER, ASK_DROP, ASK_CARD, ASK_LAST, ASK_FACE,
+               ASK_LIST, ASK_OPEN, ASK_TALK, ASK_ROUTINE, ASK_TURN, ASK_RUN, ASK_GO, ASK_STOPPED } ask_t;  // CREATE: who the agents are changes
 typedef struct { ask_t what; bool yes; char agent[40]; char body[2048]; } request_t;
 #define REQUESTS 4
 
@@ -100,6 +102,20 @@ static struct { char text[420]; words_t words; int y, h; } option[OPTIONS];
 static int noptions, options_high;
 // The last words with the agent here (S_LAST).
 static struct { char *text; char note[48]; bool here, none, answered; } last;
+// The menu and what is in it: rows that the platform writes, in the gadget's language.
+typedef enum { NO_MARK, M_WAITS, M_TALKS, M_ROUTINES, M_TODAY, M_MENU } mark_t;
+typedef enum { PLAIN_ROW, YELLOW_ROW, ORANGE_ROW, RED_ROW, DIM_ROW } row_tone_t;
+typedef struct { char id[40], agent[40], title[96], note[96], end[6]; uint8_t mark, tone; } item_t;
+#define ITEMS 24
+#define MENU 4
+static item_t menu[MENU], *items;
+static int nmenu, nitems;
+static struct { int of; bool here; } list;   // S_LIST: which row of the menu it is, and whether it came
+static bool stale;                           // something happened: what the list says may have changed
+static struct { char id[40], agent[40], title[48]; bool here, none, sent; } talk;
+static struct { char id[40], agent[40], title[200], when[96], was[96]; bool here, on; } routine;
+static struct { char id[40], agent[40], why[320]; } stopped;
+static bool going;         // back to the main screen, one screen at a time
 static bool back;          // on the main screen again: it goes on with what its agent has
 static bool suggests;      // what is under the question is only the answer the agent would pick
 static bool two;           // both fit as buttons under the question
@@ -132,10 +148,11 @@ static pic_t rows[5];           // of the list
 static int row_page[5];
 static int list_at;             // how far the list went, in units
 static const back_t BLACK = {0};
+static const who_t NOBODY = {.color = 0xFF8C24};
 
 static pk_color_t light(const who_t *who) { return color_of(light_of(who->color)); }
 
-static spot_t spot(int x, int y, int side_) { return (spot_t){(float)x, (float)y, (float)side_}; }
+static spot_t spot(int x, int y, int face) { return (spot_t){(float)x, (float)y, (float)face}; }
 #define HERO sc(116, 196)
 static spot_t hero_spot(const fig_t *f) { return fig_spot(f, spot(CX - HERO / 2, sc(154, 306) - HERO, HERO)); }
 #define SMALL sc(84, 160)
@@ -401,6 +418,22 @@ static uint32_t hex_of(const char *c) {
 
 static int thousandths(float v) { return (int)(v * 1000 + (v < 0 ? -.5f : .5f)); }
 static const char *const FINISH[] = {"plain", "tuca", "flat", "glass", "plush"};
+static bool ask_with(ask_t what, const char *op, const char *key, const char *id, bool yes) {
+  request_t *r = request(what, yes, id);
+  if (!r) return api->toast(T("failed")), false;
+  int n = snprintf(r->body, sizeof r->body, "{\"op\":\"%s\",\"%s\":\"%s\",\"on\":%s", op, key, id, yes ? "true" : "false");
+  pk_clock_t c;  // the hours are the ones of the gadget's place
+  if (api->clock(&c)) n += snprintf(r->body + n, sizeof r->body - (size_t)n, ",\"clock\":%d", (c.weekday * 24 + c.hour) * 60 + c.min);
+  snprintf(r->body + n, sizeof r->body - (size_t)n, "}"), pump();
+  return true;
+}
+static const char *const LISTS[MENU] = {"waits", "talks", "routines", "today"};
+static void ask_list(const char *of) {
+  for (int i = 0; i < nrequests; i++)
+    if (requests[i].what == ASK_LIST && !strcmp(requests[i].agent, of)) return;
+  if (nrequests < REQUESTS) ask_with(ASK_LIST, "list", "of", of, false);
+}
+
 static void take_look(const char *look, who_t *is) {
   char text[16];
   *is = (who_t){.finish = PLAIN, .color = 0x3B9EEA, .eyes = {0, 0, 1, 1}};
@@ -538,7 +571,7 @@ static bool asks(void) { return ncards && !card_over && cards[0].kind == QUESTIO
 
 // Where holding the screen is speaking: to the agent here, or in answer to its question.
 static void hear_here(void) {
-  api->listen(shows(S_MAIN) ? mode != LOADING && count > 0 : shows(S_LAST) ? count > 0 : asks() && picked < 0);
+  api->listen(shows(S_MAIN) ? mode != LOADING && count > 0 : shows(S_LAST) ? count > 0 : shows(S_TALK) ? talk.here : asks() && picked < 0);
 }
 
 static bool arrives;  // it comes in as soon as its picture is ready
@@ -666,6 +699,7 @@ static rect_t box_of(const card_t *c) {
   return c->kind == PROPOSAL ? box_at(sc(92, 204), sc(70, 108)) : c->kind == TEAM ? box_at(sc(96, 200), sc(66, 108)) : box_at(sc(68, 134), sc(94, 172));
 }
 #define LAST_BOX box_at(sc(68, 134), sc(94, 172))
+#define TALK_BOX box_at(sc(38, 98), sc(158, 214))
 static int16_t question_width(void) {
   int16_t x, w;
   if (!ROUND) return 216;
@@ -952,7 +986,8 @@ static void on_words(const char *data, bool progress) {
   if (!a->text && !(a->text = api->alloc(TEXT_MAX + 80))) return;
   if (json_true(json_get(data, "more"))) snprintf(a->text, TEXT_MAX + 80, "%s\n\1%s", scratch, T("the_rest"));
   else snprintf(a->text, TEXT_MAX + 80, "%s", scratch);
-  a->glad = good, a->does = ANSWERED, a->since = now();
+  a->glad = good, a->does = ANSWERED, a->since = now(), a->talk[0] = 0;
+  json_text(json_get(data, "talk"), a->talk, sizeof a->talk);
   char toast[80];
   if (!a->text[0]) {  // only a picture: its mood is the answer
     a->does = CALM;
@@ -965,6 +1000,7 @@ static void on_words(const char *data, bool progress) {
   bool here = nup && api->show(up[nup - 1]);  // the light may have gone off over it, or the person be in the quick access
   if (here && shows(S_MAIN) && a == me() && mode != LISTENING && mode != REPLY) return settle();
   if (here && a == me() && (shows(S_CARD) || shows(S_OPTIONS))) return;  // its words come by themselves once the card is over
+  if (here && shows(S_TALK) && !strcmp(a->talk, talk.id)) return;  // said right there (say_talk)
   if (here) {  // the person is with another one, or reads something: its words come after (next_answer)
     snprintf(toast, sizeof toast, T("new_answer"), a->name);
     api->toast(toast), api->play("pronto.wav"), api->redraw();
@@ -993,13 +1029,10 @@ static void notify_card(const card_t *c) {
 }
 
 static bool straight;  // the person opened a card's notice: the main screen goes on to it at once
-static void on_card(kind_t kind, const char *data) {
-  char open[40] = "";  // the one on the screen
-  if (ncards && (shows(S_CARD) || shows(S_OPTIONS))) memcpy(open, cards[0].id, sizeof open);
-  int before = ncards;
+static card_t *make_card(kind_t kind, const char *data) {
   if (kind >= ROUTINE && !json_true(json_get(data, "decide"))) kind = IN_APP;  // what cannot be decided here is not half shown
   card_t *c = new_card(kind, data);
-  if (!c) return;
+  if (!c) return NULL;
   c->away = json_true(json_get(data, "away"));
   if (kind == ROUTINE) make_routine(c, data);
   else if (kind == SETTINGS) make_settings(c, data);
@@ -1011,15 +1044,24 @@ static void on_card(kind_t kind, const char *data) {
     for (const char *q = json_first(json_get(data, "questions")); q; q = json_next(q)) c->of++;
     c->drops = json_true(json_get(data, "drop"));
     c->raw = api->alloc(n), c->answers = api->alloc(ANSWERS_MAX), c->decide = true;
-    if (!c->of || !c->raw || !c->answers) return card_gone(ncards - 1);
+    if (!c->of || !c->raw || !c->answers) return card_gone(ncards - 1), NULL;
     memcpy(c->raw, data, n), c->answers[0] = 0;
     take_text(json_get(json_first(json_get(data, "questions")), "text"), c->title, sizeof c->title);  // for a notice
-    if (!c->title[0]) return card_gone(ncards - 1);
+    if (!c->title[0]) return card_gone(ncards - 1), NULL;
   } else {
     snprintf(c->title, sizeof c->title, "%s", T("open_app"));
     json_text(json_get(data, "text"), scratch, sizeof scratch), words_plain(scratch), api->readable(scratch, sizeof scratch, scratch);
     add(c, QUIET, scratch[0] ? scratch : T("open_app_help"));
   }
+  return c;
+}
+static void on_card(kind_t kind, const char *data) {
+  char open[40] = "";  // the one on the screen
+  if (ncards && (shows(S_CARD) || shows(S_OPTIONS))) memcpy(open, cards[0].id, sizeof open);
+  int before = ncards;
+  card_t *c = make_card(kind, data);
+  if (!c) return;
+  kind = c->kind;
   int i = find(c->agent);
   bool holds = kind <= QUESTION && !c->away;  // the others do not stop it: it goes on, and tells when it is over
   if (holds && i >= 0 && agents[i].does == WORKING) {
@@ -1055,15 +1097,25 @@ static void on_decided(const char *data) {
   }
 }
 
+// What an agent left in the middle: it may go on from here.
+static void open_stopped(const char *id, const char *agent, const char *why) {
+  snprintf(stopped.id, sizeof stopped.id, "%s", id), snprintf(stopped.agent, sizeof stopped.agent, "%s", agent), snprintf(stopped.why, sizeof stopped.why, "%s", why);
+  api->push(S_STOPPED);
+}
+
 static void on_ended(const char *data) {
   agent_t *a = agent_of(data);
   if (!a) return;
-  char code[48];
+  char code[48], id[40], why_[320];
   const char *status = json_get(data, "status");
   json_text(json_get(data, "code"), code, sizeof code);
   if (a->does == WORKING) a->does = CALM;
   if (a != me() || (mode != THINKING && mode != STOPPING)) return api->redraw();
-  if (json_is(status, "moved")) {
+  if (shows(S_MAIN) && json_text(json_get(data, "id"), id, sizeof id)) {
+    if (!take_text(json_get(data, "why"), why_, sizeof why_))
+      snprintf(why_, sizeof why_, "%s", T(json_is(status, "waiting") ? "sleeps_plan" : json_is(status, "paused") ? "paused" : json_is(status, "failed") ? "went_wrong" : "cut"));
+    api->play("error.wav"), settle(), open_stopped(id, a->id, why_);
+  } else if (json_is(status, "moved")) {
     api->toast(T("moved")), settle();
   } else if (json_is(status, "waiting")) {
     api->play("error.wav");
@@ -1088,17 +1140,18 @@ static void on_news(const char *data) {
   api->notify(&(pk_notice_t){.id = id, .kind = PK_NOTICE_NEWS, .title = title, .text = scratch});
 }
 
+static int kind_of(const char *data) {
+  static const char *const KINDS[] = {[APPROVAL] = "approval", [PROPOSAL] = "proposal", [IN_APP] = "open_app", [QUESTION] = "question", [ROUTINE] = "routine", [SETTINGS] = "settings", [TEAM] = "team"};
+  for (int i = 0; i <= TEAM; i++)
+    if (json_is(json_get(data, "type"), KINDS[i])) return i;
+  return -1;
+}
 static void on_message(const char *data) {
   const char *type = json_get(data, "type");
+  stale = true;
   if (json_is(type, "reply")) on_words(data, false);
   else if (json_is(type, "progress")) on_words(data, true);
-  else if (json_is(type, "open_app")) on_card(IN_APP, data);
-  else if (json_is(type, "approval")) on_card(APPROVAL, data);
-  else if (json_is(type, "proposal")) on_card(PROPOSAL, data);
-  else if (json_is(type, "question")) on_card(QUESTION, data);
-  else if (json_is(type, "routine")) on_card(ROUTINE, data);
-  else if (json_is(type, "settings")) on_card(SETTINGS, data);
-  else if (json_is(type, "team")) on_card(TEAM, data);
+  else if (kind_of(data) >= 0) on_card((kind_t)kind_of(data), data);
   else if (json_is(type, "decided")) on_decided(data);
   else if (json_is(type, "ended")) on_ended(data);
   else if (json_is(type, "news")) on_news(data);
@@ -1142,6 +1195,62 @@ static const char *last_answer(void) {
   return end ? end + 1 : last.text;
 }
 
+static int take_items(const char *data, item_t *to, int room) {
+  static const char *const MARKS[] = {[M_WAITS] = "waits", [M_TALKS] = "talks", [M_ROUTINES] = "routines", [M_TODAY] = "today"};
+  static const char *const TONES[] = {[YELLOW_ROW] = "yellow", [ORANGE_ROW] = "orange", [RED_ROW] = "red", [DIM_ROW] = "dim"};
+  int n = 0;
+  for (const char *v = json_first(json_get(data, "rows")); v && n < room; v = json_next(v)) {
+    item_t *t = &to[n];
+    memset(t, 0, sizeof *t);
+    if (!json_text(json_get(v, "id"), t->id, sizeof t->id)) continue;
+    json_text(json_get(v, "agent"), t->agent, sizeof t->agent), json_text(json_get(v, "end"), t->end, sizeof t->end);
+    take_text(json_get(v, "title"), t->title, sizeof t->title), take_text(json_get(v, "note"), t->note, sizeof t->note);
+    for (int i = M_WAITS; i <= M_TODAY; i++)
+      if (json_is(json_get(v, "mark"), MARKS[i])) t->mark = (uint8_t)i;
+    for (int i = YELLOW_ROW; i <= DIM_ROW; i++)
+      if (json_is(json_get(v, "tone"), TONES[i])) t->tone = (uint8_t)i;
+    n++;
+  }
+  return n;
+}
+static void took_list(const char *of, const char *data) {
+  if (!strcmp(of, "menu")) nmenu = take_items(data, menu, MENU);
+  else if (shows(S_LIST) && items && !strcmp(of, LISTS[list.of])) nitems = take_items(data, items, ITEMS), list.here = true, strip.w = 0;
+  api->redraw();
+}
+
+// What was said there, from the oldest: who, in their color, and the words.
+static void took_talk(const char *id, const char *data) {
+  if (!shows(S_TALK) || strcmp(id, talk.id)) return;
+  size_t n = 0;
+  char by[48];
+  for (const char *v = json_first(json_get(data, "lines")); v; v = json_next(v)) {
+    take_text(json_get(v, "by"), by, sizeof by);
+    json_text(json_get(v, "text"), scratch, sizeof scratch), words_plain(scratch), api->readable(scratch, sizeof scratch, scratch);
+    if (n + strlen(scratch) + sizeof by + 8 > 2 * TEXT_MAX) break;
+    n += (size_t)snprintf(last.text + n, 2 * TEXT_MAX - n, "%s%c%s\n%s%s", n ? "\n" : "", json_true(json_get(v, "me")) ? 2 : 3, by, scratch, json_true(json_get(v, "more")) ? "…" : "");
+  }
+  if (!n) last.text[0] = 0;
+  talk.here = true, talk.none = !n, strip.w = 0;
+  box.s = last.text, words_cut(&box, PK_SIZE_SMALL, (int16_t)(un(TALK_BOX.w) - 26));
+  api->scroll_to((int16_t)(box.n * 19), true);  // the newest is at the end
+  api->redraw();
+}
+
+static void took_routine(const char *id, const char *data) {
+  if (!shows(S_ROUTINE) || strcmp(id, routine.id)) return;
+  take_text(json_get(data, "title"), routine.title, sizeof routine.title), take_text(json_get(data, "when"), routine.when, sizeof routine.when);
+  take_text(json_get(data, "was"), routine.was, sizeof routine.was);
+  routine.on = json_true(json_get(data, "on")), routine.here = true, strip.w = 0, api->redraw();
+}
+
+// A card that the person picked in the list: it opens there, and calls nobody.
+static void took_open(const char *data) {
+  int kind = kind_of(data);
+  if (kind < 0 || !shows(S_LIST) || !make_card((kind_t)kind, data)) return;
+  front(ncards - 1), api->push(S_CARD);
+}
+
 static void took_face(const char *agent, const char *data) {
   int i = find(agent);
   if (i < 0 || !json_text(json_get(data, "path"), scratch, sizeof scratch)) return;
@@ -1170,12 +1279,30 @@ static void on_answer(bool ok, const char *data) {
     if (said_ && i >= 0) agents[i].does = CALM;
     if (said_ && i == cur && (mode == THINKING || mode == STOPPING)) api->play("error.wav"), trouble_is(T("failed"), why), set_mode(ASLEEP);
     else if (what == ASK_AGENTS && (mode == LOADING || mode == TROUBLE)) trouble_is(T("no_link"), why), set_mode(TROUBLE);
-    else if (what != ASK_AGENTS && what != ASK_FACE) api->toast(why);
-    if (what == ASK_LAST && shows(S_LAST) && !last.here) api->pop();
+    else if (what != ASK_AGENTS && what != ASK_FACE && !(what == ASK_LIST && !strcmp(agent, "menu"))) api->toast(why);
+    if ((what == ASK_LAST && shows(S_LAST) && !last.here) || (what == ASK_LIST && shows(S_LIST) && !list.here) || (what == ASK_TALK && shows(S_TALK) && !talk.here) ||
+        (what == ASK_ROUTINE && shows(S_ROUTINE) && !routine.here) || (what == ASK_STOPPED && shows(S_STOPPED) && !stopped.why[0]))
+      api->pop();
+    if (what == ASK_TURN && shows(S_ROUTINE)) routine.on = !yes, api->redraw();
+    if (what == ASK_GO && i < 0 && (i = find(stopped.agent)) >= 0 && agents[i].does == WORKING) agents[i].does = CALM, back = shows(S_MAIN);
+    if (what == ASK_OPEN) stale = true;
   } else if (what == ASK_AGENTS && json_get(data, "agents")) {
     list_failed_at = 0, list_wait = 5, took_agents(data);
   } else if (what == ASK_LAST) {
     if (me() && !strcmp(me()->id, agent)) took_last(data);
+  } else if (what == ASK_LIST) {
+    took_list(agent, data);
+  } else if (what == ASK_TALK) {
+    took_talk(agent, data);
+  } else if (what == ASK_ROUTINE) {
+    took_routine(agent, data);
+  } else if (what == ASK_STOPPED) {
+    if (shows(S_STOPPED) && !strcmp(agent, stopped.id) && !take_text(json_get(data, "why"), stopped.why, sizeof stopped.why)) snprintf(stopped.why, sizeof stopped.why, "%s", T("went_wrong"));
+    api->redraw();
+  } else if (what == ASK_OPEN) {
+    took_open(data);
+  } else if (what == ASK_TURN || what == ASK_SAY) {
+    stale = true;
   } else if (what == ASK_FACE) {
     took_face(agent, data);
   } else if (what == ASK_CREATE && yes) {
@@ -1233,8 +1360,24 @@ static void take_answer(int pick, const char *words) {
   else api->pop();  // from the list, to the next question
 }
 
+// To a conversation of the list: what comes back is said there too.
+static bool say_there(const char *words) {
+  request_t *r = request(ASK_SAY, false, talk.agent);
+  if (!r) return false;
+  int n = snprintf(r->body, sizeof r->body, "{\"op\":\"say\",\"talk\":\"%s\",\"key\":\"%08lx%08lx\",\"text\":\"", talk.id, (unsigned long)api->random(), (unsigned long)api->random());
+  n += (int)json_quote(r->body + n, sizeof r->body - (size_t)n - 2, words);
+  memcpy(r->body + n, "\"}", 3), pump();
+  return true;
+}
+
 static void on_heard(bool ok, const char *words) {
   hand_at = now();
+  if (shows(S_TALK)) {
+    if (!ok || !words[0]) return api->toast(ok ? T("not_heard") : words);
+    if (say_there(words)) api->play("send.wav"), talk.sent = true, api->redraw();
+    else api->toast(T("failed"));
+    return;
+  }
   if (asks()) {
     if (ok && words[0]) take_answer(-1, words);
     else api->toast(ok ? T("not_heard") : words);
@@ -1304,12 +1447,60 @@ static void on_notice(const char *id, int option) {
   }
 }
 
+static void to_talk(const char *id, const char *title) {
+  memset(&talk, 0, sizeof talk), snprintf(talk.id, sizeof talk.id, "%s", id), snprintf(talk.title, sizeof talk.title, "%s", title);
+  api->push(S_TALK);
+}
+static void open_item(const item_t *t) {
+  if (list.of == M_WAITS - 1) {
+    for (int i = 0; i < ncards; i++)
+      if (!strcmp(cards[i].id, t->id)) return front(i), api->push(S_CARD);
+    ask_with(ASK_OPEN, "open", "id", t->id, false);
+  } else if (list.of == M_ROUTINES - 1) {
+    memset(&routine, 0, sizeof routine), memcpy(routine.id, t->id, sizeof routine.id), memcpy(routine.agent, t->agent, sizeof routine.agent);
+    api->push(S_ROUTINE);
+  } else if (t->tone == RED_ROW) {
+    open_stopped(t->id, t->agent, "");
+  } else {
+    int i = find(t->agent);
+    to_talk(t->id, t->mark == M_TALKS || i < 0 ? t->title + 2 * !strncmp(t->title, "# ", 2) : agents[i].name);
+  }
+}
+static void act_routine(uint16_t id) {
+  if (!routine.here) return;
+  if (id == B_NO) {
+    if (!ask_with(ASK_TURN, "turn", "id", routine.id, !routine.on)) return;
+    routine.on = !routine.on, api->toast(T(routine.on ? "turned_on" : "turned_off")), api->play(routine.on ? "pronto.wav" : "discard.wav"), api->redraw();
+  } else if (id == B_YES && ask_with(ASK_RUN, "run", "id", routine.id, false)) {
+    api->play("send.wav"), api->toast(T("started")), api->pop();
+  }
+}
+static void act_stopped(uint16_t id) {
+  int i = find(stopped.agent);
+  if (id == B_NO) return api->pop();
+  if (id != B_YES || !ask_with(ASK_GO, "go", "id", stopped.id, false)) return;
+  api->play("send.wav");
+  if (i < 0) return api->pop();
+  agents[i].note[0] = 0, agents[i].does = WORKING, agents[i].since = now();  // it goes on, and the person sees it
+  cur = i, api->pages(S_MAIN, count, cur), keep_agent(), going = true;
+}
+
 static bool may_accept(void) { return ncards && cards[0].decide && (!cards[0].long_ || api->scroll_rest() == 0); }
 
 static void on_action(uint16_t screen, uint16_t id) {
   hand_at = now();
   if (screen == S_AGENTS && id < count) {
     api->pop(), to_agent(id);
+  } else if (screen == S_AGENTS && id == B_MENU) {
+    api->push(S_MENU);
+  } else if (screen == S_MENU && id < nmenu) {
+    list.of = id, api->push(S_LIST);
+  } else if (screen == S_LIST && id < nitems) {
+    open_item(&items[id]);
+  } else if (screen == S_ROUTINE) {
+    act_routine(id);
+  } else if (screen == S_STOPPED) {
+    act_stopped(id);
   } else if (screen == S_OPTIONS) {
     if (!asks() || picked >= 0) return;
     if (cards[0].many && id < noptions) chosen ^= 1u << id, api->redraw();
@@ -1409,7 +1600,7 @@ static void paint_talk(const who_t *who, const pk_voice_t *v, float t) {
 // The same over a question or the last words: true while the person speaks.
 static bool talks(pk_voice_t *v) {
   api->voice(v);
-  return (asks() || shows(S_LAST)) && (v->state == PK_VOICE_LISTENING || v->state == PK_VOICE_HEARING);
+  return (asks() || shows(S_LAST) || shows(S_TALK)) && (v->state == PK_VOICE_LISTENING || v->state == PK_VOICE_HEARING);
 }
 // Only this picture moved: the rows where it is, and where it was the last time.
 static void moved(const pic_t *p) {
@@ -1429,7 +1620,8 @@ static bool frame_talk(void) {
     return false;
   }
   if (!heard_at) heard_at = now(), stage.w = strip.w = 0;
-  paint_talk(shows(S_LAST) && me() ? &me()->is : card_look(&cards[0]), &v, since(heard_at)), api->redraw();
+  int with = shows(S_TALK) ? find(talk.agent) : cur;
+  paint_talk((shows(S_LAST) || shows(S_TALK)) && count ? &agents[with < 0 ? 0 : with].is : card_look(&cards[0]), &v, since(heard_at)), api->redraw();
   return true;
 }
 
@@ -1502,7 +1694,6 @@ static void frame_main(void) {
   }
   a = me(), t = since(mode_at);
   if (!a) {
-    static const who_t NOBODY = {.color = 0xFF8C24};
     paint_blocks((int)(t * 4) % 3, sc(150, 290), &NOBODY);
     api->redraw();
     return;
@@ -1636,15 +1827,21 @@ static void frame_last(void) {
 #define ROW_STEP sc(66, 92)
 static rect_t row_of(int i) { return (rect_t){sc(12, 56), ROW_TOP + i * ROW_STEP, sc(210, 354), sc(62, 86)}; }
 
-static void frame_agents(void) {
+// Who has a face on a row of the list on the screen: the agents come after the way to the menu.
+static agent_t *who_at(int row) {
+  int i = shows(S_AGENTS) ? row - 1 : shows(S_LIST) && row < nitems ? find(items[row].agent) : -1;
+  return i >= 0 && i < count ? &agents[i] : NULL;
+}
+static int rows_here(void) { return shows(S_AGENTS) ? count + 1 : shows(S_MENU) ? nmenu : nitems; }
+static void frame_rows(void) {
   int off = px(list_at), size = sc(42, 60);
   int64_t start = now();
   for (int i = 0; i < 5; i++) row_page[i] = -1;
-  for (int i = 0; i < count; i++) {
+  for (int i = 0; i < rows_here(); i++) {
     rect_t r = row_of(i);
-    if (r.y + r.h < ROW_TOP + off || r.y > H + off) continue;
+    agent_t *a = who_at(i);
+    if (!a || r.y + r.h < ROW_TOP + off || r.y > H + off) continue;
     fig_t *f = &crowd[i % 5];
-    agent_t *a = &agents[i];
     if (f->face && !who_same(&f->who, &a->is)) rows[i % 5].w = 0;
     fig_is(f, &a->is, size);
     if (!(face_ready(f->face) || (now() - start < 2 * WORK_MS && fig_work(f, 2 * WORK_MS)))) continue;  // one after the other
@@ -1658,6 +1855,42 @@ static void frame_agents(void) {
     row_page[i % 5] = i;
   }
   api->redraw();
+}
+
+// While what a screen asked for is on its way.
+static void frame_wait(void) { paint_blocks((int)(since(mode_at) * 4) % 3, sc(130, 230), &NOBODY), api->redraw(); }
+
+static void frame_list(void) {
+  if (stale && !nrequests) {
+    stale = false;
+    if (shows(S_LIST)) ask_list(LISTS[list.of]);
+    else ask_list("menu");
+  }
+  if (shows(S_LIST) ? !list.here : shows(S_MENU) && !nmenu) return frame_wait();
+  frame_rows();
+}
+
+// What is said in the conversation on the screen while the person is there: heard at once, one after the other.
+static void frame_there(void) {
+  pk_voice_t v;
+  if (frame_talk()) return;
+  if (!talk.here) return frame_wait();
+  api->voice(&v);
+  if (v.state == PK_VOICE_IDLE)
+    for (int i = 0; i < count; i++) {
+      if (agents[i].does != ANSWERED || !agents[i].text || strcmp(agents[i].talk, talk.id)) continue;
+      agents[i].does = CALM, talk.sent = false, stale = true;
+      if (!api->say_as(agents[i].text, agents[i].id)) api->play("pronto.wav");
+      break;
+    }
+  if (stale && !nrequests) stale = false, ask_with(ASK_TALK, "talk", "id", talk.id, false);
+}
+
+// Under the title: who does the routine, or who stopped.
+static void frame_one(const char *agent, bool here, act_t act, spot_t at, int size) {
+  int i = find(agent);
+  if (!here) return frame_wait();
+  if (i >= 0) paint_small(&agents[i].is, act, at, size, 0, &BLACK), moved(&stage);
 }
 
 // Where the answer `i` is with the list as far as it went: on a round panel, as wide as it is there.
@@ -1689,10 +1922,24 @@ static bool calm(void) {
 
 static void frame(void) {
   if (back) back = false, settle();
+  if (going) {
+    if (!shows(S_MAIN)) return api->pop();
+    going = false;
+  }
   if (calm()) return;
+  // Somebody answered while the person had put it down in the middle of a list: back, to hear it.
+  if (nup > 1 && !shows(S_CARD) && !shows(S_OPTIONS) && !shows(S_LAST) && now() - hand_at >= FREE_MS) {
+    pk_voice_t v;
+    api->voice(&v);
+    for (int i = 0; i < count && v.state == PK_VOICE_IDLE; i++) going |= agents[i].does == ANSWERED && agents[i].text && agents[i].text[0];
+    if (going) return;
+  }
   hear_here();
   if (shows(S_MAIN)) frame_main();
-  else if (shows(S_AGENTS)) frame_agents();
+  else if (shows(S_AGENTS) || shows(S_MENU) || shows(S_LIST)) frame_list();
+  else if (shows(S_TALK)) frame_there();
+  else if (shows(S_ROUTINE)) frame_one(routine.agent, routine.here, REST, spot(CX - sc(22, 29), sc(42, 102), sc(44, 58)), sc(44, 58));
+  else if (shows(S_STOPPED)) frame_one(stopped.agent, stopped.why[0], SLEEP, spot(CX - sc(40, 50), sc(14, 54), sc(80, 100)), sc(80, 100));
   else if (shows(S_CARD)) frame_card();
   else if (shows(S_OPTIONS)) frame_options();
   else if (shows(S_LAST)) frame_last();
@@ -1822,31 +2069,77 @@ static void draw_main(int page) {
   }
 }
 
+static const char *const MARK_ART[][16] = {
+    [M_WAITS] = {"....#....", "...###...", "..#####..", "..#####..", "..#####..", ".#######.", "#########", ".........", "...###..."},
+    [M_TALKS] = {"#########", "#.......#", "#.#####.#", "#.......#", "#.###...#", "#.......#", "#########", ".##......", ".#......."},
+    [M_ROUTINES] = {"...y............", "y.y..##########.", ".y..............", "................", "...y............", "y.y..##########.", ".y..............",
+                    "................", "...y............", "y.y..##########.", ".y.............."},
+    [M_TODAY] = {"..yyyyy..", ".yyyyyyy.", "yyyyyyyky", "yyyyyykky", "ykyyykkyy", "ykkykkyyy", "yykkkyyyy", ".yykyyyy.", "..yyyyy.."},
+    [M_MENU] = {"####.####", "####.####", "####.####", "####.####", ".........", "####.####", "####.####", "####.####", "####.####"}};
+
+// A row of a list: a face or a mark, what it is, a line under it, and how many at its end.
+static void draw_row(int i, int mark, uint16_t id, const char *title, const char *note, pk_color_t name, pk_color_t tint, const char *end) {
+  char text[96];
+  rect_t r = row_of(i);
+  if (r.y + r.h < ROW_TOP + px(list_at) || r.y > H + px(list_at)) return;
+  bool held = api->area((int16_t)un(r.x), (int16_t)un(r.y), (int16_t)un(r.w), (int16_t)un(r.h), id);
+  api->rect((int16_t)un(r.x), (int16_t)un(r.y), (int16_t)un(r.w), (int16_t)un(r.h), true, api->tone(held && !name ? PK_TONE_RAISED : PK_TONE_GRAPHITE));
+  pic_t p = rows[i % 5];
+  if (row_page[i % 5] == i && p.w) {
+    api->image(p.ux, (int16_t)(un(r.y) + p.uy), p.w, p.h, p.px);
+  } else if (mark) {
+    int wide = (int)strlen(MARK_ART[mark][0]), high = 0, size = sc(42, 60);
+    while (high < 16 && MARK_ART[mark][high]) high++;
+    int d = size / px(wide), side = d < 1 ? 1 : d;
+    api->art((int16_t)un(r.x + sc(12, 16) + (size - px(wide * side)) / 2), (int16_t)un(r.y + (r.h - px(high * side)) / 2), (uint8_t)side, MARK_ART[mark], high, api->tone(PK_TONE_ORANGE));
+  }
+  int face = shows(S_AGENTS) ? sc(66, 92) : sc(60, 92), x = r.x + face, room = un(r.w - face) - 6;
+  if (end && end[0]) {
+    int b = px(26), at = r.x + r.w - b - px(6);
+    api->rect((int16_t)un(at), (int16_t)un(r.y + (r.h - b) / 2), 26, 26, true, api->tone(PK_TONE_ORANGE));
+    write_(PK_SIZE_LABEL, at + b / 2, r.y + r.h / 2 + px(5), PK_ALIGN_CENTER, INK, end), room -= 28;
+  }
+  pk_size_t size = ROUND || name || shows(S_AGENTS) ? PK_SIZE_LEAD : PK_SIZE_STRONG;  // names are short, titles are not
+  write_(size, x, r.y + r.h / 2 - px(3), PK_ALIGN_LEFT, held && name ? name : PAPER, words_fit(text, sizeof text, size, (int16_t)room, title));
+  write_(PK_SIZE_SMALL, x, r.y + r.h / 2 + px(16), PK_ALIGN_LEFT, tint, words_fit(text, sizeof text, PK_SIZE_SMALL, (int16_t)room, note));
+}
+static void rows_begin(int n) { list_at = api->scroll((int16_t)un(ROW_TOP), (int16_t)un(H), (int16_t)un(n * ROW_STEP + sc(10, 80))); }
+
 static void draw_agents(void) {
-  char text[64];
-  int16_t end = (int16_t)un(H);
-  list_at = api->scroll((int16_t)un(ROW_TOP), end, (int16_t)un(count * ROW_STEP + sc(10, 80)));
+  const char *waiting = nmenu ? menu[0].end : "";
+  rows_begin(count + 1);
+  draw_row(0, M_MENU, B_MENU, T("name"), waiting[0] ? menu[0].title : T("menu_note"), 0, waiting[0] ? api->tone(PK_TONE_YELLOW) : SILVER, waiting);
   for (int i = 0; i < count; i++) {
     const agent_t *a = &agents[i];
-    rect_t r = row_of(i);
-    if (r.y + r.h < ROW_TOP + px(list_at) || r.y > H + px(list_at)) continue;
-    pk_color_t tint = light(&a->is);
-    bool held = api->area((int16_t)un(r.x), (int16_t)un(r.y), (int16_t)un(r.w), (int16_t)un(r.h), (uint16_t)(B_ROW + i));
-    api->rect((int16_t)un(r.x), (int16_t)un(r.y), (int16_t)un(r.w), (int16_t)un(r.h), true, api->tone(PK_TONE_GRAPHITE));
-    pic_t p = rows[i % 5];
-    if (row_page[i % 5] == i && p.w) api->image(p.ux, (int16_t)(un(r.y) + p.uy), p.w, p.h, p.px);
-    int x = r.x + sc(66, 92), room = un(r.w - sc(66, 92)) - 8;
     bool needs = false;
     for (int k = 0; k < ncards; k++) needs |= !strcmp(cards[k].agent, a->id);
     const char *note = needs ? T("needs_you") : a->does == ANSWERED ? T("answered") : a->does == WORKING ? T("thinking") : a->role;
-    write_(PK_SIZE_LEAD, x, r.y + r.h / 2 - px(3), PK_ALIGN_LEFT, held ? tint : PAPER, words_fit(text, sizeof text, PK_SIZE_LEAD, (int16_t)room, a->name));
-    write_(PK_SIZE_SMALL, x, r.y + r.h / 2 + px(16), PK_ALIGN_LEFT, needs || a->does ? tint : SILVER, words_fit(text, sizeof text, PK_SIZE_SMALL, (int16_t)room, note));
+    draw_row(i + 1, NO_MARK, (uint16_t)(B_ROW + i), a->name, note, light(&a->is), needs || a->does ? light(&a->is) : SILVER, NULL);
   }
   api->scroll_end();
   api->title(T("agents"));
 }
 
-static pk_color_t tone_of(int tone) { return tone == QUIET ? SILVER : tone == YELLOW ? api->tone(PK_TONE_YELLOW) : PAPER; }
+static const char *const TITLES[MENU] = {"waits", "talks", "routines", "today_title"}, *const EMPTY[MENU] = {"no_waits", "no_talks", "no_routines", "no_today"};
+static void draw_items(const item_t *of, int n) {
+  static const pk_tone_t TONES[] = {[PLAIN_ROW] = PK_TONE_SILVER, [YELLOW_ROW] = PK_TONE_YELLOW, [ORANGE_ROW] = PK_TONE_ORANGE, [RED_ROW] = PK_TONE_RED, [DIM_ROW] = PK_TONE_DIM};
+  rows_begin(n);
+  for (int i = 0; i < n; i++) draw_row(i, of[i].mark, (uint16_t)(B_ROW + i), of[i].title, of[i].note, 0, api->tone(TONES[of[i].tone]), of[i].end);
+  api->scroll_end();
+}
+static void draw_list(void) {
+  if (shows(S_MENU)) {
+    if (nmenu) draw_items(menu, nmenu);
+    else pic_show(&strip);
+    return api->title(T("menu"));
+  }
+  if (!list.here) pic_show(&strip);
+  else if (!nitems) middle(PK_SIZE_LEAD, 126, 240, SILVER, T(EMPTY[list.of]));
+  else draw_items(items, nitems);
+  api->title(T(TITLES[list.of]));
+}
+
+static pk_color_t tone_of(int tone) { return tone == QUIET ? SILVER : tone ? api->tone(tone == YELLOW ? PK_TONE_YELLOW : PK_TONE_ORANGE) : PAPER; }
 
 static void draw_box(rect_t r, const who_t *look) {
   char line[256];
@@ -1944,6 +2237,47 @@ static void draw_last(void) {
   draw_box(LAST_BOX, &a->is);
   if (last.answered) draw_act(&a->is, button_wide(), T(v.state == PK_VOICE_SPEAKING || v.state == PK_VOICE_WAITING ? "stop" : "hear"), B_OK);
   else middle(PK_SIZE_BODY, 206, 356, SILVER, T("hold"));
+}
+
+static void draw_there(void) {
+  char title[48];
+  pk_voice_t v;
+  if (talks(&v)) return draw_talk(&v, T("hearing"));
+  if (!talk.here) pic_show(&strip);
+  else if (talk.none) middle(PK_SIZE_LEAD, 126, 240, SILVER, T("no_talk"));
+  else draw_box(TALK_BOX, &NOBODY);
+  if (talk.here) middle(PK_SIZE_BODY, 218, 346, SILVER, T(talk.sent ? "sent_there" : "hold_there"));
+  api->title(words_fit(title, sizeof title, PK_SIZE_LEAD, 130, talk.title));
+}
+
+// The one that goes on is yellow: it is the core's own color for what to do.
+static void draw_two(const char *no, const char *yes) {
+  rect_t r = button_right();
+  draw_plain(button_left(), no, true, B_NO);
+  bool held = api->area((int16_t)un(r.x), (int16_t)un(r.y), (int16_t)un(r.w), (int16_t)un(r.h), B_YES);
+  api->rect((int16_t)un(r.x), (int16_t)un(r.y), (int16_t)un(r.w), (int16_t)un(r.h), true, api->tone(held ? PK_TONE_ORANGE : PK_TONE_YELLOW));
+  write_(PK_SIZE_LEAD, r.x + r.w / 2, r.y + r.h / 2 + px(7), PK_ALIGN_CENTER, INK, yes);
+}
+static void draw_the_routine(void) {
+  char text[200];
+  if (routine.here) {
+    pic_show(&stage);
+    middle(PK_SIZE_HEAD, 104, 184, PAPER, words_fit(text, sizeof text, PK_SIZE_HEAD, 216, routine.title));
+    middle(PK_SIZE_BODY, 128, 216, SILVER, words_fit(text, sizeof text, PK_SIZE_BODY, 224, routine.when));
+    middle(PK_SIZE_SMALL, 149, 244, api->tone(PK_TONE_DIM), words_fit(text, sizeof text, PK_SIZE_SMALL, 224, routine.was));
+    draw_two(T(routine.on ? "turn_off" : "turn_on"), T("run_now"));
+  } else pic_show(&strip);
+  api->title(T("routine"));
+}
+static void draw_stopped(void) {
+  char text[96], name[40];
+  int i = find(stopped.agent);
+  if (!stopped.why[0]) return pic_show(&strip);
+  pic_show(&stage);
+  snprintf(text, sizeof text, T("did_not_end"), words_fit(name, sizeof name, PK_SIZE_HEAD, 100, i < 0 ? T("name") : agents[i].name));
+  middle(PK_SIZE_HEAD, 118, 196, PAPER, text);
+  api->paragraph(PK_SIZE_SMALL, (int16_t)un(sc(136, 224)), 2, SILVER, stopped.why);
+  draw_two(T("leave"), T("go_on"));
 }
 
 // The day as on a wall calendar, and beside it what, when and with whom.
@@ -2055,6 +2389,21 @@ static void opened(uint16_t s) {
     if (last.text && me()) ask_last(me());
     else api->pop();
   }
+  if (s == S_AGENTS || s == S_MENU || s == S_LIST) list_at = 0, stale = true, mode_at = now(), strip.w = 0;
+  if (s == S_LIST) {
+    list.here = false, nitems = 0;
+    if (!items && !(items = api->alloc(ITEMS * sizeof *items))) api->pop();
+  }
+  if (s == S_TALK) {
+    if (!last.text) last.text = api->alloc(2 * TEXT_MAX);
+    stage.w = strip.w = 0, mode_at = now(), stale = false;
+    if (!last.text || !ask_with(ASK_TALK, "talk", "id", talk.id, false)) api->pop();
+  }
+  if (s == S_ROUTINE) stage.w = strip.w = 0, mode_at = now(), ask_with(ASK_ROUTINE, "routine", "id", routine.id, false) ? (void)0 : api->pop();
+  if (s == S_STOPPED) {
+    stage.w = strip.w = 0, mode_at = now();
+    if (!stopped.why[0] && !ask_with(ASK_STOPPED, "stopped", "id", stopped.id, false)) api->pop();
+  }
   if (s == S_AGENTS) fig_drop(&near), fig_drop(&small), pic_drop(&stage);  // room for the ones of the list
   if (s == S_OPTIONS) api->scroll_to(0, true);
   frame();
@@ -2062,11 +2411,14 @@ static void opened(uint16_t s) {
 
 static void closed(uint16_t s) {
   if (nup) nup--;
-  if (s == S_CARD || s == S_LAST) mood_card = false, stage.w = strip.w = 0;
-  if (s == S_CARD || s == S_AGENTS) drop_crowd();
+  if (s == S_CARD || s >= S_LAST) mood_card = false, stage.w = strip.w = 0;
+  if (s == S_CARD || s == S_AGENTS || s == S_LIST) drop_crowd();
+  if (s == S_LIST) api->free(items), items = NULL, nitems = 0;
+  if (s >= S_LAST || s == S_CARD) stale = true;  // the list under it may say something else now
   if (s == S_OPTIONS && shows(S_CARD) && !card_over) picked = -1, open_card();
   back = shows(S_MAIN) && mode != THINKING;  // at the next picture: the core stops the voice of the screen that closes after this
   if (nup) return;
+  going = false;
   for (int k = 0; k < ncards; k++)
     if (!cards[k].seen) notify_card(&cards[k]);  // it came just as the person left: nobody saw it
   api->timer_stop(T_FRAME);
@@ -2088,7 +2440,7 @@ static void on_event(const pk_event_t *ev) {
       if (me() && own_glass(&me()->is)) api->timer(T_WARM, WARM_AFTER, false);
       break;
     case PK_EV_STOP:  // all of its memory goes, and it may be started again
-      drop_all(), api->free(last.text), last.text = NULL, nrequests = 0, asking = listed = false;
+      drop_all(), api->free(last.text), last.text = NULL, nrequests = nmenu = nitems = 0, asking = listed = false, api->free(items), items = NULL;
       while (fig_shed()) {}
       break;
     case PK_EV_OPEN: opened(ev->screen); break;
@@ -2098,6 +2450,10 @@ static void on_event(const pk_event_t *ev) {
       else if (ev->screen == S_AGENTS) draw_agents();
       else if (ev->screen == S_CARD) draw_card();
       else if (ev->screen == S_LAST) draw_last();
+      else if (ev->screen == S_MENU || ev->screen == S_LIST) draw_list();
+      else if (ev->screen == S_TALK) draw_there();
+      else if (ev->screen == S_ROUTINE) draw_the_routine();
+      else if (ev->screen == S_STOPPED) draw_stopped();
       else draw_options();
       break;
     case PK_EV_PAGE: hand_at = now(), to_agent(ev->id); break;

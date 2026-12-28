@@ -81,6 +81,7 @@ static uint32_t most;  // memory it has held at once
 static bool no_faces = true;  // the platform cannot give the outlines yet: they are asked for again
 static uint16_t before[466 * 466];
 static int rows0 = 466, rows1, some_rows, wholes;
+static bool by_hand;  // the menu's scenes answer how many wait; elsewhere nobody does
 static void pass(int ms) {
   pk_plugin_info_t info;
   for (int k = 0; k < ms; k += 10) {
@@ -92,6 +93,7 @@ static void pass(int ms) {
       if (y1 > rows1) rows1 = y1;
     }
     if (no_faces && strstr(t_asked, "\"op\":\"face\"")) t_answer = (pk_answer_t){.id = "tucano", .data = "x", .len = 1};
+    if (!by_hand && strstr(t_asked, "\"of\":\"menu\"")) t_answer = (pk_answer_t){.id = "tucano", .ok = true, .data = "{\"rows\":[]}", .len = 11};
     if (now_ms % 40) continue;
     if (pk_plugins_get(0, &info) && info.memory > most) most = info.memory;
     pk_ui_wake(now_ms), pk_ui_draw(&fb, now_ms);
@@ -134,6 +136,17 @@ static void drag(int x0, int y0, int x1, int y1) {
   for (int k = 0; k <= 10; k++) pk_ui_touch(true, x0 + (x1 - x0) * k / 10, y0 + (y1 - y0) * k / 10, now_ms), pass(10);
   pk_ui_touch(false, 0, 0, now_ms), pass(400);
 }
+// Touches the row `i` of a list that is at its top. The finger rests before it leaves, so that the list stays there.
+static void pick(int i) {
+  int step = at(66, 92), up = i > 2 ? (i - 2) * step : 0, y = at(210, 380), x = at(120, 233);
+  if (up) {
+    for (int k = 0; k <= 20; k++) pk_ui_touch(true, x, y - up * k / 20, now_ms), pass(10);
+    for (int k = 0; k < 30; k++) pk_ui_touch(true, x, y - up, now_ms), pass(10);
+    pk_ui_touch(false, 0, 0, now_ms), pass(300);
+  }
+  tap(x, at(71, 141) + i * step - up);
+}
+static void go_back(void) { pk_ui_button(PK_BTN_BACK, now_ms), pass(500); }
 // Whether there is somebody where the agent goes.
 static bool somebody(void) {
   int n = 0;
@@ -310,7 +323,7 @@ static void somebody_else(void) {
   tap(at(120, 233), at(100, 200)), pass(400), CHECK(asked("\"op\":\"last\"") && asked(TUCA)), answer("{\"asked\":\"\",\"text\":\"\",\"more\":false,\"at\":null}", true), pass(300);
   speak("Oi", NULL), CHECK(asked("\"op\":\"say\"") && asked(TUCA)), answer("{\"ok\":true}", true), pass(500);
   tap(at(120, 233), at(100, 200)), pass(400), shot("26z-stop"), tap(at(180, 306), at(197, 340)), CHECK(asked("\"op\":\"stop\"") && asked(TUCA)), answer("{\"ok\":true}", true), pass(500);
-  tap(at(120, 233), at(190, 350)), pass(400), shot("26z-list"), tap(at(120, 233), at(204, 345)), pass(900), shot("26z-asker");
+  tap(at(120, 233), at(190, 350)), pass(400), shot("26z-list"), pick(3), pass(900), shot("26z-asker");
   tap(at(120, 233), at(100, 200)), pass(600), shot("26z-asks"), left_button(), CHECK(asked("\"b1\"")), answer("{\"ok\":true}", true), pass(300);
   event("{\"type\":\"ended\",\"agent\":\"3\",\"status\":\"done\"}"), pass(500), shot("26z-over");
   for (int k = 0; k < 2; k++) drag(at(40, 66), at(100, 200), at(200, 400), at(100, 200)), pass(1000);  // back to the first
@@ -466,6 +479,73 @@ static void heard_answers(void) {
   event("{\"type\":\"decided\",\"id\":\"h6\",\"status\":\"closed\"}"), pass(2500);
 }
 
+// What Tucano asked first of all that the plugin asks: the list on the screen, or how many wait.
+static void wants(const char *what, const char *json) {
+  for (int k = 0; k < 80 && !asked(what); k++) {
+    if (asked("\"op\":\"agents\"")) answer(AGENTS, true);
+    else if (asked("\"of\":\"menu\"")) answer("{\"rows\":[]}", true);
+    pass(50);
+  }
+  if (!asked(what)) bad++, fprintf(stderr, "%s: did not ask %s, but %s\n", dir, what, t_asked);
+  answer(json, true), pass(300);
+}
+// The menu: what waits, the talks, the routines and the day, and each thing that opens from them.
+static void menus(void) {
+#define ROW(id, agent, mark, title, note, more) "{\"id\":\"" id "\",\"agent\":\"" agent "\",\"mark\":\"" mark "\",\"title\":\"" title "\",\"note\":\"" note "\"" more "}"
+#define MENU_ROWS "{\"rows\":[" ROW("waits", "", "waits", "Esperam você", "Para decidir", ",\"end\":2,\"tone\":\"yellow\"") "," ROW("talks", "", "talks", "Conversas", "1 nova", "") "," \
+  ROW("routines", "", "routines", "Rotinas", "Próxima às 18:00", "") "," ROW("today", "", "today", "Hoje", "3 prontas, 1 falhou", "") "]}"
+#define WAITS_ROWS "{\"rows\":[" ROW("w1", LIA, "", "Publicar a versão nova da loja hoje à noite?", "Pergunta", ",\"tone\":\"yellow\"") "," ROW("w2", "4", "", "Enviar o relatório", "Permissão", ",\"tone\":\"yellow\"") "]}"
+#define ROUTINES_ROWS "{\"rows\":[" ROW("r1", "4", "", "Resumo das vendas", "Hoje, às 18:00", "") "," ROW("r2", LIA, "", "Notícias", "Desligada", ",\"tone\":\"dim\"") "]}"
+#define TALK_LINES(more) "{\"title\":\"vendas\",\"agent\":\"\",\"lines\":[{\"by\":\"Você\",\"me\":true,\"text\":\"Como foi a semana?\"},{\"by\":\"Lia\",\"text\":\"As vendas subiram 12% e a loja do centro passou da meta.\"}" more "]}"
+  pk_ui_open("home", now_ms), pass(700), CHECK(pk_ui_open("tucano", now_ms)), pass(1500);
+  if (asked("\"op\":\"agents\"")) answer(AGENTS, true);
+  talk.state = PK_TALK_DONE, pass(4500), by_hand = true;
+  tap(at(120, 233), at(190, 350)), pass(300), wants("\"of\":\"menu\"", MENU_ROWS), pass(1500), shot("40-way-in");
+  pick(0), pass(200), wants("\"of\":\"menu\"", MENU_ROWS), shot("41-menu"), CHECK(!t_asked[0]);
+
+  // What waits: the card opens here, with no sound, and is decided here.
+  pick(0), pass(300), shot("42-waiting"), CHECK(asked("\"clock\":")), wants("\"of\":\"waits\"", WAITS_ROWS), pass(1500), shot("42-waits");
+  played[0] = 0, pick(1), CHECK(asked("\"op\":\"open\"") && asked("\"id\":\"w2\""));
+  answer("{\"type\":\"approval\",\"id\":\"w2\",\"agent\":\"4\",\"title\":\"Enviar o relatório?\",\"detail\":\"Vai para 12 clientes.\",\"body\":\"\",\"decide\":true}", true);
+  pass(700), shot("42-card"), CHECK(sounds("")), right_button(), CHECK(asked("\"w2\"") && asked("true")), answer("{\"ok\":true}", true), pass(900), shot("42-after");
+  wants("\"of\":\"waits\"", "{\"rows\":[]}"), pass(300), shot("42-none"), go_back(), wants("\"of\":\"menu\"", MENU_ROWS);
+
+  // A channel: what was said, and speaking there. The answer is said there too, and nothing leaves the screen.
+  pick(1), pass(200), wants("\"of\":\"talks\"", "{\"rows\":[" ROW("c1", "", "talks", "# vendas", "Lia: As vendas subiram", ",\"end\":2") "," ROW("c2", LIA, "", "Lia", "Ontem", "") "]}"), pass(1200), shot("43-talks");
+  pick(0), pass(200), wants("\"op\":\"talk\"", TALK_LINES("")), shot("43-talk");
+  speak("Obrigado, pessoal", "43-speaking"), CHECK(asked("\"op\":\"say\"") && asked("\"talk\":\"c1\"") && asked("Obrigado, pessoal")), answer("{\"ok\":true}", true), pass(100), shot("43-sent");
+  wants("\"op\":\"talk\"", TALK_LINES(",{\"by\":\"Você\",\"me\":true,\"text\":\"Obrigado, pessoal\"}")), spoken[0] = 0;
+  event("{\"type\":\"reply\",\"id\":\"t1\",\"agent\":\"" LIA "\",\"talk\":\"c1\",\"text\":\"De nada!\",\"more\":false}"), pass(300), CHECK(!strcmp(spoken, "De nada!"));
+  wants("\"op\":\"talk\"", TALK_LINES(",{\"by\":\"Você\",\"me\":true,\"text\":\"Obrigado, pessoal\"},{\"by\":\"Lia\",\"text\":\"De nada!\"}")), shot("43-answer");
+  talk.state = PK_TALK_DONE, pass(300), go_back(), wants("\"of\":\"talks\"", "{\"rows\":[]}"), shot("43-none"), go_back(), wants("\"of\":\"menu\"", MENU_ROWS);
+
+  // A routine: turned off, on again when that did not arrive, and run now.
+  pick(2), pass(200), wants("\"of\":\"routines\"", ROUTINES_ROWS), pass(1500), shot("44-routines");
+#define ROUTINE_IS(on) "{\"agent\":\"4\",\"title\":\"Resumo das vendas\",\"when\":\"Dias úteis, às 18:00\",\"was\":\"Última vez: ontem, deu certo\",\"on\":" on "}"
+  pick(0), pass(200), wants("\"op\":\"routine\"", ROUTINE_IS("true")), pass(800), shot("44-routine");
+  left_button(), CHECK(asked("\"op\":\"turn\"") && asked("\"on\":false")), answer("{\"ok\":true}", true), pass(200), shot("44-off"), pass(3000);
+  left_button(), CHECK(asked("\"op\":\"turn\"") && asked("\"on\":true")), answer("O Tucano não respondeu.", false), pass(400), shot("44-not-turned"), pass(3500);
+  right_button(), CHECK(asked("\"op\":\"run\"") && asked("\"r1\"")), answer("{\"ok\":true}", true), pass(300), shot("44-run");
+  wants("\"of\":\"routines\"", ROUTINES_ROWS), pass(3000), go_back(), wants("\"of\":\"menu\"", MENU_ROWS);
+
+  // The day: what failed goes on from here, and the person sees who does it.
+  pick(3), pass(200), wants("\"of\":\"today\"", "{\"rows\":[" ROW("m1", LIA, "", "Falhou", "A pesquisa de preços", ",\"tone\":\"red\"") "," ROW("c1", "4", "today", "Pronto", "O resumo das vendas", "") "]}"), pass(1500), shot("45-today");
+  pick(0), pass(200), wants("\"op\":\"stopped\"", "{\"agent\":\"" LIA "\",\"why\":\"O site da loja não respondeu. Tente de novo mais tarde.\"}"), pass(800), shot("45-stopped");
+  right_button(), CHECK(asked("\"op\":\"go\"") && asked("\"m1\"")), answer("{\"ok\":true}", true), pass(1500), shot("45-goes-on"), CHECK(!strcmp(pk_ui_screen_name(), "plugin-app"));
+  played[0] = 0, event("{\"type\":\"ended\",\"id\":\"m1\",\"agent\":\"" LIA "\",\"status\":\"failed\",\"code\":\"\",\"why\":\"O plano chegou no limite.\"}"), pass(900), shot("46-stopped");
+  CHECK(sounds("error.wav ")), left_button(), pass(700), shot("46-left"), CHECK(!asked("\"op\":\"go\""));
+
+  // Put down in the middle of a list, an answer comes back to the agent and is heard.
+  tap(at(120, 233), at(190, 350)), pass(300), wants("\"of\":\"menu\"", MENU_ROWS), pick(0), pass(200), wants("\"of\":\"menu\"", MENU_ROWS), pass(12000), spoken[0] = 0;
+  event("{\"type\":\"reply\",\"id\":\"t2\",\"agent\":\"" TUCA "\",\"talk\":\"dm\",\"text\":\"Terminei.\",\"more\":false}"), pass(6000), shot("47-heard"), CHECK(!strcmp(spoken, "Terminei."));
+  talk.state = PK_TALK_DONE, pass(6000);
+  // It cannot be asked: the reason shows, and the list goes.
+  if (t_asked[0]) answer("{\"rows\":[]}", true);
+  tap(at(120, 233), at(190, 350)), pass(300), wants("\"of\":\"menu\"", MENU_ROWS), pick(0), pass(200), wants("\"of\":\"menu\"", MENU_ROWS);
+  pick(0), pass(300), CHECK(asked("\"of\":\"waits\"")), answer("O Tucano não respondeu.", false), pass(600), shot("48-no-list"), by_hand = false;
+  pk_ui_open("home", now_ms), pass(700);
+}
+
 int main(int argc, char **argv) {
   if (argc < 6) return 2;
   slices();
@@ -543,7 +623,7 @@ int main(int argc, char **argv) {
   talk_to("Oi"), answer("{\"ok\":true}", true), pass(300);
   event("{\"type\":\"ended\",\"agent\":\"" TUCA "\",\"status\":\"moved\",\"code\":null}"), pass(500), shot("25e-moved"), pass(3500);
   tap(at(120, 233), at(190, 350)), pass(400), shot("25e-free"), CHECK(!t_asked[0]);  // the list of agents, as from home
-  tap(at(120, 233), at(70, 150)), pass(900);
+  pick(1), pass(900);
 
   // Its look changes in the app: it comes together again in the new one, and is told only once.
   event("{\"type\":\"agents\"}"), CHECK(asked("\"op\":\"agents\""));
@@ -586,7 +666,7 @@ int main(int argc, char **argv) {
   event("{\"type\":\"progress\",\"id\":\"m4\",\"agent\":\"" LIA "\",\"text\":\"Vendo\"}");
   event("{\"type\":\"reply\",\"id\":\"m5\",\"agent\":\"3\",\"text\":\"Achei!\",\"more\":false}");
   pass(3500), tap(at(120, 233), at(190, 350)), pass(600), shot("25o-agents"), pass(1500);
-  tap(at(120, 233), at(203, 325)), pass(900), shot("nina-answers");
+  pick(3), pass(900), shot("nina-answers");
   CHECK(!strcmp(spoken, "Achei!"));
 
   talk.state = PK_TALK_DONE, pass(12000), questions(), somebody_else(), left_alone(), decisions();
@@ -673,7 +753,7 @@ int main(int argc, char **argv) {
   pk_ui_open("home", now_ms), pass(700), shot("31-question"), right_button(), pass(800), nothing_asked(), shot("31-question-opened");
   left_button(), CHECK(asked("\"z3\"") && asked("[{\"pick\":0}]")), answer("{\"ok\":true}", true), pass(400);
   pk_ui_open("home", now_ms), pass(700), CHECK(!strcmp(pk_ui_screen_name(), "home"));
-  heard_answers(), pk_ui_open("home", now_ms), pass(700);
+  heard_answers(), menus(), pk_ui_open("home", now_ms), pass(700);
   // Something of Tucano's that is not of one agent's talk.
   event("{\"type\":\"news\",\"title\":\"Documento esperando aprovação\",\"text\":\"O contrato, em Clientes, espera por você.\",\"more\":false}"), pass(700);
   CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-news"), left_button(), pass(700);

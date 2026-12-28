@@ -17,6 +17,8 @@
   const recent = new Map(); // the last replies and questions, wherever they were: message id -> message
   const wrote = new Map(), unread = new Map(); // conversation -> when the person last wrote there in the app, and what they have not seen
   const places = new Map(); // agent -> their one conversation with the person. Tuca has several: Tucano says which, each time
+  const convs = new Map(), people = new Map(), lasts = new Map(); // conversation id -> it; person id -> name; conversation id -> { by, text, at }, what was said last
+  const jobs = new Map(), open = new Map(), titles = new Map(); // what each reply came to; the ones that wait for the person; what each request is about
   let kept = { here: {}, on: {}, at: 0, told: [] }; // here: the conversations whose last words came from a gadget; on: which one
   let line = "", calls = new Map(), last = 0, ready = null, me = "", zone = "UTC";
 
@@ -98,6 +100,10 @@
   async function begin() {
     const s = await rpc("snapshot");
     me = s.you, zone = (s.settings && s.settings.timeZone) || s.zone || "UTC";
+    for (const m of [convs, people, lasts, jobs, open, titles]) m.clear();
+    for (const c of s.conversations || []) convs.set(c.id, c);
+    for (const p of s.people || []) people.set(p.id, p.name);
+    for (const m of [...s.messages].sort((a, b) => a.at - b.at)) note(m);
     places.clear(), agents.clear(), routines.clear(), approvals.clear(), services.clear(), skills.clear();
     unread.clear();
     for (const c of s.conversations || []) unread.set(c.id, c.unread || 0);
@@ -198,6 +204,18 @@
     return true;
   }
 
+  /** The card of what it asks: from here on the gadget may answer it. */
+  function question(m) {
+    const all = questions(m), id = m.id, agent = m.author.id;
+    if (!all.length) return null;
+    asked.set(id, m);
+    shown.set(id, m.text || "");
+    if (shown.size > 60) shown.delete(shown.keys().next().value);
+    const card = { type: "question", id, agent, ...cut(m.text || "", 1200), questions: all, drop: true };
+    if (bytes(JSON.stringify(card)) > FITS) card.text = "", card.more = true;
+    return bytes(JSON.stringify(card)) > FITS ? { type: "open_app", id, agent, text: cut(all[0].text, 600).text } : card;
+  }
+
   /** `called`: Tucano calls the person to it, so it goes to the gadget even when the talk is not there. */
   function message(m, called = false) {
     if (m.author.kind === "person" && m.author.id === me) {
@@ -208,6 +226,7 @@
       return;
     }
     const r = m.run;
+    if (r && r.status === "working") told.delete(`e ${m.id}`); // tried again, or gone on with: what it comes to is news
     if (asked.has(m.id) && !waits(m)) asked.delete(m.id), send({ type: "decided", id: m.id });
     for (const [id, c] of cards) if (c.message === m.id && !c.open(m)) cards.delete(id), send({ type: "decided", id });
     if (!r || m.author.kind !== "agent") return;
@@ -218,15 +237,8 @@
     if (!kept.here[m.conversationId] && !called) return;
     const agent = m.author.id, id = m.id;
     if (waits(m)) {
-      const all = questions(m);
-      if (!all.length) return;
-      asked.set(id, m);
-      shown.set(id, m.text || "");
-      if (shown.size > 60) shown.delete(shown.keys().next().value);
-      if (!first(id)) return;
-      const card = { type: "question", id, agent, ...cut(m.text || "", 1200), questions: all, drop: true };
-      if (bytes(JSON.stringify(card)) > FITS) card.text = "", card.more = true;
-      return sendIn(m.conversationId, bytes(JSON.stringify(card)) > FITS ? { type: "open_app", id, agent, text: cut(all[0].text, 600).text } : card);
+      const card = question(m);
+      return card && first(id) ? sendIn(m.conversationId, card) : undefined;
     }
     if (!OVER[r.status]) return;
     if (settling.has(id)) return void settling.set(id, m);
@@ -244,18 +256,19 @@
     const r = m.run, agent = m.author.id, id = m.id, tell = (data) => sendIn(m.conversationId, data);
     if (!some(told, `e ${id}`)) return;
     remember(r.endedAt || m.at);
+    if (kept.here[m.conversationId] === CHANNEL && (r.depth || 0) > 1) return; // the agents among themselves
     if (r.noNews) return tell({ type: "ended", agent, status: "done" });
     if (r.status === "done") {
       proposals(m);
       for (const x of r.routineIds || []) routine(routines.get(x), agent, m.conversationId);
       if (shown.get(id) === (m.text || "")) return; // its words went with the question; the answer to it is another message
-      if ((m.text || "").trim()) return tell({ type: "reply", id, agent, ...cut(m.text) });
+      if ((m.text || "").trim()) return tell({ type: "reply", id, agent, talk: m.conversationId, ...cut(m.text) });
       return tell({ type: "ended", agent, status: "done" });
     }
-    if (r.status === "failed") return tell({ type: "ended", agent, status: "failed", code: "" });
-    if (r.status === "limit_reached") return tell({ type: "ended", agent, status: "waiting", code: "limit" });
-    if ((m.text || "").trim() && r.status === "paused") tell({ type: "reply", id, agent, ...cut(m.text) });
-    tell({ type: "ended", agent, status: "stopped" });
+    if (r.status === "failed") return tell({ type: "ended", id, agent, status: "failed", code: "", why: cut(r.error || "", 300).text });
+    if (r.status === "limit_reached") return tell({ type: "ended", id, agent, status: "waiting", code: "limit" });
+    if ((m.text || "").trim() && r.status === "paused") tell({ type: "reply", id, agent, talk: m.conversationId, ...cut(m.text) });
+    tell({ type: "ended", ...(r.status === "stopped" ? {} : { id }), agent, status: r.status });
   }
 
   // ---------------------------------------------------------------- what an agent proposes
@@ -304,8 +317,13 @@
 
   // One card for each thing the person decides. What does not fit whole on the gadget is decided in the app, on one card for all of it.
   function proposals(m) {
-    const agent = m.author.id, d = draft(m), all = proposed(m), mine = [], app = [];
-    const put = (id, card, open) => (cards.set(id, { message: m.id, open }), sendIn(m.conversationId, { ...card, id, agent }));
+    for (const p of (m.run.proposals || [m.run.proposal]))
+      if (p && p.kind === "routine" && p.state === "applied" && p.auto) routine(routines.get(p.appliedId), m.author.id, m.conversationId);
+    for (const card of cardsOf(m)) sendIn(m.conversationId, card);
+  }
+  function cardsOf(m) {
+    const agent = m.author.id, d = draft(m), all = proposed(m), mine = [], app = [], out = [];
+    const put = (id, card, open) => (cards.set(id, { message: m.id, open }), out.push({ ...card, id, agent }));
     if (d) {
       const card = { type: "proposal", name: d.name, role: d.role, look: fresh(d.color), why: d.reason || "", instructions: d.instructions, decide: true };
       card.gets = Object.entries(d.grants || {}).map(([id, level]) => ({ name: services.get(id) || id, level }));
@@ -313,7 +331,6 @@
       put(m.id, card, draft);
     }
     all.forEach((p, i) => {
-      if (p.kind === "routine" && p.state === "applied" && p.auto) routine(routines.get(p.appliedId), agent, m.conversationId);
       if (p.state) return;
       const card = p.kind === "team" ? team(p) : p.kind === "agent" ? change(p) : null;
       if (card && bytes(JSON.stringify(card)) <= FITS - 100) mine.push([i, { ...card, decide: true }]);
@@ -323,6 +340,7 @@
     for (const [i, card] of mine) put(`${m.id}:${i}`, card, (now) => !(proposed(now)[i] || { state: "gone" }).state);
     const why = app.map((i) => all[i].reason).filter(Boolean).join("\n");
     if (app.length) put(`${m.id}:+`, { type: "open_app", text: cut(why, 800).text }, (now) => app.some((i) => proposed(now)[i] && !proposed(now)[i].state));
+    return out;
   }
 
   function approval(a, called = false) {
@@ -332,12 +350,16 @@
     }
     approvals.set(a.id, a);
     if ((!kept.here[a.conversationId] && !called) || !first(a.id)) return;
+    sendIn(a.conversationId, approvalCard(a), Math.max(60, Math.min(6 * 3600, Math.round((a.expiresAt - Date.now()) / 1000) || 3600)));
+  }
+  const toolName = (a) => a.tool.replace(/[_-]+/g, " ");
+  function approvalCard(a) {
     const said = Object.entries(a.args || {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
     const body = [a.why, a.checked, ...said].filter(Boolean).join("\n");
-    const card = { type: "approval", id: a.id, agent: a.agentId, title: a.tool.replace(/[_-]+/g, " "), detail: a.account ? `${a.connectorName}, ${a.account}` : a.connectorName, body, decide: true };
+    const card = { type: "approval", id: a.id, agent: a.agentId, title: toolName(a), detail: a.account ? `${a.connectorName}, ${a.account}` : a.connectorName, body, decide: true };
     if (a.highRisk) card.risk = true;
     if (bytes(JSON.stringify(card)) > FITS || bytes(body) > TEXT) card.decide = false, card.body = "";
-    sendIn(a.conversationId, card, Math.max(60, Math.min(6 * 3600, Math.round((a.expiresAt - Date.now()) / 1000) || 3600)));
+    return card;
   }
 
   // ---------------------------------------------------------------- what Tucano tells a phone
@@ -374,8 +396,18 @@
   // ---------------------------------------------------------------- routines
 
   const WORDS = {
-    en: { days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], every: "Every day", work: "Monday to Friday", once: "Once", month: (d) => `Every month, day ${d}`, at: "at", and: "and" },
-    "pt-BR": { days: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], every: "Todo dia", work: "De segunda a sexta", once: "Uma vez", month: (d) => `Todo mês, dia ${d}`, at: "às", and: "e" },
+    en: { days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], every: "Every day", work: "Monday to Friday", once: "Once", month: (d) => `Every month, day ${d}`, at: "at", and: "and",
+      week: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], today: "Today", tomorrow: "Tomorrow", yesterday: "Yesterday", date: (d, m) => `${m}/${d}`,
+      ago: (n) => (n < 1 ? "just now" : n < 60 ? `${n} min ago` : `${Math.floor(n / 60)} h ago`), you: "You", trigger: "When something happens", off: "Off", last: "Last time", good: "it worked", bad: "it failed", never: "Has not run yet",
+      waits: "Waiting for you", decide: "To decide", none: "Nothing now", talks: "Talks", news: (n) => `${n} with news`, noNews: "Nothing new", routines: "Routines", next: "Next:", noRoutines: "None is on",
+      done: "Today", works: (n) => (n === 1 ? "1 job done" : `${n} jobs done`), noWorks: "Nothing yet", approve: "Approve", question: "Question", proposal: "Proposal", create: (n) => `Create ${n}?`, team: (n) => `Create ${n} agents?`,
+      change: (n) => `Change ${n}?`, idea: "An idea", failed: "It failed", paused: "It stopped for you to say if it goes on.", limit: "The AI plan reached its limit.", cut: "It was cut in the middle.", wrong: "Something went wrong.", empty: "Nothing said yet." },
+    "pt-BR": { days: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], every: "Todo dia", work: "De segunda a sexta", once: "Uma vez", month: (d) => `Todo mês, dia ${d}`, at: "às", and: "e",
+      week: ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"], today: "Hoje", tomorrow: "Amanhã", yesterday: "Ontem", date: (d, m) => `Dia ${d}/${m}`,
+      ago: (n) => (n < 1 ? "agora" : n < 60 ? `há ${n} min` : `há ${Math.floor(n / 60)} h`), you: "Você", trigger: "Quando algo acontece", off: "Desligada", last: "Última vez", good: "deu certo", bad: "falhou", never: "Ainda não rodou",
+      waits: "Esperam você", decide: "Para decidir", none: "Nada agora", talks: "Conversas", news: (n) => `${n} com novidade`, noNews: "Nada novo", routines: "Rotinas", next: "Próxima:", noRoutines: "Nenhuma ligada",
+      done: "Hoje", works: (n) => (n === 1 ? "1 trabalho pronto" : `${n} trabalhos prontos`), noWorks: "Nada ainda", approve: "Aprovar", question: "Pergunta", proposal: "Proposta", create: (n) => `Criar ${n}?`, team: (n) => `Criar ${n} agentes?`,
+      change: (n) => `Mudar ${n}?`, idea: "Uma ideia", failed: "Falhou", paused: "Parou para você dizer se continua.", limit: "O limite do plano acabou.", cut: "Foi interrompido no meio.", wrong: "Algo deu errado.", empty: "Nada dito ainda." },
   };
   function when(s, w) {
     const times = s.times && s.times.length ? s.times : [s.time], days = [...s.days].sort();
@@ -411,9 +443,11 @@
   // ---------------------------------------------------------------- what happens there
 
   function on(e) {
-    if (e.type === "message") message(e.message);
-    else if (e.type === "conversation") unread.set(e.conversation.id, e.conversation.unread || 0);
-    else if (e.type === "conversation_removed") places.clear();
+    if (e.type === "message") note(e.message), message(e.message);
+    else if (e.type === "messages_removed") for (const id of e.ids) jobs.delete(id), open.delete(id);
+    else if (e.type === "conversation") unread.set(e.conversation.id, e.conversation.unread || 0), convs.set(e.conversation.id, e.conversation);
+    else if (e.type === "conversation_removed") places.clear(), convs.delete(e.id);
+    else if (e.type === "people") for (const p of e.people) people.set(p.id, p.name);
     else if (e.type === "approval") approval(e.approval);
     else if (e.type === "connector") services.set(e.connector.id, e.connector.name);
     else if (e.type === "skill") skills.set(e.skill.id, e.skill.name);
@@ -443,16 +477,108 @@
     for (const old of Object.keys(kept.on)) if (!kept.here[old]) delete kept.on[old];
     remember(Date.now());
   }
+
+  // ---------------------------------------------------------------- the menu: what waits, the talks, the routines, today
+
+  const CHANNEL = "#", NOT_SAID = "\0"; // in `kept.here`, for a place of several agents; and words that no message of the person has
+  const oneLine = (s) => String(s || "").replace(/\s+/g, " ").trim();
+  const saidAt = (m) => (m.run && m.run.endedAt) || m.at;
+  const whoIn = (c) => (c && c.kind === "dm" ? c.name : "");
+  const byOf = (a, w) => (a.id === me ? w.you : a.kind === "agent" ? (agents.get(a.id) || {}).name || "" : people.get(a.id) || "");
+  function nameOf(c, w) {
+    if (!c) return "";
+    if (c.kind === "dm") return c.title || (agents.get(c.name) || {}).name || "";
+    if (c.pair) return people.get(((c.people || []).find((p) => p.id !== me) || {}).id) || w.talks;
+    return c.label || c.name;
+  }
+  const wordsOf = async (gadget) => WORDS[((await pockon.gadgets()).find((g) => g.id === gadget.id) || {}).language] || WORDS.en;
+  /** ms from UTC to the hours of the gadget's place. */
+  const offset = async (clock) => 60000 * (aheadOf(clock) ?? (await pockon.offset(zone, Date.now())));
+  const daysTo = (at, ahead) => Math.floor((at + ahead) / DAY) - Math.floor((Date.now() + ahead) / DAY);
+  /** "Hoje, às 18:00", "Segunda, às 09:00"; `only`: the day alone. */
+  function day(at, ahead, w, only) {
+    const d = new Date(at + ahead), n = daysTo(at, ahead), two = (v) => String(v).padStart(2, "0");
+    const which = n === 0 ? w.today : n === 1 ? w.tomorrow : n === -1 ? w.yesterday : n > 1 && n < 7 ? w.week[d.getUTCDay()] : w.date(d.getUTCDate(), d.getUTCMonth() + 1);
+    return only ? which : `${which}, ${w.at} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+  }
+  const worked = (r) => (r.steps || []).some((x) => x.status !== "running" && x.work !== "think" && !["Pensou", "Pensando", "Pausou", "Thought", "Thinking", "Paused"].includes(x.label));
+
+  /** Every message, also of what the gadget has nothing to do with: only what the menu shows of it stays. */
+  function note(m) {
+    const r = m.run, by = m.author.kind, id = m.id, put = (to, v, most) => { to.delete(id), to.set(id, v); if (to.size > most) to.delete(to.keys().next().value); };
+    if (by === "person" && m.title) put(titles, cut(m.title, 90).text, 200);
+    if (by === "routine" && m.routine) put(titles, cut(m.routine.name, 90).text, 200);
+    const was = lasts.get(m.conversationId);
+    if (!m.threadId && (by === "person" || by === "agent") && (m.text || "").trim() && !(r && r.status === "working") && !(was && was.at > saidAt(m)))
+      lasts.set(m.conversationId, { by: m.author, text: cut(oneLine(m.text), 120).text, at: saidAt(m) });
+    if (!r || by !== "agent") return;
+    if (waits(m) || (r.status === "done" && waiting(m))) put(open, m, 40);
+    else open.delete(id);
+    if (!OVER[r.status]) return void jobs.delete(id);
+    put(jobs, {
+      agent: m.author.id, at: m.conversationId, when: saidAt(m), status: r.status, why: cut(oneLine(r.error), 300).text, goes: r.status === "paused" || (r.status !== "limit_reached" && worked(r)),
+      of: r.replyTo, text: cut(oneLine((m.text || "").replace(/[#*_`>|]+/g, " ")), 90).text, mine: !r.noNews && (r.depth || 0) <= 1 && (!r.by || r.by === me),
+    }, 300);
+  }
+
+  function waitsFor(w) {
+    const out = [];
+    for (const a of approvals.values()) out.push({ id: a.id, agent: a.agentId, title: toolName(a), note: w.approve, tone: "yellow" });
+    for (const m of open.values()) {
+      const agent = m.author.id, tone = "yellow";
+      if (waits(m)) { const q = questions(m)[0]; if (q) out.push({ id: m.id, agent, title: q.text, note: w.question, tone }); continue; }
+      const d = draft(m), all = proposed(m);
+      for (const c of cardsOf(m)) {
+        const p = all[Number(c.id.split(":")[1])] || {};
+        out.push({ id: c.id, agent, title: d && c.id === m.id ? w.create(d.name) : p.kind === "team" ? w.team(p.agents.length) : p.kind === "agent" && agents.get(p.agentId) ? w.change(agents.get(p.agentId).name) : w.idea, note: w.proposal, tone });
+      }
+    }
+    return out;
+  }
+  const today = (ahead) => [...jobs.entries()].filter(([, j]) => j.mine && j.status !== "stopped" && daysTo(j.when, ahead) === 0 && (j.status !== "done" || j.text)).sort((a, b) => b[1].when - a[1].when);
+  // The ones that are on by when they run next, and then the ones that are off, the newest first.
+  const turnOf = (r) => (r.enabled ? r.nextAt || 8e15 : 9e15 - (r.createdAt || 0) / 1e6);
+  const onFirst = () => [...routines.values()].filter(tellsMe).sort((a, b) => turnOf(a) - turnOf(b));
+  const lists = {
+    menu(w, ahead) {
+      const n = waitsFor(w).length, news = [...convs.values()].filter((c) => !c.archived && c.unread).length, next = onFirst()[0], done = today(ahead).filter(([, j]) => j.status === "done").length;
+      return [
+        { id: "waits", mark: "waits", title: w.waits, note: n ? w.decide : w.none, ...(n ? { end: n } : {}) },
+        { id: "talks", mark: "talks", title: w.talks, note: news ? w.news(news) : w.noNews },
+        { id: "routines", mark: "routines", title: w.routines, note: next && next.enabled && next.nextAt ? `${w.next} ${day(next.nextAt, ahead, w).toLowerCase()}` : w.noRoutines },
+        { id: "today", mark: "today", title: w.done, note: done ? w.works(done) : w.noWorks },
+      ];
+    },
+    waits: waitsFor,
+    talks: (w) =>
+      [...convs.values()].filter((c) => !c.archived && (c.kind === "channel" || (agents.get(c.name) && !agents.get(c.name).gone && lasts.has(c.id))))
+        .sort((a, b) => (lasts.get(b.id) || { at: 0 }).at - (lasts.get(a.id) || { at: 0 }).at)
+        .map((c) => {
+          const l = lasts.get(c.id), by = l && byOf(l.by, w), room = c.kind === "channel" && !c.pair;
+          return { id: c.id, ...(whoIn(c) ? { agent: c.name } : { mark: "talks" }), title: room ? `# ${nameOf(c, w)}` : nameOf(c, w), note: l ? (by ? `${by}: ${l.text}` : l.text) : w.empty, ...(c.unread ? { end: c.unread } : {}) };
+        }),
+    routines: (w, ahead) =>
+      onFirst().map((r, i) => ({
+        id: r.id, agent: r.agentId, title: r.name, note: !r.enabled ? w.off : r.trigger || !r.nextAt ? w.trigger : day(r.nextAt, ahead, w), ...(!r.enabled ? { tone: "dim" } : !i ? { tone: "orange" } : {}),
+      })),
+    today: (w, ahead) =>
+      today(ahead).map(([id, j]) => {
+        const who = (agents.get(j.agent) || {}).name || "", ok = j.status === "done";
+        return { id: ok ? j.at : id, agent: j.agent, title: ok ? titles.get(j.of) || j.text : w.failed, note: `${who}, ${w.ago(Math.floor((Date.now() - j.when) / 60000))}`, ...(ok ? {} : { tone: "red" }) };
+      }),
+  };
+
   const ops = {
     async agents() {
       if (!ready) await live("snapshot");
       await ready;
       return list();
     },
-    async say({ agent, key, text }, gadget) {
+    async say({ agent, talk, key, text }, gadget) {
       if (key && !some(keys, key)) return {};
       try {
-        const conversationId = await place(agent);
+        const conversationId = talk || (await place(agent));
+        if (talk) agent = whoIn(convs.get(talk)) || CHANNEL;
         here(conversationId, agent, gadget, text);
         await live("sendMessage", { conversationId, text });
       } catch (e) {
@@ -520,6 +646,67 @@
         ...(a ? cut(a.text) : {}),
         at: { in: Math.floor(at / DAY) - Math.floor((Date.now() + ahead) / DAY), d: at.getUTCDate(), m: at.getUTCMonth() + 1, weekday: at.getUTCDay(), time: `${two(at.getUTCHours())}:${two(at.getUTCMinutes())}` },
       };
+    },
+    async list({ of, clock }, gadget) {
+      if (!ready) await live("snapshot");
+      await ready;
+      const w = await wordsOf(gadget), rows = lists[of] ? lists[of](w, await offset(clock)) : [];
+      const out = { rows: rows.slice(0, 24).map((r) => ({ ...r, title: cut(oneLine(r.title), 90).text, note: cut(oneLine(r.note), 90).text })) };
+      while (bytes(JSON.stringify(out)) > FITS) out.rows.pop();
+      return out;
+    },
+    /** What waits for the person, as the card it would have come as. */
+    async open({ id }) {
+      const a = approvals.get(id), m = open.get(id) || open.get(id.split(":")[0]);
+      const card = a ? approvalCard(a) : m && (waits(m) ? question(m) : cardsOf(m).find((c) => c.id === id));
+      if (!card) throw new Error("it is over");
+      first(id);
+      return card;
+    },
+    /** The last things said there, from the oldest. */
+    async talk({ id }, gadget) {
+      const w = await wordsOf(gadget), c = convs.get(id), { messages } = await live("olderMessages", { conversationId: id, before: Date.now() + 60000 });
+      const said = messages.filter((m) => m.conversationId === id && (m.text || "").trim() && (m.author.kind === "person" || m.author.kind === "agent")).sort((a, b) => saidAt(a) - saidAt(b));
+      const out = { title: nameOf(c, w), agent: whoIn(c), lines: [] };
+      for (const m of said.slice(-12).reverse()) {
+        const line = { by: byOf(m.author, w), ...(m.author.id === me ? { me: true } : {}), ...cut(m.text, out.lines.length ? 700 : 1500) };
+        out.lines.unshift(line);
+        if (bytes(JSON.stringify(out)) > FITS) { out.lines.shift(); break; }
+      }
+      live("markRead", { conversationId: id }).catch(() => {});
+      return out;
+    },
+    async routine({ id, clock }, gadget) {
+      const r = routines.get(id), w = await wordsOf(gadget), ahead = await offset(clock);
+      if (!r) throw new Error("the routine is gone");
+      const job = jobs.get(r.lastMessageId), came = job ? `, ${job.status === "done" ? w.good : w.bad}` : "";
+      return { agent: r.agentId, title: cut(r.name, 200).text, when: r.trigger ? w.trigger : when(r.schedule, w), was: r.lastAt ? `${w.last}: ${day(r.lastAt, ahead, w, true).toLowerCase()}${came}` : w.never, on: !!r.enabled };
+    },
+    async turn({ id, on }) {
+      const r = routines.get(id);
+      if (!r) throw new Error("the routine is gone");
+      routines.set(id, await live("saveRoutine", { routine: { ...r, enabled: !!on } }) || { ...r, enabled: !!on });
+      return {};
+    },
+    async run({ id }, gadget) {
+      const r = routines.get(id);
+      if (!r) throw new Error("the routine is gone");
+      here(r.conversationId, whoIn(convs.get(r.conversationId)) || CHANNEL, gadget, NOT_SAID); // what it comes to is told where it was asked
+      await live("runRoutine", { id });
+      return {};
+    },
+    /** A job that stopped. */
+    async stopped({ id }, gadget) {
+      const j = jobs.get(id), w = await wordsOf(gadget);
+      if (!j) throw new Error("it is gone");
+      return { agent: j.agent, why: j.status === "limit_reached" ? w.limit : j.status === "paused" ? w.paused : j.status === "interrupted" ? w.cut : j.why || w.wrong };
+    },
+    async go({ id }, gadget) {
+      const j = jobs.get(id);
+      if (!j) throw new Error("it is gone");
+      here(j.at, whoIn(convs.get(j.at)) || CHANNEL, gadget, NOT_SAID);
+      await live(j.goes ? "continueRun" : "retryRun", { messageId: id });
+      return {};
     },
     async face({ agent }) {
       const a = agents.get(agent);

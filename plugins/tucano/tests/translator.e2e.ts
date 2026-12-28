@@ -339,6 +339,67 @@ test("what the person reads in the app as it comes does not call them on the gad
   expect(got.slice(from).filter((m) => ["reply", "news"].includes(m.type))).toEqual([]);
 }, 40_000);
 
+test("the menu: what waits, and its card", async () => {
+  await ask({ op: "say", agent: lia, key: "menu1", text: "me ajuda a decidir" });
+  const q = await until((m) => m.type === "question");
+  const menu = (await ask({ op: "list", of: "menu" })).rows;
+  expect(menu.map((r: any) => r.id)).toEqual(["waits", "talks", "routines", "today"]);
+  const { rows } = await ask({ op: "list", of: "waits" });
+  expect(menu[0]).toMatchObject({ title: "Esperam você", note: "Para decidir", end: rows.length });
+  expect(rows.find((r: any) => r.id === q.id)).toMatchObject({ agent: lia, title: q.questions[0].text, note: "Pergunta", tone: "yellow" });
+  expect(await ask({ op: "open", id: q.id })).toEqual(q);
+  await ask({ op: "drop", id: q.id });
+  await Bun.sleep(500);
+  await expect(ask({ op: "open", id: q.id })).rejects.toThrow();
+  expect((await ask({ op: "list", of: "waits" })).rows.some((r: any) => r.id === q.id)).toBe(false);
+}, 40_000);
+
+test("the menu: a channel, read and spoken to", async () => {
+  const rpc = await app2(), name = `e2e-${Date.now() % 1e6}`;
+  await rpc("createChannel", { name, agentIds: [lia] });
+  const channel = async () => (await rpc("snapshot")).conversations.find((c: any) => c.kind === "channel" && c.name === name);
+  const id = (await channel()).id, row = async () => (await ask({ op: "list", of: "talks" })).rows.find((r: any) => r.id === id);
+  await ask({ op: "say", talk: id, key: "ch1", text: "@lia oi, pessoal" });
+  const m = await until((m) => m.type === "reply" && m.talk === id, 20_000);
+  expect(m.agent).toBe(lia);
+  const t = await ask({ op: "talk", id });
+  console.log(JSON.stringify(t).slice(0, 500));
+  expect(t).toMatchObject({ title: name, agent: "" });
+  expect(t.lines[0]).toMatchObject({ by: "Você", me: true, text: "@lia oi, pessoal" });
+  expect(t.lines.at(-1).by).toBe(agents.find((a) => a.id === lia).name);
+  await Bun.sleep(500);
+  expect((await channel()).unread ?? 0).toBe(0);
+  expect(await row()).toMatchObject({ mark: "talks", title: `# ${name}` });
+  expect((await ask({ op: "list", of: "today" })).rows.some((r: any) => r.id === id && r.agent === lia)).toBe(true);
+}, 60_000);
+
+test("the menu: a routine, off, on and run now", async () => {
+  const rpc = await app2(), dm = await rpc("openDm", { agentId: lia }), name = `Menu ${Date.now() % 1e6}`;
+  await rpc("saveRoutine", { routine: { name, agentId: lia, conversationId: dm, prompt: "diga oi", schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: "09:00" }, enabled: true } });
+  const row = async () => (await ask({ op: "list", of: "routines" })).rows.find((r: any) => r.title === name);
+  const { id, note } = await row();
+  expect(note).toMatch(/^(Hoje|Amanhã), às \d\d:00$/);
+  expect(await ask({ op: "routine", id })).toMatchObject({ agent: lia, title: name, when: "Todo dia, às 09:00", was: "Ainda não rodou", on: true });
+  await ask({ op: "turn", id, on: false });
+  expect(await row()).toMatchObject({ note: "Desligada", tone: "dim" });
+  await ask({ op: "turn", id, on: true });
+  await ask({ op: "run", id });
+  await until((m) => m.type === "reply" && m.agent === lia, 20_000);
+  expect((await ask({ op: "routine", id })).was).toBe("Última vez: hoje, deu certo");
+  await rpc("removeRoutine", { id });
+}, 60_000);
+
+test("a job that stopped goes on from the gadget, and is told again", async () => {
+  await ask({ op: "say", agent: lia, key: "bad1", text: "acabou o limite" });
+  const e = await until((m) => m.type === "ended", 20_000);
+  console.log(JSON.stringify(e));
+  expect(e.agent).toBe(lia), expect(["failed", "waiting"]).toContain(e.status);
+  expect((await ask({ op: "list", of: "today" })).rows.find((r: any) => r.id === e.id)).toMatchObject({ title: "Falhou", tone: "red" });
+  expect((await ask({ op: "stopped", id: e.id })).why.length).toBeGreaterThan(3);
+  await ask({ op: "go", id: e.id });
+  await until((m) => m.agent === lia && ["ended", "reply"].includes(m.type), 20_000);
+}, 60_000);
+
 test("stopping", async () => {
   await ask({ op: "say", agent: lia, key: "k3", text: "demore 20 s" });
   await Bun.sleep(1500);

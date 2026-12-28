@@ -6,7 +6,10 @@
     "Falar com cada agente, por voz",
     "Aprovar, recusar e responder perguntas",
     "Parar uma tarefa no meio",
-    "Ver a última conversa"
+    "Ver a última conversa",
+    "Ver o que espera você e o que ficou pronto hoje",
+    "Ler e falar nos seus canais",
+    "Ligar, desligar e rodar rotinas"
   ],
   "needs": [
     "Pockon 0.3.17 ou mais novo",

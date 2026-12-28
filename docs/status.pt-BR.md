@@ -6,10 +6,12 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
+- **O menu do Tucano no gadget (Tucano 0.3.0, decisão 130):** o que espera a pessoa, conversas e canais para ler e falar, rotinas para ligar, desligar ou rodar já, e o dia, onde o que falhou continua. O tradutor foi testado com um Tucano 0.9.1 de verdade e um substituto no lugar da IA, e as telas no simulador das duas telas. Não numa placa. As listas mostram até 24 linhas. Uma lista não abre mais rolada depois de uma tela que foi até o fim; essa correção está no firmware depois da 0.3.17.
+- **Conectar o Tucano só com o link (decisão 130):** o painel pede o link que o app copia, ou abre o endereço do Pro a partir do nome, e a página do plugin diz como, passo a passo. Visto num navegador de verdade, com dados de mentira.
 - **Toda resposta é ouvida (firmware 0.3.17, Tucano 0.2.6, agentes.chat 0.6.1, decisão 129):** a tela que apagava deixava o plugin debaixo do bloqueio, e o que chegava ali tinha a voz e o som recusados. Agora ele volta aceso. Uma resposta que espera a voz de outra é falada depois dela, e uma cuja voz não vem toca o aviso. API de plugins 0.12. Primeiro repetido, depois certo, no simulador das duas telas. Ainda não numa placa.
 - **Na frente do computador, quieto (Tucano 0.2.6):** o que a pessoa lê no app até dois minutos depois de escrever lá não a chama no gadget; uma pergunta ou aprovação que siga aberta depois disso chama. Com a página deixada aberta e ninguém ali, uma resposta que chega nesses dois minutos não é avisada.
 
-- **Publicado:** firmware 0.3.16, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
+- **Publicado:** firmware 0.3.17, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
 - **Uma fila só para os avisos, 27/12/2026** (decisão 125, [Avisos](notices.pt-BR.md)): com vários plugins chamando ao mesmo tempo, nenhum
   aviso se perde mais. API de plugins 0.11. O Tucano 0.2.0 e o agentes.chat 0.6.0 usam a fila, e pedem o firmware 0.3.16. Testado no

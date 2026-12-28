@@ -91,7 +91,7 @@ void words_cut(words_t *w, pk_size_t size, int16_t width) {
       w->whole = false;
       return;
     }
-    if (start) tone = *c == '\1' || *c == '\2' ? (uint8_t)*c : 0, c += tone > 0;
+    if (start) tone = *c >= '\1' && *c <= '\3' ? (uint8_t)*c : 0, c += tone > 0;
     size_t all = 0, good = 0;
     while (c[all] && c[all] != '\n' && all < 200) all++;
     all = c[all] && c[all] != '\n' ? whole(c, all) : all;
