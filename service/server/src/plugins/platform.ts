@@ -14,14 +14,15 @@ import { env } from "../env";
 import { gadgetOf } from "../gadget";
 import { newer } from "../releases";
 import { sealer } from "../seal";
-import { Away, callIt, isRunning, run, stop } from "../translator/run";
+import { serverOf } from "../address";
+import { Away, callIt, isRunning, pair, run, stop } from "../translator/run";
 import { type Connect, type Package, translatorOf } from "./package";
 
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
 const { seal, open } = sealer("platform");
 type Link = typeof platformLink.$inferSelect;
 type Device = typeof device.$inferSelect;
-type Tokens = { access: string; refresh?: string; until?: number; header?: string }; // header: a login by code, whole
+type Tokens = { access: string; refresh?: string; until?: number; header?: string; secret?: unknown }; // header: a login by code, whole; secret: what a pairing gave
 
 const ASK_MAX = 2048, DATA_MAX = 4096; // as in the gadget: gadget/include/pockon/ask.h
 const BODY_MAX = 32 * 1024;
@@ -35,25 +36,6 @@ let wake: (id: string) => void = () => {};
 /** Called when a gadget has an event to take, so its waiting request answers at once. */
 export function onPlatformEvent(fn: (device: string) => void) {
   wake = fn;
-}
-
-// ---------------------------------------------------------------- addresses
-
-// Only at home may it be plain http, as in the gadget (gadget/src/cloud.c): the person's token goes with every request.
-function atHome(host: string) {
-  return /^(localhost|.+\.local|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(host);
-}
-
-/** The server's address as it is kept: only the origin. Null when it can't be one. */
-export function serverOf(text: string): string | null {
-  const typed = text.trim();
-  try {
-    const u = new URL(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`);
-    if (u.username || u.password || (u.protocol === "http:" && !atHome(u.hostname))) return null;
-    return u.hostname.includes(".") || u.hostname === "localhost" ? u.origin : null;
-  } catch {
-    return null;
-  }
 }
 
 const redirectUri = () => `${env.publicUrl}/api/plugins/connected`;
@@ -187,6 +169,26 @@ async function byCode(userId: string, about: Package, t: Translator, server: str
   );
 }
 
+/** A pairing (package.ts, Pairing): the plugin's translator makes it with the code, and what it gives is kept for it. */
+async function byPairing(userId: string, about: Package, t: Translator, server: string, code: string, gadget: Device | null) {
+  let made: Awaited<ReturnType<typeof pair>>;
+  try {
+    made = await pair({ name: `${about.id} ${t.version}`, server, code: t.code, hosts: about.connect!.pair!.hosts, own: about.connect!.own_server }, code, called(gadget));
+  } catch (e) {
+    console.error(`platform: ${about.id}: pairing: ${(e as Error).message}`);
+    throw new Error("Não deu para conectar com esse código. Ele vale por pouco tempo: gere outro, cole inteiro e deixe o programa aberto.");
+  }
+  const at = bound(userId, about.id);
+  await translated(
+    {
+      id: crypto.randomUUID(), userId, pluginId: about.id, deviceId: gadget?.id ?? null, server: made.server, path: about.connect!.path, name: about.names["pt-BR"] ?? about.names.en!,
+      clientId: "", hosts: about.connect!.pair!.hosts,
+      tokens: seal(JSON.stringify({ access: "", secret: made.secret } satisfies Tokens), at), secret: seal("", at),
+    },
+    t,
+  );
+}
+
 /** The person came back from the platform. */
 async function finish(userId: string, url: URL): Promise<string> {
   const state = url.searchParams.get("state") ?? "", l = logins.get(state);
@@ -301,10 +303,14 @@ async function startTranslator(id: string) {
     server: r.platform_link.server,
     code: t.code,
     kept: t.kept,
+    hosts: r.platform_link.hosts ?? undefined,
+    secret: tokensIn(r.platform_link)?.secret,
+    over: () => lose(r.platform_link),
     async login(over) {
       const [l] = await db.select().from(platformLink).where(eq(platformLink.id, id));
       const had = l && !l.lost ? tokensIn(l) : null;
       if (!l || !had) return null;
+      if (had.secret !== undefined) return over ? lose(l) : {};
       if (had.header) return over ? lose(l) : { [had.header]: had.access };
       const late = had.until !== undefined && had.until < Date.now() + 30_000;
       const token = over || late ? await renew(l) : had.access;
@@ -350,6 +356,7 @@ export async function renewTranslators(about: Package, file: () => Promise<Uint8
   if (!code) return;
   for (const r of old) {
     await db.update(platformTranslator).set({ code, version: about.version, signed: about.signed }).where(eq(platformTranslator.linkId, r.id));
+    if (about.signed && about.connect?.pair) await db.update(platformLink).set({ hosts: about.connect.pair.hosts }).where(eq(platformLink.id, r.id));
     await startTranslator(r.id);
   }
 }
@@ -591,7 +598,7 @@ export async function setPlugin(c: Context<Vars>, about: Package) {
   return null;
 }
 
-const Typed = z.object({ code: z.string().trim().min(1).max(500) });
+const Typed = z.object({ code: z.string().trim().min(1).max(4096) }); // a pairing code may carry keys
 const For = z.object({ gadget: z.string().max(64).optional() });
 
 /** Starts it: `about` is the package whose platform it is. */
@@ -608,10 +615,10 @@ export async function connect(c: Context<Vars>, about: Package, file: () => Prom
     const bytes = about.translates ? await file() : undefined, js = bytes && translatorOf(bytes);
     if (about.translates && !js) throw new Error("Esse plugin não está mais no painel.");
     const t = js ? { code: js, version: about.version, signed: about.signed } : null;
-    if (!about.connect.code) return c.json({ url: await begin(userId, about, t, server, gadget?.id ?? null) });
+    if (!about.connect.code && !about.connect.pair) return c.json({ url: await begin(userId, about, t, server, gadget?.id ?? null) });
     const typed = Typed.safeParse(body);
     if (!typed.success) return c.json(words("Digite o código que aparece na plataforma.", "NEEDS_CODE"), 400);
-    await byCode(userId, about, t!, server, typed.data.code, gadget);
+    await (about.connect.pair ? byPairing : byCode)(userId, about, t!, server, typed.data.code, gadget);
     return c.json({ url: `/plugins/instalados?conectado=${about.id}` });
   } catch (e) {
     return c.json(words((e as Error).message, "NOT_CONNECTED"), 424);

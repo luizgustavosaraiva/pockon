@@ -1,7 +1,8 @@
 // What a translator finds inside its box: `pockon`, and nothing else of the outside. Runs before the plugin's own code.
 (() => {
-  const out = globalThis.__out, waits = new Map(), streams = new Map();
+  const out = globalThis.__out, tool = globalThis.__tool, sockets = new Map(), waits = new Map(), streams = new Map();
   delete globalThis.__out;
+  delete globalThis.__tool;
   let last = 0, plugin = {};
   const tell = (m) => out(JSON.stringify(m));
   const call = (what, m) =>
@@ -10,11 +11,34 @@
       waits.set(id, [yes, no]);
       tell({ ...m, what, id });
     });
+  // Bytes go out and come in as Uint8Array; what is not text or a number goes as its own buffer.
+  const raw = (v) => (v instanceof Uint8Array ? (v.byteLength === v.buffer.byteLength ? v.buffer : v.slice().buffer) : v);
+  const use = (name) => (...a) => {
+    const r = tool(name, ...a.map(raw));
+    return r instanceof ArrayBuffer ? new Uint8Array(r) : r;
+  };
+  const text = use("text"), bytes = use("bytes"), base64 = use("base64"), unbase64 = use("unbase64");
   const pockon = {
-    /** The plugin's side: { start(kept), ask(data, gadget), speakers(), told(data) }. */
+    /** The plugin's side: { start(kept, secret), ask(data, gadget), speakers(), told(data), pair(code, name) }. */
     plugin: (p) => void (plugin = p),
     /** A request to the platform the person connected. Gives { status, body }; the login is added outside. */
     http: (path, { method = "GET", json } = {}) => call("http", { path, method, json }),
+    /** A WebSocket with the platform: on("open"), on("message", text or bytes) and, once, on("closed", why, code). */
+    socket: (at, { headers, on }) => {
+      const id = ++last;
+      sockets.set(id, on);
+      tell({ what: "socket", id, at, headers });
+      return {
+        send: (data) => sockets.has(id) && tell(typeof data === "string" ? { what: "say", id, text: data } : { what: "say", id, base64: base64(data) }),
+        close: () => sockets.delete(id) && tell({ what: "unsocket", id }),
+      };
+    },
+    /** While pairing: the person's own server, as their code says. */
+    server: (address) => call("server", { address }),
+    /** The platform no longer takes what pairing gave: the person has to connect again. */
+    over: () => tell({ what: "over" }),
+    text, bytes, base64, unbase64,
+    crypto: Object.freeze(Object.fromEntries(["random", "secret", "public", "shared", "sha256", "hkdf", "seal", "open", "gunzip"].map((n) => [n, use(n)]))),
     /** Server-sent events: on(name, data) for each one, and on("closed") when it ends. */
     stream: (path, on) => {
       const id = ++last;
@@ -48,6 +72,11 @@
       const w = waits.get(id);
       waits.delete(id);
       if (w) error === undefined ? w[0](value) : w[1](new Error(error));
+    },
+    heard({ id, name, text: said, base64: b, code }) {
+      const on = sockets.get(id);
+      if (name === "closed") sockets.delete(id);
+      if (on) on(name, b === undefined ? said : unbase64(b), code);
     },
     event({ id, name, data }) {
       const on = streams.get(id);

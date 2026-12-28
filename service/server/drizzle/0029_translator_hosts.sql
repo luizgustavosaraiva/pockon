@@ -1,0 +1,1 @@
+ALTER TABLE "platform_link" ADD COLUMN "hosts" jsonb;

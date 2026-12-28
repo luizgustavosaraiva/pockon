@@ -108,6 +108,24 @@
           "pattern": "^https://\\{name\\}\\.[a-z0-9.-]+$",
           "maxLength": 100
         },
+        "pair": {
+          "description": "A pairing by a code that carries keys, for a platform that encrypts end to end: the plugin's translator makes it. In place of \"code\". See docs/translators.md.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hosts": {
+              "description": "The platform's other addresses that the translator may reach, such as a relay. \"*.\" stands for any name under it.",
+              "type": "array",
+              "maxItems": 4,
+              "default": [],
+              "items": {
+                "type": "string",
+                "pattern": "^https://(\\*\\.)?[a-z0-9-]+(\\.[a-z0-9-]+)+$",
+                "maxLength": 100
+              }
+            }
+          }
+        },
         "code": {
           "description": "A login by a code that the platform shows and the person types in the dashboard, for a plugin with a translator. See docs/translators.md.",
           "type": "object",

@@ -3,6 +3,8 @@
 // ask for is decided outside, in box.ts.
 import variant from "@jitl/quickjs-singlefile-mjs-release-sync";
 import { newQuickJSWASMModuleFromVariant, type QuickJSContext, type QuickJSHandle, type QuickJSRuntime } from "quickjs-emscripten-core";
+import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import inside from "./inside.js" with { type: "text" };
 
 const MEMORY = 32 << 20, STACK = 256 << 10, TURN_MS = 500, OUT_MAX = 1 << 20;
@@ -11,6 +13,37 @@ export type ToWorker = { box: string; open?: string; in?: string; close?: true }
 export type FromWorker = { box: string; out?: string; died?: string };
 
 declare const self: { onmessage: ((e: MessageEvent<ToWorker>) => void) | null; postMessage(m: FromWorker): void };
+
+// What a platform that encrypts end to end needs, and QuickJS does not have. It only turns bytes into bytes.
+const PUBLIC = Buffer.from("302a300506032b656e032100", "hex"), SECRET = Buffer.from("302e020100300506032b656e04220420", "hex"); // X25519, before the 32 bytes of a key
+const BYTES_MAX = 8 << 20;
+const TOOLS: Record<string, (...a: any[]) => Uint8Array | string | null> = {
+  text: (b: Uint8Array) => new TextDecoder().decode(b),
+  bytes: (s: string) => new TextEncoder().encode(s),
+  base64: (b: Uint8Array) => Buffer.from(b).toString("base64"),
+  unbase64: (s: string) => Buffer.from(s, "base64"), // both alphabets
+  random: (n: number) => randomBytes(Math.min(Math.max(n | 0, 1), 1024)),
+  secret: () => generateKeyPairSync("x25519").privateKey.export({ type: "pkcs8", format: "der" }).subarray(16),
+  public: (k: Uint8Array) => createPublicKey(createPrivateKey({ key: Buffer.concat([SECRET, k]), type: "pkcs8", format: "der" })).export({ type: "spki", format: "der" }).subarray(12),
+  shared: (mine: Uint8Array, theirs: Uint8Array) =>
+    diffieHellman({ privateKey: createPrivateKey({ key: Buffer.concat([SECRET, mine]), type: "pkcs8", format: "der" }), publicKey: createPublicKey({ key: Buffer.concat([PUBLIC, theirs]), type: "spki", format: "der" }) }),
+  sha256: (b: Uint8Array) => createHash("sha256").update(b).digest(),
+  hkdf: (key: Uint8Array, salt: Uint8Array, info: Uint8Array, n: number) => new Uint8Array(hkdfSync("sha256", key, salt, info, Math.min(n | 0, 1024))),
+  seal(key: Uint8Array, iv: Uint8Array, data: Uint8Array, aad: Uint8Array) {
+    const c = createCipheriv("aes-256-gcm", key, iv).setAAD(aad), body = Buffer.concat([c.update(data), c.final()]);
+    return Buffer.concat([body, c.getAuthTag()]);
+  },
+  open(key: Uint8Array, iv: Uint8Array, data: Uint8Array, aad: Uint8Array) {
+    if (data.length < 16) return null;
+    const d = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 }).setAAD(aad).setAuthTag(data.subarray(-16));
+    try {
+      return Buffer.concat([d.update(data.subarray(0, -16)), d.final()]);
+    } catch {
+      return null;
+    }
+  },
+  gunzip: (b: Uint8Array) => gunzipSync(b, { maxOutputLength: BYTES_MAX }),
+};
 
 type Box = { rt: QuickJSRuntime; cx: QuickJSContext; give?: QuickJSHandle; until: number; over?: string };
 const boxes = new Map<string, Box>();
@@ -58,6 +91,22 @@ self.onmessage = async ({ data: m }) => {
       if (text.length > OUT_MAX) b.over = "it sent too much";
       else self.postMessage({ box: m.box, out: text });
     }).consume((f) => cx.setProp(cx.global, "__out", f));
+    cx.newFunction("__tool", (name, ...given) => {
+      try {
+        const args = given.map((h) => {
+          if (cx.typeof(h) !== "object") return cx.dump(h);
+          const l = cx.getArrayBuffer(h), copy = Uint8Array.from(l.value);
+          l.dispose();
+          return copy;
+        });
+        const r = TOOLS[cx.getString(name)]!(...args);
+        if (r === null) return cx.null;
+        if (typeof r === "string") return cx.newString(r);
+        return cx.newArrayBuffer(Uint8Array.from(r).buffer);
+      } catch {
+        return { error: cx.newError("the bytes are not right for this") };
+      }
+    }).consume((f) => cx.setProp(cx.global, "__tool", f));
     if (turn(m.box, b, () => cx.evalCode(inside, "pockon.js"), true)) turn(m.box, b, () => cx.evalCode(m.open!, "translator.js"));
     return;
   }

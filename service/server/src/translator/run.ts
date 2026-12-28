@@ -1,9 +1,11 @@
 // A plugin's translator at work (docs/translators.md): its box (worker.ts) and what it may ask of the outside. It speaks
 // only with the server the person connected; the login is added here and never goes in. When it breaks it starts again,
 // later each time.
+import { serverOf } from "../address";
 import type { FromWorker, ToWorker } from "./worker";
 
 const HTTP_AT_ONCE = 16, STREAMS = 4, WAITS = 64, PATH_MAX = 2000;
+const SOCKETS = 4, SECRET_MAX = 8 << 10, PAIR_MS = 45_000;
 const BODY_MAX = 8 << 20, SEND_MAX = 256 << 10, KEEP_MAX = 16 << 10, TELL_MAX = 16 << 10;
 const PATIENCE_MS = 15_000, QUIET_MS = 90_000; // a stream with nothing in it for so long is over
 const AGAIN_MS = 2_000, AGAIN_MAX_MS = 5 * 60_000, WELL_MS = 60_000;
@@ -15,6 +17,14 @@ export type Work = {
   /** The login, as headers; `over`: the platform refused the last one. Null when the person has to connect again. */
   login(over: boolean): Promise<Record<string, string> | null>;
   code: string;
+  /** Other addresses of the platform that the package names: "https://a.example", or "https://*.example" for any under it. */
+  hosts?: string[];
+  /** While pairing, the code may name a server of the person's own. */
+  own?: boolean;
+  /** What pair() gave, for a platform that encrypts end to end: the one login that goes in. */
+  secret?: unknown;
+  /** The platform refused it: the person has to connect again. */
+  over?(): Promise<unknown>;
   kept: unknown;
   send(e: Send): Promise<void>;
   gadgets(): Promise<{ id: string; name: string | null; language: string }[]>;
@@ -63,6 +73,7 @@ async function textUpTo(r: Response, max: number) {
 class Running {
   private calls = new Map<number, { yes: (v: any) => void; no: (e: Error) => void; timer: Timer }>();
   private streams = new Map<number, AbortController>();
+  private sockets = new Map<number, WebSocket>();
   private waits = new Set<Timer>();
   private last = 0;
   private busy = 0;
@@ -73,7 +84,7 @@ class Running {
   private open = false;
   private written: Promise<void> = Promise.resolve();
 
-  constructor(readonly id: string, public work: Work) {
+  constructor(readonly id: string, public work: Work, private pairing = false) {
     this.start();
   }
 
@@ -83,13 +94,16 @@ class Running {
     this.open = true;
     this.since = Date.now();
     post({ box: this.id, open: this.work.code });
-    this.call("start", [this.work.kept ?? null]).catch((e: Error) => !(e instanceof Away) && this.broke(e.message));
+    if (this.pairing) return;
+    this.call("start", [this.work.kept ?? null, ...(this.work.secret === undefined ? [] : [this.work.secret])]).catch((e: Error) => !(e instanceof Away) && this.broke(e.message));
   }
 
   private clear() {
     this.open = false;
     this.life.abort();
     for (const s of this.streams.values()) s.abort();
+    for (const s of this.sockets.values()) s.close();
+    this.sockets.clear();
     for (const t of this.waits) clearTimeout(t);
     this.streams.clear(), this.waits.clear();
     for (const c of this.calls.values()) clearTimeout(c.timer), c.no(new Away());
@@ -101,6 +115,7 @@ class Running {
     console.error(`translator: ${this.work.name}: ${why}`);
     this.clear();
     post({ box: this.id, close: true });
+    if (this.pairing) return;
     if (Date.now() - this.since > WELL_MS) this.fails = 0;
     this.again = setTimeout(() => this.start(), Math.min(AGAIN_MS * 2 ** this.fails++, AGAIN_MAX_MS));
     this.again.unref();
@@ -113,11 +128,11 @@ class Running {
     if (worker) post({ box: this.id, close: true });
   }
 
-  call(name: "start" | "ask" | "speakers" | "told", args: unknown[]): Promise<any> {
+  call(name: "start" | "ask" | "speakers" | "told" | "pair", args: unknown[], patience = PATIENCE_MS): Promise<any> {
     if (!this.open) return Promise.reject(new Away());
     const id = ++this.last;
     return new Promise((yes, no) => {
-      const timer = setTimeout(() => (this.calls.delete(id), no(new Away())), PATIENCE_MS);
+      const timer = setTimeout(() => (this.calls.delete(id), no(new Away())), patience);
       this.calls.set(id, { yes, no, timer });
       this.tell({ what: "call", id, name, args });
     });
@@ -159,6 +174,26 @@ class Running {
         } catch {
           return void back({ error: "unknown time zone" });
         }
+      case "socket":
+        return this.socket(said, life);
+      case "say": {
+        const s = this.sockets.get(said.id);
+        if (s?.readyState !== WebSocket.OPEN) return;
+        if (s.bufferedAmount > BODY_MAX) return s.close();
+        return void s.send(said.base64 === undefined ? String(said.text) : Buffer.from(String(said.base64), "base64"));
+      }
+      case "unsocket":
+        this.sockets.get(said.id)?.close();
+        return void this.sockets.delete(said.id);
+      case "server": {
+        const server = this.pairing && this.work.own ? serverOf(String(said.address)) : null;
+        if (server) this.work.server = server;
+        return void back(server ? { value: server } : { error: "not an address for a server" });
+      }
+      case "over":
+        if (this.pairing) return;
+        this.stop();
+        return void this.work.over?.().catch((e: Error) => console.error(`translator: ${this.work.name}: ${e.message}`));
       case "stream":
         return void this.stream(said, life);
       case "unstream":
@@ -187,8 +222,13 @@ class Running {
     }
   }
 
-  /** Always on the server the person connected: a path that would leave it is refused. */
+  /** Always on the server the person connected, or on one that the package names: anything else is refused. */
   private at(path: unknown) {
+    if (typeof path === "string" && path.length <= PATH_MAX && this.work.hosts?.length && /^https:\/\//.test(path) && URL.canParse(path)) {
+      const u = new URL(path);
+      if (!u.username && !u.password && this.work.hosts.some((h) => (h.startsWith("https://*.") ? u.origin.startsWith("https://") && u.origin.endsWith(h.slice(9)) : u.origin === h))) return u;
+      throw new Error("the package does not name this address");
+    }
     const u = typeof path === "string" && path.length <= PATH_MAX && /^\/(?![/\\])/.test(path) ? new URL(path, this.work.server) : null;
     if (u?.origin !== this.work.server) throw new Error("a path starts with /");
     return u;
@@ -196,6 +236,7 @@ class Running {
 
   private async fetch(path: unknown, init: RequestInit) {
     const to = this.at(path);
+    if (to.origin !== this.work.server) return fetch(to, { ...init, redirect: "error" }); // the login is not for this one
     for (const over of [false, true]) {
       const login = await this.work.login(over);
       if (!login) break;
@@ -219,6 +260,35 @@ class Running {
       signal: AbortSignal.any([life, AbortSignal.timeout(PATIENCE_MS)]),
     });
     return { status: r.status, body: await textUpTo(r, BODY_MAX) };
+  }
+
+  private socket(m: { id: number; at: unknown; headers?: unknown }, life: AbortController) {
+    const heard = (name: string, more: object = {}) => life === this.life && this.tell({ what: "heard", id: m.id, name, ...more });
+    void (async () => {
+      const to = this.at(m.at);
+      if (this.sockets.size >= SOCKETS) throw new Error("too many sockets");
+      const login = to.origin === this.work.server ? await this.work.login(false) : {};
+      if (!login) throw new Error("the login is over");
+      if (life.signal.aborted) return;
+      const headers: Record<string, string> = { ...login };
+      for (const [k, v] of Object.entries((m.headers ?? {}) as object)) if (/^(authorization|x-[a-z0-9-]{1,60})$/i.test(k) && /^[\x20-\x7e]{1,4000}$/.test(String(v))) headers[k] = String(v);
+      to.protocol = to.protocol === "https:" ? "wss:" : "ws:";
+      const s = new WebSocket(to, { headers } as never);
+      s.binaryType = "arraybuffer";
+      this.sockets.set(m.id, s);
+      const late = setTimeout(() => s.close(), PATIENCE_MS);
+      s.onopen = () => (clearTimeout(late), heard("open"));
+      s.onmessage = (e: MessageEvent<string | ArrayBuffer>) => {
+        if ((typeof e.data === "string" ? e.data.length : e.data.byteLength) > BODY_MAX) return s.close();
+        if (this.sockets.get(m.id) === s) heard("message", typeof e.data === "string" ? { text: e.data } : { base64: Buffer.from(e.data).toString("base64") });
+      };
+      s.onclose = (e) => {
+        clearTimeout(late);
+        if (this.sockets.get(m.id) !== s) return; // the translator itself closed it
+        this.sockets.delete(m.id);
+        heard("closed", { text: e.reason, code: e.code });
+      };
+    })().catch((e: Error) => heard("closed", { text: e.message, code: 0 }));
   }
 
   // Server-sent events, as https://html.spec.whatwg.org/multipage/server-sent-events.html writes them.
@@ -268,6 +338,20 @@ class Running {
 export function run(id: string, work: Work) {
   running.get(id)?.stop();
   running.set(id, new Running(id, work));
+}
+/** Pairs with the code the person typed: gives what to keep for start(), and the server when the code names one. */
+export async function pair(work: Omit<Work, "kept" | "login" | "send" | "gadgets" | "keep" | "siblings">, code: string, name: string): Promise<{ secret: unknown; server: string }> {
+  const id = `pair:${crypto.randomUUID()}`, nothing = async () => {};
+  const mine: Work = { ...work, kept: null, login: async () => ({}), send: nothing, keep: nothing, gadgets: async () => [], siblings: async () => [] };
+  const r = new Running(id, mine, true);
+  running.set(id, r);
+  try {
+    const secret = await r.call("pair", [code, name], PAIR_MS);
+    if (secret === null || secret === undefined || JSON.stringify(secret).length > SECRET_MAX) throw new Error("pair() gave nothing to keep, or too much");
+    return { secret, server: mine.server };
+  } finally {
+    r.stop();
+  }
 }
 export const isRunning = (id: string) => running.has(id);
 export const stop = (id: string) => running.get(id)?.stop();

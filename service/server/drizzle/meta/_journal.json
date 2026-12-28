@@ -204,6 +204,13 @@
       "when": 1798499296254,
       "tag": "0028_autonomy",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798500562345,
+      "tag": "0029_translator_hosts",
+      "breakpoints": true
     }
   ]
 }

@@ -165,6 +165,7 @@ describe("using", () => {
     expect(await ended()).toMatchObject({ state: "done", result: "Tarefa criada: comprar pão, para amanhã.", ask: null });
     expect(tasks.calls).toEqual(['add_task {"title":"Comprar pão","due":"2026-12-24"}']);
     expect(models().at(-1)!.body.messages.at(-1).content).toContain("Added: Comprar pão");
+    await until(async () => (await db.select().from(message)).some((m) => m.kind === "notice")); // its result, told after the work ends
   });
 
   test("the decision model tells a tool that only reads when its service does not say it", async () => {

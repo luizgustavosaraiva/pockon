@@ -269,7 +269,7 @@ function CodeDialog({ state, pkg, gadget, onClose }: Dialogs) {
               id="code"
               value={typed}
               required
-              maxLength={500}
+              maxLength={4096}
               placeholder="Cole aqui o link que você copiou"
               autoComplete="off"
               autoCapitalize="none"

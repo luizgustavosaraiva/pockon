@@ -131,6 +131,14 @@ class Build(Folder, unittest.TestCase):
         self.change("manifest.json", permissions=["notices:show"], connect=good)
         self.refused("messages:send")
 
+    def test_pair(self):
+        good = {"server": "https://example.com", "pair": {"hosts": ["https://*.relay.example.com", "https://b.example.com"]}}
+        self.change("manifest.json", permissions=["messages:send"], connect=good)
+        self.assertEqual(plugin.read_manifest(self.folder)["connect"], good)
+        for bad in ([], {"hosts": "x"}, {"hosts": ["https://*"]}, {"hosts": ["https://*.com"]}, {"hosts": ["http://a.example.com"]}, {"hosts": ["https://a.example.com/x"]}, {"hosts": [good["server"]] * 5}, {"more": 1}):
+            self.change("manifest.json", connect={**good, "pair": bad})
+            self.refused("pair")
+
     def test_shows_where_each_kind_of_login_goes(self):
         for login, address in (({"path": "/api"}, "https://a.com/api"), ({"code": {"path": "/pair"}}, "https://a.com/pair"), ({}, "https://a.com")):
             data = plugin.pack({"id": "x", "version": "1.0.0", "name": "x", "author": "Test"}, "host",

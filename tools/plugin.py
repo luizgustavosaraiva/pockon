@@ -151,8 +151,8 @@ def read_manifest(folder):
 
 def check_connect(c, asked):
     """Where the plugin's platform is (docs/connecting-a-platform.md); the service checks the same (plugins/package.ts)."""
-    if not isinstance(c, dict) or c.keys() - {"server", "path", "scopes", "own_server", "hosted", "code"}:
-        raise Refused('manifest.json: "connect" has "server", and may have "path", "scopes", "own_server", "hosted" and "code"')
+    if not isinstance(c, dict) or c.keys() - {"server", "path", "scopes", "own_server", "hosted", "code", "pair"}:
+        raise Refused('manifest.json: "connect" has "server", and may have "path", "scopes", "own_server", "hosted", and "code" or "pair"')
     if not re.fullmatch(r"https?://[^\s/?#@]+", str(c.get("server"))) or len(c["server"]) > 200:
         raise Refused('manifest.json: "connect.server" is like https://example.com, with nothing after it')
     if not re.fullmatch(r"/[\w\-./]*", str(c.get("path", "/")), re.A) or len(c.get("path", "/")) > 200:
@@ -166,6 +166,10 @@ def check_connect(c, asked):
         raise Refused('manifest.json: "connect.hosted" is like https://{name}.example.com, and goes with "own_server"')
     if "code" in c:
         check_code(c["code"])
+    if "pair" in c:
+        check_pair(c["pair"])
+        if "code" in c:
+            raise Refused('manifest.json: "connect" has "code" or "pair", not both')
     if not {"messages:send", "messages:receive"} & set(asked):
         raise Refused('manifest.json: "connect" needs the permission messages:send or messages:receive')
 
@@ -478,6 +482,15 @@ def show(data):
             print(f"connects to: {c['server']}{c.get('path') or c.get('code', {}).get('path', '')}" + (", or a server of one's own" if c.get("own_server") else ""))
 
 
+def check_pair(p):
+    """A pairing by a code that carries keys, made by the translator (docs/translators.md)."""
+    if not isinstance(p, dict) or p.keys() - {"hosts"}:
+        raise Refused('manifest.json: "connect.pair" may have "hosts"')
+    hosts = p.get("hosts", [])
+    if not isinstance(hosts, list) or len(hosts) > 4 or not all(isinstance(h, str) and len(h) <= 100 and re.fullmatch(r"https://(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+", h) for h in hosts):
+        raise Refused('manifest.json: "connect.pair.hosts" are addresses like https://a.example.com or https://*.example.com, 4 at most')
+
+
 def check_code(c):
     """A login by a code that the platform shows (docs/translators.md)."""
     if not isinstance(c, dict) or c.keys() != {"path", "send", "key", "header", "value"}:
@@ -495,8 +508,8 @@ def translator(folder, m):
     """The code that runs in Pockon's service, between the platform and the plugin."""
     f = folder / "translator.js"
     if not f.exists():
-        if "code" in m.get("connect", {}):
-            raise Refused('manifest.json: "connect.code" needs a translator.js')
+        if m.get("connect", {}).keys() & {"code", "pair"}:
+            raise Refused('manifest.json: "connect.code" and "connect.pair" need a translator.js')
         return []
     if "connect" not in m:
         raise Refused('translator.js: the manifest has no "connect"')

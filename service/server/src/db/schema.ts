@@ -540,6 +540,7 @@ export const platformLink = pgTable(
     server: text("server").notNull(), // the origin, "https://agentes.chat"
     path: text("path").notNull(), // where it takes the messages, as the package accepted said
     clientId: text("client_id").notNull(),
+    hosts: jsonb("hosts").$type<string[]>(), // the platform's other addresses, as the package accepted named them
     tokens: text("tokens").notNull(), // encrypted, like the next one (seal.ts)
     secret: text("secret").notNull(), // what the platform signs its events with
     lost: boolean("lost").notNull().default(false), // the platform no longer takes the token: the person connects again

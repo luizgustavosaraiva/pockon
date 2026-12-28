@@ -31,9 +31,12 @@ pockon.plugin({
 
 | Chamada | O que faz |
 |---|---|
-| `pockon.plugin({ start, ask, speakers, told })` | O que o serviço chama. `start(kept)` quando ele começa; `ask(data, gadget)` quando o plugin no gadget chama `ask`, e o que ele devolve é a resposta (no máximo 4096 bytes, em 15 segundos). `gadget` tem o `id` dele: conte aos outros da pessoa o que foi decidido nele. `speakers()` para [quem fala](connecting-a-platform.pt-BR.md#quem-fala) |
-| `pockon.http(path, { method, json })` | Um pedido à plataforma; dá `{ status, body }`, o corpo como texto. 16 ao mesmo tempo |
+| `pockon.plugin({ start, ask, speakers, told, pair })` | O que o serviço chama. `start(kept)` quando ele começa; `ask(data, gadget)` quando o plugin no gadget chama `ask`, e o que ele devolve é a resposta (no máximo 4096 bytes, em 15 segundos). `gadget` tem o `id` dele: conte aos outros da pessoa o que foi decidido nele. `speakers()` para [quem fala](connecting-a-platform.pt-BR.md#quem-fala) |
+| `pockon.http(path, { method, json })` | Um pedido à plataforma; dá `{ status, body }`, o corpo como texto. 16 ao mesmo tempo. `path` pode ser um endereço inteiro que [o pacote declara](#um-pareamento), e esse nunca recebe o login |
 | `pockon.stream(path, on)` | Server-sent events: `on(name, data)` para cada um, e `on("closed")` no fim. Não volta sozinho. 4 ao mesmo tempo |
+| `pockon.socket(path, { headers, on })` | Um WebSocket: `on("open")`, `on("message", data)`, com texto ou um `Uint8Array`, e `on("closed", why, code)` uma vez. Dá `send(data)` e `close()`. `headers` pode ter `authorization` e qualquer `x-`. Não volta sozinho. 4 ao mesmo tempo |
+| `pockon.crypto` | Para uma plataforma que cifra de ponta a ponta: `random(n)`, `secret()` e `public(secret)` para chaves X25519, `shared(secret, theirs)`, `sha256(b)`, `hkdf(key, salt, info, n)` com SHA-256, `seal(key, iv, data, aad)` e `open(...)` para AES-256-GCM com a etiqueta no fim (`open` dá null quando algo foi mudado), `gunzip(b)` |
+| `pockon.bytes(text)`, `text(bytes)`, `base64(bytes)`, `unbase64(text)` | Entre texto e bytes |
 | `pockon.send(data, { gadget, key, ttl })` | Uma mensagem para o plugin, de até 4096 bytes, com as regras de [um evento](connecting-a-platform.pt-BR.md#eventos). Elas chegam na ordem em que foram enviadas |
 | `pockon.gadgets()` | Os gadgets da pessoa com o plugin ligado: `[{ id, name, language }]` |
 | `pockon.tell(data)` | Até 16 KB para o `told(data)` das outras conexões da pessoa com este plugin, no mesmo servidor: gadgets com uma conexão cada. Assim o que foi pedido num não é contado no outro |
@@ -44,8 +47,8 @@ pockon.plugin({
 
 - Ele roda no QuickJS dentro de WebAssembly, numa thread à parte. Não alcança arquivo, segredo, outro plugin nem rede: só as
   chamadas acima, que o serviço faz por ele.
-- Os pedidos vão só para o servidor que a pessoa conectou. Um redirecionamento é recusado.
-- **O login nunca entra.** O serviço o acrescenta em cada pedido.
+- Os pedidos vão só para o servidor que a pessoa conectou e para os endereços que o pacote declara. Um redirecionamento é recusado.
+- **O login nunca entra.** O serviço o acrescenta em cada pedido. A única exceção é o que [um pareamento](#um-pareamento) deu.
 - 32 MB de memória e meio segundo por vez. Quem passa disso é fechado, e recomeça mais tarde a cada vez.
 - Uma versão nova do plugin traz o tradutor dela. Um sem assinatura nunca toma o lugar de um assinado.
 
@@ -73,6 +76,19 @@ Ele vai em `header` (`authorization`, `cookie` ou `x-api-key`) como `value` diz.
 link com `?code=` nele. O texto `connect_help` das traduções diz onde a plataforma o mostra. No lugar de um valor, `{gadget}` dá o nome a mostrar lá: "Pockon", com o nome do gadget quando a conexão é de um só. A pessoa pode ligar cada gadget a uma conta própria: cada conexão roda um tradutor só dela, e `pockon.gadgets()` e `pockon.send` só veem os gadgets dela.
 
 Um 401 encerra a conexão, e a pessoa é chamada a conectar de novo.
+
+## Um pareamento
+
+Para uma plataforma que cifra de ponta a ponta, em que o código carrega chaves: só o tradutor consegue fazer a conexão. No lugar de `code`:
+
+```json
+"connect": { "server": "https://relay.example.com", "pair": { "hosts": ["https://*.relay.example.com"] } }
+```
+
+`hosts` são os outros endereços da plataforma, no máximo 4; `*.` vale por qualquer nome abaixo de um. O serviço chama
+`pair(code, name)` com o que a pessoa colou, até 4096 letras, e ele tem 45 segundos. O que ele devolve, até 8 KB, fica guardado
+cifrado, vai para `start(kept, secret)` e para mais nenhum lugar. Com `own_server`, `pockon.server(address)` dentro de `pair` diz
+qual servidor o código indicou. Quando a plataforma não aceita mais, `pockon.over()` encerra a conexão e a pessoa é chamada a conectar de novo.
 
 ## O que o serviço precisa alcançar
 

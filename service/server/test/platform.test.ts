@@ -2,9 +2,11 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { app } from "../src/app";
-import { migrateDb } from "../src/db";
+import { eq } from "drizzle-orm";
+import { db, migrateDb } from "../src/db";
+import { platformLink } from "../src/db/schema";
 import { NotAPackage, readPackage } from "../src/plugins/package";
-import { serverOf } from "../src/plugins/platform";
+import { serverOf } from "../src/address";
 import { BASES } from "../src/voice/providers";
 import { fake, KEY, server as voices } from "./fake-voices";
 import { HOST, permit, platform, signed } from "./fake-platform";
@@ -15,10 +17,11 @@ const lib = `${import.meta.dir}/../library`;
 const level = readFileSync(`${lib}/${readdirSync(lib).find((f) => f.startsWith("level-"))}`);
 
 // The Level's package with another id, and what else is asked: parts are 44 bytes, data on 16-byte steps.
-function made(id: string, connect?: unknown, permissions = ["messages:send", "messages:receive"]) {
+function made(id: string, connect?: unknown, permissions = ["messages:send", "messages:receive"], translator?: string) {
   const old = level.readUInt16LE(6), size = level.readUInt32LE(8), first = Math.ceil((128 + old * 44) / 16) * 16;
   const more: [number, string, Buffer][] = permissions.map((p) => [5, p, Buffer.alloc(0)]);
   if (connect) more.push([6, "", Buffer.from(typeof connect === "string" ? connect : JSON.stringify(connect))]);
+  if (translator) more.push([8, "js", Buffer.from(translator)]);
   const n = old + more.length, start = Math.ceil((128 + n * 44) / 16) * 16, shift = start - first;
   const head = Buffer.alloc(start);
   level.copy(head, 0, 0, 128 + old * 44);
@@ -81,6 +84,15 @@ describe("where the platform is", () => {
     expect(readPackage(made("talker")).connect).toBeUndefined();
     for (const bad of ["{", { ...CONNECT, server: "ftp://x.com" }, { ...CONNECT, server: "https://x.com/a" }, { ...CONNECT, path: "api" }, { ...CONNECT, more: 1 }])
       expect(() => readPackage(made("talker", bad))).toThrow(NotAPackage);
+  });
+
+  test("a pairing needs a translator, goes without a login by code, and names its other addresses whole", () => {
+    const js = "pockon.plugin({})", at = (pair: unknown, more = {}) => ({ ...CONNECT, pair, ...more });
+    expect(readPackage(made("talker", at({ hosts: ["https://*.relay.example.com"] }), undefined, js)).connect!.pair).toEqual({ hosts: ["https://*.relay.example.com"] });
+    expect(() => readPackage(made("talker", at({})))).toThrow(NotAPackage);
+    const code = { path: "/p", send: { c: "{code}" }, key: "k", header: "cookie", value: "{key}" };
+    for (const bad of [at({}, { code }), at({ hosts: ["https://*"] }), at({ hosts: ["https://*.com"] }), at({ hosts: ["http://a.example.com"] }), at({ hosts: ["https://a.example.com/x"] }), at({ hosts: ["https://a.*.example.com"] }), at({ other: 1 })])
+      expect(() => readPackage(made("talker", bad, undefined, js))).toThrow(NotAPackage);
   });
 
   test("plain http only at home", () => {
@@ -329,6 +341,28 @@ describe("a connection for each gadget", () => {
     expect((await to(last, "x")).status).toBe(410);
     platform.events = shared, platform.revoked.length = 0;
     for (let s = await status({ event: "" }); s.event; ) s = await status({ event: s.event.id });
+  });
+});
+
+describe("pairing by a code that carries keys", () => {
+  const js = `let mine; pockon.plugin({
+    pair(code, name) { if (code !== "k".repeat(900)) throw new Error("bad code"); return { token: "never-shown", name } },
+    start(kept, secret) { mine = secret }, ask: (d) => (d === "over" ? pockon.over() : mine) })`;
+  test("the translator makes it, what it gave is kept encrypted, and only it gets it", async () => {
+    await report(["talker", "pairs"]);
+    const id = (await send(made("pairs", { server: HOST, pair: {} }, undefined, js))).added;
+    const go = (code: string) => api(`/api/plugins/${id}/connect`, { method: "POST", body: { code } });
+    const no = await go("wrong");
+    expect([no.status, ((await no.json()) as any).error]).toEqual([424, "Não deu para conectar com esse código. Ele vale por pouco tempo: gere outro, cole inteiro e deixe o programa aberto."]);
+    expect((await go("k".repeat(900))).status).toBe(200);
+    expect(await (await ask("x", "pairs")).json()).toEqual({ token: "never-shown", name: "Pockon" });
+    const [row] = await db.select().from(platformLink).where(eq(platformLink.pluginId, "pairs"));
+    expect(JSON.stringify(row)).not.toContain("never-shown");
+    expect(JSON.stringify(await (await api("/api/plugins")).json())).not.toContain("never-shown");
+    await ask("over", "pairs"), await Bun.sleep(100);
+    expect(await (await ask("x", "pairs")).text()).toContain("Connect it again");
+    expect((await api("/api/plugins/connections/pairs", { method: "DELETE" })).status).toBe(200);
+    await report(["talker"]);
   });
 });
 

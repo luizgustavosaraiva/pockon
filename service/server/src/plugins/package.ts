@@ -16,10 +16,13 @@ const CodeLogin = z.strictObject({
   header: z.enum(["authorization", "cookie", "x-api-key"]),
   value: z.string().regex(/^[\x20-\x7e]*\{key\}[\x20-\x7e]*$/).max(100),
 });
+// A pairing by a code that carries keys: the translator makes it (docs/translators.md). `hosts`: the platform's other addresses.
+const Pairing = z.strictObject({ hosts: z.array(z.string().regex(/^https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/).max(100)).max(4).default([]) });
 const Connect = z.strictObject({
   server: z.string().regex(/^https?:\/\/[^\s/?#@]+$/).max(200),
   path: Path.default("/"),
   code: CodeLogin.optional(),
+  pair: Pairing.optional(),
   scopes: z.array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/).max(64)).max(16).default([]),
   own_server: z.boolean().default(false),
   hosted: z.string().regex(/^https:\/\/\{name\}\.[a-z0-9.-]+$/).max(100).optional(), // where the platform keeps a server for each person
@@ -133,7 +136,7 @@ export function readPackage(bytes: Uint8Array): Package {
     }
   }
   // Each needs the other: a translator without a platform has nobody to speak with, and a code is only for one.
-  if ((translates && !connect) || (connect?.code && !translates)) throw new NotAPackage();
+  if ((translates && !connect) || ((connect?.code || connect?.pair) && !translates) || (connect?.code && connect.pair)) throw new NotAPackage();
   const id = text(f.subarray(24, 48)), version = text(f.subarray(48, 64));
   if (!/^[a-z][a-z0-9-]{1,22}$/.test(id) || !/^\d+\.\d+\.\d+$/.test(version)) throw new NotAPackage();
   const more = shopIn(all);
@@ -142,7 +145,7 @@ export function readPackage(bytes: Uint8Array): Package {
     id, version, names, icon, permissions,
     ...(connect ? { connect } : {}),
     ...(translates ? { translates } : {}),
-    ...(connect?.code && Object.keys(help).length ? { help } : {}),
+    ...((connect?.code || connect?.pair) && Object.keys(help).length ? { help } : {}),
     author: text(f.subarray(96, 124)),
     chip: f.readUInt16LE(20),
     api: [f.readUInt16LE(16), f.readUInt16LE(18)],
