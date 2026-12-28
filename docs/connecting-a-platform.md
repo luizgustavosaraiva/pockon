@@ -34,6 +34,7 @@ Nothing of the platform goes into Pockon's service: it passes the bytes on and n
 | `path` | Where, on that server, it takes Pockon's requests |
 | `scopes` | What the login asks for. Add `offline_access` when the platform needs it to give a refresh token |
 | `own_server` | The person may choose a server of their own, in the plugin's settings |
+| `hosted` | Where the platform keeps a server for each person, like `https://{name}.example.com`. The person writes only their name and the dashboard opens it. Goes with `own_server` |
 
 ## What the person does
 

@@ -37,10 +37,11 @@ export type Package = {
   size: number;
   signed: boolean;
   permissions: { id: string; words: string }[];
-  // standard: the package's own server; code: a code of the platform in place of its login page; help: where it shows it.
-  connect: { server: string; standard: string; own: boolean; code: boolean; help?: string } | null;
+  // standard: the package's own server; hosted: where the platform keeps one for each person, at {name}; code: a code of the platform in place of its login page; help: where it shows it.
+  connect: { server: string; standard: string; own: boolean; hosted?: string; code: boolean; help?: string } | null;
   shop?: Shop; // what the store shows of it, from its package
 };
+type Step = { do: string; more?: string };
 type Shop = {
   category: string;
   tagline: string;
@@ -49,6 +50,7 @@ type Shop = {
   needs?: string[];
   headline?: string;
   pitch?: string;
+  steps?: Step[];
   banner: string | null;
   hero: string | null;
   screens: { url: string; round: boolean }[];
@@ -174,77 +176,145 @@ export function ConnectDialog({ of, state, onClose }: { of: Connecting | null; s
   return of.pkg.connect?.code ? <CodeDialog key={of.pkg.id} {...p} /> : <LoginDialog key={of.pkg.id} {...p} />;
 }
 
-// The platform shows a link or a code, and the person brings it here.
+/** How to connect it, in the package's words. The first step opens the person's own server when the platform keeps one. */
+export function Steps({ steps, name, hosted }: { steps: Step[]; name: string; hosted?: string }) {
+  return (
+    <ol className="grid list-decimal gap-4 pl-5 text-sm">
+      {steps.map((s, i) => (
+        <li key={s.do}>
+          <strong className="font-semibold">{s.do}</strong> {s.more && <span className="text-silver">{s.more}</span>}
+          {!i && hosted && <OpenHosted hosted={hosted} name={name} />}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function OpenHosted({ hosted, name }: { hosted: string; name: string }) {
+  const [mine, setMine] = useState("");
+  const [before, after] = hosted.split("{name}") as [string, string];
+  // The whole address may be pasted too.
+  const who = mine.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[./].*$/, "");
+  const ok = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(who);
+  const open = () => ok && window.open(hosted.replace("{name}", who), "_blank", "noopener");
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      <label className="flex h-11 min-w-0 notch-sm items-center bg-background px-3.5 text-silver focus-within:inset-ring-2 focus-within:inset-ring-ring">
+        <span aria-hidden>{before}</span>
+        <input
+          value={mine}
+          size={9}
+          placeholder="seunome"
+          aria-label={`Seu nome em ${after.slice(1)}`}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          className="min-w-0 bg-transparent text-paper outline-none placeholder:text-muted-foreground"
+          onChange={(e) => setMine(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), open())}
+        />
+        <span aria-hidden>{after}</span>
+      </label>
+      <Button type="button" variant="secondary" disabled={!ok} onClick={open}>
+        Abrir o {name}
+      </Button>
+    </div>
+  );
+}
+
+// The platform shows a link or a code, and the person brings it here. The link has the address in it.
 function CodeDialog({ state, pkg, gadget, onClose }: Dialogs) {
   const to = useFor(state, pkg.plugin, gadget);
-  const place = pkg.connect!;
+  const place = pkg.connect!, steps = pkg.shop?.steps;
   const [typed, setTyped] = useState("");
   const [address, setAddress] = useState(place.server === place.standard ? "" : shown(place.server));
+  const [writes, setWrites] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const link = inLink(typed), found = place.own ? link?.server : null;
   const json = { "content-type": "application/json" };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <form
-          className="grid gap-4"
+          className="grid gap-5"
           onSubmit={async (e) => {
             e.preventDefault();
+            const server = found ? shown(found) : address.trim();
+            if (place.own && !server) return setWrites(true), setError(`Escreva o endereço do seu ${pkg.name}, ou cole o link inteiro.`);
             setBusy(true), setError("");
             try {
-              if (place.own) await api(`/api/plugins/settings/${pkg.plugin}`, { method: "PUT", headers: json, body: JSON.stringify({ server: address }) });
-              const code = inLink(typed)?.code ?? typed.trim();
-              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg.id)}/connect`, { method: "POST", headers: json, body: JSON.stringify({ code, ...to.gadget }) });
+              if (place.own) await api(`/api/plugins/settings/${pkg.plugin}`, { method: "PUT", headers: json, body: JSON.stringify({ server }) });
+              const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg.id)}/connect`, {
+                method: "POST",
+                headers: json,
+                body: JSON.stringify({ code: link?.code ?? typed.trim(), ...to.gadget }),
+              });
               window.location.assign(url);
             } catch (x) {
               setError((x as Error).message), setBusy(false);
             }
           }}
         >
-          <DialogHeader>
-            <DialogTitle>Conectar {pkg.name}</DialogTitle>
-            <DialogDescription>{place.help ?? `Copie o link ou o código que o ${pkg.name} mostra para conectar um aplicativo.`}</DialogDescription>
+          <DialogHeader className="flex-row items-center gap-4 text-left">
+            <PixelArt art={pkg.icon} dot={3} className="shrink-0" />
+            <div className="grid gap-1">
+              <DialogTitle>Conectar o {pkg.name}</DialogTitle>
+              <DialogDescription>{steps ? "Uns 30 segundos" : (place.help ?? `Copie o link ou o código que o ${pkg.name} mostra para conectar um aplicativo.`)}</DialogDescription>
+            </div>
           </DialogHeader>
-          <ForWhich {...to} />
+          {steps && <Steps steps={steps} name={pkg.name} hosted={place.hosted} />}
           <div className="grid gap-2">
-            <Label htmlFor="code">Link ou código</Label>
+            <Label htmlFor="code">Link do app</Label>
             <Input
               id="code"
               value={typed}
               required
-              autoFocus
               maxLength={500}
+              placeholder="Cole aqui o link que você copiou"
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              onChange={(e) => {
-                setTyped(e.target.value);
-                const server = inLink(e.target.value)?.server;
-                if (server && place.own) setAddress(shown(server));
-              }}
+              aria-describedby="code-help"
+              onChange={(e) => (setTyped(e.target.value), setError(""))}
             />
+            <p id="code-help" aria-live="polite" className="text-xs text-silver empty:hidden">
+              {found ? (
+                <span className="text-paper">
+                  ✓ {pkg.name} encontrado: {shown(found)}
+                </span>
+              ) : (
+                place.own &&
+                !writes && (
+                  <>
+                    O endereço vem no link. Só tem o código?{" "}
+                    <button type="button" className="text-paper underline underline-offset-4" onClick={() => setWrites(true)}>
+                      Escrever o endereço
+                    </button>
+                  </>
+                )
+              )}
+            </p>
           </div>
-          {place.own && (
+          {place.own && writes && !found && (
             <div className="grid gap-2">
               <Label htmlFor="address">Endereço</Label>
               <Input
                 id="address"
                 value={address}
                 required
+                autoFocus
                 maxLength={200}
-                placeholder={shown(place.standard)}
+                placeholder={place.hosted ? shown(place.hosted.replace("{name}", "seunome")) : shown(place.standard)}
                 inputMode="url"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
-                aria-describedby="address-help"
                 onChange={(e) => setAddress(e.target.value)}
               />
-              <p id="address-help" className="text-xs text-silver">
-                Vem preenchido quando você cola o link.
-              </p>
             </div>
           )}
+          <ForWhich {...to} />
           <p role="alert" className="text-sm text-red empty:hidden">
             {error}
           </p>

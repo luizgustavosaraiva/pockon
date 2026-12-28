@@ -71,6 +71,7 @@ loja.
 | `about` | O que ele é, em poucas frases | 1000 |
 | `does` | O que dá para fazer com ele. Opcional | 8 linhas de 100 |
 | `needs` | Do que ele precisa para funcionar. Opcional | 6 linhas de 100 |
+| `steps` | Como conectar, passo a passo: na página dele e na janela que conecta. Cada um tem `do` e pode ter `more`. Opcional | 5 de 80 e 140 |
 | `headline`, `pitch` | As palavras do destaque no alto da loja. Com o `hero.png`, ou nenhum dos três | 60 e 140 |
 
 As imagens são arquivos PNG, 1 MB ao todo com os textos:

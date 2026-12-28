@@ -15,6 +15,7 @@
   "connect": {
     "server": "http://127.0.0.1:7337",
     "own_server": true,
+    "hosted": "https://{name}.pro.tucano.sh",
     "code": {
       "path": "/pair",
       "send": {

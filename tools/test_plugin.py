@@ -120,11 +120,12 @@ class Build(Folder, unittest.TestCase):
         self.refused("icon")
 
     def test_connect(self):
-        good = {"server": "https://example.com", "path": "/api/pockon", "scopes": ["pockon"], "own_server": True}
+        good = {"server": "https://example.com", "path": "/api/pockon", "scopes": ["pockon"], "own_server": True, "hosted": "https://{name}.pro.example.com"}
         self.change("manifest.json", permissions=["messages:send"], connect=good)
         self.assertEqual(plugin.read_manifest(self.folder)["connect"], good)
         for bad in ({"server": "example.com"}, {"server": "https://example.com/a"}, {"path": "api"}, {"scopes": "pockon"},
-                    {"scopes": ["a b"]}, {"own_server": 1}, {"secret": "x"}):
+                    {"scopes": ["a b"]}, {"own_server": 1}, {"own_server": False}, {"hosted": "https://pro.example.com"}, {"hosted": "http://{name}.example.com"},
+                    {"hosted": "https://{name}.example.com/a"}, {"secret": "x"}):
             self.change("manifest.json", connect={**good, **bad})
             self.refused("connect")
         self.change("manifest.json", permissions=["notices:show"], connect=good)
@@ -202,6 +203,9 @@ class Shop(Folder, unittest.TestCase):
         self.refused("up to 8 lines")
         self.words("en", needs=["one"])
         self.refused("same texts")
+        for steps in ([], [{"more": "x"}], [{"do": "x" * 81}], [{"do": "x", "link": "y"}], [{"do": "x"}] * 6, "x"):
+            self.words("en", steps=steps)
+            self.refused("up to 5 steps")
         self.words("en", headline="Big")
         self.refused("go together")
         self.words("en")
@@ -223,7 +227,8 @@ class Shop(Folder, unittest.TestCase):
         self.assertEqual(schema["properties"]["store"]["properties"]["category"]["enum"], plugin.CATEGORIES)
         words = json.loads((plugin.ROOT / "schemas/store.schema.json").read_text())["properties"]
         self.assertEqual({k: v["maxLength"] for k, v in words.items() if "maxLength" in v}, plugin.SHOP_WORDS)
-        self.assertEqual({k: v["maxItems"] for k, v in words.items() if "maxItems" in v}, plugin.SHOP_LISTS)
+        self.assertEqual({k: v["maxItems"] for k, v in words.items() if "maxItems" in v and k != "steps"}, plugin.SHOP_LISTS)
+        self.assertEqual(words["steps"]["maxItems"], 5)
 
 
 def new_key(folder):

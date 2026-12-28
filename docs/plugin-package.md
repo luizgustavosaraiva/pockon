@@ -70,6 +70,7 @@ for byte, with it or without it.
 | `about` | What it is, in a few sentences | 1000 |
 | `does` | What a person can do with it. Optional | 8 lines of 100 |
 | `needs` | What it needs to work. Optional | 6 lines of 100 |
+| `steps` | How to connect it, step by step: on its page and in the dialog that connects. Each has `do` and may have `more`. Optional | 5 of 80 and 140 |
 | `headline`, `pitch` | The words of the highlight at the top of the store. With `hero.png`, or none of the three | 60 and 140 |
 
 The pictures are PNG files, 1 MB in all with the texts:

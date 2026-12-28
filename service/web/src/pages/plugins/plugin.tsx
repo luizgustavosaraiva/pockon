@@ -4,7 +4,7 @@ import { ChevronLeft, Settings } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { PixelArt } from "@/components/pixel";
-import { InstallDialog, size } from "@/components/plugins";
+import { InstallDialog, Steps, size } from "@/components/plugins";
 import { Button } from "@/components/ui/button";
 import * as q from "@/lib/queries";
 import { categoryOf, StoreAction } from "./store";
@@ -85,6 +85,17 @@ export function PluginPage() {
                 Sobre
               </h2>
               <p className="mt-3 whitespace-pre-line text-silver">{shop.about}</p>
+            </section>
+          )}
+          {p.connect && shop?.steps && (
+            <section aria-labelledby="connect">
+              <h2 id="connect" className="mb-3 text-lg font-semibold">
+                Como conectar
+              </h2>
+              <Steps steps={shop.steps} name={p.name} hosted={p.connect.hosted} />
+              <p className="mt-4 text-sm text-silver">
+                {has ? "Depois" : "Depois de instalar"}, aperte <strong className="font-semibold text-paper">Conectar</strong> e cole o link.
+              </p>
             </section>
           )}
           <Lines id="does" title="O que dá para fazer" lines={shop?.does} />

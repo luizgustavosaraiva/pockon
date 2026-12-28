@@ -299,3 +299,69 @@ test("the settings tell the accounts apart, and one ends without the other", asy
   await click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desconectar" }));
   expect(sent.at(-1)).toMatchObject({ path: "/api/plugins/connections/talker?gadget=h", method: "DELETE" });
 });
+
+const STEPS = [{ do: "Abra o Conversa.", more: "Escreva o seu nome." }, { do: "Copie o link." }];
+const coded = (own = true) => ({
+  ...pack(own), connect: { ...pack(own).connect, code: true, ...(own ? { hosted: "https://{name}.pro.example" } : {}) },
+  shop: { category: "agents", tagline: "a", about: "b", steps: STEPS, banner: null, hero: null, screens: [] },
+});
+const typeIn = (field: HTMLElement, value: string) => act(async () => void fireEvent.change(field, { target: { value } }));
+async function connecting() {
+  await open();
+  await click(within(card()!).getByRole("button", { name: "Conectar" }));
+  return within(await screen.findByRole("dialog"));
+}
+
+test("a link is all it takes to connect: the address comes in it", async () => {
+  state.packages = [coded()];
+  const d = await connecting();
+  expect(d.getAllByRole("listitem").map((x) => x.querySelector("strong")!.textContent)).toEqual(STEPS.map((s) => s.do));
+  expect(d.queryByLabelText("Endereço")).toBeNull();
+  await typeIn(d.getByLabelText("Link do app"), " talker://connect?url=https%3A%2F%2Fana.pro.example&code=ABC ");
+  d.getByText("✓ Conversa encontrado: ana.pro.example");
+  await click(d.getByRole("button", { name: "Conectar" }));
+  await waitFor(() => d.getByText("chat.example não respondeu."));
+  expect(sent).toEqual([
+    { path: "/api/plugins/settings/talker", method: "PUT", body: { server: "ana.pro.example" } },
+    { path: "/api/plugins/talker%401.0.0/connect", method: "POST", body: { code: "ABC", gadget: "g" } },
+  ]);
+});
+
+test("a code alone asks for the address, and nothing goes without it", async () => {
+  state.packages = [coded()];
+  const d = await connecting();
+  await typeIn(d.getByLabelText("Link do app"), "ABC");
+  await click(d.getByRole("button", { name: "Conectar" }));
+  expect(d.getByRole("alert").textContent).toContain("Escreva o endereço do seu Conversa");
+  expect(sent).toEqual([]);
+  await typeIn(d.getByLabelText("Endereço"), "ana.pro.example");
+  await click(d.getByRole("button", { name: "Conectar" }));
+  await waitFor(() => expect(sent.map((x) => x.body)).toEqual([{ server: "ana.pro.example" }, { code: "ABC", gadget: "g" }]));
+});
+
+test("a platform with one address never asks for it", async () => {
+  state.packages = [coded(false)];
+  const d = await connecting();
+  await typeIn(d.getByLabelText("Link do app"), "ABC");
+  expect(d.queryByRole("button", { name: "Escrever o endereço" })).toBeNull();
+  await click(d.getByRole("button", { name: "Conectar" }));
+  await waitFor(() => expect(sent.map((x) => x.body)).toEqual([{ code: "ABC", gadget: "g" }]));
+});
+
+test("its page says how to connect, and opens the person's own server by their name", async () => {
+  state.packages = [coded()];
+  const opened: string[] = [], was = window.open;
+  window.open = ((to: string) => (opened.push(to), null)) as typeof window.open;
+  try {
+    await open("/plugins/talker", "Conversa");
+    screen.getByRole("heading", { name: "Como conectar" });
+    const go = screen.getByRole("button", { name: "Abrir o Conversa" }) as HTMLButtonElement, name = screen.getByLabelText("Seu nome em pro.example");
+    expect(go.disabled).toBe(true);
+    await typeIn(name, "ana b");
+    expect(go.disabled).toBe(true);
+    for (const typed of ["Ana", "https://ana.pro.example/chat"]) await typeIn(name, typed), await click(go);
+    expect(opened).toEqual(["https://ana.pro.example", "https://ana.pro.example"]);
+  } finally {
+    window.open = was;
+  }
+});

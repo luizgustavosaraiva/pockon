@@ -13,5 +13,19 @@
     "The address of your Tucano, reachable from the internet"
   ],
   "headline": "Your Tucano agents, in your pocket",
-  "pitch": "Talk to Tuca and the team, approve and answer without opening the computer."
+  "pitch": "Talk to Tuca and the team, approve and answer without opening the computer.",
+  "steps": [
+    {
+      "do": "Open your Tucano.",
+      "more": "On the Pro plan? Write your name and it opens in the right place."
+    },
+    {
+      "do": "Go to Settings, Workspace tab, People.",
+      "more": "Not the Personal tab."
+    },
+    {
+      "do": "Tap Connect a phone",
+      "more": "and copy the app's link."
+    }
+  ]
 }

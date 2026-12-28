@@ -102,6 +102,12 @@
           "type": "boolean",
           "default": false
         },
+        "hosted": {
+          "description": "Where the platform keeps a server for each person, with \"{name}\" where theirs goes. The person writes only that name to open it. Goes with own_server.",
+          "type": "string",
+          "pattern": "^https://\\{name\\}\\.[a-z0-9.-]+$",
+          "maxLength": 100
+        },
         "code": {
           "description": "A login by a code that the platform shows and the person types in the dashboard, for a plugin with a translator. See docs/translators.md.",
           "type": "object",

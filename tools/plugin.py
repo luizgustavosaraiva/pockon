@@ -151,8 +151,8 @@ def read_manifest(folder):
 
 def check_connect(c, asked):
     """Where the plugin's platform is (docs/connecting-a-platform.md); the service checks the same (plugins/package.ts)."""
-    if not isinstance(c, dict) or c.keys() - {"server", "path", "scopes", "own_server", "code"}:
-        raise Refused('manifest.json: "connect" has "server", and may have "path", "scopes", "own_server" and "code"')
+    if not isinstance(c, dict) or c.keys() - {"server", "path", "scopes", "own_server", "hosted", "code"}:
+        raise Refused('manifest.json: "connect" has "server", and may have "path", "scopes", "own_server", "hosted" and "code"')
     if not re.fullmatch(r"https?://[^\s/?#@]+", str(c.get("server"))) or len(c["server"]) > 200:
         raise Refused('manifest.json: "connect.server" is like https://example.com, with nothing after it')
     if not re.fullmatch(r"/[\w\-./]*", str(c.get("path", "/")), re.A) or len(c.get("path", "/")) > 200:
@@ -162,6 +162,8 @@ def check_connect(c, asked):
         raise Refused('manifest.json: "connect.scopes" is a list of what the login asks for')
     if not isinstance(c.get("own_server", False), bool):
         raise Refused('manifest.json: "connect.own_server" is true or false')
+    if "hosted" in c and not (c.get("own_server") and len(str(c["hosted"])) <= 100 and re.fullmatch(r"https://\{name\}\.[a-z0-9.-]+", str(c["hosted"]))):
+        raise Refused('manifest.json: "connect.hosted" is like https://{name}.example.com, and goes with "own_server"')
     if "code" in c:
         check_code(c["code"])
     if not {"messages:send", "messages:receive"} & set(asked):
@@ -312,14 +314,18 @@ def shop_text(folder, lang):
         raise Refused(f"store/{lang}.json is missing")
     t = json.loads(f.read_text())
     t.pop("$schema", None)
-    if t.keys() - SHOP_WORDS.keys() - SHOP_LISTS.keys() or not {"tagline", "about"} <= t.keys():
-        raise Refused(f'store/{lang}.json has "tagline" and "about", and may have "does", "needs", "headline" and "pitch"')
+    if t.keys() - SHOP_WORDS.keys() - SHOP_LISTS.keys() - {"steps"} or not {"tagline", "about"} <= t.keys():
+        raise Refused(f'store/{lang}.json has "tagline" and "about", and may have "does", "needs", "headline", "pitch" and "steps"')
     line = lambda v, most: isinstance(v, str) and v.strip() and len(v) <= most
     for k, v in t.items():
         if k in SHOP_WORDS and not line(v, SHOP_WORDS[k]):
             raise Refused(f'store/{lang}.json: "{k}" is a text of up to {SHOP_WORDS[k]} letters')
         if k in SHOP_LISTS and not (isinstance(v, list) and 0 < len(v) <= SHOP_LISTS[k] and all(line(x, 100) for x in v)):
             raise Refused(f'store/{lang}.json: "{k}" is a list of up to {SHOP_LISTS[k]} lines of up to 100 letters')
+    if "steps" in t:
+        good = lambda s: isinstance(s, dict) and {"do"} <= s.keys() <= {"do", "more"} and line(s["do"], 80) and line(s.get("more", "-"), 140)
+        if not (isinstance(t["steps"], list) and 0 < len(t["steps"]) <= 5 and all(map(good, t["steps"]))):
+            raise Refused(f'store/{lang}.json: "steps" is up to 5 steps, each with "do" (up to 80 letters) and maybe "more" (up to 140)')
     if ("headline" in t) != ("pitch" in t):
         raise Refused(f'store/{lang}.json: "headline" and "pitch" go together')
     return t

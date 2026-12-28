@@ -113,6 +113,13 @@ describe("what the store shows", () => {
     expect(readPackage(g).shop).toBeUndefined();
   });
 
+  test("the steps to connect come with it, and a wrong one is refused", () => {
+    const of = (steps: unknown) => withShop(unsigned("shown"), swap(1, [2, "en", words({ steps })]));
+    const steps = [{ do: "Open it.", more: "Here." }, { do: "Copy the link." }];
+    expect(readPackage(of(steps)).shop!.words.en!.steps).toEqual(steps);
+    for (const bad of [[], [{ more: "x" }], [{ do: "x", link: "y" }], Array(6).fill({ do: "x" })]) expect(() => readPackage(of(bad))).toThrow();
+  });
+
   test("nobody puts other words on a reviewed plugin, nor takes them to another one", () => {
     expect(readPackage(level).signed).toBe(true);
     expect(readPackage(whole)).toMatchObject({ signed: true, shop: { category: "tools" } });

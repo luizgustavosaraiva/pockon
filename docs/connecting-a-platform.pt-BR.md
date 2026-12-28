@@ -34,6 +34,7 @@ Nada da plataforma entra no serviço do Pockon: ele passa os bytes adiante e nun
 | `path` | Onde, nesse servidor, ela recebe os pedidos do Pockon |
 | `scopes` | O que o login pede. Inclua `offline_access` quando a plataforma precisar dele para dar um refresh token |
 | `own_server` | A pessoa pode escolher um servidor dela, nas configurações do plugin |
+| `hosted` | Onde a plataforma guarda um servidor para cada pessoa, como `https://{name}.example.com`. A pessoa escreve só o nome dela e o painel abre. Vai junto com `own_server` |
 
 ## O que a pessoa faz
 

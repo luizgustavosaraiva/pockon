@@ -22,6 +22,7 @@ const Connect = z.strictObject({
   code: CodeLogin.optional(),
   scopes: z.array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/).max(64)).max(16).default([]),
   own_server: z.boolean().default(false),
+  hosted: z.string().regex(/^https:\/\/\{name\}\.[a-z0-9.-]+$/).max(100).optional(), // where the platform keeps a server for each person
 });
 export type Connect = z.infer<typeof Connect>;
 

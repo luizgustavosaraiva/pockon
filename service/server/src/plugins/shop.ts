@@ -17,6 +17,7 @@ const Words = z.strictObject({
   needs: lines(6),
   headline: z.string().min(1).max(60).optional(),
   pitch: z.string().min(1).max(140).optional(),
+  steps: z.array(z.strictObject({ do: z.string().min(1).max(80), more: z.string().min(1).max(140).optional() })).min(1).max(5).optional(),
 });
 export type ShopWords = z.infer<typeof Words>;
 export type Shop = { category: (typeof CATEGORIES)[number]; words: Record<string, ShopWords>; pictures: string[] };
