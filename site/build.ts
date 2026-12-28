@@ -9,6 +9,7 @@ import { BOARDS } from "./boards";
 import { esc, icon, lines, logo, words } from "./pixels";
 import { extras, head, type Name, PATHS } from "./seo";
 import en from "./src/texts.en.json";
+import { LINKS, PRICED, screenOf, shopOf } from "./links";
 import pt from "./src/texts.pt-BR.json";
 
 type Texts = Record<string, string>;
@@ -44,6 +45,7 @@ const boards = BOARDS.map((b) => ({ ...b, ...{ spec: specs.get(b.id)! } }));
 function page(name: Name, t: Texts) {
   const inside = name !== "index", root = t.lang === "en" ? "../" : "", up = inside ? `${root}../` : root || "./"; // to the site's first folder
   const home = inside ? "../" : "./", install = name === "install" ? "./" : `${inside ? home : ""}${t.lang === "en" ? "install/" : "instalar/"}`;
+  const links = name === "links" ? "./" : `${inside ? home : ""}links/`;
   const docs = t.lang === "en" ? "" : ".pt-BR";
   const other = up + PATHS[name][t.lang === "en" ? "pt-BR" : "en"].slice(1);
   const still = (b: { screen: string }) => `<img src="${up}img/board-${b.screen}.webp" alt="" width="640" height="640">`;
@@ -61,6 +63,7 @@ function page(name: Name, t: Texts) {
 
   const header = `${DEMO && name === "install" ? `<p class="demo">${t.demo}</p>` : ""}<header><a class="logo" href="${home}">${logo(3)}${words("Pockon", 3)}</a>
     ${name === "index" ? `<a href="#boards">${t.nav_boards}</a><a href="#panel">${t.nav_panel}</a>` : ""}
+    <a href="${links}">${t.nav_links}</a>
     <a href="${REPO}/blob/main/docs/getting-started${docs}.md">${t.nav_docs}</a><a href="${REPO}">GitHub</a>
     <a class="keep" href="${other}" hreflang="${t.lang === "en" ? "pt-BR" : "en"}">${t.other}</a>
     ${name === "index" ? `<a class="btn" href="${install}">${t.nav_install}</a>` : ""}</header>`;
@@ -87,8 +90,8 @@ function page(name: Name, t: Texts) {
     <div class="boards">${boards.map((b) => `<article class="board"><div class="turn" data-board="${b.screen}"></div><h3>${b.model}</h3>
       <dl>${rows.map((k) => `<div><dt>${t[k]}</dt><dd>${fact(b, k)}</dd></div>`).join("")}</dl>
       <div><p class="soft small">${t.search_for}</p>${code(`${b.maker} ${b.model}`)}<p class="soft small pick">${t[`pick_${b.screen}`]}</p></div>
-      <div class="btns"><a class="btn go" href="${install}?${b.id}">${t.install_this}</a><a class="btn" href="https://${t.shop_host}/item/${b.shop}.html" target="_blank" rel="noopener nofollow">${t.buy}</a></div></article>`).join("")}</div>
-    <div class="after"><p>${t.model_note}</p><p><strong>${t.more_boards}</strong> ${t.more_boards_text} <a href="${REPO}/blob/main/docs/adding-a-board${docs}.md">${t.more_boards_go}</a></p></div></div></section>
+      <div class="btns"><a class="btn go" href="${install}?${b.id}">${t.install_this}</a><a class="btn" href="${shopOf(b.id)}" target="_blank" rel="noopener sponsored">${t.buy}</a></div></article>`).join("")}</div>
+    <div class="after"><p>${t.model_note}</p><p><strong>${t.more_boards}</strong> ${t.more_boards_text} <a href="${REPO}/blob/main/docs/adding-a-board${docs}.md">${t.more_boards_go}</a></p></div><p class="where"><a class="btn" href="${links}">${t.links_go}</a><span class="soft small">${t.links_pay}</span></p></div></section>
   <section class="band" id="panel"><div class="in two"><div><div class="head"><h2>${words(t.panel!, 4)}</h2><p>${t.panel_text}</p></div>${where}</div><img src="${up}img/panel.webp" alt="${esc(t.alt_panel!)}" loading="lazy" width="780" height="1553"></div></section>
   <section class="band lead" id="ai"><div class="in"><div class="head"><h2 aria-label="${esc(t.ai!)}">${lines(t.ai!, 4)}</h2><p>${t.ai_text}</p></div>
     <div class="plans">${(["claude", "chatgpt", "go", "key"] as const).map((k) => `<div><small class="on">${t.ai_now}</small><h3>${t[`ai_${k}`]}</h3><p>${t[`ai_${k}_text`]}</p></div>`).join("")}</div><p class="note">${t.ai_voice}</p></div></section>
@@ -130,11 +133,25 @@ function page(name: Name, t: Texts) {
     <section class="step"><h2>${t.d_link}</h2><p>${t.d_link_text}</p><ol class="links">${[1, 2, 3].map((n) => `<li><div>${t[`d_${n}`]}</div></li>`).join("")}</ol></section></div>
     <aside><div><h3>${t.need}</h3><ul>${["d_n1", "d_n2", "d_n3"].map((k) => `<li>${icon("check", 2)}<span>${t[k]}</span></li>`).join("")}</ul></div></aside></main>`;
 
-  const [title, about] = { index: [t.title!, t.description!], install: [t.i_title!, t.i_description!], panel: [t.d_title!, t.d_description!] }[name] as [string, string];
+  // Where to buy (links.ts).
+  const say = (n: number, o?: Intl.NumberFormatOptions) => n.toLocaleString(t.lang, o);
+  const price = (n: number) => `${t.about} ${say(Math.round(n), { style: "currency", currency: "BRL", maximumFractionDigits: 0 })}`;
+  const facts = (l: (typeof LINKS)[number]) => [`${say(l.inches)}"`, l.px.join(" × "), l.touch && t.has_touch, l.keys && t.has_keys].filter(Boolean).join(" · ");
+  const buy = (l: (typeof LINKS)[number], kind = "") => `<a class="btn ${kind}" href="${l.go}" target="_blank" rel="noopener sponsored" aria-label="${esc(`${t.buy}: ${l.name}`)}">${t.buy}</a>`;
+  const some = (group: string) => LINKS.filter((l) => l.group === group);
+  const plain = (group: string) => `<div class="goods ${group}">${some(group).map((l) => `<article>${screenOf(l, say(l.inches), words)}<div><p class="soft small">${l.maker}</p><h3>${l.name}</h3><p class="soft small">${facts(l)}</p></div><p class="price">${price(l.price)}</p>${buy(l)}</article>`).join("")}</div>`;
+  const shop = () => `${header}<main><section class="band shop"><div class="head"><h1 aria-label="${esc(t.k_h!)}">${words(t.k_h!, 6)}</h1><p>${t.k_text} ${t.links_pay}</p></div>
+    <h2>${t.k_works}</h2><p class="soft">${t.k_works_text}</p>
+    <div class="goods works">${some("works").map((l) => { const b = boards.find((o) => o.id === l.board)!; return `<article>${still(b)}<div><p class="soft small">${l.maker}</p><h3>${l.name}</h3><p class="soft small">${facts(l)}</p></div><p class="price">${price(l.price)}</p><p class="soft small">${t[`pick_${b.screen}`]}</p><div class="btns">${buy(l, "go")}<a class="btn" href="${install}?${b.id}">${t.k_install}</a></div></article>`; }).join("")}</div>
+    <h2>${t.k_boards}</h2><p class="soft">${t.k_boards_text}</p>${plain("boards")}
+    <h2>${t.k_more}</h2><p class="soft">${t.k_more_text}</p>${plain("gear")}
+    <p class="note">${t.k_prices!.replace("{date}", new Date(`${PRICED}T12:00:00Z`).toLocaleDateString(t.lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }))}</p></section></main>`;
+
+  const [title, about] = { index: [t.title!, t.description!], install: [t.i_title!, t.i_description!], panel: [t.d_title!, t.d_description!], links: [t.k_title!, t.k_description!] }[name] as [string, string];
   return `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title>${DEMO ? `<meta name="claude:search" content="${esc(about)}">` : ""}
 <meta name="description" content="${esc(about)}"><meta name="theme-color" content="#000000"><link rel="stylesheet" href="${up}style.css">
 ${head(name, t, up, title, about, DEMO)}</head><body data-up="${up}"${DEMO ? ' data-sheets="1"' : ""}>
-${{ index, install: setup, panel }[name]()}
+${{ index, install: setup, panel, links: shop }[name]()}
 <footer><p>${t.foot}</p><a href="${REPO}">GitHub</a><a href="${REPO}/issues">Issues</a></footer><script type="module" src="${up}page.js"></script></body></html>`;
 }
 
@@ -152,7 +169,7 @@ await cp(here("src/style.css"), `${OUT}style.css`);
 await cp(here("node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"), `${OUT}inter.woff2`);
 const built = await Bun.build({ entrypoints: [here("src/install.ts"), here("src/page.ts"), here("src/home.ts")], outdir: OUT, target: "browser", minify: true });
 if (!built.success) throw new AggregateError(built.logs);
-for (const t of [pt, en]) for (const name of ["index", "install", "panel"] as const)
+for (const t of [pt, en]) for (const name of ["index", "install", "panel", "links"] as const)
   await Bun.write(`${OUT}${PATHS[name][t.lang as "en"].slice(1)}index.html`, whole(page(name, t)));
 if (!DEMO) await extras(OUT, pt, en, boards);
 if (process.env.FIRMWARE) {

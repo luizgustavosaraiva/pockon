@@ -1,11 +1,12 @@
 // What search engines, chats and assistants read: the tags in each page's head, and the files at the site's root.
+import { shopOf } from "./links";
 import { esc, words } from "./pixels";
 
 type Texts = Record<string, string>;
 export const SITE = "https://pockon.com";
 const REPO = "https://github.com/luizgustavosaraiva/pockon", RAW = "https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main";
-export type Name = "index" | "install" | "panel";
-export const PATHS = { index: { "pt-BR": "/", en: "/en/" }, install: { "pt-BR": "/instalar/", en: "/en/install/" }, panel: { "pt-BR": "/painel/", en: "/en/dashboard/" } } as const;
+export type Name = "index" | "install" | "panel" | "links";
+export const PATHS = { index: { "pt-BR": "/", en: "/en/" }, install: { "pt-BR": "/instalar/", en: "/en/install/" }, panel: { "pt-BR": "/painel/", en: "/en/dashboard/" }, links: { "pt-BR": "/links/", en: "/en/links/" } } as const;
 const at = (name: Name, lang: string) => SITE + PATHS[name][lang as "en"];
 const json = (value: unknown) => `<script type="application/ld+json">${JSON.stringify(value).replaceAll("<", "\\u003c")}</script>`;
 
@@ -26,10 +27,10 @@ ${Object.entries(meta).map(([k, v]) => `<meta property="${k}" content="${esc(v)}
 ${name === "index" ? json({ "@context": "https://schema.org", "@graph": about_us }) : ""}`;
 }
 
-export async function extras(out: string, pt: Texts, en: Texts, boards: { maker: string; model: string; shop: string }[]) {
+export async function extras(out: string, pt: Texts, en: Texts, boards: { id: string; maker: string; model: string }[]) {
   const write = (file: string, text: string) => Bun.write(out + file, text);
   await write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
-  const pages = (["index", "install", "panel"] as const).flatMap((n) => ["pt-BR", "en"].map((l) => `  <url><loc>${at(n, l)}</loc>${["pt-BR", "en"].map((o) => `<xhtml:link rel="alternate" hreflang="${o}" href="${at(n, o)}"/>`).join("")}</url>`));
+  const pages = (["index", "install", "panel", "links"] as const).flatMap((n) => ["pt-BR", "en"].map((l) => `  <url><loc>${at(n, l)}</loc>${["pt-BR", "en"].map((o) => `<xhtml:link rel="alternate" hreflang="${o}" href="${at(n, o)}"/>`).join("")}</url>`));
   await write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${pages.join("\n")}\n</urlset>\n`);
   await write("site.webmanifest", JSON.stringify({ name: "Pockon", short_name: "Pockon", description: pt.description, lang: "pt-BR", start_url: "/", display: "browser", background_color: "#000000", theme_color: "#000000",
     icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png" }, { src: "/icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] }));
@@ -42,13 +43,14 @@ Pockon is firmware for small ready-made ESP32-S3 boards with a touch screen, a s
 
 AI that works today: a Claude or ChatGPT plan the person already pays, signing in from the dashboard; an OpenCode Go plan; or an API key. Voice uses its own key.
 
-Supported boards: ${boards.map((b) => `${b.maker} ${b.model} ([AliExpress](https://www.aliexpress.com/item/${b.shop}.html))`).join(", ")}. The first one only works in its touch version.
+Supported boards: ${boards.map((b) => `${b.maker} ${b.model} ([AliExpress](${shopOf(b.id)}))`).join(", ")}. The first one only works in its touch version.
 
 ## Pages
 
 - [Home](${at("index", "en")}): what it does, the boards, the dashboard and common questions
 - [Install](${at("install", "en")}): writes the firmware, the Wi-Fi and the dashboard's address to a board over USB; needs Chrome or Edge on a computer
 - [Create your dashboard](${at("panel", "en")}): at home or on a server, with one command, and how to link a gadget to it
+- [Links](${at("links", "en")}): where to buy the boards and other ESP32-S3 devices. The shop pays a commission on these links; only the boards above run Pockon
 - [Página inicial](${at("index", "pt-BR")}), [instalação](${at("install", "pt-BR")}) and [criar o painel](${at("panel", "pt-BR")}): the same in Brazilian Portuguese
 
 ## Documentation
