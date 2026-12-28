@@ -29,26 +29,70 @@ export function atLocal(text: string, zone: string): Date | null {
   }
 }
 
-/** When it repeats next, after `now`: at the same local hour, whatever happens to the clocks. */
-export function nextTime(starts: Date, repeat: Repeat, now: Date, zone: string): Date | null {
+export type Rule = { days?: number[] | null; times?: string[] | null };
+
+/** When it repeats next, after `now`: at the same local hours, whatever happens to the clocks. */
+export function nextTime(starts: Date, repeat: Repeat, now: Date, zone: string, { days, times }: Rule = {}): Date | null {
   if (repeat === "never") return null;
-  const first = local(starts, zone), today = local(now, zone);
-  if (repeat === "monthly") {
+  const first = local(starts, zone), day0 = first.toPlainDate(), today = local(now, zone).toPlainDate();
+  const hours = times?.length ? [...times].sort().map((t) => Temporal.PlainTime.from(t)) : [first.toPlainTime()];
+  const falls = (d: Temporal.PlainDate) =>
+    repeat === "daily" ? true
+    : repeat === "weekdays" ? d.dayOfWeek < 6
+    : repeat === "days" ? !!days?.includes(d.dayOfWeek % 7)
+    : repeat === "weekly" ? d.dayOfWeek === day0.dayOfWeek
     // Counted from the first: one on the 31st comes back to the 31st after a short month.
-    let n = Math.max(0, (today.year - first.year) * 12 + today.month - first.month);
-    for (; ; n++) {
-      const at = first.add({ months: n });
-      if (at.epochMilliseconds > now.getTime() && at.epochMilliseconds > starts.getTime()) return back(at);
+    : day0.add({ months: (d.year - day0.year) * 12 + d.month - day0.month }).equals(d);
+  let d = Temporal.PlainDate.compare(day0, today) > 0 ? day0 : today;
+  for (let n = 0; n < 63; n++, d = d.add({ days: 1 })) {
+    if (!falls(d)) continue;
+    for (const plainTime of hours) {
+      const at = d.toZonedDateTime({ timeZone: zone, plainTime }).epochMilliseconds;
+      if (at > now.getTime() && at >= starts.getTime()) return new Date(at);
     }
   }
-  const step = repeat === "weekly" ? 7 : 1;
-  const days = Math.max(0, first.toPlainDate().until(today.toPlainDate()).days);
-  for (let n = Math.floor(days / step); ; n++) {
-    const at = first.add({ days: n * step });
-    if (at.epochMilliseconds <= now.getTime() || at.epochMilliseconds <= starts.getTime()) continue;
-    if (repeat === "weekdays" && at.dayOfWeek > 5) continue;
-    return back(at);
-  }
+  return null;
+}
+
+const DAY_MIN = 24 * 60;
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/** "Every two hours, from 8 to 18" as the times of a day. Without an end it goes round the clock. */
+export function timesEvery(every: number, from: string, to?: string | null): string[] {
+  const a = minutes(from), span = to ? (minutes(to) - a + DAY_MIN) % DAY_MIN : DAY_MIN - every;
+  return Array.from({ length: Math.floor(span / every) + 1 }, (_, i) => clock(a + i * every)).sort();
+}
+
+const WORDS = {
+  "pt-BR": { days: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], full: ["Todo domingo", "Toda segunda", "Toda terça", "Toda quarta", "Toda quinta", "Toda sexta", "Todo sábado"], today: "Hoje", tomorrow: "Amanhã", daily: "Todo dia", weekdays: "Seg a sex", month: (n: number) => `Todo dia ${n}`, at: ", às ", and: " e ", every: (s: string, a: string, b: string) => `, a cada ${s}, ${a} às ${b}`, round: (s: string) => `, a cada ${s}`, many: (n: number) => `, ${n} vezes` },
+  en: { days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], full: ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"], today: "Today", tomorrow: "Tomorrow", daily: "Every day", weekdays: "Mon to Fri", month: (n: number) => `Day ${n} of each month`, at: ", ", and: " and ", every: (s: string, a: string, b: string) => `, every ${s}, ${a} to ${b}`, round: (s: string) => `, every ${s}`, many: (n: number) => `, ${n} times` },
+};
+export type Language = keyof typeof WORDS;
+const joined = (list: string[], and: string) => (list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + and + list.at(-1));
+
+/** A day and hour near now, in a few words: "Hoje, às 18:00". */
+export function dayWords(at: Date, zone: string, language: Language, now = new Date()): string {
+  const w = WORDS[language], d = local(at, zone), n = local(now, zone).toPlainDate().until(d.toPlainDate()).days;
+  const date = language === "en" ? `${d.month}/${d.day}` : `${String(d.day).padStart(2, "0")}/${String(d.month).padStart(2, "0")}`;
+  return `${n === 0 ? w.today : n === 1 ? w.tomorrow : `${w.days[d.dayOfWeek % 7]![0]!.toUpperCase()}${w.days[d.dayOfWeek % 7]!.slice(1)}, ${date}`}${w.at}${d.toPlainTime().toString({ smallestUnit: "minute" })}`;
+}
+
+/** When it happens, as a person says it: "Seg a sex, às 08:00". */
+export function ruleWords(m: { repeat: Repeat; startsAt: Date; nextAt: Date | null } & Rule, zone: string, language: Language, now = new Date()): string {
+  if (m.repeat === "never") return dayWords(m.nextAt ?? m.startsAt, zone, language, now);
+  const w = WORDS[language], first = local(m.startsAt, zone);
+  const chosen = [...(m.days ?? [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)); // the week starts on Monday
+  const some = joined(chosen.map((d) => w.days[d]!), w.and);
+  const which = m.repeat === "daily" ? w.daily : m.repeat === "weekdays" ? w.weekdays
+    : m.repeat === "monthly" ? w.month(first.day)
+    : m.repeat === "weekly" || chosen.length === 1 ? w.full[m.repeat === "weekly" ? first.dayOfWeek % 7 : chosen[0]!]!
+    : some[0]!.toUpperCase() + some.slice(1);
+  const times = m.times?.length ? [...m.times].sort() : [first.toPlainTime().toString({ smallestUnit: "minute" })];
+  if (times.length < 3) return which + w.at + joined(times, w.and);
+  const gap = minutes(times[1]!) - minutes(times[0]!), even = times.every((t, i) => !i || minutes(t) - minutes(times[i - 1]!) === gap);
+  if (!even) return which + (times.length === 3 ? `${w.at}${joined(times, w.and)}` : w.many(times.length));
+  const s = gap % 60 ? `${gap} min` : `${gap / 60} h`;
+  return which + (minutes(times.at(-1)!) + gap >= DAY_MIN + minutes(times[0]!) ? w.round(s) : w.every(s, times[0]!, times.at(-1)!));
 }
 
 /** Is it an hour when nothing of its own sounds? From 22 to 8 goes over midnight. */

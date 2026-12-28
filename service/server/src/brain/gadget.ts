@@ -55,11 +55,15 @@ const cut = (s: string, max: number) => {
 /** What was asked on this gadget and still goes on. `tag` changes with any of it: the gadget says which one it has. */
 export async function worksFor(deviceId: string) {
   const rows = await db.select({ id: work.id, title: work.title, doing: work.doing }).from(work)
-    .where(and(eq(work.deviceId, deviceId), inArray(work.state, ["waiting", "working"]))).orderBy(asc(work.id)).limit(3);
+    .where(and(eq(work.deviceId, deviceId), eq(work.hidden, false), inArray(work.state, ["waiting", "working"]))).orderBy(asc(work.id)).limit(3);
   const list = rows.map((w) => ({ id: w.id, title: cut(w.title, 50), doing: cut(w.doing, 60) }));
   return { tag: list.length ? Bun.hash(JSON.stringify(list)).toString(36) : "", list };
 }
 export const worksChanged = (deviceId: string | null) => void (deviceId && wake(deviceId));
+/** Something that shows on all the gadgets of the account: its agenda, its notes and lists (day.ts). */
+export async function accountChanged(userId: string) {
+  for (const d of await db.select({ id: device.id }).from(device).where(eq(device.ownerId, userId))) wake(d.id);
+}
 
 // ---------------------------------------------------------------- its apps
 

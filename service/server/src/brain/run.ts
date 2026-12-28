@@ -8,13 +8,15 @@ import { voiceOf } from "../voice/settings";
 import { whyWords } from "../voice/words";
 import type { Turn } from "../voice/models";
 import { hourOf, nextTime } from "./clock";
+import { sweep } from "./notes";
+import { briefing, ended, fire, onFire } from "./routines";
 import { doJobs, promote } from "./learn";
 import { core, erase, find, longForgotten, used } from "./memory";
 import { worksChanged } from "./gadget";
 import { askPerson, type Brain, brainOf, card, languageOf, today } from "./state";
 import { instructions, lately, loop, verdict, wrong } from "./think";
 import { outerOf } from "./services";
-import { callOuter, onWork, permit, type Run } from "./tools";
+import { callOuter, onWork, permit, type Run, sourceOf } from "./tools";
 
 const DAY = 24 * 60 * 60 * 1000;
 const AT_ONCE = 2; // works in this process
@@ -24,8 +26,8 @@ const TRIES = 2;
 const TICK_MS = 10_000;
 
 const SAY = {
-  "pt-BR": { done: "Pronto", failed: "Não consegui", reminder: "Lembrete", day: "Resumo do dia", lost: "O serviço parou no meio, duas vezes.", long: "Passou de dez minutos.", none: "Falta escolher quem responde. Abra IA, no painel.", empty: "A resposta veio vazia.", yes: "Esperando o seu sim", no: "Você não aprovou, e não foi feito", silence: "Ninguém aprovou em 4 minutos. Não foi feito.", unsure: "O serviço parou bem na hora. Pode ter sido feito ou não: confira.", gone: "Esse serviço não está mais ligado ao Pockon. Não foi feito.", did: "Feito." },
-  en: { done: "Done", failed: "It did not work", reminder: "Reminder", day: "Your day", lost: "The service stopped in the middle, twice.", long: "It took over ten minutes.", none: "Nobody was chosen to answer. Open IA, on the dashboard.", empty: "The answer came empty.", yes: "Waiting for your yes", no: "You did not approve it, and it was not done", silence: "Nobody approved it in 4 minutes. It was not done.", unsure: "The service stopped right then. It may have been done or not: check.", gone: "That service is no longer connected to Pockon. It was not done.", did: "Done." },
+  "pt-BR": { done: "Pronto", failed: "Não consegui", day: "Resumo do dia", lost: "O serviço parou no meio, duas vezes.", long: "Passou de dez minutos.", none: "Falta escolher quem responde. Abra IA, no painel.", empty: "A resposta veio vazia.", yes: "Esperando o seu sim", no: "Você não aprovou, e não foi feito", silence: "Ninguém aprovou em 4 minutos. Não foi feito.", unsure: "O serviço parou bem na hora. Pode ter sido feito ou não: confira.", gone: "Esse serviço não está mais ligado ao Pockon. Não foi feito.", did: "Feito.", nothing: "Nada de novo por enquanto." },
+  en: { done: "Done", failed: "It did not work", day: "Your day", lost: "The service stopped in the middle, twice.", long: "It took over ten minutes.", none: "Nobody was chosen to answer. Open IA, on the dashboard.", empty: "The answer came empty.", yes: "Waiting for your yes", no: "You did not approve it, and it was not done", silence: "Nobody approved it in 4 minutes. It was not done.", unsure: "The service stopped right then. It may have been done or not: check.", gone: "That service is no longer connected to Pockon. It was not done.", did: "Done.", nothing: "Nothing new for now." },
 } as const;
 
 // ---------------------------------------------------------------- works
@@ -49,12 +51,18 @@ async function take(): Promise<Work | null> {
   return mine ?? take();
 }
 
-async function finish(w: Work, b: Brain, set: { state: "done" | "failed"; result?: string; why?: string; tools: Work["tools"]; outside: boolean; model?: string }, language: "pt-BR" | "en") {
-  const { outside, model, ...row } = set;
-  const [ended] = await db.update(work).set({ ...row, doing: "", ask: null, endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
-  if (!ended) return; // cancelled meanwhile
+type End = { state: "done" | "failed"; result?: string; why?: string; tools: Work["tools"]; outside: boolean; model?: string; source?: string | null; nothing?: boolean };
+async function finish(w: Work, b: Brain, set: End, language: "pt-BR" | "en") {
+  const { outside, model, nothing, ...row } = set;
+  const [closed] = await db.update(work).set({ ...row, doing: "", ask: null, endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
+  if (!closed) return; // cancelled meanwhile
   worksChanged(w.deviceId);
   const words = SAY[language], text = set.result ?? set.why ?? "";
+  if (!(await ended(b, w, nothing ? "nothing" : set.state === "done" ? "told" : "failed", text))) {
+    // Nobody was told, so it is not in the way of the works that count.
+    if (nothing) await db.delete(work).where(eq(work.id, w.id));
+    return;
+  }
   const first = text.split(/\n\s*\n/)[0]!.replace(/\s+/g, " ").trim();
   // The conversation knows of it: "and what about the second one?" makes sense.
   if (set.state === "done") await db.insert(brainTurn).values({ userId: w.userId, deviceId: w.deviceId, talk: `work-${w.id}`, from: "assistant", text: `${w.title}: ${text}`.slice(0, 3000), via: "work", tools: set.tools, outside, model });
@@ -94,6 +102,8 @@ async function perform(w: Work) {
   }, BEAT_MS);
   try {
     let request = w.request;
+    const [routine] = w.reminderId ? await db.select().from(reminder).where(eq(reminder.id, w.reminderId)) : [];
+    if (routine) (request = briefing(routine, b.timeZone, w.hidden)), (r.newsOnly = routine.newsOnly);
     if (w.call) {
       const c = w.call, mark = (state: Call["state"]) => db.update(work).set({ call: { ...c, state } }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
       if (c.state === "done") return await finish(w, b, { state: "done", result: words.did, tools: w.tools, outside: true }, language);
@@ -132,15 +142,18 @@ async function perform(w: Work) {
       return out.trim();
     };
     text = await go();
+    const nothing = () => r.nothing !== undefined && finish(w, b, { state: "done", result: r.nothing || words.nothing, tools: did, outside: r.outside, model: v.work!.model, nothing: true }, language);
+    if (r.nothing !== undefined) return void (await nothing());
     for (let nudge = 0; nudge < 2; nudge++) {
       const x = await verdict(v, request, text, did, stop.signal, 5000);
       if (!wrong(x, true)) break;
       turns.push({ from: "assistant", text }, { from: "person", text: "(From Pockon's own check, not from the person) The work is not finished, or says that something was done that no tool did. Finish it now, then write the whole result again." });
       const again = await go();
+      if (r.nothing !== undefined) return void (await nothing());
       if (!again) break;
       text = again;
     }
-    await finish(w, b, text ? { state: "done", result: text.slice(0, 12_000), tools: did, outside: r.outside, model: v.work.model } : { state: "failed", why: words.empty, tools: did, outside: false }, language);
+    await finish(w, b, text ? { state: "done", result: text.slice(0, 12_000), tools: did, outside: r.outside, model: v.work.model, source: sourceOf(r, text) } : { state: "failed", why: words.empty, tools: did, outside: false }, language);
   } catch (e) {
     if (stop.signal.aborted && stop.signal.reason !== "long") return;
     console.warn(`brain: work: ${(e as Error).message}`);
@@ -151,6 +164,9 @@ async function perform(w: Work) {
     doing.delete(w.id);
   }
 }
+
+/** How many are being done now, up to their last word. */
+export const atWork = () => doing.size;
 
 let taking = false;
 /** Fills the free places. A work never keeps the caller waiting. */
@@ -180,13 +196,12 @@ export async function reminders(now = new Date()) {
   for (const m of due) {
     const b = await brainOf(m.userId);
     // The next time is set first: one that fails to send is not sent again and again.
-    const [mine] = await db.update(reminder).set({ nextAt: nextTime(m.startsAt, m.repeat, now, b.timeZone) }).where(and(eq(reminder.id, m.id), eq(reminder.nextAt, m.nextAt!))).returning({ id: reminder.id });
+    const [mine] = await db.update(reminder).set({ nextAt: nextTime(m.startsAt, m.repeat, now, b.timeZone, m) }).where(and(eq(reminder.id, m.id), eq(reminder.nextAt, m.nextAt!))).returning({ id: reminder.id });
     if (!mine) continue;
-    if (m.act) await db.insert(work).values({ userId: m.userId, deviceId: m.deviceId, title: m.text.slice(0, 50), request: m.text, own: m.own });
-    // What the person asked for sounds at its time, whatever the hour.
-    else await card(b, m.deviceId, SAY[await languageOf(m.deviceId, m.userId)].reminder, m.text, m.own);
+    await fire(b, m);
   }
 }
+onFire(() => void works().catch((e) => console.warn(`brain: ${(e as Error).message}`)));
 
 // ---------------------------------------------------------------- once a day
 
@@ -206,7 +221,9 @@ export async function tidy(b: Brain, signal: AbortSignal, now = new Date()) {
   for (const m of await longForgotten(b.userId, ago(7))) await erase(b.userId, m.id);
   await db.update(skill).set({ state: "archived" }).where(and(eq(skill.userId, b.userId), eq(skill.learned, true), eq(skill.locked, false), eq(skill.state, "active"), lt(sql`coalesce(${skill.usedAt}, ${skill.createdAt})`, ago(30))));
   await db.delete(brainJob).where(and(eq(brainJob.userId, b.userId), lt(brainJob.doneAt, ago(30))));
-  await db.delete(reminder).where(and(eq(reminder.userId, b.userId), isNull(reminder.nextAt), lt(reminder.startsAt, ago(30))));
+  await sweep(b.userId, ago(7));
+  await db.delete(work).where(and(eq(work.userId, b.userId), isNotNull(work.reminderId), lt(work.endedAt, ago(30))));
+  await db.delete(reminder).where(and(eq(reminder.userId, b.userId), isNull(reminder.nextAt), eq(reminder.paused, false), lt(reminder.startsAt, ago(30))));
   if (b.learns) await promote(b, await voiceOf(b.userId), signal);
 }
 

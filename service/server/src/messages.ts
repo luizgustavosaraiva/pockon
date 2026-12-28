@@ -10,7 +10,7 @@ import { and, asc, eq, getTableColumns, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "./db";
-import { apiToken, device, message, recording } from "./db/schema";
+import { apiToken, device, message, recording, work } from "./db/schema";
 
 // How long a notice waits for a gadget that is off, and the limits of an approval.
 const NOTICE_FOR_MS = 24 * 60 * 60 * 1000;
@@ -108,14 +108,17 @@ export type GadgetMessage = {
   urgent?: boolean;
   quiet?: boolean; // it shows without a sound
   whole?: boolean; // there is more to hear (POST /api/device/read)
+  web?: string; // the site it came from
+  watch?: boolean; // the person can ask to be told when it changes (brain/day.ts)
   minutes?: boolean; // it tells of a recording made here: its button opens the minutes
 };
 
 // The messages open on this gadget, oldest first, at most GADGET_MAX.
 export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
   const rows = await db
-    .select({ ...getTableColumns(message), minutes: recording.id })
+    .select({ ...getTableColumns(message), minutes: recording.id, web: work.source, routine: work.reminderId })
     .from(message)
+    .leftJoin(work, eq(work.id, message.workId))
     .leftJoin(recording, and(eq(recording.id, message.recordingId), eq(recording.deviceId, message.deviceId)))
     .where(and(eq(message.deviceId, deviceId), eq(message.state, "open"), gt(message.expiresAt, new Date())))
     .orderBy(asc(message.createdAt))
@@ -130,6 +133,7 @@ export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
     ...(m.urgent ? { urgent: true } : {}),
     ...(m.quiet ? { quiet: true } : {}),
     ...(m.workId ? { whole: true } : {}),
+    ...(m.web ? { web: forGadget(m.web).slice(0, 60), ...(m.routine ? {} : { watch: true }) } : {}),
     ...(m.minutes ? { minutes: true } : {}),
   }));
 }

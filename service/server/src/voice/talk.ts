@@ -182,9 +182,11 @@ export async function talk(c: Context): Promise<Response> {
     const heard = await listening(d, v, packets, signal);
     if ("why" in heard) return failed(heard.why);
     await send("h", forGadget(heard.words).slice(0, 300));
-    const { text, mute } = await tell(d, v, withVoice, converse({ userId: d.ownerId, deviceId: d.id, language: lang, text: heard.words, via: "talk", hands }, v, signal), send, signal);
+    let site = "";
+    const { text, mute } = await tell(d, v, withVoice, converse({ from: (x) => (site = x), userId: d.ownerId, deviceId: d.id, language: lang, text: heard.words, via: "talk", hands }, v, signal), send, signal);
     if (!text) return failed(say(lang, "empty"));
-    if (mute) await send("v", forGadget(mute));
+    const note = [mute, site && `${say(lang, "source")} ${site}`].filter(Boolean).join(" ");
+    if (note) await send("v", forGadget(note));
     await send("e", "");
   });
 }

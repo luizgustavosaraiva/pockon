@@ -5,15 +5,18 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "../auth";
 import { db } from "../db";
-import { brain, brainJob, brainTurn, device, memory, MEMORY_KINDS, memoryUse, reminder, REPEATS, skill, work } from "../db/schema";
+import { brain, brainJob, brainTurn, device, memory, MEMORY_KINDS, memoryUse, reminder, skill, work } from "../db/schema";
 import { voiceOf } from "../voice/settings";
 import { say, whyWords } from "../voice/words";
-import { atLocal, HERE, plainTime, zoneOk } from "./clock";
+import { HERE, plainTime, ruleWords, zoneOk } from "./clock";
+import { accountChanged } from "./gadget";
 import { offers } from "./learn";
 import { columns, erase, eraseTurns, history, type Memory, settle, weigh, write } from "./memory";
 import { answerHere } from "../messages";
 import { servicesApi } from "./services-api";
 import { servicesOf } from "./services";
+import * as notes from "./notes";
+import * as routines from "./routines";
 import { cancelWork } from "./run";
 import { brainOf } from "./state";
 import { converse, turnsOf } from "./think";
@@ -173,29 +176,102 @@ brainApi.delete("/skills/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-// ---------------------------------------------------------------- reminders and works
+// ---------------------------------------------------------------- reminders and routines
+
+const PLAN: Record<routines.Wrong, string> = {
+  unclear: "Escolha o dia e a hora.", past: "Essa hora já passou.", days: "Escolha pelo menos um dia da semana.", close: `Deixe pelo menos ${routines.EVERY_MIN} minutos entre um horário e outro.`,
+};
+const What = z.object({ title: z.string().trim().max(40).nullish(), text: z.string().trim().min(2).max(500), act: z.boolean(), newsOnly: z.boolean(), once: z.boolean() });
+const NewReminder = What.partial({ act: true, newsOnly: true, once: true }).extend(routines.When.shape);
 
 brainApi.get("/reminders", async (c) => {
-  const rows = await db.select({ r: reminder, gadget: device.name }).from(reminder).leftJoin(device, eq(device.id, reminder.deviceId))
-    .where(and(eq(reminder.userId, c.get("user")!.id), isNotNull(reminder.nextAt))).orderBy(asc(reminder.nextAt));
-  return c.json({ reminders: rows.map(({ r, gadget }) => ({ id: r.id, text: r.text, act: r.act, own: r.own, repeat: r.repeat, nextAt: r.nextAt, gadget })) });
+  const userId = c.get("user")!.id, b = await brainOf(userId);
+  const rows = await db.select({ r: reminder, gadget: device.name }).from(reminder).leftJoin(device, eq(device.id, reminder.deviceId)).where(routines.alive(userId)).orderBy(asc(reminder.nextAt));
+  return c.json({
+    reminders: rows.map(({ r, gadget }) => ({
+      id: r.id, title: r.title, text: r.text, act: r.act, own: r.own, repeat: r.repeat, days: r.days, times: r.times, startsAt: plainTime(r.startsAt, b.timeZone), nextAt: r.nextAt,
+      paused: r.paused, newsOnly: r.newsOnly, once: r.once, words: ruleWords(r, b.timeZone, "pt-BR"), last: r.lastAt && { at: r.lastAt, end: r.lastEnd, told: r.lastTold }, fails: r.fails, gadget,
+    })),
+  });
 });
 brainApi.post("/reminders", async (c) => {
-  const userId = c.get("user")!.id, b = await body(c, z.object({ text: z.string().trim().min(2).max(280), at: z.string().max(30), repeat: z.enum(REPEATS).default("never"), act: z.boolean().default(false) }));
-  const at = b.success ? atLocal(b.data.at, (await brainOf(userId)).timeZone) : null;
-  if (!b.success || !at) return c.json(words("Escreva o lembrete, o dia e a hora."), 400);
-  if (at.getTime() <= Date.now()) return c.json(words("Essa hora já passou."), 400);
-  await db.insert(reminder).values({ userId, text: b.data.text, act: b.data.act, repeat: b.data.repeat, startsAt: at, nextAt: at });
-  return c.json({ ok: true }, 201);
+  const b = await brainOf(c.get("user")!.id), i = await body(c, NewReminder);
+  if (!i.success) return c.json(words("Escreva o lembrete, o dia e a hora."), 400);
+  const p = routines.plan(i.data, b.timeZone);
+  if (typeof p === "string") return c.json(words(PLAN[p]), 400);
+  const m = await routines.add(b, null, { ...i.data, act: !!i.data.act }, p);
+  return m ? c.json({ ok: true, id: m.id }, 201) : c.json(words(`Cabem até ${routines.REMINDERS_MAX} lembretes, e ${routines.ROUTINES_MAX} rotinas que se repetem. Apague algum antes.`), 409);
+});
+brainApi.patch("/reminders/:id", async (c) => {
+  const b = await brainOf(c.get("user")!.id), i = await body(c, What.partial().extend(routines.Change.shape));
+  if (!i.success) return c.json(words("Escreva o lembrete, o dia e a hora."), 400);
+  const p = i.data.at ? routines.plan(routines.When.parse(i.data), b.timeZone) : undefined;
+  if (typeof p === "string") return c.json(words(PLAN[p]), 400);
+  return (await routines.change(b, idOf(c), i.data, p)) ? c.json({ ok: true }) : c.json(words(GONE), 404);
+});
+brainApi.post("/reminders/:id/:what{pause|resume|run}", async (c) => {
+  const b = await brainOf(c.get("user")!.id), id = Number(c.req.param("id")) || 0, what = c.req.param("what");
+  const m = what === "pause" ? await routines.pause(b.userId, id) : what === "resume" ? await routines.resume(b, id) : await routines.runNow(b, id);
+  if (m === "past") return c.json(words("A hora dele passou enquanto estava pausado. Escolha outra."), 409);
+  if (m === "going") return c.json(words("Já está rodando agora."), 409);
+  return m ? c.json({ ok: true }) : c.json(words(GONE), 404);
 });
 brainApi.delete("/reminders/:id", async (c) => {
-  const gone = await db.delete(reminder).where(and(eq(reminder.userId, c.get("user")!.id), eq(reminder.id, idOf(c)))).returning({ id: reminder.id });
+  const userId = c.get("user")!.id;
+  const gone = await db.delete(reminder).where(and(eq(reminder.userId, userId), eq(reminder.id, idOf(c)))).returning({ id: reminder.id });
+  if (gone.length) await accountChanged(userId);
   return gone.length ? c.json({ ok: true }) : c.json(words(GONE), 404);
 });
 
+// ---------------------------------------------------------------- notes and lists
+
+const NoteText = z.object({ text: z.string().trim().min(1).max(notes.NOTE_LEN) });
+brainApi.get("/notes", async (c) => c.json({ notes: (await notes.notesOf(c.get("user")!.id)).map(({ id, text, outside, createdAt, updatedAt }) => ({ id, text, outside, createdAt, updatedAt })) }));
+brainApi.post("/notes", async (c) => {
+  const i = await body(c, NoteText);
+  if (!i.success) return c.json(words(`Escreva a nota, com até ${notes.NOTE_LEN} letras.`), 400);
+  return (await notes.addNote(c.get("user")!.id, i.data.text)) ? c.json({ ok: true }, 201) : c.json(words(`Cabem até ${notes.NOTES_MAX} notas. Apague alguma antes.`), 409);
+});
+brainApi.patch("/notes/:id", async (c) => {
+  const i = await body(c, z.union([NoteText, z.object({ gone: z.literal(false) })]));
+  if (!i.success) return c.json(words(`Escreva a nota, com até ${notes.NOTE_LEN} letras.`), 400);
+  return (await notes.changeNote(c.get("user")!.id, idOf(c), i.data)) ? c.json({ ok: true }) : c.json(words(GONE), 404);
+});
+brainApi.delete("/notes/:id", async (c) => ((await notes.changeNote(c.get("user")!.id, idOf(c), { gone: true })) ? c.json({ ok: true }) : c.json(words(GONE), 404)));
+
+const ListName = z.object({ name: z.string().trim().min(1).max(notes.NAME_LEN) });
+brainApi.get("/lists", async (c) => c.json({ lists: (await notes.listsOf(c.get("user")!.id)).map((l) => ({ id: l.id, name: l.name, updatedAt: l.updatedAt, items: l.items.map(({ id, text, done }) => ({ id, text, done })) })) }));
+brainApi.post("/lists", async (c) => {
+  const i = await body(c, ListName);
+  if (!i.success) return c.json(words(`Dê um nome à lista, com até ${notes.NAME_LEN} letras.`), 400);
+  const l = await notes.makeList(c.get("user")!.id, i.data.name);
+  return l ? c.json({ ok: true, id: l.id }, 201) : c.json(words(`Cabem até ${notes.LISTS_MAX} listas. Apague alguma antes.`), 409);
+});
+brainApi.patch("/lists/:id", async (c) => {
+  const i = await body(c, z.union([ListName, z.object({ gone: z.literal(false) })]));
+  if (!i.success) return c.json(words(`Dê um nome à lista, com até ${notes.NAME_LEN} letras.`), 400);
+  return (await notes.changeList(c.get("user")!.id, idOf(c), i.data)) ? c.json({ ok: true }) : c.json(words(GONE), 404);
+});
+brainApi.delete("/lists/:id", async (c) => ((await notes.changeList(c.get("user")!.id, idOf(c), { gone: true })) ? c.json({ ok: true }) : c.json(words(GONE), 404)));
+brainApi.post("/lists/:id/items", async (c) => {
+  const userId = c.get("user")!.id, i = await body(c, z.object({ items: z.array(z.string().trim().min(1).max(notes.ITEM_LEN)).min(1).max(30) }));
+  if (!i.success) return c.json(words(`Escreva o item, com até ${notes.ITEM_LEN} letras.`), 400);
+  const l = (await notes.listsOf(userId)).find((x) => x.id === idOf(c));
+  if (!l) return c.json(words(GONE), 404);
+  const { full } = await notes.addItems(userId, l, i.data.items);
+  return full ? c.json(words(`Uma lista tem até ${notes.ITEMS_MAX} itens.`), 409) : c.json({ ok: true }, 201);
+});
+brainApi.patch("/items/:id", async (c) => {
+  const i = await body(c, z.object({ done: z.boolean() }));
+  return i.success && (await notes.tick(c.get("user")!.id, [idOf(c)], i.data.done)) ? c.json({ ok: true }) : c.json(words(GONE), 404);
+});
+brainApi.delete("/items/:id", async (c) => ((await notes.dropItems(c.get("user")!.id, [idOf(c)])) ? c.json({ ok: true }) : c.json(words(GONE), 404)));
+
+// ---------------------------------------------------------------- works
+
 brainApi.get("/works", async (c) => {
-  const rows = await db.select({ w: work, gadget: device.name }).from(work).leftJoin(device, eq(device.id, work.deviceId)).where(eq(work.userId, c.get("user")!.id)).orderBy(desc(work.id)).limit(50);
-  return c.json({ works: rows.map(({ w, gadget }) => ({ id: w.id, title: w.title, request: w.request, own: w.own, state: w.state, doing: w.doing, tools: w.tools, ask: w.ask, result: w.result, why: w.why, createdAt: w.createdAt, endedAt: w.endedAt, gadget })) });
+  const rows = await db.select({ w: work, gadget: device.name }).from(work).leftJoin(device, eq(device.id, work.deviceId)).where(and(eq(work.userId, c.get("user")!.id), eq(work.hidden, false))).orderBy(desc(work.id)).limit(50);
+  return c.json({ works: rows.map(({ w, gadget }) => ({ id: w.id, title: w.title, request: w.request, own: w.own, state: w.state, doing: w.doing, tools: w.tools, ask: w.ask, result: w.result, source: w.source, why: w.why, createdAt: w.createdAt, endedAt: w.endedAt, gadget })) });
 });
 brainApi.post("/works/:id/cancel", async (c) => ((await cancelWork(c.get("user")!.id, idOf(c))) ? c.json({ ok: true }) : c.json(words("Esse trabalho já terminou."), 409)));
 // The same card as on the gadgets, with the whole text: the first answer counts.

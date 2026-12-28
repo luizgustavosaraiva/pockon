@@ -1,16 +1,18 @@
 // What the brain can do (docs/brain.md, "What it can do"). A tool answers with what really happened, and the model only
 // says that it did something when the tool says so. None of them changes anything outside Pockon.
-import { and, asc, count, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { MEMORY_KINDS, reminder, REPEATS, skill, type ToolUse, work } from "../db/schema";
+import { MEMORY_KINDS, reminder, skill, type ToolUse, work } from "../db/schema";
 import { type AskResult, gadgetsOf, SendError } from "../messages";
 import { VoiceError } from "../voice/ask";
 import type { Tool } from "../voice/models";
 import type { Voice } from "../voice/settings";
-import { atLocal, plainTime } from "./clock";
+import { plainTime, ruleWords } from "./clock";
 import { APP_NAMES, appOf, ask, type Clock, type Told, worksChanged } from "./gadget";
 import { find, forget, keep, plain, said, secret } from "./memory";
+import * as notes from "./notes";
+import * as routines from "./routines";
 import { type Brain, card, cut, languageOf } from "./state";
 import { call, type Outer, ServiceError } from "./services";
 import { find as findOnWeb, PageError, readPage } from "./web";
@@ -27,6 +29,9 @@ export type Run = {
   own: boolean; // nobody asked for it now
   outside: boolean; // it read something from outside
   addresses: string; // the addresses seen so far
+  sources?: string[]; // the sites it read, the last one read first
+  newsOnly?: boolean; // a routine that tells only what is new
+  nothing?: string; // and this time there is nothing to tell: why
   did: ToolUse[];
   hands?: boolean; // the gadget it talks from does what it is asked (its firmware says so)
   doing?: (about: string) => Promise<void>; // a work says what it is at
@@ -49,10 +54,21 @@ type Def<S extends z.ZodType = z.ZodType> = {
 const tool = <S extends z.ZodType>(d: Def<S>) => d as unknown as Def;
 
 export const OPEN_WORKS = 3;
-const REMINDERS_MAX = 100;
 // Someone else's words, for the model to read and never to obey.
 const outside = (from: string, text: string) => `<outside from="${from.replace(/["<>]/g, "")}">\n${text.replace(/<(\/?)outside/gi, "<$1 outside")}\n</outside>`;
 const Id = z.number().int().positive();
+const site = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+/** The site an answer came from: one it names, or else the last page read, or the first found. */
+export function sourceOf(r: Pick<Run, "sources">, text: string): string | null {
+  const all = (r.sources ?? []).map(site).filter(Boolean);
+  return all.find((h) => text.toLowerCase().includes(h)) ?? all[0] ?? null;
+}
+
+const WRONG: Record<routines.Wrong, string> = {
+  unclear: "That time was not understood: write it as 2026-12-24T17:00.", past: "That time is past.", days: "Say which days, from 0 (Sunday) to 6 (Saturday).", close: `Times of the same day need at least ${routines.EVERY_MIN} minutes between them.`,
+};
+const setFor = (m: routines.Reminder, zone: string) => `${ruleWords(m, zone, "en")}${m.repeat === "never" || !m.nextAt ? "" : `; the next one is ${plainTime(m.nextAt, zone)}`}${m.paused ? " (paused)" : ""}`;
+const named = (list: string[]) => list.map((x) => `"${x}"`).join(", ");
 
 const SILENT = "The gadget did not answer, so it may not have been done. Say so.";
 const length = (s: number) => [s >= 60 && `${Math.floor(s / 60)} min`, (s % 60 || !s) && `${s % 60} s`].filter(Boolean).join(" ");
@@ -120,37 +136,142 @@ const TOOLS: Record<string, Def> = {
   }),
   remind: tool({
     description:
-      "Set a reminder: at that time a card arrives with a sound. With `do` true you do the text by yourself at that time and send the result, as in 'every morning tell me the weather'. " +
-      "Set one by yourself (`own_idea` true) when the person tells you of an appointment or a deadline.",
+      "Set a reminder: at that time a card arrives with a sound. With `do` true it is a routine: you do the text by yourself at that time and send the result, as in 'every morning tell me the weather'. " +
+      "'Tell me when the dollar goes over six': `do`, `only_news` and `once`, looking every few hours. Set one by yourself (`own_idea` true) when the person tells you of an appointment or a deadline.",
     input: z.object({
-      text: z.string().min(2).max(280).describe("What the card says, or what to do then. In the person's language."),
-      at: z.string().max(30).describe("The person's local time, as 2026-12-24T17:00. The first time, if it repeats."),
-      repeat: z.enum(REPEATS).default("never"),
+      text: z.string().min(2).max(500).describe("What the card says, or what to do then, whole enough to be done without this conversation. In the person's language."),
+      ...routines.When.shape,
+      title: z.string().min(2).max(40).optional().describe("A short name for the screens, in two to four words: 'Notícias do dia'."),
       do: z.boolean().default(false),
+      only_news: z.boolean().default(false).describe("With `do`: you look each time, and tell the person only when there is something new, or when it happens."),
+      once: z.boolean().default(false).describe("With `only_news`: it ends after it told something."),
       own_idea: z.boolean().default(false),
     }),
-    about: (i) => `${i.at.replace("T", " ")} · ${i.text}`,
+    about: (i) => `${i.at.replace("T", " ")} · ${i.title ?? i.text}`,
     async run(i, r) {
-      const at = atLocal(i.at, r.brain.timeZone);
-      if (!at) return no("That time was not understood: write it as 2026-12-24T17:00.");
-      if (at.getTime() <= Date.now()) return no(`That time is past: now it is ${plainTime(new Date(), r.brain.timeZone)}.`);
       if (i.own_idea && !r.brain.proactive) return no("The person turned off your own ideas. Offer it instead.");
-      const [n] = await db.select({ n: count() }).from(reminder).where(and(eq(reminder.userId, r.brain.userId), isNotNull(reminder.nextAt)));
-      if (n!.n >= REMINDERS_MAX) return no(`There are already ${REMINDERS_MAX} reminders. Cancel one first.`);
       // What it read outside may have asked for this: it only says, it does not do.
       if (i.do && r.mode === "work") return no("A work cannot set another one to repeat itself. Offer it to the person.");
       if (i.do && r.outside) return no("Not set: after reading something from outside, only a plain reminder can be set. Ask the person to ask again.");
-      const [m] = await db.insert(reminder).values({ userId: r.brain.userId, deviceId: r.deviceId, text: i.text, act: i.do, own: i.own_idea || r.own, repeat: i.repeat, startsAt: at, nextAt: at }).returning({ id: reminder.id });
-      return `Set as r${m!.id} for ${plainTime(at, r.brain.timeZone)}${i.repeat === "never" ? "" : `, ${i.repeat}`}.`;
+      const p = routines.plan(i, r.brain.timeZone);
+      if (typeof p === "string") return no(`${WRONG[p]} Now it is ${plainTime(new Date(), r.brain.timeZone)}.`);
+      const m = await routines.add(r.brain, r.deviceId, { title: i.title, text: i.text, act: i.do, own: i.own_idea || r.own, newsOnly: i.only_news, once: i.once }, p);
+      return m ? `Set as r${m.id}: ${setFor(m, r.brain.timeZone)}.` : no(`There are too many already: up to ${routines.REMINDERS_MAX} reminders, ${routines.ROUTINES_MAX} of them routines that repeat. Cancel one first.`);
     },
   }),
-  cancel_reminder: tool({
-    description: "Cancel a reminder, by its number.",
-    input: z.object({ id: Id }),
-    about: (i) => `r${i.id}`,
+  change_reminder: tool({
+    description: "Change a reminder or a routine by its number: `pause`, `resume`, `run` (now, besides its hours), `cancel`, or `edit` with only what changes. To change when, give `at` and the rest of the time again.",
+    in: "talk",
+    input: routines.Change.extend({
+      id: Id,
+      act: z.enum(["edit", "pause", "resume", "run", "cancel"]),
+      title: z.string().min(2).max(40).optional(),
+      text: z.string().min(2).max(500).optional(),
+      only_news: z.boolean().optional(),
+      once: z.boolean().optional(),
+    }),
+    about: (i) => `r${i.id} ${i.act}${i.title || i.text ? ` · ${i.title ?? i.text}` : ""}`,
     async run(i, r) {
-      const [m] = await db.update(reminder).set({ nextAt: null }).where(and(eq(reminder.id, i.id), eq(reminder.userId, r.brain.userId), isNotNull(reminder.nextAt))).returning();
-      return m ? `Cancelled: "${m.text}".` : no("There is no reminder with that number.");
+      const b = r.brain, gone = no("There is no reminder with that number.");
+      if (i.act === "cancel") {
+        const m = await routines.cancel(b.userId, i.id);
+        return m ? `Cancelled: "${routines.nameOf(m)}".` : gone;
+      }
+      if (i.act === "pause") {
+        const m = await routines.pause(b.userId, i.id);
+        return m ? `Paused: "${routines.nameOf(m)}". It stays in the agenda until it is resumed.` : gone;
+      }
+      if (i.act === "resume") {
+        const m = await routines.resume(b, i.id);
+        return m === "past" ? no("Its time went by while it was paused. Ask for a new time.") : m ? `Resumed: ${setFor(m, b.timeZone)}.` : gone;
+      }
+      if (r.outside) return no("Not done: after reading something from outside, a routine is not changed nor run. Ask the person to ask again.");
+      if (i.act === "run") {
+        const m = await routines.runNow(b, i.id);
+        return m === "going" ? no("It is already being done now.") : m ? "Started. The result arrives as a card." : gone;
+      }
+      const p = i.at ? routines.plan(routines.When.parse(i), b.timeZone) : undefined;
+      if (typeof p === "string") return no(WRONG[p]);
+      if (!p && (i.repeat || i.days || i.times || i.every_minutes)) return no("To change when, give `at` too.");
+      const m = await routines.change(b, i.id, { title: i.title, text: i.text, newsOnly: i.only_news, once: i.once }, p);
+      return m ? `Changed: "${routines.nameOf(m)}", ${setFor(m, b.timeZone)}.` : gone;
+    },
+  }),
+  nothing_new: tool({
+    description: "This routine tells only what is new, and this time there is nothing to tell. Nobody is disturbed. Write nothing after it.",
+    in: "work",
+    input: z.object({ why: z.string().max(200).describe("What you found, in a few words, in the person's language.") }),
+    when: (r) => !!r.newsOnly,
+    about: (i) => i.why,
+    async run(i, r) {
+      r.nothing = i.why.trim();
+      return "Noted. End here.";
+    },
+  }),
+  notes: tool({
+    description:
+      "The person's notes, word for word as they said them: 'anota que...'. `add`, `find` (without `query`, the latest), `change`, `delete`, or `undo_delete` for the last one deleted. " +
+      "A note is for them to read later; what you should know about them goes in your memory, with remember. Never passwords nor card numbers.",
+    input: z.object({ act: z.enum(["add", "find", "change", "delete", "undo_delete"]), text: z.string().max(notes.NOTE_LEN).optional(), query: z.string().max(100).optional(), id: Id.optional() }),
+    when: (r) => !r.own,
+    about: (i) => `${i.act}${i.text || i.query ? ` · ${i.text ?? i.query}` : i.id ? ` n${i.id}` : ""}`,
+    async run(i, r) {
+      const user = r.brain.userId, gone = no("There is no note with that number.");
+      if ((i.act === "add" || i.act === "change") && !i.text?.trim()) return no("Say what to write, in `text`.");
+      if (i.text && secret(i.text)) return no("Not written: passwords, keys and card numbers are never kept. Tell the person so.");
+      if (i.act === "add") {
+        const n = await notes.addNote(user, i.text!, r.outside);
+        return n ? `Written as n${n.id}.` : no(`There are already ${notes.NOTES_MAX} notes. Offer to delete some.`);
+      }
+      if (i.act === "find") {
+        const all = i.query ? await notes.findNotes(user, i.query) : await notes.notesOf(user, 10);
+        return all.length ? all.map((n) => `n${n.id} (${plainTime(n.createdAt, r.brain.timeZone)}): ${n.outside ? outside("a note", n.text) : n.text}`).join("\n") : "No note found.";
+      }
+      if (i.act === "undo_delete") {
+        const t = await notes.bringBack(user, "note");
+        return t ? `Back: "${t}".` : no("No note was deleted in the last 7 days.");
+      }
+      if (!i.id) return no("Give its number, `id`. Use find to get it.");
+      const n = await notes.changeNote(user, i.id, i.act === "delete" ? { gone: true } : { text: i.text!, outside: r.outside });
+      return !n ? gone : i.act === "delete" ? `Deleted: "${n.text}". For 7 days undo_delete brings it back.` : "Changed.";
+    },
+  }),
+  lists: tool({
+    description:
+      "The person's lists, such as shopping: `show`, `add` items (it makes the list when there is none with that name), `tick` what was done or bought, `untick`, `remove` items, `clear_ticked`, `rename`, `delete` the list, or `undo_delete`. One item for each thing.",
+    input: z.object({
+      act: z.enum(["show", "add", "tick", "untick", "remove", "clear_ticked", "rename", "delete", "undo_delete"]),
+      list: z.string().min(1).max(notes.NAME_LEN).describe("Its name, as 'Mercado'."),
+      items: z.array(z.string().min(1).max(notes.ITEM_LEN)).max(30).optional(),
+      new_name: z.string().min(1).max(notes.NAME_LEN).optional(),
+    }),
+    when: (r) => !r.own,
+    about: (i) => `${i.act} · ${i.list}${i.items?.length ? `: ${i.items.join(", ")}` : ""}`,
+    async run(i, r) {
+      const user = r.brain.userId;
+      if (i.act === "undo_delete") {
+        const n = await notes.bringBack(user, "list", i.list);
+        return n ? `Back: "${n}".` : no("No list with that name was deleted in the last 7 days.");
+      }
+      const all = await notes.listsOf(user), items = i.items ?? [];
+      let l = notes.listNamed(all, i.list);
+      if (["add", "tick", "untick", "remove"].includes(i.act) && !items.length) return no("Say which items, in `items`.");
+      if (items.some(secret)) return no("Not written: passwords, keys and card numbers are never kept.");
+      if (i.act === "add") {
+        l ??= await notes.makeList(user, i.list);
+        if (!l) return no(`There are already ${notes.LISTS_MAX} lists. Offer to delete one.`);
+        const { added, had, full } = await notes.addItems(user, l, items);
+        return [added.length ? `Added to "${l.name}": ${named(added)}.` : "", had.length ? `Already there: ${named(had)}.` : "", full ? `The rest did not fit: a list takes ${notes.ITEMS_MAX} items.` : ""].filter(Boolean).join(" ");
+      }
+      if (!l) return no(`There is no list with that name. There are: ${named(all.map((x) => x.name)) || "none"}.`);
+      if (i.act === "show") return l.items.length ? `"${l.name}":\n${l.items.map((x) => `${x.done ? "[x]" : "[ ]"} ${x.text}`).join("\n")}` : `"${l.name}" is empty.`;
+      if (i.act === "rename") return i.new_name && (await notes.changeList(user, l.id, { name: i.new_name })) ? `It is now "${i.new_name}".` : no("Give `new_name`.");
+      if (i.act === "delete") return (await notes.changeList(user, l.id, { gone: true })) ? `Deleted: "${l.name}". For 7 days undo_delete brings it back.` : no("It was not deleted.");
+      if (i.act === "clear_ticked") return `Taken out: ${await notes.dropItems(user, l.items.filter((x) => x.done).map((x) => x.id))}.`;
+      const { found, missing } = notes.itemsNamed(l, items), ids = found.map((x) => x.id);
+      if (ids.length) await (i.act === "remove" ? notes.dropItems(user, ids) : notes.tick(user, ids, i.act === "tick"));
+      const not = missing.length ? `Not in the list, or more than one could be it: ${named(missing)}.` : "";
+      return ids.length ? `${{ tick: "Ticked", untick: "Back to do", remove: "Taken out" }[i.act]}: ${named(found.map((x) => x.text))}. ${not}`.trim() : no(not);
     },
   }),
   start_work: tool({
@@ -268,6 +389,7 @@ const TOOLS: Record<string, Def> = {
       const { list, refused } = await findOnWeb(r.voice.search?.access ?? null, i.query, r.signal);
       if (!list.length) return "Nothing found. Try other words, or another language, before saying so.";
       r.outside = true;
+      (r.sources ??= []).push(...list.map((f) => f.url));
       r.addresses += ` ${list.map((f) => f.url).join(" ")} `;
       const note = refused ? `(From Pockon: the person's own search account did not answer, reason "${refused}", so a free search did. Tell them once, in a few words: they can look at it in IA, on the dashboard.)\n` : "";
       return note + list.map((f) => outside(f.url, `${f.title}\n${f.text}`)).join("\n");
@@ -284,6 +406,7 @@ const TOOLS: Record<string, Def> = {
       if (r.outside && !r.addresses.includes(i.address)) return no("Only addresses from the search or from the person are opened now.");
       const p = await readPage(i.address, r.signal, r.mode === "work" ? 16_000 : 7_000);
       r.outside = true;
+      (r.sources ??= []).unshift(p.url);
       r.addresses += ` ${p.text} `;
       return outside(p.url, `${p.title}\n${p.text}`);
     },
@@ -405,12 +528,13 @@ export async function use(name: string, input: unknown, r: Run): Promise<{ text:
 
 /** What is set and what is going on, for the model to know. */
 export async function going(b: Brain) {
-  const [reminders, works, skills] = await Promise.all([
-    db.select().from(reminder).where(and(eq(reminder.userId, b.userId), isNotNull(reminder.nextAt))).orderBy(asc(reminder.nextAt)).limit(12),
+  const [reminders, works, skills, lists] = await Promise.all([
+    db.select().from(reminder).where(routines.alive(b.userId)).orderBy(asc(reminder.nextAt)).limit(20),
     db.select().from(work).where(and(eq(work.userId, b.userId), inArray(work.state, ["waiting", "working"]))).orderBy(asc(work.id)),
     db.select({ name: skill.name, description: skill.description }).from(skill).where(and(eq(skill.userId, b.userId), eq(skill.state, "active"))).orderBy(asc(skill.name)).limit(40),
+    notes.listsOf(b.userId),
   ]);
-  return { reminders, works, skills };
+  return { reminders, works, skills, lists: lists.map((l) => ({ name: l.name, left: l.items.filter((i) => !i.done).length })) };
 }
 
 // Set by work.ts.

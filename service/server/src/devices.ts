@@ -8,6 +8,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "./auth";
+import { dayFor, DayStatus, didOnDay } from "./brain/day";
 import { type Told, onGadgetNews, orderFor, orderTold, worksFor } from "./brain/gadget";
 import { cancelWork } from "./brain/run";
 import { db } from "./db";
@@ -147,6 +148,8 @@ const Status = z.object({
   order: z.object({ id: z.string().max(64), ok: z.boolean(), now: z.number().int().optional(), state: z.enum(["idle", "running", "paused"]).optional() }).optional(),
   works: z.string().max(32).optional(),
   stop: z.number().int().positive().optional(),
+  // Its agenda, lists and notes (brain/day.ts): the tag of what it has, and what the person did there.
+  day: DayStatus.optional(),
   // Its recorder (recordings.ts): the tag of the minutes it has, and what the person did with a recording.
   rec: z.object({ tag: z.string().max(32), id: z.string().max(64).optional(), do: z.enum(RECORDING_DOES).optional() }).optional(),
   // Notices and approvals (messages.ts): the ones the gadget holds now, the notices seen and the approvals answered.
@@ -224,8 +227,11 @@ gadgetApi.post("/status", async (c) => {
   if (d.ownerId && s.stop) await cancelWork(d.ownerId, s.stop);
   let works = d.ownerId && s.works !== undefined ? await worksFor(d.id) : undefined;
   if (d.ownerId && s.rec?.id && s.rec.do) await didWithRecording(d.ownerId, d.id, s.rec.id, s.rec.do);
+  if (d.ownerId && s.day?.did) await didOnDay(d.ownerId, d.id, s.day.did);
+  const language = s.language ?? d.language;
+  let day = d.ownerId && s.day ? (await dayFor(d.ownerId, language)).tag : undefined;
   let rec = d.ownerId && s.rec ? await minutesFor(d.ownerId, d.id) : undefined;
-  const moved = () => !!orderFor(d.id) || (works && works.tag !== s.works) || (rec && rec.tag !== s.rec!.tag);
+  const moved = () => !!orderFor(d.id) || (works && works.tag !== s.works) || (rec && rec.tag !== s.rec!.tag) || (day !== undefined && day !== s.day!.tag);
   // The open messages differ from the ones the gadget holds: news.
   const held = [...(s.have ?? [])].sort().join(",");
   let messages = d.ownerId ? await openFor(d.id) : [];
@@ -247,6 +253,7 @@ gadgetApi.post("/status", async (c) => {
     job = await nextJob(fresh);
     if (s.event !== undefined) event = await nextEvent(fresh);
     if (works) works = fresh.ownerId ? await worksFor(d.id) : { tag: "", list: [] };
+    if (day !== undefined) day = fresh.ownerId ? (await dayFor(fresh.ownerId, language)).tag : undefined;
     if (rec) rec = fresh.ownerId ? await minutesFor(fresh.ownerId, d.id) : { tag: "" };
   }
   const owner = fresh.ownerId
@@ -266,10 +273,17 @@ gadgetApi.post("/status", async (c) => {
     ...(order ? { order } : {}),
     ...(works ? { works } : {}),
     ...(rec ? { rec } : {}),
+    ...(day !== undefined ? { day } : {}),
     statusEvery: STATUS_EVERY_S,
   });
 });
 
+// Its agenda, lists and notes: asked for when the status brings another tag.
+gadgetApi.post("/day", async (c) => {
+  const d = await gadgetOf(c);
+  if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+  return d.ownerId ? c.json(await dayFor(d.ownerId, d.language)) : c.json({ tag: "" });
+});
 gadgetApi.post("/talk", talk);
 gadgetApi.post("/read", read);
 gadgetApi.post("/hear", heard);

@@ -6,12 +6,13 @@ import { brainTurn } from "../db/schema";
 import { VoiceError } from "../voice/ask";
 import { HARD, think, type Turn } from "../voice/models";
 import type { Ready, Voice } from "../voice/settings";
-import { plainTime } from "./clock";
+import { plainTime, ruleWords } from "./clock";
 import { judge, type Questions } from "./decide";
 import { core, find, type Memory, used } from "./memory";
 import { type Brain, brainOf } from "./state";
 import { outerOf } from "./services";
-import { going, isSlow, many, type Run, toolsFor, use } from "./tools";
+import { nameOf } from "./routines";
+import { going, isSlow, many, type Run, sourceOf, toolsFor, use } from "./tools";
 
 const TALK_MS = 60 * 60 * 1000; // an hour of silence starts another talk
 const HISTORY = 24; // turns
@@ -38,7 +39,7 @@ const COMMON = [
 type Known = { language: string; mode: "talk" | "work"; memories: Memory[]; found: Memory[]; recent?: string; now?: Date; lost?: string[] } & Pick<Run, "outer">;
 export const instructions = async (b: Brain, v: Voice, o: Known) => prompt(b, v, o, await going(b));
 
-export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills }: Awaited<ReturnType<typeof going>>) {
+export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills, lists }: Awaited<ReturnType<typeof going>>) {
   const en = o.language === "en", now = o.now ?? new Date();
   const at = (d: Date | null) => (d ? plainTime(d, b.timeZone) : "");
   const block = (title: string, text: string) => text && `\n## ${title}\n${text}`;
@@ -64,7 +65,8 @@ export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills 
       many(o) ? `Their tools, to get with find_tools before using: ${lines(o.outer!.map((x) => x.name), 4000).replace(/\n/g, ", ")}` : [...new Set(o.outer?.map((x) => x.service.title))].join(", "),
       o.lost?.length ? `Out of reach until the person connects them again on the dashboard, in Cérebro, Serviços: ${o.lost.join(", ")}.` : "",
     ].filter(Boolean).join("\n")),
-    block("Reminders", reminders.map((r) => `r${r.id} ${at(r.nextAt)}${r.repeat === "never" ? "" : ` ${r.repeat}`}: ${r.text}`).join("\n")),
+    block("Reminders and routines", reminders.map((r) => `r${r.id} ${r.paused ? "paused" : at(r.nextAt)}${r.repeat === "never" ? "" : ` (${ruleWords(r, b.timeZone, "en")})`}${r.act ? ` [you do it${r.newsOnly ? ", only news" : ""}]` : ""}: ${r.title ? `${nameOf(r)}. ` : ""}${r.text.slice(0, 200)}`).join("\n")),
+    block("Their lists (use the lists tool to see or change them)", lists.map((l) => `${l.name}: ${l.left} to do`).join("\n")),
     block("Works going on", works.map((w) => `w${w.id} ${w.title}`).join("\n")),
     block("Earlier in this conversation", b.summary),
     block("What was said lately", o.recent ?? ""),
@@ -178,7 +180,7 @@ export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system
 }
 
 /** One turn of the conversation, from any gadget or the dashboard. What was said is kept when it ends, even cut off. */
-export async function* converse(p: { userId: string; deviceId: string | null; language: string; text: string; via: "talk" | "write"; hands?: boolean }, v: Voice, signal: AbortSignal): AsyncGenerator<string, void> {
+export async function* converse(p: { userId: string; deviceId: string | null; language: string; text: string; via: "talk" | "write"; hands?: boolean; from?: (site: string) => void }, v: Voice, signal: AbortSignal): AsyncGenerator<string, void> {
   const t0 = Date.now(), b = await brainOf(p.userId);
   const { near, last } = await lately(b);
   const fresh = !last || t0 - last.at.getTime() > TALK_MS;
@@ -205,6 +207,8 @@ export async function* converse(p: { userId: string; deviceId: string | null; la
       yield " ";
       for await (const piece of loop(r, ready.who, "low", system, turns, talk, p.language)) (text += piece), yield piece;
     }
+    const site = sourceOf(r, text);
+    if (site) p.from?.(site);
   } finally {
     if (text.trim()) {
       const [a] = await db.insert(brainTurn).values({ userId: p.userId, deviceId: p.deviceId, talk, from: "assistant", text: text.trim(), via: p.via, tools: r.did.length ? r.did : null, outside: r.outside, model: ready.who.model, ms: Date.now() - t0 }).returning({ id: brainTurn.id });

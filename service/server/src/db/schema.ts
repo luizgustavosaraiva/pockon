@@ -351,7 +351,7 @@ export const skill = pgTable(
   (t) => [uniqueIndex("skill_one").on(t.userId, t.name)],
 );
 
-export const REPEATS = ["never", "daily", "weekdays", "weekly", "monthly"] as const;
+export const REPEATS = ["never", "daily", "weekdays", "days", "weekly", "monthly"] as const;
 export type Repeat = (typeof REPEATS)[number];
 
 export const reminder = pgTable(
@@ -362,15 +362,72 @@ export const reminder = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     deviceId: text("device_id").references(() => device.id, { onDelete: "set null" }),
+    title: text("title"), // a short name for the screens; null: its text
     text: text("text").notNull(),
     act: boolean("act").notNull().default(false), // something to do at that time, not only to say
     own: boolean("own").notNull().default(false), // its own idea, not asked for
     repeat: text("repeat").$type<Repeat>().notNull().default("never"),
+    days: jsonb("days").$type<number[]>(), // with "days": which ones, 0 is Sunday
+    times: jsonb("times").$type<string[]>(), // more than one time a day, as "08:00"; null: the time it starts at
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(), // a monthly one on the 31st comes back to the 31st
-    nextAt: timestamp("next_at", { withTimezone: true }), // null: it is over
+    nextAt: timestamp("next_at", { withTimezone: true }), // null: it is over, or paused
+    paused: boolean("paused").notNull().default(false),
+    // Of something to do: it tells only what is new; and once it told something, it is over ("tell me when...").
+    newsOnly: boolean("news_only").notNull().default(false),
+    once: boolean("once").notNull().default(false),
+    lastAt: timestamp("last_at", { withTimezone: true }),
+    lastEnd: text("last_end").$type<"told" | "nothing" | "failed">(),
+    lastTold: text("last_told"), // what it told last: what is new is new against this
+    fails: integer("fails").notNull().default(0), // in a row
     createdAt: created(),
   },
   (t) => [index("reminder_next").on(t.nextAt)],
+);
+
+// What the person asked to write down, and their lists. One erased by voice stays a week, to be brought back.
+export const note = pgTable(
+  "note",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    outside: boolean("outside").notNull().default(false), // written after reading something from outside
+    goneAt: timestamp("gone_at", { withTimezone: true }),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("note_user").on(t.userId, t.id)],
+);
+
+export const list = pgTable(
+  "list",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    goneAt: timestamp("gone_at", { withTimezone: true }),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("list_user").on(t.userId, t.id)],
+);
+
+export const listItem = pgTable(
+  "list_item",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    listId: bigint("list_id", { mode: "number" })
+      .notNull()
+      .references(() => list.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    done: boolean("done").notNull().default(false),
+    createdAt: created(),
+  },
+  (t) => [index("list_item_list").on(t.listId, t.id)],
 );
 
 // What a work waits to do outside, exactly as the person is shown it. `doing` is written before it goes: after a restart
@@ -399,6 +456,9 @@ export const work = pgTable(
     beatAt: timestamp("beat_at", { withTimezone: true }), // who works on it says so: silent for long, another takes it
     call: jsonb("call").$type<Call>(), // it began by one call to a connected service, which waits for a yes
     ask: jsonb("ask").$type<Asking>(), // what the person is being asked now
+    reminderId: bigint("reminder_id", { mode: "number" }).references(() => reminder.id, { onDelete: "set null" }), // the routine it is one time of
+    hidden: boolean("hidden").notNull().default(false), // it shows nowhere unless there is something to tell
+    source: text("source"), // the site its result came from
     createdAt: created(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },
