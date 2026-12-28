@@ -189,7 +189,7 @@ export type Sender = { userId: string; name: string; keyId: string; scopes: stri
 // What one key may send, so an agent in a loop, or a key that leaked, cannot flood a person's gadget.
 export const PER_MINUTE = 20;
 export const OPEN_ASKS_MAX = 5;
-const sentAt = new Map<string, number[]>();
+export const sentAt = new Map<string, number[]>();
 
 async function allow(by: Sender, scope: Scope) {
   if (!by.scopes.includes(scope))

@@ -1,4 +1,5 @@
 // The database. The first four tables are the login's (better-auth's layout); Pockon's own tables follow.
+import { CAN, type Can } from "../brain/guard";
 import { type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { Package } from "../plugins/package";
@@ -239,6 +240,7 @@ export const brain = pgTable("brain", {
   quietTo: integer("quiet_to").notNull().default(8),
   day: boolean("day").notNull().default(false), // the day's summary
   dayHour: integer("day_hour").notNull().default(9),
+  can: jsonb("can").$type<Can>().notNull().default(CAN), // how far it goes by itself on its computer
   lastDay: text("last_day"), // the local date of the last one, and of the last tidying up
   lastTidy: text("last_tidy"),
   // The conversation's older part, in a few lines, and up to which turn it goes.
@@ -380,6 +382,7 @@ export const reminder = pgTable(
     lastEnd: text("last_end").$type<"told" | "nothing" | "failed">(),
     lastTold: text("last_told"), // what it told last: what is new is new against this
     fails: integer("fails").notNull().default(0), // in a row
+    trusts: jsonb("trusts").$type<string[]>().notNull().default([]), // the commands it may run without asking, by their print
     createdAt: created(),
   },
   (t) => [index("reminder_next").on(t.nextAt)],
@@ -435,6 +438,23 @@ export const listItem = pgTable(
 // nobody knows whether it was done, so it is never sent again.
 export type Call = { service: string; tool: string; input: Record<string, unknown>; state: "asking" | "doing" | "done" };
 export type Asking = { id: string; title: string; text: string; options: string[] };
+
+// What the agent did, or was not let do, on its computer (docs/computer.md).
+export const ran = pgTable(
+  "ran",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    command: text("command").notNull(),
+    from: text("from"), // the work it was part of
+    end: text("end").$type<"asked" | "free" | "refused" | "blocked">().notNull(),
+    why: text("why"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ran_user").on(t.userId, t.id)],
+);
 
 // Work that takes long: done behind, its result comes as a card.
 export const work = pgTable(

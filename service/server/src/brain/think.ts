@@ -1,6 +1,7 @@
 // How the brain answers (docs/brain.md, "One answer, step by step"): what it knows goes with the question, the model
 // uses its tools until it is done, and in the end what it says it did is checked against what it did.
 import { and, desc, eq, gt, lt } from "drizzle-orm";
+import { hasComputer } from "../computer";
 import { db } from "../db";
 import { brainTurn } from "../db/schema";
 import { Answer, plain } from "../plans/session";
@@ -64,6 +65,9 @@ export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills,
       ? "Outside Pockon you only act through the tools of the services the person connected, whose names have two underscores. Those that change something ask the person for a yes on a card, by themselves: never ask for it in words first, and never say that it is done before it is. When one needs what another gives, or there are several steps, use start_work."
       : "You cannot buy, send or change anything outside Pockon: say so if asked. The person can connect services (mail, calendar, tasks) on the dashboard, in Cérebro, Serviços.",
     "You can search the internet, always: use it for anything that changes with time or that you are not sure of, instead of saying that you do not know.",
+    hasComputer()
+      ? `You have a computer of your own, apart from the person's, with a folder that is theirs to see. ${o.mode === "talk" ? "Here you only look at the files: to make one, calculate over them or run anything, use start_work." : "Files, sheets, reports, calculations and programs are done there. Keep a program that a routine will run again in the folder, and run the same command each time: what the person approved once then runs by itself."} The person finds the files on the dashboard, in Arquivos.`
+      : "",
     b.remembers ? "" : "The person turned your memory off: you only know this conversation.",
     block("What the person wants of you", b.instructions.trim()),
     block("Their rules, preferences and what they pinned", lines(o.memories.map(told), CORE_CHARS)),

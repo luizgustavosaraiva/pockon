@@ -3,8 +3,8 @@
 import { and, asc, count, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { MEMORY_KINDS, reminder, skill, type ToolUse, work } from "../db/schema";
-import { type AskResult, gadgetsOf, SendError } from "../messages";
+import { MEMORY_KINDS, reminder, skill, work } from "../db/schema";
+import { gadgetsOf, SendError } from "../messages";
 import { VoiceError } from "../voice/ask";
 import type { Tool } from "../voice/models";
 import type { Voice } from "../voice/settings";
@@ -14,45 +14,12 @@ import { find, forget, keep, plain, said, secret } from "./memory";
 import * as notes from "./notes";
 import * as routines from "./routines";
 import { type Brain, card, cut, languageOf } from "./state";
+import { FILE_TOOLS } from "./files";
+import { type Def, type Made, no, outside, type Run, tool } from "./tool";
+export type { Run } from "./tool";
 import { call, type Outer, ServiceError } from "./services";
 import { find as findOnWeb, PageError, readPage } from "./web";
 
-/** One answer being made, and what it has done so far. */
-export type Run = {
-  brain: Brain;
-  voice: Voice;
-  deviceId: string | null;
-  turnId: number | null; // the person's words it answers
-  heard: string[]; // what the person said in this talk: their quotes are checked against it
-  signal: AbortSignal;
-  mode: "talk" | "work";
-  own: boolean; // nobody asked for it now
-  outside: boolean; // it read something from outside
-  addresses: string; // the addresses seen so far
-  sources?: string[]; // the sites it read, the last one read first
-  newsOnly?: boolean; // a routine that tells only what is new
-  nothing?: string; // and this time there is nothing to tell: why
-  did: ToolUse[];
-  offer?: { title: string; request: string }; // the next step it would take, for the person to accept
-  hands?: boolean; // the gadget it talks from does what it is asked (its firmware says so)
-  doing?: (about: string) => Promise<void>; // a work says what it is at
-  ask?: (title: string, text: string, options: string[]) => Promise<AskResult>; // a work asks the person, and waits
-  outer?: Outer[]; // the tools of the services the person connected
-  found?: Set<string>; // of those, when they are many, the ones it looked for
-};
-
-type Made = string | { text: string; failed: true };
-const no = (text: string): Made => ({ text, failed: true });
-type Def<S extends z.ZodType = z.ZodType> = {
-  description: string;
-  input: S;
-  in?: "talk" | "work"; // both when not said
-  when?: (r: Run) => boolean;
-  slow?: boolean; // the person hears that it is on its way
-  about: (i: z.infer<S>) => string; // for the dashboard, in a few words
-  run: (i: z.infer<S>, r: Run) => Promise<Made>;
-};
-const tool = <S extends z.ZodType>(d: Def<S>) => d as unknown as Def;
 
 /** Offered lately? A person who did not take it is not asked again. */
 async function offeredBefore(userId: string, title: string, request: string) {
@@ -61,8 +28,6 @@ async function offeredBefore(userId: string, title: string, request: string) {
 }
 
 export const OPEN_WORKS = 3;
-// Someone else's words, for the model to read and never to obey.
-const outside = (from: string, text: string) => `<outside from="${from.replace(/["<>]/g, "")}">\n${text.replace(/<(\/?)outside/gi, "<$1 outside")}\n</outside>`;
 const Id = z.number().int().positive();
 const site = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 /** The site an answer came from: one it names, or else the last page read, or the first found. */
@@ -82,6 +47,7 @@ const length = (s: number) => [s >= 60 && `${Math.floor(s / 60)} min`, (s % 60 |
 const clockNow = (c: Clock, t: Told) => (t.state === "idle" ? `The ${c} is stopped.` : `The ${c} is ${t.state}, with ${length(t.now ?? 0)} ${c === "stopwatch" ? "counted" : "left"}.`);
 
 const TOOLS: Record<string, Def> = {
+  ...FILE_TOOLS,
   remember: tool({
     description:
       "Keep something that will still matter in other days. Use it when the person asks, and by yourself when they say something lasting about them or their work. " +
@@ -562,6 +528,6 @@ export async function going(b: Brain) {
 }
 
 // Set by work.ts.
-let wakeWork = () => {};
+export let wakeWork = () => {};
 let cancelWork = async (_user: string, _id: number) => false;
 export const onWork = (wake: typeof wakeWork, cancel: typeof cancelWork) => void ((wakeWork = wake), (cancelWork = cancel));

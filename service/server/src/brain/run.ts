@@ -10,6 +10,7 @@ import type { Turn } from "../voice/models";
 import { hourOf, nextTime } from "./clock";
 import { sweep } from "./notes";
 import { briefing, ended, fire, onFire } from "./routines";
+import { trust } from "./files";
 import { doJobs, promote } from "./learn";
 import { core, erase, find, longForgotten, used } from "./memory";
 import { worksChanged } from "./gadget";
@@ -124,7 +125,7 @@ async function perform(w: Work) {
   };
   const { outer, lost } = await outerOf(w.userId);
   const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: w.offered ? [] : [w.request], signal: stop.signal, mode: "work", own: w.own, outside: w.offered, // what it offered may have come from what it read
-     addresses: w.request, did, doing: show, ask, outer };
+     addresses: w.request, did, doing: show, ask, outer, about: w.title };
   let called: string | null = null; // the approved step was done, whatever comes after
   const beat = setInterval(async () => {
     const [on] = await db.update(work).set({ beatAt: new Date(), tools: did }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id }).catch(() => [{ id: 0 }]);
@@ -133,7 +134,7 @@ async function perform(w: Work) {
   try {
     let request = w.request;
     const [routine] = w.reminderId ? await db.select().from(reminder).where(eq(reminder.id, w.reminderId)) : [];
-    if (routine) (request = briefing(routine, b.timeZone, w.hidden)), (r.newsOnly = routine.newsOnly);
+    if (routine) (request = briefing(routine, b.timeZone, w.hidden)), (r.newsOnly = routine.newsOnly), routine.repeat !== "never" && (r.routine = { id: routine.id, trusts: routine.trusts });
     if (w.offered) request = `You offered this next step on a card and the person said yes: "${w.title}". Do it now: ${w.request}`;
     if (w.call) {
       const c = w.call, mark = (state: Call["state"]) => db.update(work).set({ call: { ...c, state } }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
@@ -172,9 +173,11 @@ async function perform(w: Work) {
       for await (const piece of loop(r, v.work!, "medium", system, turns, `work-${w.id}`, language)) out += piece;
       return out.trim();
     };
+    // Asked after the result, and apart from it: whatever comes of it, the work is done.
+    const trusting = () => void trust(b, r, w.deviceId, new AbortController().signal).catch((e) => console.warn(`brain: trust: ${(e as Error).message}`));
     text = await go();
     const nothing = () => r.nothing !== undefined && finish(w, b, { state: "done", result: r.nothing || words.nothing, tools: did, outside: r.outside, model: v.work!.model, nothing: true }, language);
-    if (r.nothing !== undefined) return void (await nothing());
+    if (r.nothing !== undefined) return void (await nothing(), trusting());
     for (let nudge = 0; nudge < 2; nudge++) {
       const x = await verdict(v, request, text, did, stop.signal, 5000);
       if (!wrong(x, true)) break;
@@ -185,6 +188,7 @@ async function perform(w: Work) {
       text = again;
     }
     await finish(w, b, text ? { state: "done", result: text.slice(0, 12_000), tools: did, outside: r.outside, model: v.work.model, source: sourceOf(r, text) } : { state: "failed", why: words.empty, tools: did, outside: false }, language);
+    if (text) trusting();
     if (text && r.offer) await offer(b, w, r.offer);
   } catch (e) {
     if (stop.signal.aborted && stop.signal.reason !== "long") return;

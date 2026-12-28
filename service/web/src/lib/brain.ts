@@ -16,8 +16,9 @@ export type Brain = {
   soundsPerDay: number;
   quietFrom: number;
   quietTo: number;
+  computer: boolean; // this server has one for the agent
   can: Record<"read" | "write" | "run" | "install" | "net", How>;
-  ran: { id: number; command: string; from: string; at: string; end: "asked" | "free" | "refused" | "blocked" }[];
+  ran: { id: number; command: string; from: string | null; at: string; end: "asked" | "free" | "refused" | "blocked" }[];
   day: boolean;
   dayHour: number;
   summary: string;
@@ -147,6 +148,13 @@ const TOOL: Record<string, string> = {
   gadget_level: "Mudou no gadget",
   gadget_clock: "No gadget",
   open_app: "Abriu no gadget",
+  list_files: "Olhou os arquivos",
+  read_file: "Leu",
+  write_file: "Escreveu",
+  run_command: "Rodou",
+  download_file: "Baixou",
+  delete_files: "Apagou",
+  offer_next: "Propôs",
 };
 const ON_GADGET: Record<string, string> = {
   brightness: "brilho", stopwatch: "cronômetro", look: "ver", start: "iniciar", pause: "pausar", resume: "continuar", stop: "parar",

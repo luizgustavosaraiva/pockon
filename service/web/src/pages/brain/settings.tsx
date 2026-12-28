@@ -22,7 +22,7 @@ const HOW: { id: How; name: string }[] = [
 const CAN: { id: keyof Brain["can"]; name: string; text: string }[] = [
   { id: "read", name: "Abrir e ler arquivos", text: "Só os que estão em Arquivos." },
   { id: "write", name: "Criar e mudar arquivos", text: "A versão de antes fica guardada." },
-  { id: "run", name: "Rodar comandos e programas", text: "O gadget mostra o comando antes. Toque nele para ver inteiro." },
+  { id: "run", name: "Rodar comandos e programas", text: "O gadget mostra o comando antes." },
   { id: "install", name: "Instalar programas", text: "Só no computador dele." },
   { id: "net", name: "Abrir sites", text: "O gadget mostra o endereço." },
 ];
@@ -61,6 +61,7 @@ export function SettingsTab() {
         {b.day && <Pick id="day-hour" name="Hora do resumo" value={String(b.dayHour)} list={HOURS} onPick={(v) => set({ dayHour: Number(v) })} />}
       </Group>
 
+      {b.computer && (
       <Group title="O que ele pode fazer">
         <p className="-mt-3 text-sm text-silver">Ele trabalha num computador separado, que só tem os seus arquivos.</p>
         {CAN.map(({ id, name, text }) => (
@@ -69,6 +70,7 @@ export function SettingsTab() {
         <Always name="Apagar, trocar tudo de um arquivo ou enviar para alguém" says="Sempre pergunta" />
         <Always name="Sair da pasta dele, virar administrador, desligar proteções" says="Bloqueado" />
       </Group>
+      )}
 
       {!!b.ran.length && (
         <Group title="O que ele rodou">
@@ -78,7 +80,7 @@ export function SettingsTab() {
                 <span className="grid min-w-0 gap-1">
                   <code className="text-sm break-words">{r.command}</code>
                   <span className="text-sm text-silver">
-                    {r.from} · {new Date(r.at).toLocaleString("pt-BR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                    {r.from ? `${r.from} · ` : ""}{new Date(r.at).toLocaleString("pt-BR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                   </span>
                 </span>
                 <span className={`text-sm ${r.end === "blocked" ? "text-orange" : r.end === "refused" ? "text-dim" : "text-silver"}`}>{ENDS[r.end]}</span>

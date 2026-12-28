@@ -191,6 +191,31 @@ export async function publicFetch(url: URL, init: RequestInit = {}): Promise<Res
 const SKIP = "script,style,noscript,svg,template,iframe,nav,footer,form,button,select";
 const BLOCK = "p,div,section,article,br,li,tr,h1,h2,h3,h4,h5,h6,blockquote,pre,dt,dd,main,header,aside";
 
+/** The bytes of a public file. */
+export async function download(address: string, signal: AbortSignal, max: number): Promise<Uint8Array<ArrayBuffer>> {
+  const limited = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
+  if (!URL.canParse(address)) throw new PageError("That is not an address.");
+  let url = new URL(address);
+  for (let hop = 0; hop < HOPS_MAX; hop++) {
+    const res = await open(url, limited, { headers: { ...AS_BROWSER, accept: "*/*" } }), status = res.statusCode ?? 0;
+    if (status >= 300 && status < 400 && res.headers.location) {
+      res.destroy();
+      url = new URL(res.headers.location, url);
+      continue;
+    }
+    if (status < 200 || status >= 300) throw (res.destroy(), new PageError(`The site answered ${status}.`));
+    const parts: Buffer[] = [];
+    let bytes = 0;
+    try {
+      for await (const part of res) if ((parts.push(part as Buffer), (bytes += (part as Buffer).length) > max)) throw (res.destroy(), new PageError(`It is over ${Math.round(max / 1024 ** 2)} MB.`));
+    } catch (e) {
+      throw e instanceof PageError ? e : new PageError("The file did not come whole.");
+    }
+    return new Uint8Array(Buffer.concat(parts));
+  }
+  throw new PageError("The site kept sending to another address.");
+}
+
 /** The words of a page, without what is not for reading. */
 export async function wordsOf(html: string): Promise<{ title: string; text: string }> {
   let title = "", text = "", skipping = 0;

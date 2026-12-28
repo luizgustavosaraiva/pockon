@@ -4,12 +4,14 @@ import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, notInArray,
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "../auth";
+import { hasComputer } from "../computer";
 import { db } from "../db";
-import { brain, brainJob, brainTurn, device, memory, MEMORY_KINDS, memoryUse, reminder, skill, work } from "../db/schema";
+import { brain, brainJob, brainTurn, device, memory, MEMORY_KINDS, memoryUse, ran, reminder, skill, work } from "../db/schema";
 import { voiceOf } from "../voice/settings";
 import { say, whyWords } from "../voice/words";
 import { HERE, plainTime, ruleWords, zoneOk } from "./clock";
 import { accountChanged } from "./gadget";
+import { type How, HOWS, type Kind, KINDS } from "./guard";
 import { offers } from "./learn";
 import { columns, erase, eraseTurns, history, type Memory, settle, weigh, write } from "./memory";
 import { answerHere } from "../messages";
@@ -38,15 +40,16 @@ const idOf = (c: { req: { param: (k: "id") => string } }) => Number(c.req.param(
 
 async function view(userId: string) {
   const b = await brainOf(userId);
-  const [open, [disputed], [working], [asking], services] = await Promise.all([
+  const [open, [disputed], [working], [asking], services, did] = await Promise.all([
     offers(userId),
     db.select({ n: count() }).from(memory).where(and(eq(memory.userId, userId), eq(memory.state, "active"), isNull(memory.replacedBy), isNotNull(memory.disputes))),
     db.select({ n: count() }).from(work).where(and(eq(work.userId, userId), inArray(work.state, ["waiting", "working"]))),
     db.select({ n: count() }).from(work).where(and(eq(work.userId, userId), eq(work.state, "working"), isNotNull(work.ask))),
     servicesOf(userId),
+    db.select({ id: ran.id, command: ran.command, from: ran.from, at: ran.at, end: ran.end }).from(ran).where(eq(ran.userId, userId)).orderBy(desc(ran.id)).limit(20),
   ]);
-  const { instructions, timeZone, remembers, learns, proactive, picksModel, soundsPerDay, quietFrom, quietTo, day, dayHour, summary } = b;
-  return { instructions, timeZone, serverZone: HERE, remembers, learns, proactive, picksModel, soundsPerDay, quietFrom, quietTo, day, dayHour, summary, waiting: { offers: open.length, disputed: disputed!.n, working: working!.n, asking: asking!.n, lost: services.filter((s) => s.on && s.lost).length } };
+  const { instructions, timeZone, remembers, learns, proactive, picksModel, soundsPerDay, quietFrom, quietTo, day, dayHour, summary, can } = b;
+  return { instructions, timeZone, serverZone: HERE, remembers, learns, proactive, picksModel, soundsPerDay, quietFrom, quietTo, day, dayHour, summary, computer: hasComputer(), can, ran: did, waiting: { offers: open.length, disputed: disputed!.n, working: working!.n, asking: asking!.n, lost: services.filter((s) => s.on && s.lost).length } };
 }
 
 const hour = z.number().int().min(0).max(23);
@@ -62,6 +65,7 @@ const Settings = z.object({
   quietTo: hour,
   day: z.boolean(),
   dayHour: hour,
+  can: z.object(Object.fromEntries(KINDS.map((k) => [k, z.enum(HOWS)])) as Record<Kind, z.ZodEnum<{ [H in How]: H }>>).strict(),
 }).partial().strict();
 
 brainApi.route("/services", servicesApi);

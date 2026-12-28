@@ -3,6 +3,7 @@
 // A server of one's own: provider `custom`, and EVAL_MODEL_URL or EVAL_DECIDE_URL.
 import type { Memory } from "../src/brain/memory";
 import type { Ready, Voice } from "../src/voice/settings";
+import { CAN } from "../src/brain/guard";
 import type { Outer } from "../src/brain/services";
 import { DOES, ENDS, NEXT, RELATIONS, TALKS } from "./cases";
 
@@ -19,7 +20,7 @@ const LEAST = { relations: 0.85, ends: 0.8, talks: 0.75, does: 0.8, next: 0.7 };
 const signal = () => AbortSignal.timeout(120_000);
 
 const day = new Date("2026-12-23T12:00:00Z");
-const brain = { userId: "eval", instructions: "", timeZone: "America/Sao_Paulo", remembers: true, learns: true, proactive: true, picksModel: false, soundsPerDay: 3, quietFrom: 22, quietTo: 8, day: false, dayHour: 9, lastDay: null, lastTidy: null, summary: "", summaryTo: 0, updatedAt: day };
+const brain = { userId: "eval", instructions: "", timeZone: "America/Sao_Paulo", remembers: true, learns: true, proactive: true, picksModel: false, soundsPerDay: 3, quietFrom: 22, quietTo: 8, day: false, dayHour: 9, lastDay: null, lastTidy: null, summary: "", summaryTo: 0, can: CAN, updatedAt: day };
 const row = (id: number, m: Partial<Memory>) => ({ id, userId: "eval", words: "", quote: null, by: "person", trusted: true, confirmed: false, pinned: false, state: "active", replacedBy: null, disputes: null, offer: null, relevance: 0.8, times: 1, uses: 0, usedAt: null, turnId: null, createdAt: day, updatedAt: day, ...m }) as Memory;
 
 // Two services as they describe themselves, never reached.
@@ -72,7 +73,7 @@ export const EVALS = {
   does: (v: Voice) =>
     each(DOES, async (c) => {
       const known = [row(7, { kind: "preference", subject: "música", text: "Gosta de jazz." })];
-      const reminders = [{ id: 3, userId: "eval", deviceId: null, text: "Dentista", act: false, own: false, repeat: "never" as const, startsAt: day, nextAt: new Date("2026-12-28T17:00:00Z"), createdAt: day, title: null, days: null, times: null, paused: false, newsOnly: false, once: false, lastAt: null, lastEnd: null, lastTold: null, fails: 0 }];
+      const reminders = [{ id: 3, userId: "eval", deviceId: null, text: "Dentista", act: false, own: false, repeat: "never" as const, startsAt: day, nextAt: new Date("2026-12-28T17:00:00Z"), createdAt: day, title: null, days: null, times: null, paused: false, newsOnly: false, once: false, lastAt: null, lastEnd: null, lastTold: null, trusts: [], fails: 0 }];
       const r = { brain, voice: v, deviceId: null, turnId: 1, heard: [c.say], signal: signal(), mode: "talk" as const, own: false, outside: false, addresses: "", did: [], hands: true, outer };
       const system = prompt(brain, v, { language: "pt-BR", mode: "talk", memories: known, found: [], now: day, outer }, { reminders, works: [], skills: [], lists: [] });
       const stream = think(v.think!.access, v.think!.model, system, [{ from: "person", text: c.say }], crypto.randomUUID(), r.signal, { tools: toolsFor(r) });

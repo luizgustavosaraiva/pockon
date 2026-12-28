@@ -11,6 +11,7 @@ import { env } from "./env";
 import { hooks } from "./hooks";
 import { mcp } from "./mcp";
 import { connectionsApi, forgetUnusedClients } from "./oauth";
+import { filesApi } from "./files";
 import { gadgetPlugins, pluginsApi } from "./plugins";
 import { eventsApi, gadgetPlatform } from "./plugins/platform";
 import { storeStatus } from "./plugins/store";
@@ -106,6 +107,7 @@ app.route("/api/ai", aiApi);
 app.route("/api/brain", brainApi);
 app.route("/api/plugins", pluginsApi);
 app.route("/api/recordings", recordingsApi);
+app.route("/api/files", filesApi);
 
 // Who Pockon is, for a service that asks for this in the place of a registration (docs/brain.md, "Services").
 app.get(CLIENT_PATH, (c) => c.json({ client_id: env.publicUrl + CLIENT_PATH, ...clientMetadata() }));

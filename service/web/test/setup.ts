@@ -29,7 +29,7 @@ export const ANSWERS: Record<string, unknown> = {
   "/api/ai": { accounts: { model: [], voice: [], decide: [], search: [] }, ready: false, hear: null, think: null, speak: null, small: null, work: null, decide: null, search: null },
   "/api/brain": {
     instructions: "", timeZone: "America/Sao_Paulo", serverZone: "UTC", remembers: true, learns: true, proactive: true, picksModel: true,
-    soundsPerDay: 3, quietFrom: 22, quietTo: 8, day: false, dayHour: 8, summary: "", waiting: { offers: 0, disputed: 0, working: 0, asking: 0, lost: 0 },
+    soundsPerDay: 3, quietFrom: 22, quietTo: 8, day: false, computer: true, can: { read: "free", write: "task", run: "ask", install: "ask", net: "ask" }, ran: [{ id: 1, command: "rm -rf /", from: null, at, end: "blocked" }], dayHour: 8, summary: "", waiting: { offers: 0, disputed: 0, working: 0, asking: 0, lost: 0 },
   },
   "/api/brain/turns": { turns: [], more: false },
   "/api/brain/memories": { memories: [] },

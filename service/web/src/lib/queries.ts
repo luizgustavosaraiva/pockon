@@ -166,8 +166,9 @@ export const makeClient = () =>
 
 // The list follows a recording that goes on or whose minutes are being made.
 const going = (state?: string) => state === "live" || state === "writing";
-export const files = queryOptions({ queryKey: ["files", "all"], queryFn: () => api<Files>("/api/files"), refetchOnWindowFocus: "always" });
-export const file = (id: string) => queryOptions({ queryKey: ["files", "one", id], queryFn: () => api<FileFull>(`/api/files/${id}`) });
+export const files = queryOptions({ queryKey: ["files", "all"], queryFn: () => api<Files>("/api/files"), refetchOnWindowFocus: "always", retry: false, throwOnError: false, meta: { quiet: true } });
+export const file = (id: string) => queryOptions({ queryKey: ["files", "one", id], queryFn: () => api<FileFull>(`/api/files/${id}`), retry: false, throwOnError: false, meta: { quiet: true } });
+export const trash = queryOptions({ queryKey: ["files", "trash"], queryFn: () => api<{ files: { id: number; name: string; size: number; at: string }[] }>("/api/files/trash") });
 
 export const recordings = queryOptions({
   queryKey: ["recordings", "all"],

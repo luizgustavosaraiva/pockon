@@ -31,5 +31,9 @@ export const env = {
   libraryDir: process.env.LIBRARY_DIR ?? new URL("../library", import.meta.url).pathname,
   // Where the AI plans' own programs keep the person's sign-in (docs/ai-plans.md): a volume, or it is lost at each update.
   plansDir: process.env.PLANS_DIR ?? new URL("../.plans", import.meta.url).pathname,
+  // The agent's computer (docs/computer.md): where its door answers, and the key both know. Without them the agent has
+  // neither files nor commands.
+  computerUrl: process.env.COMPUTER_KEY ? (process.env.COMPUTER_URL ?? "").replace(/\/$/, "") : "",
+  computerKey: process.env.COMPUTER_KEY ?? "",
   migrationsDir: process.env.MIGRATIONS_DIR ?? new URL("../drizzle", import.meta.url).pathname,
 };
