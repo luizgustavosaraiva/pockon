@@ -2,6 +2,9 @@
 // goes through its own SDK, Gemini through its own format. Checked on the providers' own pages on 2026-12-23.
 import Anthropic, { APIConnectionError, APIError } from "@anthropic-ai/sdk";
 import { type Access, ask, type Choice, events, geminiParts, json, reasonOf, trim, VoiceError } from "./ask";
+import { claude as claudeCode, claudeModels } from "../plans/claude";
+import { codex, codexModels } from "../plans/codex";
+import { type PlanId, planThink, type Start } from "../plans/session";
 import { catalogue, type Effort, levels } from "./efforts";
 
 type Model = {
@@ -16,6 +19,9 @@ type Model = {
   headers?: (talk: string) => Record<string, string>; // `talk` names the conversation: the same in all its turns
   // Its list of models is open to anyone, so it does not prove the key: this address does.
   proof?: { path: string; init: () => RequestInit };
+  // A plan the person pays, thought by its maker's own program: it has no address or key (docs/ai-plans.md).
+  plan?: { start: Start; models: (account: string) => Promise<Choice[]> };
+  quick?: string; // for the small tasks, when it is not `model`
 };
 
 // A question without a model: a good key is told that the model is missing, a wrong one is refused. It costs nothing.
@@ -25,6 +31,8 @@ const empty = { path: "/chat/completions", init: () => json({}) };
 const switched = (e: Effort) => (e === "none" ? { thinking: { type: "disabled" } } : { thinking: { type: "enabled" }, reasoning_effort: e });
 
 export const MODELS = {
+  claudecode: { name: "Plano do Claude", base: "", model: "sonnet", quick: "haiku", plan: { start: claudeCode, models: claudeModels } },
+  codex: { name: "Plano do ChatGPT", base: "", model: "gpt-6-luna", plan: { start: codex, models: codexModels } },
   anthropic: { name: "Anthropic", base: "https://api.anthropic.com", where: "https://platform.claude.com/settings/keys", model: "claude-haiku-5-5", format: "anthropic" },
   openai: { name: "OpenAI", base: "https://api.openai.com/v1", where: "https://platform.openai.com/api-keys", model: "gpt-6-luna" },
   gemini: { name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta", where: "https://aistudio.google.com/apikey", model: "gemini-3.5-flash-lite", format: "gemini" },
@@ -185,6 +193,7 @@ async function* responses(a: Access, url: string, headers: Record<string, string
  * same in all its turns. */
 export async function* think(a: Access, model: string, system: string, turns: Turn[], talk: string, signal: AbortSignal, x: Extra = {}): AsyncGenerator<string, Wants> {
   const p = of(a), seconds = x.seconds ?? 60;
+  if (p.plan) return yield* planThink(a.provider as PlanId, p.plan.start, a.account ?? "", model, system, turns, signal, { ...x, effort: x.effort === "none" ? undefined : x.effort });
   const headers = p.headers?.(talk) ?? {};
   if (p.format === "anthropic") return yield* claude(a, base(a), headers, model, system, turns, signal, x);
   // Command Code answers for Claude only in Anthropic's format.
@@ -303,6 +312,7 @@ function anthropicLevels(c: Anthropic.ModelInfo["capabilities"]): Effort[] | und
 /** The models to pick from, by name, each with the levels it has. An empty list: type its name. */
 export async function models(a: Access, signal: AbortSignal): Promise<Choice[]> {
   const p = of(a);
+  if (p.plan) return p.plan.models(a.account ?? "");
   let list: Choice[];
   if (p.format === "anthropic") {
     list = await anthropic(a, base(a), {}, signal, 15, async (c) => {

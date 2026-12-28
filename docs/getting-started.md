@@ -8,7 +8,7 @@ From the box to talking with an agent. You need three things:
   ESP32-S3-Touch-AMOLED-1.75C (round), and a USB **data** cable;
 - a computer that stays on, or a server, with [Docker](https://docs.docker.com/engine/install). Your dashboard lives there:
   each person has their own, and nothing goes through us;
-- an AI key, to talk with Pockon's Assistant or, by voice, with your agents.
+- a Claude or ChatGPT plan, or an AI key, plus a voice key, to talk with Pockon's Assistant or, by voice, with your agents.
 
 The dashboard is in Portuguese for now; its names are given here as they show.
 
@@ -66,7 +66,8 @@ yours: nobody else can make an account on it.
 
 In the dashboard, under **IA**:
 
-1. **Modelo** thinks the answer. Pick the provider, paste the key, press **Testar** and choose the model.
+1. **Modelo** thinks the answer. Sign in with the [Claude or ChatGPT plan](ai-plans.md) you already pay, or pick a provider and paste
+   its key. Then choose the model and press **Testar**.
 2. **Voz** hears and speaks. It may be another provider: Gemini, OpenAI and ElevenLabs do both; Groq only hears.
 
 On the gadget, open the **Assistant**, hold the screen, speak and let go. The providers and models are in [Voice](voice.md) and

@@ -196,7 +196,7 @@ export const voiceKey = pgTable(
     keyEncrypted: text("key_encrypted"), // null: a server of one's own that asks for none
     hint: text("hint"),
     baseUrl: text("base_url"), // custom only: its address
-    account: text("account"), // Cloudflare only: the account's id, part of its address
+    account: text("account"), // Cloudflare: the account's id, part of its address. An AI plan: the folder with its sign-in
     updatedAt: updated(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.kind, t.provider] })],
@@ -215,6 +215,7 @@ export const voiceSettings = pgTable("voice_settings", {
   // The brain's other parts (docs/brain.md). Null: `small` and `work` use what `think` uses, the others are off.
   small: jsonb("small").$type<VoicePart>(),
   work: jsonb("work").$type<VoicePart>(),
+  spare: jsonb("spare").$type<VoicePart>(), // answers while a plan is at its limit (docs/ai-plans.md)
   decide: jsonb("decide").$type<VoicePart>(),
   search: jsonb("search").$type<VoicePart>(),
   updatedAt: updated(),

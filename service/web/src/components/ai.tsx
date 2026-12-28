@@ -1,11 +1,12 @@
 // IA: who does each part of Pockon's thinking (docs/voice.md, docs/brain.md). Four kinds of account, each with its own
 // key: a model, which thinks; a voice, which hears and speaks; a decision model, which judges; and a search, which finds
 // things on the web. A key goes to the service once and never comes back: the page shows only its last characters.
-import { AudioLines, Check, ChevronsUpDown, Ear, Gauge, Globe, Hourglass, KeyRound, MessageSquareText, Pencil, Plus, Scale, Trash2, Volume2, Zap } from "lucide-react";
+import { AudioLines, Check, ChevronsUpDown, CreditCard, Ear, Gauge, Globe, Hourglass, KeyRound, LifeBuoy, LogIn, MessageSquareText, Pencil, Plus, Scale, Trash2, TriangleAlert, Volume2, Zap } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
+import { PlanSignIn, PLANS, Ways } from "@/components/plans";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,7 +28,7 @@ import { api } from "@/lib/api";
 import * as q from "@/lib/queries";
 
 type Kind = "model" | "voice" | "decide" | "search";
-type Part = "hear" | "think" | "speak" | "small" | "work" | "decide" | "search";
+type Part = "hear" | "think" | "speak" | "small" | "work" | "spare" | "decide" | "search";
 type Chosen = { provider: string; model: string; voice?: string; effort?: string };
 /** `efforts`: the levels this model has. Empty: none to choose. Missing: nobody says. */
 export type Choice = { id: string; name: string; efforts?: string[] };
@@ -42,10 +43,13 @@ type Account = {
   baseUrl: string | null;
   account?: boolean; // it also asks for the account's id, kept in accountId
   accountId?: string | null;
+  plan?: boolean; // the person signs in to it, with no key (docs/ai-plans.md)
+  here?: boolean; // its program is on this server
+  until?: string | null; // at its limit, until then
 };
 export type State = { accounts: Record<Kind, Account[]>; ready: boolean } & Record<Part, Chosen | null>;
 type Test = { text?: string; audio?: string; heard?: string; failed?: string };
-type Which = { kind: Kind; id: string };
+type Which = { kind: Kind; id: string }; // "ways": the kinds of model account, to pick one; "done": a plan just came in
 
 // `nobody`: what happens when no account is chosen for it.
 type Row = { id: Part; label: string; icon: typeof Ear; nobody?: string };
@@ -55,11 +59,12 @@ const KINDS: { id: Kind; title: string; text: string; add: string; none: string;
     title: "Modelo",
     text: "É o cérebro: lê o que você disse e pensa a resposta.",
     add: "Adicionar conta de modelo",
-    none: "Nenhuma conta de modelo. Use a sua chave da Anthropic, da OpenAI, do Gemini, do DeepSeek, do OpenCode e de outros.",
+    none: "Nenhuma conta de modelo. Use o plano do Claude ou do ChatGPT que você já paga, ou uma chave da Anthropic, da OpenAI, do Gemini, do DeepSeek, do OpenCode e de outros.",
     dialog: "Conta de modelo",
     of: "de modelo",
     parts: [
       { id: "think", label: "Quem responde", icon: MessageSquareText },
+      { id: "spare", label: "Se o plano chegar ao limite", icon: LifeBuoy, nobody: "Avisar e esperar" },
       { id: "small", label: "Quem faz as tarefas rápidas: aprender, resumir, conferir", icon: Zap, nobody: "O rápido de quem responde" },
       { id: "work", label: "Quem faz os trabalhos demorados", icon: Hourglass, nobody: "O mesmo que responde" },
     ],
@@ -175,7 +180,7 @@ export function AiPage() {
   return (
     <Page
       title="IA"
-      text="Quem pensa, ouve, fala, decide e busca pelo seu Pockon. Para falar no gadget bastam um modelo e uma voz. Cada conta tem a sua própria chave, guardada cifrada no seu servidor."
+      text="Quem pensa, ouve, fala, decide e busca pelo seu Pockon. Para falar no gadget bastam um modelo e uma voz. Use um plano que você já paga ou uma chave, guardada cifrada no seu servidor."
     >
       <div className="grid gap-4">
         {KINDS.map((kind) => {
@@ -194,14 +199,22 @@ export function AiPage() {
                 </div>
                 <Button
                   variant={known.length || kind.optional ? "secondary" : "default"}
-                  onClick={() => setAdding({ kind: kind.id, id: (state.accounts[kind.id].find((a) => !a.set) ?? state.accounts[kind.id][0]!).id })}
+                  onClick={() => setAdding({ kind: kind.id, id: kind.id === "model" ? "ways" : (state.accounts[kind.id].find((a) => !a.set) ?? state.accounts[kind.id][0]!).id })}
                 >
                   <Plus /> {kind.add}
                 </Button>
               </div>
               {known.length ? (
                 <ul className="grid gap-2">
-                  {known.map((a) => (
+                  {known.map((a) => a.plan ? (
+                    <PlanRow
+                      key={a.id}
+                      account={a}
+                      spare={state.accounts.model.find((x) => x.id === state.spare?.provider)?.name}
+                      onEdit={() => setAdding({ kind: kind.id, id: a.id })}
+                      onRemove={() => setRemoving({ kind: kind.id, id: a.id, name: a.name })}
+                    />
+                  ) : (
                     <AccountRow
                       key={a.id}
                       account={a}
@@ -215,12 +228,12 @@ export function AiPage() {
                 <p className="text-sm text-silver">{kind.none}</p>
               )}
               {known.length > 0 &&
-                kind.parts.map((part) => (
+                partsOf(kind.parts, state).map((part) => (
                   <PartRow
                     key={part.id}
                     part={part}
                     now={state[part.id]}
-                    can={known.filter((a) => a.set && a.does[part.id])}
+                    can={canDo(state, kind.id, part.id)}
                     onChoose={(c) => void change("/api/ai", send("PATCH", { [part.id]: c }))}
                   />
                 ))}
@@ -244,9 +257,11 @@ export function AiPage() {
         which={adding}
         onPick={setAdding}
         onClose={() => setAdding(null)}
+        onChoose={(part, c) => void change("/api/ai", send("PATCH", { [part]: c }))}
         onSaved={(s, a) => {
           setState(s);
           setTest(null);
+          if (a.plan) return setAdding({ kind: "model", id: `done:${a.id}` });
           setAdding(null);
           toast.success(`${a.name} está pronto para usar.`);
         }}
@@ -255,7 +270,7 @@ export function AiPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Apagar a conta {KINDS.find((k) => k.id === removing?.kind)?.of} de {removing?.name}?
+              {removing && removing.id in PLANS ? `Sair do ${removing.name}?` : `Apagar a conta ${KINDS.find((k) => k.id === removing?.kind)?.of} de ${removing?.name}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>O que ela fazia no gadget para na hora, até você escolher outra.</AlertDialogDescription>
           </AlertDialogHeader>
@@ -275,6 +290,45 @@ function missing(s: State) {
   if (s.ready) return s.speak ? "Pronto para falar no gadget." : "Pronto. Sem quem fale, a resposta vem só por escrito.";
   if (!s.think && !s.hear) return "Para falar no gadget, falta uma conta de modelo e uma de voz.";
   return s.think ? "Para falar no gadget, falta quem ouve você." : "Para falar no gadget, falta quem responde.";
+}
+
+/** Who may answer when a plan is at its limit only matters while a plan answers. */
+const partsOf = (parts: Row[], s: State) => parts.filter((p) => p.id !== "spare" || s.accounts.model.some((a) => a.plan && [s.think, s.small, s.work].some((c) => c?.provider === a.id)));
+const canDo = (s: State, kind: Kind, part: Part) => s.accounts[kind].filter((a) => (a.set || (a.plan && a.lost)) && a.does[part] && (part !== "spare" || a.id !== s.think?.provider));
+
+const at = (iso: string) => {
+  const d = new Date(iso), today = d.toDateString() === new Date().toDateString();
+  return `${today ? "" : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às `}${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+};
+
+function PlanRow({ account: a, spare, onEdit, onRemove }: { account: Account; spare?: string; onEdit: () => void; onRemove: () => void }) {
+  const why = a.here === false
+    ? "O programa deste plano não está neste servidor. Atualize o Pockon."
+    : a.lost
+      ? "O acesso terminou. Entre de novo para ele voltar a pensar."
+      : a.until
+        ? `Limite do plano atingido. Volta ${/ às /.test(at(a.until)) ? "em" : "às"} ${at(a.until)}.${spare ? ` Até lá, quem responde é ${spare}.` : ""}`
+        : "";
+  const Icon = why ? TriangleAlert : CreditCard;
+  return (
+    <li className="notch-sm flex min-w-0 flex-wrap items-center gap-3 bg-raised px-4 py-2">
+      <Icon className={`size-5 shrink-0 ${why ? "text-orange" : "text-dim"}`} aria-hidden />
+      <div className={`min-w-0 flex-1 ${a.lost ? "basis-48" : ""}`}>
+        <div className="font-semibold">{a.name}</div>
+        <div className={`text-xs ${why ? "text-orange" : "text-silver"}`}>{why || [a.hint, "conectado neste servidor"].filter(Boolean).join(" · ")}</div>
+      </div>
+      <div className="flex items-center gap-1">
+        {a.lost && (
+          <Button size="sm" onClick={onEdit}>
+            <LogIn /> Entrar de novo
+          </Button>
+        )}
+        <Button variant="ghost" size="icon" aria-label={`Sair do ${a.name}`} onClick={onRemove}>
+          <Trash2 />
+        </Button>
+      </div>
+    </li>
+  );
 }
 
 function AccountRow({ account: a, kind, onEdit, onRemove }: { account: Account; kind: Kind; onEdit: () => void; onRemove: () => void }) {
@@ -304,7 +358,7 @@ function AccountRow({ account: a, kind, onEdit, onRemove }: { account: Account; 
 
 const NOBODY = "nobody";
 // These have a list of models to pick from.
-const PICKED: Partial<Record<Part, typeof q.models>> = { think: q.models, small: q.models, work: q.models, decide: q.deciders, hear: q.hearers };
+const PICKED: Partial<Record<Part, typeof q.models>> = { think: q.models, small: q.models, work: q.models, spare: q.models, decide: q.deciders, hear: q.hearers };
 
 function PartRow({
   part,
@@ -325,7 +379,7 @@ function PartRow({
   // What is being chosen but not whole yet: a provider without a usual model or voice waits for them. The only account
   // comes already picked when just that is missing; with nothing missing the service has already picked it, so nobody
   // means the person wanted nobody. The quick tasks and the long works have who does them without an account chosen.
-  const start = () => now ?? (can.length === 1 && part.id !== "small" && part.id !== "work" && !whole(from(can[0]!)) ? from(can[0]!) : null);
+  const start = () => now ?? (can.length === 1 && part.id !== "small" && part.id !== "work" && part.id !== "spare" && !whole(from(can[0]!)) ? from(can[0]!) : null);
   const [draft, setDraft] = useState<Chosen | null>(start);
   const base = `${JSON.stringify(now)} ${can.map((a) => a.id)}`;
   const [seen, setSeen] = useState(base);
@@ -342,7 +396,7 @@ function PartRow({
       <Label htmlFor={`ai-${part.id}`} className="flex items-center gap-2">
         <Icon className="size-4 text-yellow" aria-hidden /> {part.label}
       </Label>
-      <div className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${!draft || part.id === "search" ? "" : part.id === "speak" ? "sm:grid-cols-3" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"}`}>
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${!draft || part.id === "search" ? "" : part.id === "speak" ? "sm:grid-cols-3" : "sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"}`}>
         <Select
           value={draft?.provider ?? NOBODY}
           onValueChange={(v) => {
@@ -441,7 +495,7 @@ function ModelPicker({ list: from, chosen, onDone }: { list: ReturnType<typeof q
 // How hard the model thinks. The levels are each model's own, as its provider tells them.
 const LEVELS: [string, string][] = [["none", "Desligado"], ["minimal", "Mínimo"], ["low", "Baixo"], ["medium", "Médio"], ["high", "Alto"], ["xhigh", "Extra alto"], ["max", "Máximo"]];
 const COMMON = ["low", "medium", "high", "xhigh", "max"]; // offered when nobody says which the model has
-const EFFORT = new Set<Part>(["think", "small", "work"]);
+const EFFORT = new Set<Part>(["think", "small", "work", "spare"]);
 const AUTO = "auto";
 const SLOW = new Set(["high", "xhigh", "max"]);
 
@@ -466,7 +520,7 @@ function EffortPicker({ part, chosen, onDone }: { part: Row; chosen: Chosen; onD
               ? "Automático: o Pockon pede pouco esforço aos modelos da Anthropic e, nos outros, vale o padrão do provedor."
               : "";
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <Select value={chosen.effort ?? AUTO} disabled={isPending || none} onValueChange={(v) => onDone(v === AUTO ? undefined : v)}>
         <SelectTrigger aria-label={`Esforço: ${part.label}`}>
           <span className="flex min-w-0 items-center gap-2">
@@ -546,20 +600,52 @@ function AccountDialog({
   which,
   onPick,
   onClose,
+  onChoose,
   onSaved,
 }: {
   state: State;
   which: Which | null;
   onPick: (w: Which) => void;
   onClose: () => void;
+  onChoose: (part: Part, c: Chosen | null) => void;
   onSaved: (s: State, a: Account) => void;
 }) {
   const account = which && state.accounts[which.kind].find((a) => a.id === which.id);
+  const model = (id: string) => onPick({ kind: "model", id });
+  const came = which?.id.startsWith("done:") ? state.accounts.model.find((a) => `done:${a.id}` === which.id) : undefined;
   const kind = KINDS.find((k) => k.id === which?.kind);
   return (
-    <Dialog open={!!account} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={!!account || !!came || which?.id === "ways"} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-dvh overflow-y-auto sm:max-w-xl">
-        {which && account && kind && (
+        {which?.id === "ways" && (
+          <Ways
+            here={(id) => state.accounts.model.find((a) => a.id === id)?.here !== false}
+            onPlan={model}
+            onKey={() => model((state.accounts.model.find((a) => !a.set && !a.plan) ?? state.accounts.model.find((a) => !a.plan)!).id)}
+          />
+        )}
+        {account?.plan && <PlanSignIn key={account.id} id={account.id} onBack={() => model("ways")} onDone={async () => onSaved(await api<State>("/api/ai"), account)} />}
+        {came && (
+          <>
+            <DialogHeader>
+              <DialogTitle>{came.name} conectado</DialogTitle>
+              <DialogDescription>O seu Pockon já pode pensar com ele.</DialogDescription>
+            </DialogHeader>
+            {came.hint && (
+              <p className="flex items-center gap-2 font-semibold">
+                <Check className="size-5 text-yellow" aria-hidden /> Plano {came.hint}
+              </p>
+            )}
+            {partsOf(kind!.parts.slice(0, 2), state).map((part) => (
+              <PartRow key={part.id} part={part} now={state[part.id]} can={canDo(state, "model", part.id)} onChoose={(c) => onChoose(part.id, c)} />
+            ))}
+            <p className="text-sm text-silver">A voz continua com uma conta à parte: os planos não ouvem nem falam.</p>
+            <DialogFooter>
+              <Button onClick={onClose}>Pronto</Button>
+            </DialogFooter>
+          </>
+        )}
+        {which && account && !account.plan && kind && (
           <>
             <DialogHeader>
               <DialogTitle>{kind.dialog}</DialogTitle>
@@ -572,7 +658,7 @@ function AccountDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent position="popper" className="max-h-72">
-                  {state.accounts[kind.id].map((a) => (
+                  {state.accounts[kind.id].filter((a) => !a.plan).map((a) => (
                     <SelectItem key={a.id} value={a.id}>
                       {a.name}
                     </SelectItem>

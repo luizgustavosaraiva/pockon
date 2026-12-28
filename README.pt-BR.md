@@ -110,6 +110,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | [Gravador](docs/recorder.pt-BR.md) | Uma conversa vira ata: no gadget, sem internet e no painel |
 | [Avisos](docs/notices.pt-BR.md) | Uma fila só para tudo o que chama a pessoa, e como um plugin usa |
 | [O cérebro](docs/brain.pt-BR.md) | O agente do próprio Pockon: um para todos os seus gadgets, com memória, cartões e lembretes |
+| [Planos de IA](docs/ai-plans.pt-BR.md) | O Assistente pensando com o plano do Claude ou do ChatGPT que você já paga |
 | [Roadmap](docs/roadmap.pt-BR.md) | O que vem a seguir: telas do core, Wi-Fi por QR, atualização pela internet, limites da IA |
 | [Decisões](docs/decisions.pt-BR.md) | O que foi decidido, quando e por quê |
 | [Benchmarks](docs/benchmarks.pt-BR.md) | As medidas no gadget de verdade e no serviço que sustentam as decisões |

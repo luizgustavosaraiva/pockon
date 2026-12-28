@@ -94,7 +94,7 @@ if (import.meta.main) {
   const think_ = ready("MODEL"), decide = ready("DECIDE");
   if (!think_) throw new Error("Say which model: EVAL_MODEL=provider:model and EVAL_MODEL_KEY. See docs/brain.md.");
   // The search is only offered here, never used.
-  const v: Voice = { hear: null, speak: null, think: think_, small: think_, work: think_, decide, search: { access: { provider: "custom", key: null, baseUrl: null }, model: "", voice: "" } };
+  const v: Voice = { hear: null, speak: null, think: think_, small: think_, work: think_, spare: null, decide, search: { access: { provider: "custom", key: null, baseUrl: null }, model: "", voice: "" } };
   const chosen = process.argv.slice(2).filter((a): a is keyof typeof EVALS => a in EVALS);
   let bad = false;
   for (const name of chosen.length ? chosen : (Object.keys(EVALS) as (keyof typeof EVALS)[])) {

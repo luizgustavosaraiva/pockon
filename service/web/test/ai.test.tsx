@@ -10,6 +10,8 @@ const start = () => ({
     model: [
       { id: "anthropic", name: "Anthropic", where: "https://example.com/keys", does: { think: { model: "claude-haiku-5-5" } }, ...blank },
       { id: "groq", name: "Groq", does: { think: { model: "" } }, ...blank },
+      { id: "claudecode", name: "Plano do Claude", plan: true, here: true, does: { think: { model: "sonnet" }, spare: { model: "sonnet" } }, ...blank },
+      { id: "codex", name: "Plano do ChatGPT", plan: true, here: false, does: { think: { model: "gpt-6-luna" }, spare: { model: "gpt-6-luna" } }, ...blank },
     ],
     voice: [{ id: "elevenlabs", name: "ElevenLabs", does: { hear: { model: "scribe_v3" }, speak: { model: "flash", voice: "" } }, ...blank }],
     decide: [{ id: "cloudflare", name: "Cloudflare", account: true, accountId: null, does: { decide: { model: "clef" } }, ...blank }],
@@ -23,19 +25,24 @@ const start = () => ({
   speak: null as unknown,
   small: null as unknown,
   work: null as unknown,
+  spare: null as unknown,
   decide: null as unknown,
   search: null as unknown,
   ready: false,
 });
 let state = start();
+let entry: { id: string; state: string; url: string } | null = null;
 const sent: { path: string; method: string; body: any }[] = [];
 const asked = globalThis.fetch;
 
 beforeEach(() => {
   state = start();
+  entry = null;
   sent.length = 0;
   server.answer = (path) => {
     if (path === "/api/ai") return state;
+    if (path === "/api/ai/plans/claudecode") return entry;
+    if (path === "/api/ai/models/claudecode") return { models: [{ id: "sonnet", name: "Sonnet 5.6" }] };
     if (path === "/api/ai/models/groq") return { models: [{ id: "fast-1", name: "Fast 1", efforts: [] }, { id: "big-2", name: "Big 2", efforts: ["low", "high", "max"] }] };
     if (path === "/api/ai/models/anthropic") return { models: [{ id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }] };
     if (path === "/api/ai/deciders/cloudflare") return { models: [{ id: "clef", name: "Clef" }] };
@@ -50,6 +57,16 @@ beforeEach(() => {
       const body = init.body ? JSON.parse(String(init.body)) : null;
       sent.push({ path: String(to), method: init.method, body });
       if (body?.key === "wrong") return Response.json({ error: "Groq recusou a chave. Troque em IA, no painel." }, { status: 400 });
+      if (String(to).startsWith("/api/ai/plans/claudecode")) {
+        if (init.method === "POST") entry = { id: "e1", state: "waiting", url: "https://claude.ai/oauth/authorize?x=1" };
+        if (init.method === "PUT") {
+          entry = { ...entry!, state: "done" };
+          state = structuredClone(state);
+          Object.assign(state.accounts.model.find((a) => a.id === "claudecode")!, { set: true, hint: "Max" });
+          state.think = { provider: "claudecode", model: "sonnet" };
+        }
+        return Response.json(entry);
+      }
       const [, kind, id] = /accounts\/(\w+)\/(\w+)/.exec(String(to)) ?? [];
       state = structuredClone(state);
       if (id) Object.assign(state.accounts[kind as "model"].find((a) => a.id === id)!, { set: true, hint: "wxyz" });
@@ -74,6 +91,7 @@ async function pickProvider(dialog: HTMLElement, name: string) {
 async function addKey(button: string, provider: string, key: string) {
   await click(screen.getByRole("button", { name: button }));
   const dialog = await screen.findByRole("dialog");
+  if (button === "Adicionar conta de modelo") await click(within(dialog).getByRole("button", { name: /Chave de API/ }));
   await pickProvider(dialog, provider);
   const field = dialog.querySelector<HTMLInputElement>("#ai-key")!;
   await act(async () => void fireEvent.change(field, { target: { value: key } }));
@@ -172,4 +190,33 @@ test("a search has no model to pick: the provider is enough", async () => {
   expect(sent[0]!.method).toBe("PATCH");
   expect(sent[0]!.body.search.provider).toBe("brave");
   expect(within(section("Busca")).queryByLabelText("Modelo")).toBeNull();
+});
+
+test("a plan: its maker's page opens, the code comes back, and it answers from then on", async () => {
+  render(<App {...makeDashboard()} />);
+  await click(await screen.findByRole("button", { name: "Adicionar conta de modelo" }));
+  const dialog = await screen.findByRole("dialog");
+  expect((within(dialog).getByRole("button", { name: /ChatGPT/ }) as HTMLButtonElement).disabled).toBe(true); // its program is not here
+  await click(within(dialog).getByRole("button", { name: /^Claude/ }));
+  expect((await screen.findByRole("link", { name: /Abrir a página da Anthropic/ })).getAttribute("href")).toBe("https://claude.ai/oauth/authorize?x=1");
+  const field = document.querySelector<HTMLInputElement>("#plan-code")!;
+  await act(async () => void fireEvent.change(field, { target: { value: " the-code " } }));
+  await act(async () => void fireEvent.submit(field.closest("form")!));
+  expect(sent.at(-1)).toEqual({ path: "/api/ai/plans/claudecode/code", method: "PUT", body: { code: "the-code" } });
+  await screen.findByText("Plano do Claude conectado", {}, { timeout: 4000 });
+  await screen.findByText("Plano Max");
+  await click(screen.getByRole("button", { name: "Pronto" }));
+  expect(sent.some((s) => s.method === "DELETE")).toBe(false); // a finished sign-in is not given up
+  within(section("Modelo")).getByText("Max · conectado neste servidor");
+  within(section("Modelo")).getByText("Se o plano chegar ao limite");
+});
+
+test("leaving the sign-in gives it up, and only that one", async () => {
+  render(<App {...makeDashboard()} />);
+  await click(await screen.findByRole("button", { name: "Adicionar conta de modelo" }));
+  await click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Claude/ }));
+  await screen.findByRole("link", { name: /Abrir a página/ });
+  await click(screen.getByRole("button", { name: "Voltar" }));
+  await screen.findByText("Com o que o seu Pockon vai pensar?");
+  await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "/api/ai/plans/claudecode?id=e1", method: "DELETE" }));
 });

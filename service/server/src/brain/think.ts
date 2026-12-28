@@ -3,6 +3,7 @@
 import { and, desc, eq, gt, lt } from "drizzle-orm";
 import { db } from "../db";
 import { brainTurn } from "../db/schema";
+import { Answer, plain } from "../plans/session";
 import { VoiceError } from "../voice/ask";
 import { HARD, think, type Turn } from "../voice/models";
 import type { Ready, Voice } from "../voice/settings";
@@ -128,7 +129,8 @@ const HOLD = { "pt-BR": "Um momento, estou vendo.", en: "One moment, I am lookin
 
 /** The model and its tools, until it is done. The pieces of what it says come out as they are written. */
 export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system: string, turns: Turn[], talk: string, language: string): AsyncGenerator<string, string> {
-  const steps = STEPS[r.mode], started = Date.now();
+  const started = Date.now();
+  let steps = STEPS[r.mode];
   let all = "";
   for (let step = 1; ; step++) {
     const tools = toolsFor(r); // the services' tools it looked for enter as it goes
@@ -142,6 +144,15 @@ export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system
       try {
         next = await stream.next();
       } catch (e) {
+        // A plan at its limit, or without its sign-in: the other account answers, and the person only hears the answer.
+        const spare = r.voice.spare;
+        if (e instanceof VoiceError && (e.reason === "limit" || e.reason === "signin") && !text && spare && spare.access.provider !== who.access.provider) {
+          console.warn(`brain: ${e.message}: ${spare.access.provider} answers`);
+          who = spare;
+          turns.splice(0, turns.length, ...plain(turns));
+          again = true;
+          break;
+        }
         // The provider refused the request itself: a service may have described a tool in a way it does not take. The
         // answer goes on without the services.
         if (!r.outer?.length || text || !(e instanceof VoiceError) || e.reason !== "odd" || !/^4/.test(e.detail)) throw e;
@@ -162,6 +173,8 @@ export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system
     }
     if (again) continue; // from the same point
     if (!wants || last) return all;
+    // A plan's program asks for its tools one at a time.
+    if (wants.raw instanceof Answer && step === 1) steps *= 2;
     // The person is listening to silence: they hear that it is on its way.
     if (r.mode === "talk" && !all.trim() && wants.calls.some((c) => isSlow(c.name, r))) {
       const hold = `${HOLD[language === "en" ? "en" : "pt-BR"]} `;

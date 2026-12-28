@@ -193,6 +193,7 @@ arquivo novo em `server/drizzle/`. O servidor aplica as migrações pendentes ao
 | `SETUP_CODE` | em produção | Pedido na criação da conta do dono. Qualquer texto, ex.: `openssl rand -hex 6`. Sem uso depois que o dono existe. |
 | `PORT` | não | Padrão 3000. |
 | `LIBRARY_DIR` | não | Os plugins que vêm com o serviço. O contêiner define. |
+| `PLANS_DIR` | não | Onde os [planos de IA](ai-plans.pt-BR.md) guardam a entrada. O contêiner usa `/data/plans`: monte um volume em `/data`. |
 | `RELEASES_API` | não | De onde as releases são lidas: o endereço da API de um repositório no GitHub. Padrão: o deste projeto. |
 | `RELEASES_EVERY_S` | não | De quanto em quanto tempo, em segundos. Padrão 600. |
 

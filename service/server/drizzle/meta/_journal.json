@@ -169,6 +169,13 @@
       "when": 1798429672489,
       "tag": "0023_routines",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798467386758,
+      "tag": "0024_ai_plans",
+      "breakpoints": true
     }
   ]
 }
