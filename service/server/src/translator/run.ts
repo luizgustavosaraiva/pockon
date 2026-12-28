@@ -4,7 +4,7 @@
 import type { FromWorker, ToWorker } from "./worker";
 
 const HTTP_AT_ONCE = 16, STREAMS = 4, WAITS = 64, PATH_MAX = 2000;
-const BODY_MAX = 8 << 20, SEND_MAX = 256 << 10, KEEP_MAX = 16 << 10;
+const BODY_MAX = 8 << 20, SEND_MAX = 256 << 10, KEEP_MAX = 16 << 10, TELL_MAX = 16 << 10;
 const PATIENCE_MS = 15_000, QUIET_MS = 90_000; // a stream with nothing in it for so long is over
 const AGAIN_MS = 2_000, AGAIN_MAX_MS = 5 * 60_000, WELL_MS = 60_000;
 
@@ -19,6 +19,8 @@ export type Work = {
   send(e: Send): Promise<void>;
   gadgets(): Promise<{ id: string; name: string | null; language: string }[]>;
   keep(state: unknown): Promise<void>;
+  /** The person's other connections of the same plugin, on the same server. */
+  siblings(): Promise<string[]>;
 };
 
 export class Away extends Error {}
@@ -111,7 +113,7 @@ class Running {
     if (worker) post({ box: this.id, close: true });
   }
 
-  call(name: "start" | "ask" | "speakers", args: unknown[]): Promise<any> {
+  call(name: "start" | "ask" | "speakers" | "told", args: unknown[]): Promise<any> {
     if (!this.open) return Promise.reject(new Away());
     const id = ++this.last;
     return new Promise((yes, no) => {
@@ -173,6 +175,13 @@ class Running {
         if (JSON.stringify(said.state ?? null).length > KEEP_MAX) return console.error(`translator: ${this.work.name}: keep() goes up to ${KEEP_MAX} letters`);
         this.work.kept = said.state;
         return this.inTurn(() => this.work.keep(said.state ?? null));
+      case "tell": {
+        const text = JSON.stringify(said.data ?? null);
+        if (text.length > TELL_MAX) return console.error(`translator: ${this.work.name}: tell() goes up to ${TELL_MAX} letters`);
+        return this.inTurn(async () => {
+          for (const id of await this.work.siblings()) running.get(id)?.call("told", [JSON.parse(text)]).catch((e: Error) => !(e instanceof Away) && console.error(`translator: ${this.work.name}: told: ${e.message}`));
+        });
+      }
       case "log":
         return console.log(`translator: ${this.work.name}: ${String(said.text).slice(0, 500)}`);
     }

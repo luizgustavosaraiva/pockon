@@ -11,7 +11,7 @@
       tell({ ...m, what, id });
     });
   const pockon = {
-    /** The plugin's side: { start(kept), ask(data, gadget), speakers() }. */
+    /** The plugin's side: { start(kept), ask(data, gadget), speakers(), told(data) }. */
     plugin: (p) => void (plugin = p),
     /** A request to the platform the person connected. Gives { status, body }; the login is added outside. */
     http: (path, { method = "GET", json } = {}) => call("http", { path, method, json }),
@@ -26,6 +26,8 @@
     send: (data, { gadget, key, ttl } = {}) => tell({ what: "send", data, gadget, key, ttl }),
     /** The person's gadgets with the plugin on: [{ id, name, language }]. */
     gadgets: () => call("gadgets", {}),
+    /** For told() of the person's other connections of this plugin, on the same server. */
+    tell: (data) => tell({ what: "tell", data }),
     /** How many minutes ahead of UTC a time zone ("America/Sao_Paulo") is at an instant. */
     offset: (zone, at) => call("offset", { zone, at }),
     wait: (ms) => call("wait", { ms }),

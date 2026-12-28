@@ -19,7 +19,7 @@
   const places = new Map(); // agent -> their one conversation with the person. Tuca has several: Tucano says which, each time
   const convs = new Map(), people = new Map(), lasts = new Map(); // conversation id -> it; person id -> name; conversation id -> { by, text, at }, what was said last
   const jobs = new Map(), open = new Map(), titles = new Map(); // what each reply came to; the ones that wait for the person; what each request is about
-  let kept = { here: {}, on: {}, at: 0, told: [] }; // here: the conversations whose last words came from a gadget; on: which one
+  let kept = { here: {}, on: {}, away: {}, at: 0, told: [] }; // here: the conversations whose last words came from a gadget; on: which one; away: from a gadget with a connection of its own
   let line = "", calls = new Map(), last = 0, ready = null, me = "", zone = "UTC";
 
   // ---------------------------------------------------------------- texts
@@ -195,11 +195,12 @@
     for (const g of await pockon.gadgets()) if (g.id !== gadget.id) await pockon.send({ type: "decided", id }, { gadget: g.id, ttl: 6 * 3600 });
   }
 
+  const head = (s) => (s || "").trim().slice(0, 2000);
   /** Whether this message of the person is the one they said on the gadget. The next one there is of the app. */
   function ours(m) {
     const e = mine.get(m.conversationId);
     if (!e || e.id) return !!e && e.id === m.id;
-    if (Date.now() - e.from > 15000 || m.at < e.from - 5000 || (e.text && e.text.trim() !== (m.text || "").trim())) return false;
+    if (Date.now() - e.from > 15000 || m.at < e.from - 5000 || (e.text && head(e.text) !== head(m.text))) return false;
     e.id = m.id;
     return true;
   }
@@ -223,6 +224,7 @@
       wrote.set(m.conversationId, Math.max(m.at, wrote.get(m.conversationId) || 0));
       // The person went on in the app: the conversation is there now.
       if (kept.here[m.conversationId] && m.at > kept.at) delete kept.here[m.conversationId], pockon.keep(kept);
+      if (kept.away[m.conversationId]) delete kept.away[m.conversationId], pockon.keep(kept);
       return;
     }
     const r = m.run;
@@ -381,11 +383,18 @@
       const still = n.kind === "approval" ? [...approvals.values()].some((a) => a.conversationId === at) : [...recent.values()].some((m) => m.conversationId === at && waits(m));
       if (!still) return;
     }
+    const works = [...routines.values()].some((r) => r.conversationId === at && (n.title || "").endsWith(` · ${r.name}`));
+    // Tucano calls each of the person's devices; what they asked on another gadget is told there. A routine that came by
+    // itself is told on all of them.
+    const away = at && ["done", "failed", "question", "approval"].includes(n.kind) && kept.away[at];
+    if (away && (!works || away === RUN)) {
+      if (works && n.kind !== "question" && n.kind !== "approval") kept.away[at] = 1, pockon.keep(kept);
+      return;
+    }
     if (at && n.kind === "approval") {
       const all = [...approvals.values()].filter((a) => a.conversationId === at);
       if (all.length) return all.forEach((a) => approval(a, true));
     }
-    const works = [...routines.values()].some((r) => r.conversationId === at && (n.title || "").endsWith(` · ${r.name}`));
     if (at && (works || n.kind === "done" || n.kind === "question")) {
       const m = recent.get(n.messageId) || [...recent.values()].reverse().find((m) => m.conversationId === at && (n.kind === "question" ? waits(m) : OVER[m.run.status]));
       if (m && !(m.run.status === "done" && m.run.noNews)) return message(m, true);
@@ -469,8 +478,20 @@
     if (!places.has(agent)) places.set(agent, await live("openDm", { agentId: agent }));
     return places.get(agent);
   };
+  const RUN = 2; // in `kept.away`: a routine or a job that was started there; 1: words
+  /** On another gadget of the person's, with a connection of its own: its answer is told there, not here. */
+  function elsewhere({ me: who, conversation, text }) {
+    if (me && who !== me) return;
+    mine.set(conversation, { from: Date.now(), text });
+    delete kept.here[conversation], delete kept.on[conversation], delete kept.away[conversation];
+    kept.away[conversation] = text === NOT_SAID ? RUN : 1;
+    for (const old of Object.keys(kept.away).slice(0, -60)) delete kept.away[old];
+    pockon.keep(kept);
+  }
   function here(conversation, agent, gadget, text) {
     mine.set(conversation, { from: Date.now(), text });
+    if (pockon.tell) pockon.tell({ me, conversation, text: text && head(text) }); // a service from before 0.3.1 has none
+    delete kept.away[conversation];
     delete kept.here[conversation]; // the newest goes last, and the oldest leaves
     kept.here[conversation] = agent, kept.on[conversation] = gadget.id;
     for (const old of Object.keys(kept.here).slice(0, -60)) delete kept.here[old];
@@ -718,7 +739,7 @@
 
   pockon.plugin({
     start(state) {
-      if (state && state.here) kept = { told: [], on: {}, ...state };
+      if (state && state.here) kept = { told: [], on: {}, away: {}, ...state };
       connect(0);
     },
     async ask(data, gadget) {
@@ -728,6 +749,7 @@
       if (was && !asked.has(id)) others(id, gadget).catch((e) => pockon.log(`others: ${e.message}`));
       return answer;
     },
+    told: elsewhere,
     async speakers() {
       await ready;
       return present().slice(0, 64).map(({ id, name }) => ({ id, name: name.slice(0, 80) }));

@@ -2,7 +2,7 @@
 // presses "Conectar", the platform opens and they permit there (OAuth, by oauth4webapi). From then on the service passes
 // messages on, both ways, and never knows what they mean: what the plugin asks goes to the platform with the person's
 // token, and what the platform sends comes signed (Standard Webhooks) and waits for the gadget's next status answer.
-import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, ne, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import * as oauth from "oauth4webapi";
 import { Webhook } from "standardwebhooks";
@@ -320,6 +320,15 @@ async function startTranslator(id: string) {
     async gadgets() {
       const [l] = await db.select().from(platformLink).where(eq(platformLink.id, id));
       return l ? (await withPlugin(l)).map((d) => ({ id: d.id, name: d.name, language: d.language })) : [];
+    },
+    async siblings() {
+      const [l] = await db.select().from(platformLink).innerJoin(platformTranslator, eq(platformTranslator.linkId, platformLink.id)).where(eq(platformLink.id, id));
+      if (!l) return [];
+      const { userId, pluginId, server } = l.platform_link;
+      // One that nobody reviewed hears nothing from a reviewed one, nor the other way round.
+      const all = await db.select({ id: platformLink.id }).from(platformLink).innerJoin(platformTranslator, eq(platformTranslator.linkId, platformLink.id))
+        .where(and(eq(platformLink.userId, userId), eq(platformLink.pluginId, pluginId), eq(platformLink.server, server), eq(platformTranslator.signed, l.platform_translator.signed), ne(platformLink.id, id)));
+      return all.map((x) => x.id);
     },
     async keep(state) {
       await db.update(platformTranslator).set({ kept: state }).where(eq(platformTranslator.linkId, id));

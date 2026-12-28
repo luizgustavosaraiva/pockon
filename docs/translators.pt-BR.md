@@ -31,11 +31,12 @@ pockon.plugin({
 
 | Chamada | O que faz |
 |---|---|
-| `pockon.plugin({ start, ask, speakers })` | O que o serviço chama. `start(kept)` quando ele começa; `ask(data, gadget)` quando o plugin no gadget chama `ask`, e o que ele devolve é a resposta (no máximo 4096 bytes, em 15 segundos). `gadget` tem o `id` dele: conte aos outros da pessoa o que foi decidido nele. `speakers()` para [quem fala](connecting-a-platform.pt-BR.md#quem-fala) |
+| `pockon.plugin({ start, ask, speakers, told })` | O que o serviço chama. `start(kept)` quando ele começa; `ask(data, gadget)` quando o plugin no gadget chama `ask`, e o que ele devolve é a resposta (no máximo 4096 bytes, em 15 segundos). `gadget` tem o `id` dele: conte aos outros da pessoa o que foi decidido nele. `speakers()` para [quem fala](connecting-a-platform.pt-BR.md#quem-fala) |
 | `pockon.http(path, { method, json })` | Um pedido à plataforma; dá `{ status, body }`, o corpo como texto. 16 ao mesmo tempo |
 | `pockon.stream(path, on)` | Server-sent events: `on(name, data)` para cada um, e `on("closed")` no fim. Não volta sozinho. 4 ao mesmo tempo |
 | `pockon.send(data, { gadget, key, ttl })` | Uma mensagem para o plugin, de até 4096 bytes, com as regras de [um evento](connecting-a-platform.pt-BR.md#eventos). Elas chegam na ordem em que foram enviadas |
 | `pockon.gadgets()` | Os gadgets da pessoa com o plugin ligado: `[{ id, name, language }]` |
+| `pockon.tell(data)` | Até 16 KB para o `told(data)` das outras conexões da pessoa com este plugin, no mesmo servidor: gadgets com uma conexão cada. Assim o que foi pedido num não é contado no outro |
 | `pockon.keep(state)` | Até 16 KB que `start` recebe de volta quando o serviço reinicia |
 | `pockon.wait(ms)`, `pockon.offset(zone, at)`, `pockon.log(text)` | Uma espera; quantos minutos um fuso está à frente do UTC; uma linha no log do serviço |
 

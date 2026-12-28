@@ -12,7 +12,7 @@ const platform = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(r) {
 const server = `http://127.0.0.1:${platform.port}`, sent: Send[] = [];
 let kept: unknown = null, logins = 0;
 const start = (code: string, login: (over: boolean) => Promise<Record<string, string> | null> = async () => ({ authorization: "Bearer secret" })) =>
-  run("t", { name: "t", server, code, kept, login: (o) => (logins++, login(o)), send: async (e) => void sent.push(e), gadgets: async () => [], keep: async (s) => void (kept = s) });
+  run("t", { name: "t", server, code, kept, login: (o) => (logins++, login(o)), send: async (e) => void sent.push(e), gadgets: async () => [], siblings: async () => [], keep: async (s) => void (kept = s) });
 const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) await Bun.sleep(20); expect(ok()).toBe(true); };
 
 beforeEach(() => { (seen.length = 0), (sent.length = 0), (kept = null), (logins = 0), (answer = () => new Response("hi")); });
@@ -33,7 +33,7 @@ test("it speaks only with the server the person connected", async () => {
 });
 
 test("one that never ends, or takes all the memory, is closed and starts again; the others go on", async () => {
-  run("other", { name: "other", server, code: `pockon.plugin({ ask: () => "well" })`, kept: null, login: async () => ({}), send: async () => {}, gadgets: async () => [], keep: async () => {} });
+  run("other", { name: "other", server, code: `pockon.plugin({ ask: () => "well" })`, kept: null, login: async () => ({}), send: async () => {}, gadgets: async () => [], siblings: async () => [], keep: async () => {} });
   start(`pockon.plugin({ ask(d) { if (d) return "alive"; for (;;); } })`);
   await expect(callIt("t", "ask")).rejects.toBeInstanceOf(Away);
   expect(await callIt("other", "ask")).toBe("well");
@@ -63,9 +63,23 @@ test("a stream, cut anywhere, and what it keeps for the next time", async () => 
 test("what it sends and keeps is written in its order, however long each takes", async () => {
   const wrote: unknown[] = [], slow = (v: unknown, ms: number) => Bun.sleep(ms).then(() => { if (v === 2) throw new Error("no room"); wrote.push(v); });
   run("t", { name: "t", server, code: `pockon.plugin({ start() { pockon.send(1); pockon.send(2); pockon.keep("a"); pockon.keep("b"); pockon.send(3) } })`, kept: null,
-    login: async () => null, gadgets: async () => [], send: (e) => slow(e.data, 60 / Number(e.data)), keep: (s) => slow(s, s === "a" ? 40 : 1) });
+    login: async () => null, gadgets: async () => [], siblings: async () => [], send: (e) => slow(e.data, 60 / Number(e.data)), keep: (s) => slow(s, s === "a" ? 40 : 1) });
   await until(() => wrote.length >= 4);
   expect(wrote).toEqual([1, "a", "b", 3]);
+});
+
+test("it tells the person's other connections, and one that does not listen is no trouble", async () => {
+  const more = (id: string, code: string, siblings: string[]) => run(id, { name: id, server, code, kept: null, login: async () => ({}), send: async (e) => void sent.push(e), gadgets: async () => [], siblings: async () => siblings, keep: async () => {} });
+  more("hears", `pockon.plugin({ told: (d) => pockon.send({ heard: d }) })`, []);
+  more("deaf", `pockon.plugin({ ask: () => "well" })`, []);
+  more("tells", `pockon.plugin({ ask: (d) => (pockon.tell(d), "said") })`, ["deaf", "gone", "hears"]);
+  expect(await callIt("tells", "ask", { at: "c1" })).toBe("said");
+  await until(() => sent.length >= 1);
+  expect(sent.map((s) => s.data)).toEqual([{ heard: { at: "c1" } }]);
+  await callIt("tells", "ask", "x".repeat(20_000)); // more than it takes: not told
+  expect(await callIt("deaf", "ask")).toBe("well");
+  expect(sent.length).toBe(1);
+  for (const id of ["hears", "deaf", "tells"]) stop(id);
 });
 
 test("a login that is over is renewed once, and then the person connects again", async () => {

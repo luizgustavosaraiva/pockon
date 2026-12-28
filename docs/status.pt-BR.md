@@ -6,6 +6,7 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
+- **Uma resposta do Tucano sai só no gadget que perguntou (Tucano 0.3.1, decisão 135):** dois gadgets, cada um com a sua conexão com a mesma conta, respondiam os dois. Testado com um Tucano 0.9.1 de verdade, um substituto no lugar da IA e dois gadgets feitos pelo teste. Não nas placas. A correção está no tradutor: não há nada a instalar no gadget.
 - **As rotinas, listas e notas do assistente, e o "Meu dia" no gadget (decisão 132, [O cérebro](brain.pt-BR.md#rotinas-listas-e-notas)):** no serviço e no firmware 0.3.19. Testado no computador e de ponta a ponta no simulador das duas telas, com substitutos no lugar da IA. Não numa placa, nem com uma IA de verdade. O painel cria e muda uma rotina com dias e horários, e tem as listas e as notas.
 - **Um Wi-Fi sem internet diz isso (decisão 133), e um toque é contado na hora (decisão 134):** no firmware 0.3.19. Testado no simulador das duas telas; o jeito de a placa descobrir que não há internet só foi compilado.
 - **O assistente busca na internet sem chave (decisão 131).** Testado com a Parallel e a Firecrawl de verdade; a Exa, só no limite. Ainda não testado a partir do servidor, nem por voz num gadget.
