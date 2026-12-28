@@ -84,7 +84,7 @@ test("a talk: said once, answered once", async () => {
 
 test("what it is doing is told while it works, and nothing of it after the answer", async () => {
   const from = got.length, began = Date.now(), dbs = agents[1].id;
-  await ask({ op: "say", agent: dbs, key: "work1", text: "lembre e procure: o porteiro guarda a chave" });
+  await ask({ op: "say", agent: dbs, key: "work1", text: `lembre e procure: o porteiro guarda a chave ${Date.now()}` }); // what it knows already is no work
   await until((m) => m.type === "progress" && m.text, 6_000);
   const told = Date.now() - began;
   await until((m) => m.type === "reply", 15_000);
