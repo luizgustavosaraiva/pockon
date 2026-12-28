@@ -82,6 +82,22 @@ test("a talk: said once, answered once", async () => {
   expect(await time(minutes(3000))).toEqual(await time());
 }, 60_000);
 
+test("what it is doing is told while it works, and nothing of it after the answer", async () => {
+  const from = got.length, began = Date.now(), dbs = agents[1].id;
+  await ask({ op: "say", agent: dbs, key: "work1", text: "lembre e procure: o porteiro guarda a chave" });
+  await until((m) => m.type === "progress" && m.text, 6_000);
+  const told = Date.now() - began;
+  await until((m) => m.type === "reply", 15_000);
+  console.log(`first said after ${told} ms:`, JSON.stringify(got.slice(from).map((m) => m.text ?? m.type)));
+  expect(got.slice(from).every((m) => m.type !== "progress" || m.agent === dbs)).toBe(true);
+  // A long one with nothing to say of it is not a stream of messages.
+  const quiet = got.length;
+  await ask({ op: "say", agent: dbs, key: "work2", text: "oi, demore 4s" });
+  await until((m) => m.type === "reply", 15_000);
+  expect(got.slice(quiet).filter((m) => m.type === "progress").length).toBeLessThanOrEqual(3);
+  await expect(until((m) => m.type === "progress", 2500)).rejects.toThrow();
+}, 60_000);
+
 test("a question, answered on the gadget, wakes the agent", async () => {
   await ask({ op: "say", agent: lia, key: "k2", text: "me ajuda a decidir" });
   const q = await until((m) => m.type === "question");

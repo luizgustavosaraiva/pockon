@@ -229,6 +229,8 @@
     }
     const r = m.run;
     if (r && r.status === "working") told.delete(`e ${m.id}`); // tried again, or gone on with: what it comes to is news
+    const doer = does.get(m.conversationId);
+    if (doer && doer.m.id === m.id) doer.m = m; // what waits to be told is told only while it still works
     if (asked.has(m.id) && !waits(m)) asked.delete(m.id), send({ type: "decided", id: m.id });
     for (const [id, c] of cards) if (c.message === m.id && !c.open(m)) cards.delete(id), send({ type: "decided", id });
     if (!r || m.author.kind !== "agent") return;
@@ -242,6 +244,7 @@
       const card = question(m);
       return card && first(id) ? sendIn(m.conversationId, card) : undefined;
     }
+    if (r.status === "working") return doing(m);
     if (!OVER[r.status]) return;
     if (settling.has(id)) return void settling.set(id, m);
     if (told.has(`e ${id}`)) return;
@@ -252,6 +255,35 @@
       const last = settling.get(id);
       settling.delete(id), over(last);
     });
+  }
+
+  // What it does now, in Tucano's own words ("Reading the page"), as its app shows. Not each change: a gadget's battery pays for it.
+  const PACE = 1500, does = new Map(); // conversation -> { m: the last of its message, said, at, soon }
+  const THINKS = ["Pensou", "Pensando", "Pausou", "Thought", "Thinking", "Paused"];
+  const idle = (x) => x.work === "think" || THINKS.includes(x.label);
+  function doing(m) {
+    const at = m.conversationId;
+    if (kept.here[at] === CHANNEL && (m.run.depth || 0) > 1) return; // the agents among themselves
+    const d = does.get(at) || { said: "", at: 0, seen: 0, soon: false };
+    if (d.m && d.m.id !== m.id) d.said = "", d.seen = 0;
+    d.m = m;
+    does.delete(at), does.set(at, d);
+    if (does.size > 60) does.delete(does.keys().next().value);
+    if (d.soon) return;
+    d.soon = true;
+    wait(Math.max(50, d.at + PACE - Date.now())).then(async () => {
+      const g = (await pockon.gadgets()).find((g) => g.id === kept.on[at]), now = d.m, work = (now.run.steps || []).filter((x) => !idle(x));
+      // One that was quick is still told, once.
+      const step = work.filter((x) => x.status === "running").pop() || (work.length > d.seen && work[work.length - 1]);
+      d.soon = false;
+      if (now.run.status !== "working" || !kept.here[at]) return;
+      d.seen = work.length;
+      // Nothing to say of it: the gadget says that it thinks.
+      const text = step ? cut(oneLine(step.label), 200).text : (now.text || "").trim() ? (WORDS[g && g.language] || WORDS.en).writes : "";
+      if (text === d.said) return;
+      d.said = text, d.at = Date.now();
+      pockon.send({ type: "progress", agent: now.author.id, text }, { key: `does ${now.author.id}`, ttl: 60, ...(kept.on[at] ? { gadget: kept.on[at] } : {}) });
+    }).catch((e) => ((d.soon = false), pockon.log(`doing: ${e.message}`)));
   }
 
   function over(m) {
@@ -408,13 +440,13 @@
     en: { days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], every: "Every day", work: "Monday to Friday", once: "Once", month: (d) => `Every month, day ${d}`, at: "at", and: "and",
       week: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], today: "Today", tomorrow: "Tomorrow", yesterday: "Yesterday", date: (d, m) => `${m}/${d}`,
       ago: (n) => (n < 1 ? "just now" : n < 60 ? `${n} min ago` : `${Math.floor(n / 60)} h ago`), you: "You", trigger: "When something happens", off: "Off", last: "Last time", good: "it worked", bad: "it failed", never: "Has not run yet",
-      waits: "Waiting for you", decide: "To decide", none: "Nothing now", talks: "Talks", news: (n) => `${n} with news`, noNews: "Nothing new", routines: "Routines", next: "Next:", noRoutines: "None is on",
+      writes: "Writing the answer", waits: "Waiting for you", decide: "To decide", none: "Nothing now", talks: "Talks", news: (n) => `${n} with news`, noNews: "Nothing new", routines: "Routines", next: "Next:", noRoutines: "None is on",
       done: "Today", works: (n) => (n === 1 ? "1 job done" : `${n} jobs done`), noWorks: "Nothing yet", approve: "Approve", question: "Question", proposal: "Proposal", create: (n) => `Create ${n}?`, team: (n) => `Create ${n} agents?`,
       change: (n) => `Change ${n}?`, idea: "An idea", failed: "It failed", paused: "It stopped for you to say if it goes on.", limit: "The AI plan reached its limit.", cut: "It was cut in the middle.", wrong: "Something went wrong.", empty: "Nothing said yet." },
     "pt-BR": { days: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], every: "Todo dia", work: "De segunda a sexta", once: "Uma vez", month: (d) => `Todo mês, dia ${d}`, at: "às", and: "e",
       week: ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"], today: "Hoje", tomorrow: "Amanhã", yesterday: "Ontem", date: (d, m) => `Dia ${d}/${m}`,
       ago: (n) => (n < 1 ? "agora" : n < 60 ? `há ${n} min` : `há ${Math.floor(n / 60)} h`), you: "Você", trigger: "Quando algo acontece", off: "Desligada", last: "Última vez", good: "deu certo", bad: "falhou", never: "Ainda não rodou",
-      waits: "Esperam você", decide: "Para decidir", none: "Nada agora", talks: "Conversas", news: (n) => `${n} com novidade`, noNews: "Nada novo", routines: "Rotinas", next: "Próxima:", noRoutines: "Nenhuma ligada",
+      writes: "Escrevendo a resposta", waits: "Esperam você", decide: "Para decidir", none: "Nada agora", talks: "Conversas", news: (n) => `${n} com novidade`, noNews: "Nada novo", routines: "Rotinas", next: "Próxima:", noRoutines: "Nenhuma ligada",
       done: "Hoje", works: (n) => (n === 1 ? "1 trabalho pronto" : `${n} trabalhos prontos`), noWorks: "Nada ainda", approve: "Aprovar", question: "Pergunta", proposal: "Proposta", create: (n) => `Criar ${n}?`, team: (n) => `Criar ${n} agentes?`,
       change: (n) => `Mudar ${n}?`, idea: "Uma ideia", failed: "Falhou", paused: "Parou para você dizer se continua.", limit: "O limite do plano acabou.", cut: "Foi interrompido no meio.", wrong: "Algo deu errado.", empty: "Nada dito ainda." },
   };
@@ -522,7 +554,7 @@
     const which = n === 0 ? w.today : n === 1 ? w.tomorrow : n === -1 ? w.yesterday : n > 1 && n < 7 ? w.week[d.getUTCDay()] : w.date(d.getUTCDate(), d.getUTCMonth() + 1);
     return only ? which : `${which}, ${w.at} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
   }
-  const worked = (r) => (r.steps || []).some((x) => x.status !== "running" && x.work !== "think" && !["Pensou", "Pensando", "Pausou", "Thought", "Thinking", "Paused"].includes(x.label));
+  const worked = (r) => (r.steps || []).some((x) => x.status !== "running" && !idle(x));
 
   /** Every message, also of what the gadget has nothing to do with: only what the menu shows of it stays. */
   function note(m) {
