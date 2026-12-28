@@ -193,6 +193,7 @@ arquivo novo em `server/drizzle/`. O servidor aplica as migrações pendentes ao
 | `PUBLIC_URL` | em produção | Onde as pessoas abrem o painel, ex.: `https://pockon.cubo.company`. Os cookies do login são feitos para ele. |
 | `DATABASE_URL` | em produção | `postgres://usuario:senha@host:5432/banco` |
 | `BETTER_AUTH_SECRET` | em produção | Assina as sessões e cifra as chaves de [IA](voice.pt-BR.md). Gere com `openssl rand -base64 32`; guarde em segredo, e sempre o mesmo. |
+| `COMPUTER_KEY`, `COMPUTER_URL` | não | O [computador do agente](computer.pt-BR.md): a chave que ele divide com o serviço (ou o arquivo `/run/secrets/computer_key`), e onde a porta dele responde. Sem a chave, o agente não tem arquivos nem comandos |
 | `SETUP_CODE` | em produção | Pedido na criação da conta do dono. Qualquer texto, ex.: `openssl rand -hex 6`. Sem uso depois que o dono existe. |
 | `PORT` | não | Padrão 3000. |
 | `LIBRARY_DIR` | não | Os plugins que vêm com o serviço. O contêiner define. |

@@ -192,6 +192,7 @@ the new file in `server/drizzle/`. The server applies pending migrations when it
 | `PUBLIC_URL` | in production | Where people open the dashboard, e.g. `https://pockon.cubo.company`. Login cookies are made for it. |
 | `DATABASE_URL` | in production | `postgres://user:password@host:5432/database` |
 | `BETTER_AUTH_SECRET` | in production | Signs sessions and encrypts the [AI](voice.md) keys. Make one with `openssl rand -base64 32`; keep it secret, and the same. |
+| `COMPUTER_KEY`, `COMPUTER_URL` | no | The [agent's computer](computer.md): the key it shares with the service (or the file `/run/secrets/computer_key`), and where its door answers. Without the key the agent has no files nor commands |
 | `SETUP_CODE` | in production | Asked for when the owner's account is made. Any text, e.g. `openssl rand -hex 6`. Unused once the owner exists. |
 | `PORT` | no | Default 3000. |
 | `LIBRARY_DIR` | no | The plugins that come with the service. The container sets it. |
