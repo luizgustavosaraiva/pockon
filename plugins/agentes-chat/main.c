@@ -396,6 +396,7 @@ static int16_t reply_width(void) {
 }
 
 static void start_reply(agent_t *a) {
+  api->notice_over(a->id);
   reply.s = a->text;
   words_cut(&reply, ROUND ? PK_SIZE_HEAD : PK_SIZE_LEAD, reply_width());
   mood = a->mood;
@@ -840,16 +841,19 @@ static void on_words(const char *data, bool progress) {
     else settle();
     return;
   }
-  if (shows(S_MAIN) && a == me() && mode != LISTENING && mode != REPLY) return settle();
-  if (a == me() && (shows(S_CARD) || shows(S_OPTIONS))) return;  // its words come by themselves once the card is over
-  if (nup) {  // the person is with another one, or reads something
+  bool here = nup && api->show(up[nup - 1]);  // the light may have gone off over it, or the person be in the quick access
+  if (here && shows(S_MAIN) && a == me() && mode != LISTENING && mode != REPLY) return settle();
+  if (here && a == me() && (shows(S_CARD) || shows(S_OPTIONS))) return;  // its words come by themselves once the card is over
+  if (here) {  // the person is with another one, or reads something: its words come after (next_answer)
     snprintf(toast, sizeof toast, T("new_answer"), a->name);
     api->toast(toast), api->play("reply.wav"), api->redraw();
     return;
   }
-  cur = (int)(a - agents);
   api->sound_for(PK_WHEN_NOTICE, "reply.wav");
-  if (api->show(S_MAIN)) return;
+  if (!nup) {
+    cur = (int)(a - agents);
+    if (api->show(S_MAIN)) return;
+  }
   snprintf(toast, sizeof toast, T("new_answer"), a->name);
   api->notify(&(pk_notice_t){.id = a->id, .kind = PK_NOTICE_REPLY, .who = a->name, .title = toast, .text = scratch, .many = T("new_answers")});
 }
@@ -911,9 +915,12 @@ static void on_card(kind_t kind, const char *data) {
     else open_card();
     return;
   }
-  if (nup) return;  // the main screen opens it, once the person is free
-  front(ncards - 1), c = &cards[0];
   api->sound_for(PK_WHEN_NOTICE, "attention.wav");
+  if (nup) {  // the main screen opens it, once the person is free
+    if (!api->show(up[nup - 1])) notify_card(c);
+    return;
+  }
+  front(ncards - 1), c = &cards[0];
   if (api->show(S_CARD)) api->play("attention.wav");
   else notify_card(c);
 }
@@ -1280,6 +1287,26 @@ static bool frame_talk(void) {
   return true;
 }
 
+// Who answered while the person was with another one, the first to do it first: with nobody at the screen, their words
+// come when nobody else speaks. What the one here thinks of goes on, and comes after.
+#define ANSWER_FREE_MS 4000
+static bool next_answer(void) {
+  if (mode != HOME && mode != THINKING && mode != ASLEEP) return false;
+  int who = -1;
+  for (int i = 0; i < count; i++) {
+    if (agents[i].does != ANSWERED || !agents[i].text || !agents[i].text[0]) continue;
+    if (i == cur) {
+      who = i;
+      break;
+    }
+    if (now() - hand_at >= ANSWER_FREE_MS && (who < 0 || agents[i].since < agents[who].since)) who = i;
+  }
+  if (who < 0 || !api->show(S_MAIN)) return false;
+  if (who != cur) cur = who, api->pages(S_MAIN, count, cur), keep_agent();
+  settle();
+  return true;
+}
+
 static void frame_main(void) {
   agent_t *a = me();
   float t = since(mode_at);
@@ -1294,6 +1321,7 @@ static void frame_main(void) {
   if (a && (mode == HOME || mode == STOPPING || mode == THINKING || mode == ASLEEP))
     for (int i = 0; i < ncards; i++) {
       if (cards[i].seen) continue;
+      if (!api->show(S_MAIN)) break;  // the person is elsewhere, and was told there
       int whose = find(cards[i].agent);
       if (whose >= 0 && whose != cur && now() - hand_at >= FREE_MS) {  // nobody is at it: straight to who needs them
         if (mode != HOME) continue;  // once this one has answered
@@ -1309,6 +1337,7 @@ static void frame_main(void) {
       }
       return;
     }
+  if (next_answer()) a = me(), t = 0;
   switch (mode) {
     case ARRIVING:
       if (t > 1.14f) set_mode(HOME);
@@ -1966,6 +1995,7 @@ static void on_event(const pk_event_t *ev) {
       break;
     case PK_EV_HEARD: on_heard(!ev->id, ev->data); break;
     case PK_EV_SAID:
+      if (mode == REPLY && ev->id && !said) api->play("reply.wav");  // not a word of it was heard
       if (mode == REPLY) said = ev->id ? said : 100, speaks = speaks && !ev->id, quiet_at = now() + (ev->id ? 2500 + reply.n * 1200 : 1800);
       break;
     case PK_EV_ANSWER: on_answer(!ev->id, ev->data); break;

@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 11 // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 12 // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
@@ -233,7 +233,8 @@ typedef struct {
   void (*pages)(uint16_t screen, int count, int at);
 
   // notices:show. Lights the gadget with `screen` of this plugin on it. False when the person is in the middle of
-  // something else: then call them with a notice.
+  // something else: then call them with a notice. Since 0.12, one of its screens that others of the core came over, as
+  // when the light went off, is back at once if nobody uses those: ask for the one on top before you play or say there.
   bool (*show)(uint16_t screen);
 
   // talk:answer. While on, holding the finger where there is no button, or BOOT, on this plugin's screens makes the
@@ -246,8 +247,8 @@ typedef struct {
   void (*voice)(pk_voice_t *out);  // what is going on now, for this plugin
 
   // Since 0.7. Sounds of its own: .wav files of the package's assets/ (docs/plugin-package.md, Sounds), at the person's
-  // volume, never over a voice. play: while a screen of this plugin is up, or right after `show`; false when it can't, or
-  // the sound is off. sound_for changes one the core makes for this plugin, until the plugin leaves the memory: set them
+  // volume, never over a voice. play: while a screen of this plugin is up, or right after `show`; false when it can't, the
+  // sound is off, or something is being said here (it is lost, not kept for later). sound_for changes one the core makes for this plugin, until the plugin leaves the memory: set them
   // in PK_EV_START. "" is silence there, and NULL the core's own again.
   bool (*play)(const char *asset);
   void (*sound_for)(pk_when_t when, const char *asset);

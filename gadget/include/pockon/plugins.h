@@ -44,12 +44,15 @@ typedef struct {
 // What a plugin asked for during an event, for the screens to do once it returned.
 typedef enum { PK_ASK_NOTHING, PK_ASK_PUSH, PK_ASK_POP, PK_ASK_SHOW } pk_plugin_ask_t;
 
+// Whether that screen of a plugin may open now. PK_SHOW_THERE: it is up already, and lit; nothing is left to do.
+typedef enum { PK_SHOW_NO, PK_SHOW_COMES, PK_SHOW_THERE } pk_show_t;
+
 // Finds them. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest. `does`: what the screen does for them.
 typedef struct {
   // Puts one there, of plugin `i`; false: there is no room now.
   bool (*notice)(int i, const char *from, const pk_notice_t *n);
   void (*notice_over)(int i, const char *id);
-  bool (*show)(int i);                                                    // whether a screen of plugin `i` may open now
+  pk_show_t (*show)(int i, uint16_t screen);
   void (*pages)(int i, uint16_t screen, int count, int at);
   void (*listen)(int i, bool on);
   bool (*say)(int i, const char *text, const char *as);  // `as`: plugin/who, or "" for the usual voice

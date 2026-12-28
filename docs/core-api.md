@@ -5,7 +5,7 @@
 What the core offers to a plugin's code, and the rules that code follows. The whole API is one commented header,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); this page is the map.
 
-Version 0.11. Until version 1 it may change without notice, and a plugin made for another major version is refused.
+Version 0.12. Until version 1 it may change without notice, and a plugin made for another major version is refused.
 
 ## The shape of a plugin
 

@@ -40,7 +40,7 @@ static void over(int i, const char *id);
 static bool may_show, listening;
 static int shown, pages_n, pages_at, hushed;
 static char say_text[32], say_as[80];
-static bool do_show(int i) { return shown = i, may_show; }
+static pk_show_t do_show(int i, uint16_t s) { return (void)s, shown = i, may_show ? PK_SHOW_COMES : PK_SHOW_NO; }
 static void do_pages(int i, uint16_t s, int count, int at) { (void)i, (void)s, pages_n = count, pages_at = at; }
 static void do_listen(int i, bool on) { (void)i, listening = on; }
 static bool do_say(int i, const char *text, const char *as) {

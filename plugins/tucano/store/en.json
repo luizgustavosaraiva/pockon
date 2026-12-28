@@ -9,7 +9,7 @@
     "See the last conversation"
   ],
   "needs": [
-    "Pockon 0.3.15 or newer",
+    "Pockon 0.3.17 or newer",
     "The address of your Tucano, reachable from the internet"
   ],
   "headline": "Your Tucano agents, in your pocket",

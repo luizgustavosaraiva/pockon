@@ -641,9 +641,9 @@ static void a_notice_over(const char *id) {
 }
 
 static bool a_show(uint16_t screen) {
-  if (!may(PK_CAN_NOTICES_SHOW) || !does->show(number(cur))) return false;
-  cur->ask = PK_ASK_SHOW, cur->ask_screen = screen;
-  return true;
+  pk_show_t is = may(PK_CAN_NOTICES_SHOW) ? does->show(number(cur), screen) : PK_SHOW_NO;
+  if (is == PK_SHOW_COMES) cur->ask = PK_ASK_SHOW, cur->ask_screen = screen;
+  return is != PK_SHOW_NO;
 }
 static void a_pages(uint16_t screen, int count, int at) {
   if (cur) does->pages(number(cur), screen, count, at);

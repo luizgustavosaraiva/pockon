@@ -10,7 +10,7 @@
     "See the last conversation"
   ],
   "needs": [
-    "Pockon 0.3.15 or newer",
+    "Pockon 0.3.17 or newer",
     "An account on agentes.chat, or your own server"
   ],
   "headline": "Lodi and the team, always at hand",

@@ -329,6 +329,16 @@ test("what Tucano tells a phone, it tells the gadget: talks that were never on i
   expect(got.slice(from).filter((m) => m.type === "reply" || m.type === "news").length).toBe(1);
 }, 110_000);
 
+test("what the person reads in the app as it comes does not call them on the gadget", async () => {
+  const rpc = await app2(), agent = agents.filter((a) => a.id !== tuca && a.id !== lia)[0].id, dm = await rpc("openDm", { agentId: agent });
+  // The page is open on it, as the app marks it.
+  const reads = setInterval(() => void rpc("markRead", { conversationId: dm }).catch(() => {}), 150), from = got.length;
+  await rpc("sendMessage", { conversationId: dm, text: "oi, tudo bem?" });
+  await expect(until(() => false, 9000)).rejects.toThrow();
+  clearInterval(reads);
+  expect(got.slice(from).filter((m) => ["reply", "news"].includes(m.type))).toEqual([]);
+}, 40_000);
+
 test("stopping", async () => {
   await ask({ op: "say", agent: lia, key: "k3", text: "demore 20 s" });
   await Bun.sleep(1500);

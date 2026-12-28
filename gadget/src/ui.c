@@ -3209,9 +3209,17 @@ static bool occupied(void) {
   return first_start || find.on || talk_busy() || screen == S_MESSAGE || screen == S_WIFI_ADD || typing() || screen == S_JOIN || screen == S_UPDATE ||
          screen == S_POWER || screen == S_REC || screen == S_REC_STOP || screen == S_PLUGIN_ASK || screen == S_PLUGIN_REMOVE || (screen == S_TIMER && tm_.st == T_DONE) || depth > 5;
 }
-static bool do_show(int i) {
-  if (screen == S_PLUGIN_APP && plug.i == i) return true;
-  return !occupied() && !touch.down && screen != S_PLUGIN_APP && screen != S_TALK && !(screen != S_PAGER && in_use(tick_now));
+// One of its screens may be up with others of the core over it, as when the light went off: they go, and it is there at
+// once. It was never told that they came, and what it plays or says next is of that screen.
+static pk_show_t do_show(int i, uint16_t s) {
+  if (screen == S_PLUGIN_APP && plug.i == i) return pk_ui_wake(tick_now), plug.screen == s ? PK_SHOW_THERE : PK_SHOW_COMES;
+  if (occupied() || touch.down || screen == S_PLUGIN_APP || screen == S_TALK || (screen != S_PAGER && in_use(tick_now))) return PK_SHOW_NO;
+  int d = depth - 1;
+  while (d >= 0 && stack[d] != S_PLUGIN_APP) d--;
+  if (d < 0 || stack_plug[d].i != i) return PK_SHOW_COMES;
+  while (depth > d) back();
+  pk_ui_wake(tick_now);
+  return plug.screen == s ? PK_SHOW_THERE : PK_SHOW_COMES;
 }
 
 static bool can_hear(void) { return listens.on && screen == S_PLUGIN_APP && plug.i == listens.i && host && host->talk_hear; }
@@ -3258,6 +3266,7 @@ static bool do_say(int i, const char *text, const char *as) {
 }
 static bool do_play(int i, const pk_clip_t *c, bool coming) {
   if (!volume || quiet || !(coming || i == home_plug || (screen == S_PLUGIN_APP && plug.i == i))) return false;
+  if (voice.on && voice.says && talk_busy()) return false;  // it would wait for the voice, and sound when it says nothing any more
   play_clip(c);
   return true;
 }

@@ -166,7 +166,7 @@ O que a loja mostra vem depois de tudo isso, numa parte que começa por conta pr
 Um `.wav` em `assets/` é um som do plugin: 24 kHz, mono, 16 bits, até 5 segundos, 48 KB por segundo. A ferramenta recusa
 qualquer outro e diz como converter. Tocam direto da flash, no volume da pessoa, nunca por cima de uma voz.
 
-- `play` toca um enquanto uma tela do plugin está aberta.
+- `play` toca um enquanto uma tela do plugin está aberta. Enquanto algo é falado ali ele não toca, nem fica guardado para depois.
 - `sound_for` dá um a um momento de que o core cuida: um toque, o começo da escuta, um aviso do plugin.
 - Fora das telas e dos avisos do plugin, o gadget soa como sempre.
 

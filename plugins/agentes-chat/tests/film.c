@@ -98,6 +98,15 @@ static void shot(const char *name) {
   }
 }
 
+// Nobody touches it until the screen goes off by itself, over whatever was there.
+static void goes_dark(void) {
+  for (int k = 0; k < 40000 && pk_ui_screen_state() != PK_SCREEN_OFF; k++) now_ms += 10, clock_us = now_ms * 1000LL, pk_ui_tick(now_ms);
+  CHECK(pk_ui_screen_state() == PK_SCREEN_OFF);
+}
+static void in_the_dark(int ms) {  // as `pass`, with nobody to keep it lit
+  for (int k = 0; k < ms; k += 10) now_ms += 10, clock_us = now_ms * 1000LL, pk_ui_tick(now_ms);
+}
+
 static int at(int square, int round) { return panel->round ? round : square; }
 static void tap(int x, int y) { pk_ui_touch(true, x, y, now_ms), pass(50), pk_ui_touch(false, 0, 0, now_ms), pass(10); }
 static void drag(int x0, int y0, int x1, int y1) {
@@ -323,6 +332,36 @@ static size_t file(const char *path, char *out, size_t room) {
   return fclose(f), n;
 }
 
+#define REPLY(id, who, text) "{\"type\":\"reply\",\"id\":\"" id "\",\"agent\":\"" who "\",\"text\":\"" text "\",\"more\":false}"
+// Every answer is heard: one after the other when two come together, and with the screen off.
+static void heard_answers(void) {
+  pk_ui_open("home", now_ms), pass(700), CHECK(pk_ui_open("agentes-chat", now_ms)), pass(3500);
+  if (t_asked[0]) answer(AGENTS, true), pass(200);
+  talk.state = PK_TALK_DONE, pass(3000);
+  // Two were asked. The second to answer waits for the first one's voice, with no sound over it.
+  spoken[0] = played[0] = 0, event(REPLY("h1", LODI, "Primeira resposta.")), pass(400);
+  if (strcmp(spoken, "Primeira resposta.")) pass(4000);
+  CHECK(!strcmp(spoken, "Primeira resposta.") && talk.state == PK_TALK_REPLY), played[0] = 0;
+  event(REPLY("h2", VITAL, "Segunda resposta.")), pass(1500), shot("32-second-waits");
+  CHECK(!strcmp(spoken, "Primeira resposta.") && talk.state == PK_TALK_REPLY), CHECK(sounds(""));
+  talk.state = PK_TALK_DONE, pass(6000), CHECK(!strcmp(spoken, "Segunda resposta.")), shot("32-second");
+  // The screen went off over the app: the answer lights it, and is said.
+  talk.state = PK_TALK_DONE, pass(4000), goes_dark(), spoken[0] = 0;
+  CHECK(!strcmp(pk_ui_screen_name(), "lock")), event(REPLY("h3", VITAL, "Cheguei no escuro.")), in_the_dark(300);
+  CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && pk_ui_screen_state() == PK_SCREEN_ON && !strcmp(spoken, "Cheguei no escuro."));
+  // Somebody else's too.
+  talk.state = PK_TALK_DONE, pass(4000), goes_dark(), spoken[0] = 0, event(REPLY("h4", LODI, "Eu também.")), in_the_dark(6000);
+  CHECK(!strcmp(spoken, "Eu também."));
+  // Its voice did not come: the sound of an answer says it instead.
+  talk.state = PK_TALK_DONE, pass(4000), event(REPLY("h5", LODI, "Sem voz.")), pass(200), played[0] = 0, talk.state = PK_TALK_FAILED, talk.rev++, pass(100);
+  CHECK(sounds("reply.wav ")), talk.state = PK_TALK_IDLE, pass(8000);
+  // A question in the dark lights it as well, and rings.
+  goes_dark(), played[0] = 0;
+  event("{\"type\":\"question\",\"id\":\"h6\",\"agent\":\"" LODI "\",\"text\":\"\",\"more\":false,\"questions\":[" ONE "]}"), in_the_dark(500);
+  CHECK(!strcmp(pk_ui_screen_name(), "plugin-app") && pk_ui_screen_state() == PK_SCREEN_ON), CHECK(sounds("attention.wav ")), pass(300), shot("32-question-in-the-dark");
+  event("{\"type\":\"decided\",\"id\":\"h6\",\"status\":\"closed\"}"), pass(2500);
+}
+
 int main(int argc, char **argv) {
   if (argc < 6) return 2;
   dir = argv[1], panel = !strcmp(argv[2], "round") ? &ROUND : &SQUARE, frames = argc > 6;
@@ -435,9 +474,9 @@ int main(int argc, char **argv) {
   pass(1000), shot("25n-asleep"), pass(2000), tap(at(120, 233), at(120, 233)), pass(400);
   event("{\"type\":\"progress\",\"id\":\"m4\",\"agent\":\"" VITAL "\",\"text\":\"Vendo\"}");
   event("{\"type\":\"reply\",\"id\":\"m5\",\"agent\":\"3\",\"text\":\"Achei!\",\"more\":false}");
-  pass(3500), tap(at(120, 233), at(190, 350)), pass(600), shot("25o-agents"), pass(1500);
-  tap(at(120, 233), at(203, 325)), pass(900), shot("nina-answers");
-  CHECK(!strcmp(spoken, "Achei!"));
+  pass(5000), shot("nina-answers"), CHECK(!strcmp(spoken, "Achei!"));  // nobody is at the screen: it goes to who answered
+  talk.state = PK_TALK_DONE, pass(6000), tap(at(120, 233), at(190, 350)), pass(600), shot("25o-agents"), pass(1500);
+  tap(at(120, 233), at(203, 325)), pass(900);
 
   talk.state = PK_TALK_DONE, pass(12000), questions(), somebody_else(), left_alone(), decisions();
 
@@ -486,5 +525,6 @@ int main(int argc, char **argv) {
   static const char LATE[] = "{\"type\":\"approval\",\"id\":\"z4\",\"agent\":\"" LODI "\",\"title\":\"Pagar a conta?\",\"detail\":\"\",\"body\":\"\",\"decide\":true}";
   CHECK(pk_plugins_message(0, LATE, strlen(LATE))), pk_plugins_tick(), pk_ui_open("home", now_ms), pass(700), CHECK(!strcmp(pk_ui_screen_name(), "message")), shot("31-late");
   left_button(), CHECK(asked("\"z4\"") && asked("false")), answer("{\"ok\":true}", true), pass(400);
+  heard_answers();
   return bad ? 1 : 0;
 }

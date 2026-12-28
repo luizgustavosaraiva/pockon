@@ -5,7 +5,7 @@
 O que o core oferece ao código de um plugin, e as regras que esse código segue. A API inteira é um cabeçalho comentado,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); esta página é o mapa.
 
-Versão 0.11. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
+Versão 0.12. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
 
 ## A forma de um plugin
 

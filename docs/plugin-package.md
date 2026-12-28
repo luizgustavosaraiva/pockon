@@ -164,7 +164,7 @@ What the store shows comes after all that, in a part that starts on its own:
 A `.wav` in `assets/` is a sound of the plugin's: 24 kHz, mono, 16 bits, up to 5 seconds, 48 KB a second. The tool refuses
 any other and says how to convert it. They play straight from the flash, at the person's volume, never over a voice.
 
-- `play` plays one while a screen of the plugin is up.
+- `play` plays one while a screen of the plugin is up. While something is said there it does not, and it is not kept for later.
 - `sound_for` gives one to a moment of which the core takes care: a touch, the start of listening, a notice of the plugin.
 - Outside the plugin's own screens and notices the gadget sounds as always.
 

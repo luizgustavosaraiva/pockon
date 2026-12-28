@@ -6,6 +6,9 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
+- **Toda resposta é ouvida (firmware 0.3.17, Tucano 0.2.6, agentes.chat 0.6.1, decisão 129):** a tela que apagava deixava o plugin debaixo do bloqueio, e o que chegava ali tinha a voz e o som recusados. Agora ele volta aceso. Uma resposta que espera a voz de outra é falada depois dela, e uma cuja voz não vem toca o aviso. API de plugins 0.12. Primeiro repetido, depois certo, no simulador das duas telas. Ainda não numa placa.
+- **Na frente do computador, quieto (Tucano 0.2.6):** o que a pessoa lê no app até dois minutos depois de escrever lá não a chama no gadget; uma pergunta ou aprovação que siga aberta depois disso chama. Com a página deixada aberta e ninguém ali, uma resposta que chega nesses dois minutos não é avisada.
+
 - **Publicado:** firmware 0.3.16, para a placa quadrada e a redonda, com voz, plugins, o que uma plataforma manda a eles, e o cérebro no gadget. Cada gadget só
   atualiza quando o dono manda.
 - **Uma fila só para os avisos, 27/12/2026** (decisão 125, [Avisos](notices.pt-BR.md)): com vários plugins chamando ao mesmo tempo, nenhum
@@ -13,7 +16,7 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
   computador, no simulador das duas telas e na placa quadrada, com os dois plugins chamando juntos; na redonda, um depois do outro. O que é decidido
   num gadget agora sai dos outros da pessoa. Não testado: o mesmo instante na redonda, e uma pergunta respondida num de dois gadgets de verdade (uma aprovação foi).
 - **Tucano 0.2.3 (27/12/2026):** o que um agente responde, pergunta ou propõe vai só para o gadget onde a pessoa falou, e não para todos os dela. Medido na quadrada de verdade, em produção, desde soltar a tela: ouvido em 0,7 a 1,3 s, enviado em 1,1 a 1,8 s, 10 a 15 s no Tucano e na IA dele (uma vez, mais de 20 s), e a voz 0,4 a 1,9 s depois. O Tucano liga um servidor do OpenCode a cada mensagem: 2 s disso aqui, sem IA nenhuma.
-- **Da caixa até uma conversa (27/12/2026):** [um guia só](getting-started.pt-BR.md), o painel instalado com um comando, a imagem dele para amd64 e arm64, e uma imagem completa do firmware para placa nova nas versões depois da 0.3.16. O instalador foi rodado num computador, em casa e de novo por cima; ainda não num servidor com domínio, nem uma placa nova gravada pelo navegador. O serviço não iniciava com um endereço de rede local; agora inicia.
+- **Da caixa até uma conversa (27/12/2026):** [um guia só](getting-started.pt-BR.md), o painel instalado com um comando, a imagem dele para amd64 e arm64, e uma imagem completa do firmware para placa nova nas versões a partir da 0.3.16. O instalador foi rodado num computador, em casa e de novo por cima; ainda não num servidor com domínio, nem uma placa nova gravada pelo navegador. O serviço não iniciava com um endereço de rede local; agora inicia.
 - **O que o Tucano avisa a um celular (Tucano 0.2.5, decisão 128):** respostas, perguntas, aprovações, rotinas e outras novidades de conversas que nunca estiveram no gadget. Testado com um Tucano 0.9.1 de verdade e substitutos no lugar da IA e do gadget, e a tela no simulador. Não numa placa. O que o Tucano avisa com o serviço do Pockon fora do ar não é dito depois, a não ser o resultado de uma rotina.
 - **A loja aceita qualquer versão (27/12/2026, decisão 127):** o Tucano 0.2.4 e o agentes.chat 0.6.0 entram nela como estão.
 - **Uma conexão para cada gadget (Tucano 0.2.4, aprovada pelo dono em 27/12/2026):** cada gadget pode ter uma conta própria numa plataforma (decisão 126). Testado com um Tucano de verdade, com duas pessoas de um time e um gadget cada, falando com o mesmo agente ao mesmo tempo. Não testado em dois gadgets de verdade.

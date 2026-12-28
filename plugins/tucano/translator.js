@@ -15,6 +15,7 @@
   const shown = new Map(); // message id -> the words that went with its question, not to be said again
   const mine = new Map(); // conversation -> until when a message of the person there is the one said on the gadget
   const recent = new Map(); // the last replies and questions, wherever they were: message id -> message
+  const wrote = new Map(), unread = new Map(); // conversation -> when the person last wrote there in the app, and what they have not seen
   const places = new Map(); // agent -> their one conversation with the person. Tuca has several: Tucano says which, each time
   let kept = { here: {}, on: {}, at: 0, told: [] }; // here: the conversations whose last words came from a gadget; on: which one
   let line = "", calls = new Map(), last = 0, ready = null, me = "", zone = "UTC";
@@ -98,6 +99,8 @@
     const s = await rpc("snapshot");
     me = s.you, zone = (s.settings && s.settings.timeZone) || s.zone || "UTC";
     places.clear(), agents.clear(), routines.clear(), approvals.clear(), services.clear(), skills.clear();
+    unread.clear();
+    for (const c of s.conversations || []) unread.set(c.id, c.unread || 0);
     for (const c of s.connectors || []) services.set(c.id, c.name);
     for (const k of s.skills || []) skills.set(k.id, k.name);
     for (const a of s.agents) agents.set(a.id, slim(a));
@@ -189,6 +192,7 @@
   /** `called`: Tucano calls the person to it, so it goes to the gadget even when the talk is not there. */
   function message(m, called = false) {
     if (m.author.kind === "person" && m.author.id === me) {
+      if (!((mine.get(m.conversationId) || 0) > Date.now())) wrote.set(m.conversationId, m.at);
       // The person went on in the app: the conversation is there now.
       if (kept.here[m.conversationId] && !((mine.get(m.conversationId) || 0) > Date.now()) && m.at > kept.at) delete kept.here[m.conversationId], pockon.keep(kept);
       return;
@@ -330,10 +334,21 @@
 
   const tellsMe = (r) => (r.scope === "channel" ? (r.watchers || []).includes(me) : !r.owner || r.owner === me);
 
+  // They wrote it in the app a moment ago and saw what came: they are there, and the gadget keeps quiet, as the app's own
+  // page does. Later, the page may only have been left open: they may have gone.
+  const AWAY = 120000;
+  const there = (at) => Date.now() - (wrote.get(at) || 0) < AWAY && unread.get(at) === 0;
+
   /** Tucano chose the person and the moment, as for its phone app. What the gadget can show whole, or answer, goes as that. */
   async function notified(n) {
     await wait(SETTLES + 300); // its message comes on the same line, and may still change
     const at = n.conversationId;
+    if (at && there(at)) {
+      if (n.kind !== "approval" && n.kind !== "question") return;
+      while (there(at)) await wait(5000); // what waits for them calls, once they seem gone
+      const still = n.kind === "approval" ? [...approvals.values()].some((a) => a.conversationId === at) : [...recent.values()].some((m) => m.conversationId === at && waits(m));
+      if (!still) return;
+    }
     if (at && n.kind === "approval") {
       const all = [...approvals.values()].filter((a) => a.conversationId === at);
       if (all.length) return all.forEach((a) => approval(a, true));
@@ -387,6 +402,7 @@
 
   function on(e) {
     if (e.type === "message") message(e.message);
+    else if (e.type === "conversation") unread.set(e.conversation.id, e.conversation.unread || 0);
     else if (e.type === "conversation_removed") places.clear();
     else if (e.type === "approval") approval(e.approval);
     else if (e.type === "connector") services.set(e.connector.id, e.connector.name);
