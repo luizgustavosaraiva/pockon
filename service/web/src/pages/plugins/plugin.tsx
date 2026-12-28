@@ -94,7 +94,15 @@ export function PluginPage() {
               </h2>
               <Steps steps={shop.steps} name={p.name} hosted={p.connect.hosted} />
               <p className="mt-4 text-sm text-silver">
-                {has ? "Depois" : "Depois de instalar"}, aperte <strong className="font-semibold text-paper">Conectar</strong> e cole o link.
+                {has ? "Depois" : "Depois de instalar"}, aperte{" "}
+                {has ? (
+                  <Link to="/plugins/instalados" className="font-semibold text-paper underline underline-offset-4">
+                    Conectar
+                  </Link>
+                ) : (
+                  <strong className="font-semibold text-paper">Conectar</strong>
+                )}{" "}
+                e cole o link.
               </p>
             </section>
           )}

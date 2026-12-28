@@ -199,17 +199,16 @@ function OpenHosted({ hosted, name }: { hosted: string; name: string }) {
   const open = () => ok && window.open(hosted.replace("{name}", who), "_blank", "noopener");
   return (
     <div className="mt-2 flex flex-wrap gap-2">
-      <label className="flex h-11 min-w-0 notch-sm items-center bg-background px-3.5 text-silver focus-within:inset-ring-2 focus-within:inset-ring-ring">
+      <label className="flex h-11 min-w-0 notch-sm items-center bg-graphite px-3.5 text-silver in-data-[slot=dialog-content]:bg-background focus-within:inset-ring-2 focus-within:inset-ring-ring">
         <span aria-hidden>{before}</span>
         <input
           value={mine}
-          size={9}
           placeholder="seunome"
           aria-label={`Seu nome em ${after.slice(1)}`}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          className="min-w-0 bg-transparent text-paper outline-none placeholder:text-muted-foreground"
+          className="field-sizing-content min-w-8 bg-transparent text-paper outline-none placeholder:text-muted-foreground"
           onChange={(e) => setMine(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), open())}
         />
