@@ -154,7 +154,11 @@ const Status = z.object({
   // Notices and approvals (messages.ts): the ones the gadget holds now, the notices seen and the approvals answered.
   have: z.array(z.string().max(64)).max(16).optional(),
   seen: z.array(z.string().max(64)).max(16).optional(),
-  answers: z.array(z.object({ id: z.string().max(64), choice: z.number().int().min(0).max(8) })).max(16).optional(),
+  answers: z
+    .array(z.object({ id: z.string().max(64), choice: z.number().int().min(0).max(8).default(0), picks: z.array(z.number().int().min(0).max(7)).max(8).optional(), said: z.string().max(1200).optional() }))
+    .max(16)
+    .optional(),
+  picks: z.boolean().optional(), // it can show a question with a list of answers
 });
 
 export const gadgetApi = new Hono();
@@ -186,6 +190,7 @@ gadgetApi.post("/status", async (c) => {
     lastSeenAt: now,
     ...(s.model ? { model: s.model } : {}),
     ...(s.language ? { language: s.language } : {}),
+    picks: !!s.picks,
   };
   // Updates: started here or from the dashboard, done when the gadget comes back with the new version.
   if (s.updating) Object.assign(update, { updateTo: s.updating, updateState: "downloading", updateWhy: null, updateAt: now });

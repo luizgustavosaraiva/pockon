@@ -10,7 +10,7 @@ import { and, asc, eq, getTableColumns, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "./db";
-import { apiToken, device, type Look, message, recording, work } from "./db/schema";
+import { apiToken, device, type Look, message, type Question, recording, type Reply, work } from "./db/schema";
 
 // How long a notice waits for a gadget that is off, and the limits of an approval.
 const NOTICE_FOR_MS = 24 * 60 * 60 * 1000;
@@ -115,6 +115,7 @@ export type GadgetMessage = {
   code?: string;
   note?: string;
   sheet?: boolean; // the file is a spreadsheet
+  question?: Question; // `options` are answers, not a yes and a no
 };
 
 // The messages open on this gadget, oldest first, at most GADGET_MAX.
@@ -140,12 +141,13 @@ export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
     ...(m.workId ? { whole: true } : {}),
     ...(m.web ? { web: forGadget(m.web).slice(0, 60), ...(m.routine ? {} : { watch: true }) } : {}),
     ...(m.minutes ? { minutes: true } : {}),
+    ...(m.question ? { question: m.question } : {}),
     ...(m.look ? { look: m.look.how, code: m.look.code, note: m.look.note, ...(m.look.sheet ? { sheet: true } : {}) } : {}),
   }));
 }
 
 // What the person did on the gadget: notices seen, approvals answered (by the option's index).
-export async function fromGadget(deviceId: string, seen: string[], answers: { id: string; choice: number }[]) {
+export async function fromGadget(deviceId: string, seen: string[], answers: { id: string; choice: number; picks?: number[]; said?: string }[]) {
   const now = new Date();
   if (seen.length)
     await db
@@ -157,17 +159,23 @@ export async function fromGadget(deviceId: string, seen: string[], answers: { id
       .select()
       .from(message)
       .where(and(eq(message.id, a.id), eq(message.deviceId, deviceId)));
-    if (m?.kind === "ask") await answer(m.groupId, m.id, a.choice, now);
+    if (m?.kind === "ask") await answer(m.groupId, m.id, a.choice, now, m.question ? { picks: [...new Set(a.picks ?? [])].sort((x, y) => x - y), said: a.said?.trim() || null } : undefined);
   }
 }
 
+// An answer to a question: picked from its list, one unless it takes more, or said where that is allowed.
+const fits = (q: Question, n: number, r?: Reply) =>
+  !!r && r.picks.every((i) => i < n) && (r.said ? !!q.say && !r.picks.length : q.many ? r.picks.length > 0 : r.picks.length === 1);
+
 // The first answer is the one that counts, whichever gadget or screen it comes from.
-async function answer(groupId: string, id: string | null, choice: number, now: Date): Promise<boolean> {
+async function answer(groupId: string, id: string | null, choice: number, now: Date, reply?: Reply): Promise<boolean> {
   const leave = await db.transaction(async (tx) => {
     const rows = await tx.select().from(message).where(eq(message.groupId, groupId)).orderBy(message.id).for("update");
     const m = id ? rows.find((r) => r.id === id) : rows.find((r) => r.state === "open");
-    if (!m || m.state !== "open" || m.expiresAt <= now || choice < 0 || choice >= (m.options?.length ?? 0)) return null;
-    await tx.update(message).set({ state: "answered", answer: choice, endedAt: now }).where(eq(message.id, m.id));
+    if (!m || m.state !== "open" || m.expiresAt <= now) return null;
+    const n = m.options?.length ?? 0;
+    if (m.question ? !fits(m.question, n, reply) : choice < 0 || choice >= n) return null;
+    await tx.update(message).set({ state: "answered", ...(m.question ? { reply } : { answer: choice }), endedAt: now }).where(eq(message.id, m.id));
     // The others of the group leave their gadgets.
     return tx.update(message).set({ state: "closed", endedAt: now }).where(and(eq(message.groupId, groupId), eq(message.state, "open"))).returning({ deviceId: message.deviceId });
   });
@@ -237,6 +245,21 @@ export const AskInput = z.object({
   options: z.array(Text(12).pipe(z.string().min(1))).min(1).max(2).optional(),
   timeoutSec: z.number().int().min(10).max(ASK_MAX_S).optional(),
 });
+// A question with its answers. It is not an approval: what comes back is what the person picked or said.
+export const ANSWERS_MAX = 8;
+export const QuestionInput = z
+  .object({
+    question: Text(280).pipe(z.string().min(1)),
+    options: z.array(z.object({ label: Text(60).pipe(z.string().min(1)), note: Text(90).optional() })).max(ANSWERS_MAX).default([]),
+    many: z.boolean().default(false),
+    say: z.boolean().default(true),
+    part: Text(12).optional(),
+    from: Common.from,
+    gadget: Common.gadget,
+    timeoutSec: z.number().int().min(10).max(ASK_MAX_S).optional(),
+  })
+  .refine((q) => q.say || q.options.length > 0, "sem opções e sem fala, não há como responder");
+export type QuestionAsked = z.infer<typeof QuestionInput>;
 // Pockon's own: `quiet` makes no sound, and it may tell in short of a work's result or of a recording's minutes.
 export type About = { workId?: number; recordingId?: string; look?: Look };
 export type Notice = z.infer<typeof NoticeInput> & { quiet?: boolean } & About;
@@ -303,8 +326,13 @@ async function targets(by: Sender, gadget?: string) {
   return chosen;
 }
 
-async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partial<Ask> & { look?: Look }, ms: number) {
-  const gadgets = await targets(by, input.gadget);
+async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partial<Ask> & { look?: Look; question?: Question }, ms: number) {
+  let gadgets = await targets(by, input.gadget);
+  if (input.question) {
+    const able = new Set((await db.select({ id: device.id }).from(device).where(and(inArray(device.id, gadgets.map((g) => g.id)), device.picks))).map((d) => d.id));
+    gadgets = gadgets.filter((g) => able.has(g.id));
+    if (!gadgets.length) throw new SendError("O firmware do gadget ainda não mostra perguntas com lista: atualize em Ajustes › Atualização.", "OLD_GADGET", 409);
+  }
   await allow(by, kind === "ask" ? "ask" : "notify");
   const groupId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ms);
@@ -320,6 +348,7 @@ async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partia
       title: input.title,
       body: input.text ?? "",
       options: kind === "ask" ? (input.options ?? ["Negar", "Aprovar"]) : null,
+      question: input.question ?? null,
       look: input.look ?? null,
       urgent: !!input.urgent,
       quiet: !!input.quiet,
@@ -340,6 +369,9 @@ export async function sendNotice(by: Sender, input: Notice) {
 export type AskResult =
   | { id: string; status: "answered"; choice: string; index: number; gadget: { id: string; name: string } }
   | { id: string; status: "timeout" | "pending" | "cancelled" };
+export type QuestionResult =
+  | { id: string; status: "answered"; picks: number[]; choices: string[]; said: string | null; gadget: { id: string; name: string } }
+  | Exclude<AskResult, { status: "answered" }>;
 
 export async function sendAsk(by: Sender, input: Ask & { quiet?: boolean; look?: Look }, waitS = HTTP_WAIT_MAX_S, signal?: AbortSignal, sent?: (id: string) => Promise<void>) {
   const timeout = input.timeoutSec ?? ASK_DEFAULT_S;
@@ -350,11 +382,32 @@ export async function sendAsk(by: Sender, input: Ask & { quiet?: boolean; look?:
     expiresAt,
   );
   await sent?.(groupId);
-  return askResult(by.userId, groupId, waitS, signal);
+  return await askResult(by.userId, groupId, waitS, signal);
 }
 
-// The approval's result, waiting up to `waitS` seconds for it.
-export async function askResult(userId: string, groupId: string, waitS: number, signal?: AbortSignal): Promise<AskResult> {
+/** Asks for an answer on the gadgets that can show a list, and waits for it as an approval does. */
+export async function sendQuestion(by: Sender, q: QuestionAsked, waitS = HTTP_WAIT_MAX_S, signal?: AbortSignal, sent?: (id: string) => Promise<void> | void) {
+  const notes = q.options.map((o) => o.note ?? "");
+  const { groupId, gadgets, expiresAt } = await create(
+    by,
+    "ask",
+    {
+      title: q.question.length > 60 ? `${q.question.slice(0, 59).trimEnd()}…` : q.question,
+      text: q.question,
+      from: q.from,
+      gadget: q.gadget,
+      options: q.options.map((o) => o.label),
+      question: { ...(notes.some(Boolean) ? { notes } : {}), ...(q.many ? { many: true } : {}), ...(q.say ? { say: true } : {}), ...(q.part ? { part: q.part } : {}) },
+    },
+    (q.timeoutSec ?? ASK_DEFAULT_S) * 1000,
+  );
+  expireLater(groupId, gadgets.map((g) => g.id), expiresAt);
+  await sent?.(groupId);
+  return (await resultOf(by.userId, groupId, waitS, signal)) as QuestionResult;
+}
+
+// What came of an approval or a question, waiting up to `waitS` seconds for it.
+export async function resultOf(userId: string, groupId: string, waitS: number, signal?: AbortSignal): Promise<AskResult | QuestionResult> {
   const until = Date.now() + Math.min(waitS, HTTP_WAIT_MAX_S) * 1000;
   for (;;) {
     const before = answers;
@@ -366,13 +419,9 @@ export async function askResult(userId: string, groupId: string, waitS: number, 
     const done = rows.find((m) => m.state === "answered");
     if (done) {
       const [d] = await db.select({ name: device.name }).from(device).where(eq(device.id, done.deviceId));
-      return {
-        id: groupId,
-        status: "answered",
-        choice: done.options![done.answer!]!,
-        index: done.answer!,
-        gadget: { id: done.deviceId, name: d?.name ?? `Pockon ${done.deviceId.slice(0, 4).toUpperCase()}` },
-      };
+      const gadget = { id: done.deviceId, name: d?.name ?? `Pockon ${done.deviceId.slice(0, 4).toUpperCase()}` };
+      if (done.reply) return { id: groupId, status: "answered", picks: done.reply.picks, choices: done.reply.picks.map((i) => done.options![i]!), said: done.reply.said, gadget };
+      return { id: groupId, status: "answered", choice: done.options![done.answer!]!, index: done.answer!, gadget };
     }
     const expired = rows.every((m) => m.state === "expired" || m.expiresAt.getTime() <= Date.now());
     if (expired) return { id: groupId, status: "timeout" };
@@ -382,6 +431,8 @@ export async function askResult(userId: string, groupId: string, waitS: number, 
     if (answers === before) await waitForAnswer(groupId, left + 50, signal);
   }
 }
+
+export const askResult = resultOf as (...a: Parameters<typeof resultOf>) => Promise<AskResult>; // of an approval
 
 export async function cancelAsk(userId: string, groupId: string) {
   const gone = await db
@@ -478,10 +529,22 @@ publicApi.post("/ask", async (c) => {
   }
 });
 
+publicApi.post("/question", async (c) => {
+  const raw = await c.req.json().catch(() => null);
+  const body = QuestionInput.safeParse(raw);
+  if (!body.success) return c.json(invalid(body.error), 400);
+  try {
+    return c.json(await sendQuestion(c.get("sender"), body.data, (raw as { wait?: unknown })?.wait === false ? 0 : HTTP_WAIT_MAX_S, c.req.raw.signal));
+  } catch (e) {
+    const f = fail(e);
+    return c.json(f.body, f.status);
+  }
+});
+
 publicApi.get("/ask/:id", async (c) => {
   const wait = Math.max(0, Math.min(Number(c.req.query("wait") ?? 0) || 0, HTTP_WAIT_MAX_S));
   try {
-    return c.json(await askResult(c.get("sender").userId, c.req.param("id"), wait, c.req.raw.signal));
+    return c.json(await resultOf(c.get("sender").userId, c.req.param("id"), wait, c.req.raw.signal));
   } catch (e) {
     const f = fail(e);
     return c.json(f.body, f.status);

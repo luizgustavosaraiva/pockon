@@ -7,7 +7,7 @@ import { logged } from "./calls";
 import { env } from "./env";
 import { oauthOn } from "./auth";
 import { challenge, oauthSender } from "./oauth";
-import { ASK_MAX_S, askResult, type AskResult, cancelAsk, forGadget, gadgetsFor, keyOwner, SendError, sendAsk, sendNotice, type Sender } from "./messages";
+import { ASK_MAX_S, resultOf, type AskResult, type QuestionResult, cancelAsk, forGadget, gadgetsFor, keyOwner, QuestionInput, SendError, sendAsk, sendNotice, sendQuestion, type Sender } from "./messages";
 
 // Many clients give up on a call after 60 seconds: past this the answer is "pending" and the agent asks again.
 const CALL_WAIT_S = 45;
@@ -15,6 +15,7 @@ const CALL_WAIT_S = 45;
 const INSTRUCTIONS = `Pockon is a small gadget on the user's desk with a screen and a sound. Use it to reach the user when they may be away from the computer.
 - pockon_notify: tell them something that matters (a long task finished, you are stuck). Not for every step: each notice makes a sound.
 - pockon_ask: let them decide with a tap before something that needs their approval. Only the option they tapped counts. "timeout", "cancelled" and "pending" are NOT an approval: do not go ahead.
+- pockon_question: when you would stop and ask the user something (which of these, how should it be), ask it here: up to 8 answers in a list, and they may also answer by voice in their own words. Go on with what comes back; "timeout" means that nobody answered.
 Write in the gadget's language (pockon_gadgets tells it), short: the screen is small.`;
 
 const Gadget = z.string().max(64).optional().describe("Gadget's name or id. Without it, every gadget the user let you use.");
@@ -42,12 +43,12 @@ async function attempt(by: Sender, what: string, run: () => Promise<object>): Pr
 }
 
 // The result with what it means, so that no answer is never read as a yes.
-function explain(r: AskResult) {
-  if (r.status === "answered") return r;
+function explain(r: AskResult | QuestionResult) {
+  if (r.status === "answered") return "said" in r && r.said ? { ...r, next: "They answered in their own words, in `said`: follow it." } : r;
   const next = {
-    pending: `No answer yet, so not approved. Call pockon_ask_result with id "${r.id}" to go on waiting.`,
-    timeout: "Nobody answered in time. Not approved.",
-    cancelled: "The approval was cancelled. Not approved.",
+    pending: `No answer yet (and so not approved). Call pockon_ask_result with id "${r.id}" to go on waiting.`,
+    timeout: "Nobody answered in time (and so not approved).",
+    cancelled: "It was cancelled (and so not approved).",
   }[r.status];
   return { ...r, next };
 }
@@ -106,21 +107,48 @@ function serverFor(by: Sender): McpServer {
       (input, ctx) => attempt(by, "pockon_ask", async () => explain(await sendAsk(by, clean(input), CALL_WAIT_S, ctx.mcpReq.signal))),
     );
     server.registerTool(
+      "pockon_question",
+      {
+        title: "Ask a question",
+        description:
+          "Asks the user a question on the gadget and waits for the answer: picked from a list, or said in their own words. Use it instead of stopping to ask, when they may be away from the computer. For a yes to something risky, use pockon_ask.",
+        inputSchema: z.object({
+          question: z.string().min(1).max(280).describe("Up to 280 characters."),
+          options: z
+            .array(z.object({ label: z.string().min(1).max(60), note: z.string().max(90).optional().describe("What picking it means.") }))
+            .max(8)
+            .optional()
+            .describe("The answers to pick from, the one you recommend first. Short labels: about 20 characters fit in one line."),
+          many: z.boolean().optional().describe("More than one may be picked."),
+          say: z.boolean().optional().describe("They may answer by voice, in their own words. True by default."),
+          timeoutSec: z.number().int().min(10).max(ASK_MAX_S).optional().describe("How long it stays on the gadget. 120 by default."),
+          gadget: Gadget,
+        }),
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      },
+      (input, ctx) =>
+        attempt(by, "pockon_question", async () => {
+          const q = QuestionInput.safeParse(input);
+          if (!q.success) throw new SendError(`Invalid question: ${q.error.issues[0]?.message ?? "check the fields"}.`, "BAD_REQUEST", 400);
+          return explain(await sendQuestion(by, q.data, CALL_WAIT_S, ctx.mcpReq.signal));
+        }),
+    );
+    server.registerTool(
       "pockon_ask_result",
       {
-        title: "Wait for an approval",
-        description: "Goes on waiting for an approval that came back as pending.",
-        inputSchema: z.object({ id: z.string().max(64).describe("The id pockon_ask returned.") }),
+        title: "Wait for an answer",
+        description: "Goes on waiting for an approval or a question that came back as pending.",
+        inputSchema: z.object({ id: z.string().max(64).describe("The id pockon_ask or pockon_question returned.") }),
         annotations: { readOnlyHint: true, openWorldHint: false },
       },
-      ({ id }, ctx) => attempt(by, "pockon_ask_result", async () => explain(await askResult(by.userId, id, CALL_WAIT_S, ctx.mcpReq.signal))),
+      ({ id }, ctx) => attempt(by, "pockon_ask_result", async () => explain(await resultOf(by.userId, id, CALL_WAIT_S, ctx.mcpReq.signal))),
     );
     server.registerTool(
       "pockon_cancel",
       {
-        title: "Cancel an approval",
-        description: "Takes an approval that is no longer needed off the gadget.",
-        inputSchema: z.object({ id: z.string().max(64).describe("The id pockon_ask returned.") }),
+        title: "Cancel an approval or a question",
+        description: "Takes an approval or a question that is no longer needed off the gadget.",
+        inputSchema: z.object({ id: z.string().max(64).describe("The id pockon_ask or pockon_question returned.") }),
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       },
       ({ id }) => attempt(by, "pockon_cancel", async () => ({ id, cancelled: (await cancelAsk(by.userId, id)) > 0 })),

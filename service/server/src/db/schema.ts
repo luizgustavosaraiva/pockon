@@ -81,6 +81,7 @@ export const device = pgTable("device", {
   version: text("version").notNull(),
   // What the person picked on the gadget (docs/languages.md). Firmware up to 0.3.1 does not say: it is Portuguese.
   language: text("language").notNull().default("pt-BR"),
+  picks: boolean("picks").notNull().default(false), // it can show a question with a list of answers (docs/api.md)
   // The pairing code on the gadget's screen, while it has no owner. Only its hash; it stops working at expiry.
   pairCodeHash: text("pair_code_hash").unique(),
   pairCodeExpiresAt: timestamp("pair_code_expires_at", { withTimezone: true }),
@@ -154,6 +155,10 @@ export const callLog = pgTable(
 /** A command on a card: `code` is it, `note` what the rules found, in at most two lines. */
 // "file", "failed" and "sent" are of a file on its way to the person: `code` is its link (docs/computer.md).
 export type Look = { how: "command" | "danger" | "blocked" | "file" | "failed" | "sent"; code: string; note: string; sheet?: boolean };
+// A question of an agent: `notes` go under the options, `many` may be picked, `say` lets the person answer in their own words,
+// and `part` is which of several it is ("2 de 3").
+export type Question = { notes?: string[]; many?: boolean; say?: boolean; part?: string };
+export type Reply = { picks: number[]; said: string | null };
 export const message = pgTable("message", {
   id: text("id").primaryKey(),
   groupId: text("group_id").notNull(),
@@ -169,6 +174,8 @@ export const message = pgTable("message", {
   title: text("title").notNull(),
   body: text("body").notNull().default(""),
   options: text("options").array(), // an ask's buttons, in order
+  question: jsonb("question").$type<Question>(), // it asks for an answer, not for a yes: `options` is a list, or empty
+  reply: jsonb("reply").$type<Reply>(), // what was answered to it
   look: jsonb("look").$type<Look>(), // a command: how the gadget shows it (docs/computer.md)
   urgent: boolean("urgent").notNull().default(false),
   quiet: boolean("quiet").notNull().default(false), // it shows without a sound
