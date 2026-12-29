@@ -843,17 +843,22 @@ await step("um arquivo pronto vai para um serviço ligado, ou mostra o endereço
   const db = new SQL({ url: base.toString() });
   const put = (id: string, options: string[]) => db`insert into message (id, group_id, user_id, device_id, kind, source, title, body, options, look, state, expires_at, created_at)
     select ${id}, ${id}, owner_id, id, 'ask', 'Pockon', 'Vendas de dezembro', 'Pronto.', ${db.array(options, "TEXT")}, ${{ how: "file", code: "pockon.exemplo.com/a/k7m2p9qxw4", note: "Planilha · 24 KB", sheet: true }}, 'open', now() + interval '1 day', now() from device where owner_id is not null limit 1`;
-  const wake = async () => void (await v1("/notify", { title: "Acorda", quiet: true }));
+  // A notice wakes the gadget, and goes first: a file may wait for a day, and takes nobody's place.
+  const wake = async () => {
+    await v1("/notify", { title: "Acorda" });
+    await until("os dois", state, (s) => s.cloud.view === "message" && s.cloud.messages === 2, 8000);
+    await Bun.sleep(700), await sim("/api/tap", spot([120, 197], [233, 345]));
+  };
   const answer = async (id: string) => (await db`select answer from message where id = ${id}`)[0].answer;
   await put("file-1", ["Depois", "Google Drive", "Gmail", "No painel"]), await wake();
-  await until("o cartão", state, (s) => s.cloud.view === "message" && s.cloud.messages >= 1, 8000);
+  await until("o cartão", state, (s) => s.cloud.view === "message" && s.cloud.messages === 1, 8000);
   await Bun.sleep(700), await shot("file-ready");
   await sim("/api/tap", SPOT.right), await Bun.sleep(200), await shot("file-where");
   expect((await answer("file-1")) === null, "abrir a lista já respondeu");
   await sim("/api/tap", spot([120, 134], [233, 225]));
   await until("Gmail", () => answer("file-1"), (x) => x === 2, 5000);
   await put("file-2", ["Depois", "No painel"]), await wake();
-  await until("o segundo", state, (s) => s.cloud.view === "message", 8000);
+  await until("o segundo", state, (s) => s.cloud.view === "message" && s.cloud.messages === 1, 8000);
   await Bun.sleep(700), await sim("/api/tap", SPOT.right), await Bun.sleep(200), await shot("file-link");
   await sim("/api/tap", spot([120, 197], [233, 345]));
   await until("No painel", () => answer("file-2"), (x) => x === 1, 5000);
