@@ -41,5 +41,6 @@ export const ANSWERS: Record<string, unknown> = {
   "/api/brain/works": { works: [] },
   "/api/recordings": { keep: "ask", recordings: [] },
   "/api/keys": { keys: [] },
+  "/api/webhooks": { webhooks: [] },
   "/api/calls": { calls: [], more: false, today: { calls: 0, failed: 0 } },
 };

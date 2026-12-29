@@ -130,6 +130,33 @@ export const apiToken = pgTable("api_token", {
   createdAt: created(),
 });
 
+// An address that takes whatever JSON a system already sends and makes a notice of it (docs/webhooks.md). The secret is in
+// the address: found by its hash, and kept encrypted because the dashboard shows it again. Of what comes, only the last is
+// kept, as its fields, for the person to pick from.
+export type Field = { path: string; value: string };
+export const webhook = pgTable(
+  "webhook",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // shown above each notice
+    tokenHash: text("token_hash").notNull().unique(),
+    sealed: text("sealed").notNull(),
+    gadgets: text("gadgets").array(), // as in a key: null for all
+    title: text("title"), // with {{path.of.a.field}} inside; null until the person makes the notice
+    body: text("body").notNull().default(""),
+    onlyPath: text("only_path"), // it only tells when this field
+    onlyValue: text("only_value"), // is this
+    last: jsonb("last").$type<Field[]>(),
+    lastAt: timestamp("last_at", { withTimezone: true }),
+    noticeAt: timestamp("notice_at", { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index("webhook_user").on(t.userId)],
+);
+
 // One call to the API, to the MCP server or to an agent's hook, for the dashboard's Registros: who, what, how it went. What
 // was written in it is not kept here.
 export const callLog = pgTable(
@@ -139,7 +166,7 @@ export const callLog = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    via: text("via").$type<"api" | "mcp" | "hook">().notNull(),
+    via: text("via").$type<"api" | "mcp" | "hook" | "webhook">().notNull(),
     by: text("by").notNull(), // the key's or the agent's name, as it was then
     what: text("what").notNull(), // "POST /notify", "pockon_ask"
     status: integer("status").notNull(), // as in HTTP; an MCP tool's error has the code the API would answer

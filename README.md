@@ -105,6 +105,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [Memory](docs/memory.md) | What goes in the fast RAM and what does not, the checks, and how to measure it |
 | [Debug and release builds](docs/debug.md) | Driving a gadget over USB (screenshots, taps, drags, buttons), and what releases leave out |
 | [API: notices and approvals](docs/api.md) | Sending notices and approvals from any system, with a key from the dashboard |
+| [Webhooks](docs/webhooks.md) | Turning what any system already sends into a notice, with no code |
 | [MCP](docs/mcp.md) | Claude Code, Gemini CLI and other agents: notices, approvals and permissions on the gadget |
 | [Updates over the internet](docs/updates.md) | Releases from a tag, how a gadget downloads, checks and goes back by itself |
 | [Voice](docs/voice.md) | Hold to talk: the providers, the codec and its measurements, and how a talk travels |

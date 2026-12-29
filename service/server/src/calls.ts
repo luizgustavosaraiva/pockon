@@ -10,7 +10,7 @@ const DAYS = 30;
 const MOST = 5_000;
 const PAGE = 50;
 
-type Call = { via: "api" | "mcp" | "hook"; what: string; status: number; why?: string | null; t0: number };
+type Call = { via: "api" | "mcp" | "hook" | "webhook"; what: string; status: number; why?: string | null; t0: number };
 
 let cleaned = 0;
 
@@ -35,7 +35,7 @@ export function logged(by: { userId: string; name: string }, { t0, why, ...call 
 
 const Query = z.object({
   before: z.coerce.number().int().positive().optional(),
-  via: z.enum(["api", "mcp", "hook"]).optional(),
+  via: z.enum(["api", "mcp", "hook", "webhook"]).optional(),
   failed: z.literal("1").optional(),
 });
 

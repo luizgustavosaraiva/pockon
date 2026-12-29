@@ -7,6 +7,7 @@ import type { Gadget } from "@/components/gadget-picker";
 import type { Key } from "@/components/keys";
 import type { State as Plugins } from "@/components/plugins";
 import type { SpeakersState } from "@/components/speakers";
+import type { Webhook, WebhookFull } from "@/components/webhooks";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import type { Brain, List, Listed, Memory, Note, Older, Reminder, Score, Service, Skill, Turn, Work } from "@/lib/brain";
@@ -63,6 +64,18 @@ export const keys = queryOptions({
   queryKey: ["keys"],
   queryFn: async () => (await api<{ keys: Key[] }>("/api/keys")).keys,
 });
+
+export const webhooks = queryOptions({ queryKey: ["webhooks"], queryFn: async () => (await api<{ webhooks: Webhook[] }>("/api/webhooks")).webhooks, refetchInterval: 20_000, meta: { quiet: true } });
+// The first request may come at any moment while the person looks: it shows as it comes.
+export const webhook = (id: string) =>
+  queryOptions({
+    queryKey: ["webhooks", id],
+    queryFn: () => api<WebhookFull>(`/api/webhooks/${id}`),
+    refetchInterval: (q) => (q.state.data?.fields.length ? 20_000 : 3_000),
+    retry: false,
+    throwOnError: false, // the screen says it in the service's words
+    meta: { quiet: true },
+  });
 
 export const ai = queryOptions({ queryKey: ["ai"], queryFn: () => api<Ai>("/api/ai") });
 

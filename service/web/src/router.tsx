@@ -25,6 +25,7 @@ import { PluginPage } from "@/pages/plugins/plugin";
 import { PluginSettingsPage } from "@/pages/plugins/settings";
 import { StorePage } from "@/pages/plugins/store";
 import { RecordingPage, RecordingsPage } from "@/pages/recordings";
+import { WebhookPage } from "@/pages/webhook";
 
 export function makeRouter(client: QueryClient) {
   // The page shows only once the person is in: before that, nothing of theirs is asked for.
@@ -43,6 +44,7 @@ export function makeRouter(client: QueryClient) {
   const plugins = () => client.query(q.plugins);
   const connections = () => client.query(q.connections);
   const keys = () => client.query(q.keys);
+  const webhooks = () => client.query(q.webhooks);
   const ai = () => client.query(q.ai);
   const calls = () => client.infiniteQuery(q.calls("all"));
   const brain = () => client.query(q.brain);
@@ -81,7 +83,8 @@ export function makeRouter(client: QueryClient) {
             screen("ia", AiPage, () => [ai()]),
             { path: "voz", element: <Navigate to="/ia" replace /> }, // its name before 2026-12-23
             screen("desenvolvedor/mcp", McpPage),
-            screen("desenvolvedor/api", ApiPage, () => [keys(), connections()]),
+            screen("desenvolvedor/api/:tab?", ApiPage, () => [keys(), connections(), webhooks()]),
+            screen("desenvolvedor/api/webhooks/:id", WebhookPage, () => [connections()]),
             screen("desenvolvedor/registros", CallsPage, () => [calls()]),
             screen("conta", AccountPage, () => [client.query(q.sessions)]),
             { path: "*", element: <Navigate to="/" replace /> },

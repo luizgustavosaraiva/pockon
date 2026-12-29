@@ -8,11 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import * as q from "@/lib/queries";
 
-type Call = { id: number; via: "api" | "mcp" | "hook"; by: string; what: string; status: number; why: string | null; ms: number; at: string };
+type Call = { id: number; via: "api" | "mcp" | "hook" | "webhook"; by: string; what: string; status: number; why: string | null; ms: number; at: string };
 export type Answer = { calls: Call[]; more: boolean; today: { calls: number; failed: number } };
 
-const VIA = { api: "API", mcp: "MCP", hook: "Permissões" };
-const SHOWN = { all: "Todas as chamadas", failed: "Só as que falharam", api: "Só API", mcp: "Só MCP", hook: "Só permissões" };
+const VIA = { api: "API", mcp: "MCP", hook: "Permissões", webhook: "Webhook" };
+const SHOWN = { all: "Todas as chamadas", failed: "Só as que falharam", api: "Só API", mcp: "Só MCP", hook: "Só permissões", webhook: "Só webhooks" };
 export type Shown = keyof typeof SHOWN;
 
 const time = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -31,7 +31,7 @@ export function CallsPage() {
   return (
     <Page
       title="REGISTROS"
-      text="Cada chamada que chegou com uma chave sua ou de um agente conectado. Guardados por 30 dias, sem o texto das mensagens."
+      text="Cada chamada que chegou com uma chave sua, de um agente conectado ou por um webhook. Guardados por 30 dias, sem o texto das mensagens."
       action={
         <Button variant="secondary" onClick={() => refetch()}>
           Atualizar
@@ -117,8 +117,10 @@ export function CallsPage() {
   );
 }
 
+// A webhook that came and did not tell: why.
+const KEPT: Record<string, string> = { kept: "Guardado: falta montar o aviso", skipped: "Não avisou: fora da condição", notice: "Avisou" };
 function Result({ c }: { c: Call }) {
-  if (c.status < 400) return <span>Certo</span>;
+  if (c.status < 400) return <span>{(c.via === "webhook" && KEPT[c.what]) || "Certo"}</span>;
   return (
     <span>
       <span className="font-mono text-orange">{c.status}</span> {c.why}

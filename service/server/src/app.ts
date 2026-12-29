@@ -19,6 +19,7 @@ import { storeStatus } from "./plugins/store";
 import { gadgetRecordings, recordingsApi } from "./recordings";
 import { releasesStatus } from "./releases";
 import { aiApi } from "./voice/settings";
+import { webhooksApi, webhooksIn } from "./webhooks";
 
 type Vars = { Variables: { user: Session["user"] | null; session: Session["session"] | null } };
 
@@ -34,6 +35,8 @@ app.route("/api/events", eventsApi);
 // The public API (docs/api.md) has no login session either: an API key.
 publicApi.route("/hooks", hooks);
 app.route("/api/v1", publicApi);
+// What other systems send as they already do: the secret is in the address (docs/webhooks.md).
+app.route("/w", webhooksIn);
 // The same for agents that speak MCP (docs/mcp.md), with the same keys.
 app.all("/mcp", (c) => mcp(c.req.raw));
 
@@ -109,6 +112,7 @@ app.route("/api/brain", brainApi);
 app.route("/api/plugins", pluginsApi);
 app.route("/api/recordings", recordingsApi);
 app.route("/api/files", filesApi);
+app.route("/api/webhooks", webhooksApi);
 
 // Who Pockon is, for a service that asks for this in the place of a registration (docs/brain.md, "Services").
 app.get(CLIENT_PATH, (c) => c.json({ client_id: env.publicUrl + CLIENT_PATH, ...clientMetadata() }));

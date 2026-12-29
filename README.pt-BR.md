@@ -106,6 +106,7 @@ Com 4 placas e 4 clients, são 4 firmwares e 4 plugins, nunca 16 combinações.
 | [Memória](docs/memory.pt-BR.md) | O que vai na RAM rápida e o que não vai, as verificações, e como medir |
 | [Builds debug e release](docs/debug.pt-BR.md) | Controlar um gadget pelo USB (prints, toques, arrastar, botões) e o que os releases deixam de fora |
 | [API: avisos e aprovações](docs/api.pt-BR.md) | Mandar avisos e aprovações de qualquer sistema, com uma chave do painel |
+| [Webhooks](docs/webhooks.pt-BR.md) | Transformar em aviso o que qualquer sistema já manda, sem programar |
 | [MCP](docs/mcp.pt-BR.md) | Claude Code, Gemini CLI e outros agentes: avisos, aprovações e permissões no gadget |
 | [Atualização pela internet](docs/updates.pt-BR.md) | Releases por tag, como o gadget baixa, confere e volta sozinho |
 | [Voz](docs/voice.pt-BR.md) | Segurar para falar: os provedores, o codec com as medidas, e como a conversa viaja |

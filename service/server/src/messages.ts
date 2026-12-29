@@ -10,7 +10,7 @@ import { and, asc, eq, getTableColumns, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "./db";
-import { apiToken, device, type Look, message, type Question, recording, type Reply, work } from "./db/schema";
+import { apiToken, device, type Look, message, type Question, recording, type Reply, webhook, work } from "./db/schema";
 
 // How long a notice waits for a gadget that is off, and the limits of an approval.
 const NOTICE_FOR_MS = 24 * 60 * 60 * 1000;
@@ -303,12 +303,16 @@ export async function checkChoice(userId: string, choice: string[] | null) {
   return [...new Set(choice)];
 }
 
-// A gadget that left the account leaves the keys' lists too: added again, it is allowed again by hand.
+// A gadget that left the account leaves the keys' and the webhooks' lists too: added again, it is allowed again by hand.
 export async function forgetGadgetInKeys(userId: string, id: string) {
   await db
     .update(apiToken)
     .set({ gadgets: sql`array_remove(${apiToken.gadgets}, ${id})` })
     .where(and(eq(apiToken.userId, userId), sql`${id} = any(${apiToken.gadgets})`));
+  await db
+    .update(webhook)
+    .set({ gadgets: sql`array_remove(${webhook.gadgets}, ${id})` })
+    .where(and(eq(webhook.userId, userId), sql`${id} = any(${webhook.gadgets})`));
 }
 
 async function targets(by: Sender, gadget?: string) {

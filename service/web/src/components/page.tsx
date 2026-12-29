@@ -8,7 +8,7 @@ export function Page({ title, text, action, children }: { title: string; text?: 
     <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-16 sm:px-8 sm:pt-8">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h1 aria-label={title} className="flex min-h-10 items-center">
-          <PixelText text={title} dot={3} />
+          <PixelText text={title} dot={3} className="h-auto max-w-full" />
         </h1>
         {action}
       </div>
