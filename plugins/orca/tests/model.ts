@@ -9,6 +9,14 @@ Bun.serve({ port: 7070, idleTimeout: 120, async fetch(req) {
   const run = /RUN (.+)/.exec(text)?.[1], ask = /ASK (.+)/.exec(text)?.[1], slow = /SLOW (\d+)/.exec(text)?.[1];
   if (!result && run && has("Bash")) out = { type: "tool_use", id: `toolu_${Date.now()}${n++}`, name: "Bash", input: { command: run, description: "Runs what was asked" } };
   else if (!result && ask && has("AskUserQuestion")) out = { type: "tool_use", id: `toolu_${Date.now()}${n++}`, name: "AskUserQuestion", input: { questions: [{ question: ask, header: "Escolha", multiSelect: false, options: [{ label: "PostgreSQL", description: "O de sempre" }, { label: "SQLite", description: "Um arquivo só" }, { label: "Redis", description: "Na memória" }] }] } };
+  const plan = /PLAN (.+)/.exec(text)?.[1], write = /WRITE (\S+) (.+)/.exec(text);
+  if (/FAIL/.test(text)) return Response.json({ type: "error", error: { type: "invalid_request_error", message: "The model did not take this request" } }, { status: 400 });
+  // A plan as Claude makes it: into the file that the CLI names, and then shown.
+  const uses = b.messages.flatMap((m: any) => (m.role === "assistant" && Array.isArray(m.content) ? m.content.filter((c: any) => c.type === "tool_use") : [])).at(-1), use = (name: string, input: object) => (out = { type: "tool_use", id: `toolu_${Date.now()}${n++}`, name, input });
+  const file = JSON.stringify([b.system, b.messages]).match(/\/[\w./-]*\.claude\/plans\/[\w-]+\.md/g)?.at(-1);
+  if (!result && plan && file) use("Write", { file_path: file, content: `# ${plan}\n\n1. Ler o que há\n2. Mudar\n3. Testar` });
+  else if (result && uses?.name === "Write" && uses.input.file_path.includes("/.claude/plans/")) use("ExitPlanMode", {});
+  else if (!result && write && has("Write")) out = { type: "tool_use", id: `toolu_${Date.now()}${n++}`, name: "Write", input: { file_path: write[1], content: write[2] } };
   console.log(b.model, b.stream, out.type, out.name ?? "", (b.tools ?? []).length);
   if (slow) await Bun.sleep(+slow * 1000);
   const id = `msg_${Date.now()}${n++}`, stop = out.type === "text" ? "end_turn" : "tool_use", usage = { input_tokens: 10, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
