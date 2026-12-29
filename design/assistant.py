@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The assistant while it works, what was said before, and answering an agent with one's own voice. Proposed on 2026-12-29, not approved
-yet. Run: python3 design/assistant.py. Output in design/out/assistant/."""
+"""The assistant while it works, what was said before, and answering an agent with one's own voice. Approved on 2026-12-29, except
+the lists of answers (09 to 12), which wait for the owner's word. Run: python3 design/assistant.py. Output in design/out/assistant/."""
 import icons
 from build import C, button, card, page_dots, scrollbar, title_bar
 from day import sheets
@@ -133,7 +133,61 @@ def confirm(r):
     return s
 
 
+ANSWERS = ["Postgres", "SQLite", "MySQL", "O que já existe", "Decida você"]
+CHECKS = ["Login", "Carrinho", "Relatórios", "Avisos"]
+
+
+def answers(r, first=0, picked=None, many=None, part=None):
+    """Any number of answers: the question goes up with the list, and the bar for one's own words stays. `many`: more than one may be
+    ticked, and the bar's place has Enviar. `part`: which of several questions this is."""
+    g = Page(r)
+    s, L = g.s, g.L
+    top, bar_h = g.at(38, 76), L.px(44)
+    bar = g.at(186, 264)
+    list_ = CHECKS if many is not None else ANSWERS
+    y = top
+    if first == 0:
+        x, a = (L.cx, "middle") if r else (12, "start")
+        s.text("Claude Code" + (f" · {part}" if part else ""), x, y + L.px(16), L.font(14), S, 500, a)
+        s.text("O que testar?" if many is not None else "Qual banco de dados?", x, y + L.px(41), L.font(19), P, 650, a)
+        y += L.px(54)
+    row = L.touch
+    for i, label in enumerate(list_[first:], first):
+        if y + L.px(20) > bar: break
+        x, w = L.span(y, min(y + row, L.h), L.px(4) if r else 0)
+        if not r: w -= L.px(6)
+        mine = picked == i
+        card(s, x, y, w, row, Y if mine else None)
+        side, ty = L.px(26), y + row // 2 + L.px(6)
+        if many is None:
+            s.text(str(i + 1), x + L.px(27), ty, L.font(17), C["lead"] if mine else Y, 700, "middle")
+        else:
+            on = i in many
+            s.notched(x + L.px(14), y + (row - side) // 2, side, side, Y if on else C["raised"], 3)
+            d = L.dot(2)
+            if on: s.pixels(icons.SYSTEM["check"], x + L.px(14) + (side - 9 * d) // 2, y + (row - 9 * d) // 2, d, C["lead"])
+        s.text(label, x + L.px(52), ty, L.font(17), C["lead"] if mine else P, 650)
+        y += row + L.px(5)
+    s.rect(0, bar - L.px(4), L.w, L.h - bar + L.px(4), C["black"])  # the list goes under the bar
+    s.rect(0, 0, L.w, top - L.px(2), C["black"])
+    title_bar(s, "RESPONDER?", back=True)
+    x, w = L.span(bar, bar + bar_h, L.px(4) if r else 0)
+    if many is not None:
+        half = (w - L.gap) // 2
+        card(s, x, bar, half, bar_h)
+        s.pixels(icons.SYSTEM["mic"], x + (half - 9 * L.dot(3)) // 2, bar + (bar_h - 9 * L.dot(3)) // 2, L.dot(3), Y)
+        card(s, x + w - half, bar, half, bar_h, Y)
+        s.text("Enviar", x + w - half // 2, bar + L.px(28), L.font(17), C["lead"], 650, "middle")
+    else:
+        s.pixels(icons.SYSTEM["mic"], L.cx - L.px(92), bar + (bar_h - 9 * L.dot(2)) // 2, L.dot(2), Y)
+        s.text("Ou segure a tela e fale", L.cx + L.px(12), bar + L.px(27), L.font(14), P, 600, "middle")
+    scrollbar(s, top, bar - top - L.px(4), first, 2, len(list_))
+    return s
+
+
 SCREENS = [("01-idle", idle), ("02-working", working), ("03-working", lambda r: working(r, 1, "Lendo o resultado")), ("04-steps", steps),
-           ("05-before", before), ("06-one", one), ("07-question", question), ("08-confirm", confirm)]
+           ("05-before", before), ("06-one", one), ("07-question", question), ("08-confirm", confirm),
+           ("09-answers", answers), ("10-answers-end", lambda r: answers(r, 3)), ("11-picked", lambda r: answers(r, 1, picked=2)),
+           ("12-many", lambda r: answers(r, 0, many={0}, part="2 de 3"))]
 if __name__ == "__main__":
     sheets("assistant", SCREENS)
