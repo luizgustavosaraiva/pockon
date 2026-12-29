@@ -46,9 +46,9 @@ async function attempt(by: Sender, what: string, run: () => Promise<object>): Pr
 function explain(r: AskResult | QuestionResult) {
   if (r.status === "answered") return "said" in r && r.said ? { ...r, next: "They answered in their own words, in `said`: follow it." } : r;
   const next = {
-    pending: `No answer yet (and so not approved). Call pockon_ask_result with id "${r.id}" to go on waiting.`,
-    timeout: "Nobody answered in time (and so not approved).",
-    cancelled: "It was cancelled (and so not approved).",
+    pending: `Not approved: no answer yet. Call pockon_ask_result with id "${r.id}" to go on waiting.`,
+    timeout: "Not approved: nobody answered in time.",
+    cancelled: "Not approved: it was cancelled.",
   }[r.status];
   return { ...r, next };
 }

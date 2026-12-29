@@ -38,16 +38,28 @@ computador.
 | `pockon_gadgets` | os gadgets que o agente alcança, se cada um está online e em que idioma escrever |
 | `pockon_notify` | um aviso: `title`, `text`, `urgent`, `gadget` |
 | `pockon_ask` | uma aprovação com um ou dois botões; espera o toque |
-| `pockon_ask_result` | continua esperando uma aprovação que voltou como `pending` |
-| `pockon_cancel` | tira uma aprovação do gadget |
+| `pockon_question` | uma pergunta com até 8 respostas em lista, para tocar em uma, marcar várias ou responder falando |
+| `pockon_ask_result` | continua esperando uma aprovação ou uma pergunta que voltou como `pending` |
+| `pockon_cancel` | tira uma aprovação ou uma pergunta do gadget |
 
-O `pockon_ask` espera até 45 segundos e então responde `pending` com o id, porque muitos clientes desistem de uma
+O `pockon_ask` e o `pockon_question` esperam até 45 segundos e então respondem `pending` com o id, porque muitos clientes desistem de uma
 chamada depois de 60. Toda resposta que não é um toque (`pending`, `timeout`, `cancelled`) diz "não aprovado".
 
-## Permissões do Claude Code no gadget
+## Perguntas no gadget
 
-Com isto no `~/.claude/settings.json`, o que o Claude Code perguntaria no terminal aparece no gadget, com **Negar** e
-**Permitir**:
+Um agente pergunta, e a pessoa responde com um toque, com várias marcas, ou segurando a tela e falando; o que foi ouvido
+aparece antes de ir ([Avisos](notices.pt-BR.md#uma-pergunta-com-as-respostas)). Uma resposta não é uma aprovação, e a
+ferramenta diz isso. Precisa do firmware 0.3.26; com um mais antigo, a ferramenta manda atualizar.
+
+O **Claude Code** tem perguntas próprias, que chegam ao gadget sozinhas com os hooks abaixo. O **Codex**, o
+**Antigravity** e o **OpenCode** usam o `pockon_question`: o painel, em **MCP**, tem a conexão de cada um e o texto para
+juntar ao arquivo de instruções dele, para ele perguntar aqui e não no computador. Qualquer outro agente com MCP
+funciona do mesmo jeito.
+
+## Permissões e perguntas do Claude Code no gadget
+
+Com isto no `~/.claude/settings.json`, o que o Claude Code perguntaria no terminal aparece também no gadget: uma permissão
+com **Negar** e **Permitir**, e as perguntas dele com as respostas em lista:
 
 ```json
 {
@@ -58,7 +70,20 @@ Com isto no `~/.claude/settings.json`, o que o Claude Code perguntaria no termin
           {
             "type": "http",
             "url": "https://pockon.cubo.company/api/v1/hooks/claude-code",
-            "timeout": 130,
+            "timeout": 600,
+            "headers": { "Authorization": "Bearer $POCKON_KEY" },
+            "allowedEnvVars": ["POCKON_KEY"]
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "https://pockon.cubo.company/api/v1/hooks/claude-code",
+            "timeout": 5,
             "headers": { "Authorization": "Bearer $POCKON_KEY" },
             "allowedEnvVars": ["POCKON_KEY"]
           }
@@ -69,13 +94,18 @@ Com isto no `~/.claude/settings.json`, o que o Claude Code perguntaria no termin
 }
 ```
 
-- Sem toque em 2 minutos, sem gadget ou com o serviço fora do ar: nada é decidido, e o Claude Code pergunta no
+- No computador continua aberto também, e vale a primeira resposta. É o `PostToolUse` que tira do gadget o que foi decidido
+  no computador: sem ele, fica lá até o tempo acabar.
+- Várias perguntas vêm uma depois da outra ("2 de 3"). Uma delas sem resposta por 4 minutos: todas ficam com o
+  computador.
+- Sem toque em uma permissão por 2 minutos, sem gadget ou com o serviço fora do ar: nada é decidido, e o Claude Code pergunta no
   computador.
 - O gadget mostra exatamente o que vai rodar. O que não cabe inteiro (mais de 280 caracteres), ou tem caracteres que as
   fontes dele não têm, só manda um aviso para decidir no computador: ninguém permite o que não pôde ler.
 - As regras do próprio Claude Code continuam valendo: o que uma regra dele proíbe, o gadget não libera.
 
-Testado com o Claude Code 2.1.354: um comando permitido no gadget rodou, e um negado não.
+Testado com o Claude Code 2.1.354: um comando permitido no gadget rodou, e um negado não. Com o 2.1.358, uma pergunta foi
+respondida pelo hook, com uma opção e com palavras livres, e chegou ao agente.
 
 ## Segurança
 

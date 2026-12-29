@@ -62,9 +62,16 @@ static pk_note_t report_why;  // an update that failed, to tell the service once
 
 // The notices and approvals held, in the big memory (pk_port_big), and what the person did with them, to tell.
 static pk_msg_t *inbox;
+static pk_question_t *asks;  // of the message at the same place, when it is a question
 static int inbox_n;
 #define DONE_MAX 8
-static PK_SLOW_RAM struct { char id[40]; int choice; } done_[DONE_MAX];  // choice -1: a notice seen
+static PK_SLOW_RAM struct {
+  char id[40];
+  int choice;      // -1: a notice seen
+  bool question;   // answered with `picks` or `said`
+  uint8_t picks;
+  char said[PK_SAID_LEN];
+} done_[DONE_MAX];
 static int ndone;
 // What a plugin's platform sent, one at a time: here until the screen's task gives it to the plugin, then told to the
 // service, which sends the next one.
@@ -174,8 +181,24 @@ static void copy_(char *dst, size_t n, cJSON *o, const char *k) { snprintf(dst, 
 
 // The open notices and approvals the service sent, under the lock. One the person already handled (its report still
 // on the way) is left out.
+// False when there would be no way to answer it.
+static bool take_question(cJSON *m, cJSON *q, pk_msg_t *x, pk_question_t *to) {
+  memset(to, 0, sizeof *to);
+  copy_(to->part, sizeof to->part, q, "part");
+  to->many = cJSON_IsTrue(cJSON_GetObjectItem(q, "many")), to->say = cJSON_IsTrue(cJSON_GetObjectItem(q, "say"));
+  cJSON *o, *notes = cJSON_GetObjectItem(q, "notes");
+  cJSON_ArrayForEach(o, cJSON_GetObjectItem(m, "options")) {
+    if (to->n == PK_PICK_MAX || !cJSON_IsString(o)) break;
+    cJSON *note = cJSON_GetArrayItem(notes, to->n);
+    snprintf(to->note[to->n], sizeof to->note[0], "%s", cJSON_IsString(note) ? note->valuestring : "");
+    snprintf(to->label[to->n++], sizeof to->label[0], "%s", o->valuestring);
+  }
+  x->question = true, x->follows = atoi(to->part) > 1;
+  return to->n || to->say;
+}
+
 static void take_messages(cJSON *list) {
-  if (!inbox) return;
+  if (!inbox || !asks) return;
   inbox_n = 0;
   cJSON *m;
   cJSON_ArrayForEach(m, list) {
@@ -196,6 +219,11 @@ static void take_messages(cJSON *list) {
     x->minutes = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "minutes"));
     copy_(x->web, sizeof x->web, m, "web"), x->watch = x->web[0] && cJSON_IsTrue(cJSON_GetObjectItem(m, "watch"));
     x->whole = !x->ask && cJSON_IsTrue(cJSON_GetObjectItem(m, "whole"));
+    cJSON *question = cJSON_GetObjectItem(m, "question");
+    if (x->ask && cJSON_IsObject(question)) {
+      inbox_n += take_question(m, question, x, &asks[inbox_n]);
+      continue;
+    }
     const char *look = str(m, "look");
     // A file may wait for a day in the list: it is no approval, which stays on the screen, with it lit, until the answer.
     uint8_t file = !strcmp(look, "file") ? PK_LOOK_FILE : !strcmp(look, "failed") ? PK_LOOK_FAILED : !strcmp(look, "sent") ? PK_LOOK_SENT : 0;
@@ -529,7 +557,13 @@ static uint32_t send_status(void) {
     } else {
       cJSON *a = cJSON_CreateObject();
       cJSON_AddStringToObject(a, "id", done_[i].id);
-      cJSON_AddNumberToObject(a, "choice", done_[i].choice);
+      if (!done_[i].question) cJSON_AddNumberToObject(a, "choice", done_[i].choice);
+      else {
+        cJSON *picks = cJSON_AddArrayToObject(a, "picks");
+        for (int k = 0; k < PK_PICK_MAX; k++)
+          if (done_[i].picks >> k & 1) cJSON_AddItemToArray(picks, cJSON_CreateNumber(k));
+        if (done_[i].said[0]) cJSON_AddStringToObject(a, "said", done_[i].said);
+      }
       cJSON_AddItemToArray(answers, a);
     }
   }
@@ -552,7 +586,7 @@ static uint32_t send_status(void) {
   cJSON_AddStringToObject(b, "ip", st.ip);
   cJSON_AddBoolToObject(b, "wantCode", need_code);
   if (ringing[0]) cJSON_AddStringToObject(b, "ringing", ringing);
-  cJSON_AddBoolToObject(b, "talks", talks), cJSON_AddBoolToObject(b, "hears", hears);
+  cJSON_AddBoolToObject(b, "talks", talks), cJSON_AddBoolToObject(b, "hears", hears), cJSON_AddTrueToObject(b, "picks");
   if (wants_event) cJSON_AddStringToObject(b, "event", taken);
   cJSON_AddStringToObject(b, "works", tag);
   if (stopped) cJSON_AddNumberToObject(b, "stop", stopped);
@@ -1029,16 +1063,28 @@ bool pk_cloud_message(int i, pk_msg_t *out) {
   return any;
 }
 
-void pk_cloud_message_done(const char *id, int choice) {
+bool pk_cloud_question(const char *id, pk_question_t *out) {
+  bool any = false;
+  pk_port_cloud_lock();
+  for (int i = 0; i < inbox_n && !any; i++)
+    if (inbox[i].question && !strcmp(inbox[i].id, id)) *out = asks[i], any = true;
+  pk_port_cloud_unlock();
+  return any;
+}
+
+static void message_over(const char *id, int choice, uint8_t picks, const char *said) {
   pk_port_cloud_lock();
   for (int i = 0; i < inbox_n; i++)
     if (!strcmp(inbox[i].id, id)) {
       if (ndone < DONE_MAX) {
         snprintf(done_[ndone].id, sizeof done_[0].id, "%s", id);
-        done_[ndone++].choice = inbox[i].noptions ? choice : -1;
+        snprintf(done_[ndone].said, sizeof done_[0].said, "%s", said ? said : "");
+        done_[ndone].question = inbox[i].question, done_[ndone].picks = picks;
+        done_[ndone++].choice = inbox[i].noptions || inbox[i].question ? choice : -1;
         if (inbox[i].noptions && !inbox[i].ask) hurries++;  // a request may be waiting at the service: a choice does not wait for its end
       }
       memmove(inbox + i, inbox + i + 1, (size_t)(inbox_n - i - 1) * sizeof *inbox);
+      memmove(asks + i, asks + i + 1, (size_t)(inbox_n - i - 1) * sizeof *asks);
       inbox_n--;
       break;
     }
@@ -1047,6 +1093,9 @@ void pk_cloud_message_done(const char *id, int choice) {
   pk_port_cloud_unlock();
   pk_port_cloud_wake();
 }
+
+void pk_cloud_message_done(const char *id, int choice) { message_over(id, choice, 0, NULL); }
+void pk_cloud_answer(const char *id, uint8_t picks, const char *said) { message_over(id, 0, picks, said); }
 
 void pk_cloud_update_start(void) {
   pk_port_cloud_lock();
@@ -1059,7 +1108,7 @@ void pk_cloud_update_start(void) {
 void pk_cloud_init(const char *default_url, const char *version, const char *board, const char *model,
                    void (*fill)(pk_ui_status_t *st)) {
   version_ = version, board_ = board, model_ = model, fill_ = fill;
-  inbox = pk_port_big(PK_MSG_MAX * sizeof *inbox);
+  inbox = pk_port_big(PK_MSG_MAX * sizeof *inbox), asks = pk_port_big(PK_MSG_MAX * sizeof *asks);
   reply = pk_port_big(REPLY_LEN);
   event.data = pk_port_big(PK_EVENT_MAX + 1);
   on_trial = pk_port_ota_pending();

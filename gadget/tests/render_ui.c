@@ -139,6 +139,14 @@ static void message_done(const char *id, int choice) {
   if (i < inbox_n) memmove(inbox + i, inbox + i + 1, (size_t)(--inbox_n - i) * sizeof *inbox);
   sync_inbox();
 }
+// The answers of the questions in the inbox, and the last one given.
+static pk_question_t asked_;
+static int answers_, picked_;
+static char own_words[PK_SAID_LEN];
+static bool question(const char *id, pk_question_t *out) { return (void)id, *out = asked_, true; }
+static void answer(const char *id, uint8_t picks, const char *text) {
+  message_done(id, 0), answers_++, picked_ = picks, snprintf(own_words, sizeof own_words, "%s", text ? text : "");
+}
 static void cloud_found(const char *id, const char *how) {
   (void)id;
   snprintf(found_how, sizeof found_how, "%s", how);
@@ -165,6 +173,7 @@ static char talked[64];  // b begin, B begin without a voice, s send, c cancel, 
 static void note(char c) { talked[strlen(talked)] = c; }
 static void talk_begin(bool voice) { note(voice ? 'b' : 'B'), said = (pk_talk_t){.state = PK_TALK_LISTENING, .left_s = 60, .rev = said.rev + 1}; }
 static void talk_end(bool send) { note(send ? 's' : 'c'), said.state = send ? PK_TALK_SENDING : PK_TALK_IDLE; }
+static void talk_hear(void) { note('h'), said = (pk_talk_t){.state = PK_TALK_LISTENING, .left_s = 60, .rev = said.rev + 1}; }
 static void talk_stop(void) { note('x'), said.state = PK_TALK_IDLE; }
 static void talk_now(pk_talk_t *out) { *out = said; }
 static char reading[40];
@@ -246,7 +255,7 @@ static int load_setting(const char *key, int fallback) {
 }
 static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_setting, .load = load_setting, .wifi_power = wifi_power, .wifi_setup = wifi_setup, .wifi_connect = wifi_connect, .wifi_look = wifi_look, .wifi_heard = wifi_heard, .wifi_join = wifi_join, .status = status, .qr = fake_qr, .sound = sound, .cloud_found = cloud_found,
                                   .power = on_power, .power_off = power_off, .message = message,
-                                  .message_done = message_done, .talk_begin = talk_begin, .talk_end = talk_end,
+                                  .message_done = message_done, .question = question, .answer = answer, .talk_hear = talk_hear, .talk_begin = talk_begin, .talk_end = talk_end,
                                   .talk_stop = talk_stop, .talk = talk_now, .talk_read = talk_read,
                                   .work = work_n, .work_stop = work_stop, .order = order, .order_done = order_done,
                                   .rec_start = rec_start, .rec_pause = rec_pause, .rec_stop = rec_stop, .rec = rec_status,
@@ -822,6 +831,101 @@ int main(int argc, char **argv) {
     tap(OK_BTN, m += 600), pk_ui_tick(m += 100);
     EXPECT(!strcmp(done_id, "k7"), "the one on the screen was not the next: %s", done_id);
     ON("home");
+    // A question of an agent: a list of any number of answers, or the person's own words (docs/notices.md).
+    {
+#define AT(sq, rd) pk_px(panel, panel->round ? (rd) : (sq))
+#define MID (panel->w / 2)
+#define ROW1 MID, AT(120, 160)
+#define BAR AT(180, 210), AT(208, 284)
+#define SHOW(name) (pk_ui_tick(m += 100), draw(&fb, m), save(&fb, dir, name))
+      pk_msg_t q = {.id = "q1", .ask = true, .question = true, .from = "Claude Code", .title = "Qual banco de dados?", .text = "Qual banco de dados?"};
+      cloud.hears = true, cloud.state = PK_CLOUD_PAIRED;
+      asked_ = (pk_question_t){.say = true, .n = 5, .label = {"Postgres", "SQLite", "MySQL", "O que já existe no servidor", "Decida você"}, .note = {[3] = "Só cria uma tabela nova, e nada muda para quem usa"}};
+      int rang_ = ask_sounds;
+      pk_ui_open("home", m += 5000), pk_ui_wake(m), push_message(q), SHOW("question");
+      ON("message");
+      EXPECT(ask_sounds == rang_ + 1, "a question made no sound");
+      touch_at(ROW1, m += 100), pk_ui_tick(m += 100);
+      EXPECT(!answers_, "a tap meant for what was there before answered");
+      drag(MID, AT(170, 230), AT(60, 100), m += 600), SHOW("question-more");
+      drag(MID, AT(170, 230), AT(20, 40), m += 600), drag(MID, AT(170, 230), AT(20, 40), m += 600), SHOW("question-end");
+      EXPECT(!answers_ && inbox_n == 1, "scrolling answered");
+      drag(MID, AT(60, 100), AT(230, 300), m += 600), drag(MID, AT(60, 100), AT(230, 300), m += 600), SHOW("question-again");
+      pk_ui_touch(true, ROW1, m += 100), draw(&fb, m += 50), save(&fb, dir, "question-picked"), pk_ui_touch(false, 0, 0, m += 50);
+      EXPECT(answers_ == 1 && picked_ == 1 && !own_words[0] && !inbox_n, "picked %d, %d times", picked_, answers_);
+      pk_ui_tick(m += 100);
+      ON("home");
+
+      // The next of the series comes at once and in silence; more than one may be picked, and none sends nothing.
+      rang_ = ask_sounds;
+      asked_ = (pk_question_t){.say = true, .many = true, .part = "2 de 3", .n = 4, .label = {"Login", "Carrinho", "Relatórios", "Avisos"}};
+      memcpy(q.id, "q2", 3), snprintf(q.text, sizeof q.text, "O que testar?"), q.follows = true;
+      push_message(q), SHOW("question-many");
+      ON("message");
+      EXPECT(ask_sounds == rang_, "the second of a series sounded");
+      touch_at(BAR, m += 600), pk_ui_tick(m += 100);
+      EXPECT(answers_ == 1, "nothing was ticked, and it went");
+      draw(&fb, m), touch_at(ROW1, m += 100), SHOW("question-ticked");
+      EXPECT(answers_ == 1, "a tick sent it");
+      drag(MID, AT(170, 230), AT(20, 40), m += 600), SHOW("question-many-end");
+      touch_at(MID, AT(150, 215), m += 100), SHOW("question-ticked-two");
+      touch_at(BAR, m += 100), pk_ui_tick(m += 100);
+      EXPECT(answers_ == 2 && picked_ == 9, "ticked %x", (unsigned)picked_);
+
+      // In the person's own words: held anywhere, over an answer too; seen before it goes; said again; not heard.
+      asked_ = (pk_question_t){.say = true, .n = 2, .label = {"Sim", "Não"}};
+      memcpy(q.id, "q3", 3), snprintf(q.text, sizeof q.text, "%s", "O arquivo de configuração antigo ainda é usado por dois serviços. Posso apagar e mudar os dois para o novo?");
+      push_message(q), SHOW("question-long");
+      drag(MID, AT(170, 230), AT(20, 40), m += 600), SHOW("question-long-end"), memset(talked, 0, sizeof talked), pk_ui_touch(true, MID, AT(150, 215), m += 600), pk_ui_tick(m += 300);
+      EXPECT(!talked[0], "a slow tap listened");
+      pk_ui_tick(m += 300);
+      EXPECT(!strcmp(talked, "h"), "a held answer did not listen: %s", talked);
+      memset(said.level, 40, sizeof said.level), SHOW("question-listening");
+      pk_ui_touch(false, 0, 0, m += 500), SHOW("question-hearing");
+      EXPECT(answers_ == 2 && !strcmp(talked, "hs"), "let go: %s, %d answers", talked, answers_);
+      said.state = PK_TALK_DONE, snprintf(said.heard, sizeof said.heard, "%s", "Nenhum dos dois. Usa o que já existe no servidor e só cria uma tabela nova.");
+      pk_ui_tick(m += 100), SHOW("question-said");
+      EXPECT(answers_ == 2, "it went before the person saw it");
+      tap(LEFT_BTN, m += 100), SHOW("question-redo");
+      pk_ui_touch(true, BAR, m += 100), pk_ui_tick(m += 300), pk_ui_touch(false, 0, 0, m += 500);
+      said.state = PK_TALK_FAILED, snprintf(said.why, sizeof said.why, "Não ouvi nada. Fale mais perto."), pk_ui_tick(m += 100), SHOW("question-not-heard");
+      EXPECT(answers_ == 2, "nothing was heard, and it went");
+      pk_ui_touch(true, MID, AT(120, 150), m += 100), pk_ui_tick(m += 300), pk_ui_touch(false, 0, 0, m += 500);
+      said.state = PK_TALK_DONE, snprintf(said.heard, sizeof said.heard, "Pode apagar"), pk_ui_tick(m += 100), draw(&fb, m);
+      tap(RIGHT_BTN, m += 100), pk_ui_tick(m += 100);
+      EXPECT(answers_ == 3 && !strcmp(own_words, "Pode apagar") && !picked_, "said: %s", own_words);
+
+      // Left for later it waits in the list. With no account that hears there is no bar, and BOOT listens where there is.
+      pk_ui_open("home", m += 20000), pk_ui_wake(m), q.follows = false, cloud.hears = false;
+      memcpy(q.id, "q4", 3), push_message(q), SHOW("question-no-voice");
+      memset(talked, 0, sizeof talked), pk_ui_touch(true, MID, AT(70, 110), m += 600), pk_ui_tick(m += 900), pk_ui_touch(false, 0, 0, m += 100);
+      EXPECT(!talked[0], "it listened with no account that hears");
+      pk_ui_button(PK_BTN_BACK, m += 100), pk_ui_tick(m += 100);
+      ON("home");
+      EXPECT(inbox_n == 1, "leaving it answered it");
+      pk_ui_open("notices", m += 100), draw(&fb, m), touch_at(MID, AT(70, 110), m += 600), pk_ui_tick(m += 100), draw(&fb, m);
+      ON("message");
+      cloud.hears = true, pk_ui_tick(m += 600), draw(&fb, m);
+      press(PK_KEY_BOOT, 400, m += 100);
+      EXPECT(!strcmp(talked, "hs"), "BOOT: %s", talked);
+      m += 1000, pk_ui_button(PK_BTN_BACK, m), pk_ui_tick(m += 100), draw(&fb, m);
+      ON("message");  // that only gave up what was being heard
+      // The buttons go down a long question, and come to its answers before the bar.
+      for (int i = 0; i < (panel->round ? 1 : 2); i++) press(PK_KEY_PLUS, 60, m += 200), SHOW("question-keys");
+      SHOW("question-keys-end"), press(PK_KEY_BOOT, 60, m += 100), pk_ui_tick(m += 100);
+      EXPECT(answers_ == 4 && picked_ == 1, "the buttons answered %x, %d times", (unsigned)picked_, answers_);
+      inbox_n = 0, sync_inbox(), pk_ui_tick(m += 100), draw(&fb, m);
+      memcpy(q.id, "q5", 3), asked_ = (pk_question_t){.say = true}, pk_ui_open("home", m += 20000), pk_ui_wake(m);
+      push_message(q), SHOW("question-only-words");
+      cloud.hears = false, SHOW("question-no-way");
+      inbox_n = 0, sync_inbox(), pk_ui_tick(m += 100), draw(&fb, m);
+      ON("home");
+#undef AT
+#undef MID
+#undef ROW1
+#undef BAR
+#undef SHOW
+    }
     cloud = (pk_cloud_t){.state = PK_CLOUD_UNPAIRED, .code = "820629", .code_left_min = 9, .host = "pockon.cubo.company", .messages_rev = cloud.messages_rev};
   }
 

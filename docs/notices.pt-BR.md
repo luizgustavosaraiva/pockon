@@ -54,6 +54,16 @@ Só dê opções quando o texto inteiro cabe no aviso: ninguém deve aceitar o q
 - Reiniciar o gadget esvazia a parte dos plugins; a do serviço volta. O plugin ainda tem os cartões dele e diz isso na tela dele.
 - Uma decisão que a pessoa viu dentro do plugin, e deixou lá, aparece só no plugin.
 
+## Uma pergunta com as respostas
+
+Qualquer agente pode perguntar com uma lista ([API](api.pt-BR.md)): respostas numeradas, quantas ele der até 8, cada uma com uma linha
+que explica, inteiras e nunca cortadas. Um toque responde; onde dá para escolher várias, o toque marca e **Enviar** manda.
+Segurar a tela em qualquer lugar, ou o BOOT, ouve a resposta da pessoa, que aparece antes de ir. Sem uma conta de voz,
+essa parte não aparece.
+
+A seta de voltar deixa a pergunta na lista enquanto o agente esperar. Com ela na tela, a tela fica acesa. A próxima
+pergunta de uma série toma o lugar da anterior, sem som.
+
 ## O que foi testado
 
 - No computador: a ordem, a junção, a retirada e a fila cheia (`gadget/tests/test_notices.c`); cada tela nos dois formatos e

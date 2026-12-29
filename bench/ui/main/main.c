@@ -831,7 +831,7 @@ static const pk_ui_host_t HOST = {.status = ui_status, .set_brightness = set_bri
                                   .load = setting, .power = ui_power,
                                   .wifi_power = net_power, .wifi_setup = net_setup, .wifi_forget = net_forget, .wifi_connect = net_connect, .wifi_look = net_look, .wifi_heard = net_heard, .wifi_join = net_join, .qr = ui_qr,
                                   .dashboard = pk_cloud_server, .cloud_pairing = pk_cloud_pairing, .cloud_found = pk_cloud_found,
-                                  .message = pk_cloud_message, .message_done = pk_cloud_message_done,
+                                  .message = pk_cloud_message, .message_done = pk_cloud_message_done, .question = pk_cloud_question, .answer = pk_cloud_answer,
                                   .update_start = pk_cloud_update_start, .cloud_attentive = pk_cloud_attentive,
                                   .retry = pk_cloud_retry, .talk_begin = pk_talk_begin, .talk_end = pk_talk_end, .talk_stop = pk_talk_stop, .talk_read = pk_talk_read,
                                   .work = pk_cloud_work, .work_stop = pk_cloud_work_stop,

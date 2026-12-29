@@ -250,6 +250,10 @@ typedef enum {
   TX_FIND_BY,  // {who} is looking for this Pockon from the dashboard.
   TX_FIND_STOP,  // Tap the screen to stop
   TX_MESSAGE_APPROVE,  // APPROVE?
+  TX_QUESTION_TITLE,  // QUESTION
+  TX_QUESTION_YOURS,  // YOUR ANSWER
+  TX_QUESTION_SPEAK,  // Or hold the screen and speak
+  TX_QUESTION_AGAIN,  // Redo
   TX_MESSAGE_URGENT,  // URGENT
   TX_MESSAGE_NOTICE,  // NOTICE
   TX_MESSAGE_BLOCKED,  // BLOCKED

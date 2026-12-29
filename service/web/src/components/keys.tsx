@@ -202,14 +202,21 @@ function MadeDialog({ made, onClose }: { made: { key: string; name: string } | n
     },
     {
       name: "Permissões do Claude Code",
-      how: "Junte ao ~/.claude/settings.json: o que ele pediria no terminal aparece no gadget, com Negar e Permitir. Sem resposta em 2 minutos, ele pergunta no computador.",
+      how: "Junte ao ~/.claude/settings.json: o que ele pediria no terminal aparece no gadget: as permissões, com Negar e Permitir, e as perguntas, com as respostas em lista ou a sua fala. No computador continua aberto, e vale a primeira resposta.",
       code: JSON.stringify(
         {
           hooks: {
             PermissionRequest: [
               {
                 hooks: [
-                  { type: "http", url: `${base}/api/v1/hooks/claude-code`, timeout: 130, headers: { Authorization: `Bearer ${key}` } },
+                  { type: "http", url: `${base}/api/v1/hooks/claude-code`, timeout: 600, headers: { Authorization: `Bearer ${key}` } },
+                ],
+              },
+            ],
+            PostToolUse: [
+              {
+                hooks: [
+                  { type: "http", url: `${base}/api/v1/hooks/claude-code`, timeout: 5, headers: { Authorization: `Bearer ${key}` } },
                 ],
               },
             ],

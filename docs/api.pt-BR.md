@@ -25,6 +25,7 @@ Endereço base: o seu serviço, por exemplo `https://pockon.cubo.company/api/v1`
 | `GET /gadgets` | | `{gadgets: [{id, name, online, language}]}` |
 | `POST /notify` | `{title, text?, urgent?, from?, gadget?}` | `201 {id, gadgets}` |
 | `POST /ask` | `{title, text?, options?, timeoutSec?, from?, gadget?, wait?}` | o resultado, abaixo |
+| `POST /question` | `{question, options?, many?, say?, part?, timeoutSec?, from?, gadget?, wait?}` | o resultado, abaixo |
 | `GET /ask/:id?wait=<s>` | | o resultado, esperando até `wait` segundos (no máximo 240) |
 | `DELETE /ask/:id` | | `{id, cancelled}`: a aprovação sai dos gadgets |
 
@@ -45,6 +46,15 @@ Resultado de uma aprovação:
 ```
 
 `status` é `answered`, `timeout`, `cancelled` ou `pending`.
+
+Uma pergunta (`POST /question`) tem `question` de até 280 caracteres e até 8 `options`, cada uma `{label, note?}` com até 60 e 90.
+`many` deixa marcar várias, `say: false` tira a resposta falada, e `part` ("2 de 3") diz qual de várias ela é: a próxima de
+uma série aparece na hora, em silêncio. `GET` e `DELETE /ask/:id` servem para ela também. `409` com `OLD_GADGET` quando
+nenhum gadget tem o firmware 0.3.26. Uma resposta não é uma aprovação:
+
+```json
+{ "id": "…", "status": "answered", "picks": [0], "choices": ["Postgres"], "said": null, "gadget": { "id": "…", "name": "Mesa" } }
+```
 
 O texto aparece como foi enviado, no idioma do gadget (`GET /gadgets` informa). Caracteres que as fontes do gadget
 não têm são trazidos para elas: aspas e travessões tipográficos viram os simples, outros acentos saem (`ñ` → `n`),

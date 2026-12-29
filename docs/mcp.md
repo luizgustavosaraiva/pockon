@@ -37,16 +37,28 @@ also the only way on a Pockon served over plain `http` at home: the browser logi
 | `pockon_gadgets` | the gadgets the agent reaches, whether each is online, and the language to write in |
 | `pockon_notify` | a notice: `title`, `text`, `urgent`, `gadget` |
 | `pockon_ask` | an approval with one or two buttons; waits for the tap |
-| `pockon_ask_result` | goes on waiting for an approval that came back as `pending` |
-| `pockon_cancel` | takes an approval off the gadget |
+| `pockon_question` | a question with up to 8 answers in a list, one or several to pick, or the person's own words |
+| `pockon_ask_result` | goes on waiting for an approval or a question that came back as `pending` |
+| `pockon_cancel` | takes an approval or a question off the gadget |
 
-`pockon_ask` waits up to 45 seconds and then answers `pending` with the id, because many clients drop a call after 60.
+`pockon_ask` and `pockon_question` wait up to 45 seconds and then answers `pending` with the id, because many clients drop a call after 60.
 Every answer that is not a tap (`pending`, `timeout`, `cancelled`) says "not approved".
 
-## Claude Code's permissions on the gadget
+## Questions on the gadget
 
-With this in `~/.claude/settings.json`, what Claude Code would ask in the terminal shows on the gadget, with **Negar**
-and **Permitir**:
+An agent asks, and the person answers with a tap, with several ticks, or by holding the screen and speaking; what was
+heard shows before it goes ([Notices](notices.md#a-question-with-its-answers)). An answer is not an approval, and the
+tool says so. It needs firmware 0.3.26; with an older one the tool says to update.
+
+**Claude Code** has questions of its own, which reach the gadget by themselves with the hooks below. **Codex**,
+**Antigravity** and **OpenCode** use `pockon_question`: the dashboard, **MCP**, has the connection of each and the
+words to add to its instructions file, so that it asks here instead of at the computer. Any other agent with MCP works
+in the same way.
+
+## Claude Code's permissions and questions on the gadget
+
+With this in `~/.claude/settings.json`, what Claude Code would ask in the terminal shows on the gadget too: a permission
+with **Negar** and **Permitir**, and its questions with their answers in a list:
 
 ```json
 {
@@ -57,7 +69,20 @@ and **Permitir**:
           {
             "type": "http",
             "url": "https://pockon.cubo.company/api/v1/hooks/claude-code",
-            "timeout": 130,
+            "timeout": 600,
+            "headers": { "Authorization": "Bearer $POCKON_KEY" },
+            "allowedEnvVars": ["POCKON_KEY"]
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "https://pockon.cubo.company/api/v1/hooks/claude-code",
+            "timeout": 5,
             "headers": { "Authorization": "Bearer $POCKON_KEY" },
             "allowedEnvVars": ["POCKON_KEY"]
           }
@@ -68,12 +93,17 @@ and **Permitir**:
 }
 ```
 
-- No tap in 2 minutes, no gadget, or the service down: nothing is decided, and Claude Code asks on the computer.
+- It stays open at the computer as well, and the first answer counts. `PostToolUse` is what takes off the gadget what was
+  decided at the computer: without it, it stays there until its time ends.
+- Several questions come one after the other ("2 de 3"). One left without an answer for 4 minutes: all of them stay with
+  the computer.
+- No tap on a permission in 2 minutes, no gadget, or the service down: nothing is decided, and Claude Code asks on the computer.
 - The gadget shows exactly what will run. What does not fit whole (over 280 characters), or has characters its fonts
   lack, only sends a notice to decide on the computer: nobody allows what they could not read.
 - Claude Code's own rules still hold: what a deny rule refuses, the gadget cannot allow.
 
-Tested with Claude Code 2.1.354: a command allowed on the gadget ran, and one denied did not.
+Tested with Claude Code 2.1.354: a command allowed on the gadget ran, and one denied did not. With 2.1.358, a question
+was answered by the hook, with an option and in free words, and reached the agent.
 
 ## Security
 

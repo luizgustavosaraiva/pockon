@@ -905,6 +905,36 @@ await step("um arquivo pronto vai para um serviço ligado, ou mostra o endereço
   await sim("/api/open", { screen: "home" });
 });
 
+await step("um agente pergunta com uma lista, e a resposta vai com um toque, com várias marcas ou falada", async () => {
+  const row1 = spot([120, 120], [233, 194]), bar = spot([176, 208], [306, 346]);
+  // `asked` inside an object: a promise returned by an async function would be waited for.
+  const put = async (body: object, name: string) => {
+    const r: { asked?: ReturnType<typeof v1> } = {};
+    r.asked = v1("/question", { from: "Claude Code", ...body });
+    await until(name, state, (s) => s.cloud.view === "message" && s.cloud.messages === 1, 8000);
+    await Bun.sleep(700), await shot(name);
+    return r as { asked: ReturnType<typeof v1> };
+  };
+  const list = await put({ question: "Qual banco de dados?", options: [{ label: "Postgres", note: "O que o servidor já usa" }, { label: "SQLite" }, { label: "MySQL" }, { label: "O que já existe" }, { label: "Decida você" }] }, "question-list");
+  await sim("/api/tap", row1);
+  const one = (await list.asked).body;
+  expect(one.status === "answered" && one.choices[0] === "Postgres" && one.picks.length === 1 && one.said === null, JSON.stringify(one));
+
+  const many = await put({ question: "O que testar?", many: true, part: "2 de 3", options: [{ label: "Login" }, { label: "Carrinho" }] }, "question-many");
+  await sim("/api/tap", row1), await Bun.sleep(200), await sim("/api/tap", bar);
+  const two = (await many.asked).body;
+  expect(two.status === "answered" && two.choices.join() === "Login", JSON.stringify(two));
+
+  const own = await put({ question: "Posso apagar o arquivo antigo?", options: [{ label: "Sim" }, { label: "Não" }] }, "question-own");
+  await say(), await sim("/api/hold", { ...row1, ms: 1600 });
+  await Bun.sleep(1500), await shot("question-said");
+  expect((await state()).cloud.messages === 1, "foi antes de a pessoa ver");
+  await sim("/api/tap", SPOT.right);
+  const three = (await own.asked).body;
+  expect(three.status === "answered" && three.said === voices.heard && !three.picks.length, JSON.stringify(three));
+  await sim("/api/open", { screen: "home" });
+});
+
 await step("com a tela apagada, uma aprovação acende e a tela fica acesa até a resposta", async () => {
   await sim("/api/battery", { percent: 76, charging: false });
   await sim("/api/advance", { ms: 31_000 });

@@ -54,6 +54,15 @@ do it up to 70 bytes, and open their own card for the rest. `notice(title, text)
 - Restarting the gadget empties the plugins' part; the service's come back. The plugin still has its own cards and says so in its screen.
 - A decision the person saw inside the plugin, and left there, is shown in the plugin only.
 
+## A question with its answers
+
+Any agent may ask with a list ([API](api.md)): numbered answers, as many as it gives up to 8, each with a line that explains it, whole and
+never cut. A tap answers; where several may be picked, a tap ticks and **Enviar** sends. Holding the screen anywhere, or
+BOOT, takes the person's own words, which show before they go. Without a voice account that part is not there.
+
+The back arrow leaves it in the list for as long as the agent waits. While it is on the screen, the screen stays lit.
+The next question of a series takes the place of the one before, with no sound.
+
 ## What was tested
 
 - On the computer: the order, joining, taking back and a full queue (`gadget/tests/test_notices.c`); every screen in both shapes

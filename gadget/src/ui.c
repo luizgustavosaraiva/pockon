@@ -50,7 +50,7 @@ typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKI
                A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO, A_PLUGIN_HOME, A_PLUGIN_CAN, A_PLUGIN_SET, A_PLUGIN_ANSWER,
                A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE,
                A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES, A_NOTE, A_LATER, A_NOTE_OPEN,
-               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN, A_LINK, A_START, A_WHOLE, A_FILE, A_SAID, A_SAID_LISTEN } action_t;
+               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN, A_LINK, A_START, A_WHOLE, A_FILE, A_SAID, A_SAID_LISTEN, A_PICK, A_SPEAK, A_ANSWER } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -174,6 +174,14 @@ static bool still(const pk_queued_t *q, uint32_t seq) { return q && q->used && q
 static bool too_soon(uint32_t now) {
   return screen == S_MESSAGE && shown.on && shown.by_itself && (int32_t)((focus.keys ? now : touch.t0) - shown.since) < DEAF_MS;
 }
+// The question on S_MESSAGE (docs/notices.md), and what the person has of an answer to it. shown.step: its list, their own
+// words before they go, or why nothing was heard.
+enum { ASK_LIST, ASK_SAID, ASK_FAILED };
+static PK_SLOW_RAM pk_question_t ques;
+static PK_SLOW_RAM struct { uint32_t seq; uint8_t picks, lines[PK_PICK_MAX], under[PK_PICK_MAX]; int head; char said[PK_SAID_LEN]; } mine;
+static uint32_t answered_at;
+static bool asks_here(void) { return screen == S_MESSAGE && shown.on && shown.q->m.question; }
+static bool asks_list(void) { return asks_here() && shown.step == ASK_LIST; }
 static bool must_pick(void) { return screen == S_MESSAGE && shown.on && shown.q->m.ask; }
 
 // The talk with the Assistant (docs/voice.md): what the host said last, and what started it. `finger` or `boot`: held
@@ -188,6 +196,7 @@ static struct { uint16_t i, screen; int count; } pages;
 // Whose the voice is: the plugin that listens on its screens, and the one that hears or speaks now.
 static struct { bool on; int i; } listens;
 static struct { bool on, says; int i; } voice;
+static bool hearing_answer(void) { return voice.on && voice.i < 0; }  // no plugin's: of the question on the screen
 static bool talk_busy(void) { return tk.state >= PK_TALK_LISTENING && tk.state <= PK_TALK_REPLY; }
 
 // The recorder (docs/recorder.md): what the host said last, and the newest minutes, `had` at that number of theirs.
@@ -279,6 +288,7 @@ static void entering(screen_t s) {
 
 static void voice_stop(void);
 static void leaving(screen_t s) {
+  if (s == S_MESSAGE && hearing_answer()) voice_stop();
   if (s == S_NET_PASS) memset(keys.pass, 0, sizeof keys.pass);
   keys.down = false;
   if (s == S_WIFI_ADD) link_.saved_at = 0;
@@ -351,6 +361,7 @@ static void message_later(void) {
 // elsewhere).
 static bool message_holds(void) {
   if (screen != S_MESSAGE || !shown.on) return false;
+  if (shown.q->m.question) return message_later(), false;  // it waits in the list, for as long as the agent waits
   if (shown.q->m.ask) return true;
   if (keeps(shown.q) || (shown.by_itself && tick_now - shown.since < SEEN_MS)) message_later();  // it had just come up: nobody read it
   else message_done(-1);
@@ -374,6 +385,7 @@ static void file_step(int step) { shown.step = (uint8_t)step, scroll = 0, focus.
 static void back(void) {
   hold_save();
   pressed = -1, slide.on = false;
+  if (hearing_answer()) return voice_stop();
   if (screen == S_MESSAGE && shown.on && shown.step) return file_step(FILE_CARD);
   if (message_holds() || minutes_hold()) return;
   focus.first = false;
@@ -2081,6 +2093,7 @@ static void scr_find(pk_fb_t *fb, uint32_t now) {
 #define USING_MS 30000    // without a touch for this long, the person is no longer in the middle of it
 #define ONE_SOUND_MS 2000 // what comes together sounds once
 #define BAND_MS 6000
+#define FOLLOWS_MS 15000  // the next question of a series, after the answer to the one before
 
 static bool in_use(uint32_t now) {
   if (lit != PK_SCREEN_ON || !used_once || now - last_use >= USING_MS) return false;
@@ -2148,6 +2161,11 @@ static void message_check(const pk_cloud_t *cl, uint32_t now) {
   for (int i = 0; (q = pk_queue_at(i)); i++) {
     if (!q->told && !q->m.quiet && !first) first = q;
     q->told = true;
+  }
+  if (first && first->m.follows && answered_at && now - answered_at < FOLLOWS_MS && screen != S_MESSAGE && lit != PK_SCREEN_OFF && !touch.down) {
+    message_show(first, true, now), go(S_MESSAGE);  // the next of the ones the person is answering: at once, in silence
+    toast.until = 0;
+    return;
   }
   if (first) {
     note_sound(first, now);
@@ -2330,10 +2348,12 @@ static void scr_file(pk_fb_t *fb, const pk_msg_t *m) {
 
 // As the design system's screens 10 and 11: who sent it, the title, the text (scrolling when long), the
 // buttons; and 30b to 30d: a plugin's with its icon, several as one, and how many come after it.
+static void scr_question(pk_fb_t *fb, const pk_msg_t *m);
 static void scr_message(pk_fb_t *fb) {
   const pk_queued_t *q = shown.q;
   if (!q) return;
   const pk_msg_t *m = &q->m;
+  if (m->question) return scr_question(fb, m);
   if (m->look >= PK_LOOK_FILE) return scr_file(fb, m);
   if (m->look && m->noptions == 2 && !shown.whole) return scr_command(fb, m);
   static PK_SLOW_RAM char big[sizeof m->title], small[sizeof q->who + 16], from[sizeof m->from + sizeof q->who + 8];
@@ -2764,10 +2784,10 @@ static void bars(pk_fb_t *fb, const uint8_t *level, int y, uint16_t color) {
   }
 }
 
-static void talk_listening(pk_fb_t *fb) {
+static void talk_listening(pk_fb_t *fb, const char *title) {
   char buf[48];
   bool off = talk.cancel;
-  title_bar(fb, T(ASSISTANT_TITLE), false, NULL);
+  title_bar(fb, title, false, NULL);
   art_mid(fb, pk_icon(off ? "trash" : "mic"), ALT(P(48), P(84)), D(6), off ? C(RED) : C(YELLOW));
   bars(fb, tk.level, ALT(P(134), P(196)), off ? C(RAISED) : C(ORANGE));
   pk_text(fb, off ? T(TALK_CANCEL) : T(TALK_LISTENING), W / 2, ALT(P(184), P(256)), ALT(FONT(18_650), FONT(19_650)), C(PAPER), PK_CENTER);
@@ -2786,9 +2806,9 @@ static void mark_going(pk_fb_t *fb, int y, int dot, uint32_t now) {
 }
 
 // What it does now, with what, and for how long.
-static void talk_waiting(pk_fb_t *fb, uint32_t now) {
+static void talk_waiting(pk_fb_t *fb, uint32_t now, const char *title) {
   char b[128];
-  title_bar(fb, T(ASSISTANT_TITLE), true, NULL);
+  title_bar(fb, title, true, NULL);
   int x, w, y = ALT(P(56), P(92)), s = (int)((now - talk.since) / 1000);
   pk_span(&L, y - P(14), y + P(4), P(6), &x, &w);
   pk_text(fb, fit(b, sizeof b, tk.heard, FONT(14_500), w), W / 2, y, FONT(14_500), C(DIM), PK_CENTER);
@@ -2857,22 +2877,152 @@ static void talk_reply(pk_fb_t *fb) {
   }
 }
 
-static void talk_failed(pk_fb_t *fb) {
-  title_bar(fb, T(ASSISTANT_TITLE), true, NULL);
+static void talk_failed(pk_fb_t *fb, const char *title, const char *why) {
+  title_bar(fb, title, true, NULL);
   art_mid(fb, pk_icon("warning"), ALT(P(48), P(90)), D(4), C(PAPER));
   pk_text(fb, T(TALK_FAILED), W / 2, ALT(P(112), P(166)), FONT(19_650), C(PAPER), PK_CENTER);
-  wrapped_mid(fb, tk.why, ALT(P(138), P(194)), 3, ALT(FONT(15_500), FONT(16_500)), C(SILVER), ALT(P(20), P(22)));
+  wrapped_mid(fb, why, ALT(P(138), P(194)), 3, ALT(FONT(15_500), FONT(16_500)), C(SILVER), ALT(P(20), P(22)));
   pk_text(fb, T(TALK_RETRY), W / 2, ALT(P(218), P(282)), FONT(14_500), C(DIM), PK_CENTER);
+}
+
+// ---------------------------------------------------------------- a question of an agent (docs/notices.md)
+
+// The list goes up with the question over it; the bar under it, with the person's own words, stays.
+#define ASK_TOP ALT(P(38), P(76))
+#define ASK_BAR ALT(P(186), P(264))
+#define ASK_BAR_H P(44)
+#define ASK_LABEL_W P(155)  // of an answer's words, however wide its plate is at that height
+#define ASK_HEAD_W ALT(W - 2 * MARGIN - P(6), P(222))
+static bool ask_hears(void) { return ques.say && status_now()->cloud.hears && host->talk_hear; }
+static bool ask_bar(void) { return ques.many || ask_hears(); }
+
+// Its answers, and in how many lines each goes: once for a question, not for every strip of every frame.
+static void question_open(const pk_msg_t *m) {
+  if (mine.seq == shown.seq) return;
+  mine.seq = shown.seq, mine.picks = 0, mine.said[0] = 0;
+  if (!host->question || !host->question(m->id, &ques)) memset(&ques, 0, sizeof ques);
+  mine.head = wrap_in(NULL, m->text, 0, 0, ASK_HEAD_W, FONT(19_650), 0, 1, PK_LEFT, 0, 0);
+  for (int i = 0; i < ques.n; i++) {
+    mine.lines[i] = wrap_in(NULL, ques.label[i], 0, 0, ASK_LABEL_W, FONT(17_600), 0, 1, PK_LEFT, 0, 0);
+    mine.under[i] = ques.note[i][0] ? wrap_in(NULL, ques.note[i], 0, 0, ASK_LABEL_W, FONT(14_500), 0, 1, PK_LEFT, 0, 0) : 0;
+  }
+}
+
+static void question_list(pk_fb_t *fb, const pk_msg_t *m) {
+  const int top = ASK_TOP, bottom = ask_bar() ? ASK_BAR - P(4) : H, gap = P(5), step = P(21), under = P(18), head = P(54) + (mine.head - 1) * P(23);
+  const pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
+  char b[200], who[112];
+  int x, w, h[PK_PICK_MAX], content = head;
+  for (int i = 0; i < ques.n; i++) {
+    int words = mine.lines[i] * step + mine.under[i] * under + P(20);
+    h[i] = words > TOUCH ? words : TOUCH, content += h[i] + gap;
+  }
+  bool mute = !ques.n && !ask_hears();  // nothing to pick, and no account that hears: say so
+  if (mute) content += P(70);
+  if (!ask_bar()) content += LIST_END;
+  scroll_max = content > bottom - top ? content - (bottom - top) : 0;
+  if (scroll > scroll_max) scroll = scroll_max;
+  if (scroll < 0) scroll = 0;
+  pk_clip(fb, 0, top, W, bottom - top);
+  int y = top - scroll, hx = ALT(MARGIN, W / 2 - ASK_HEAD_W / 2);
+  snprintf(who, sizeof who, "%s%s%s", m->from, ques.part[0] ? " · " : "", ques.part);
+  if (y + head > top) {
+    pk_text(fb, fit(b, sizeof b, who, FONT(14_500), ASK_HEAD_W), ALT(hx, W / 2), y + P(16), FONT(14_500), C(SILVER), at);
+    wrap_in(fb, m->text, hx, y + P(41), ASK_HEAD_W, FONT(19_650), C(PAPER), P(23), at, -32768, 32767);
+  }
+  y += head;
+  if (mute) wrap_in(fb, T(TALK_SETUP_HEAR), hx, y + P(14), ASK_HEAD_W, FONT(15_500), C(SILVER), P(20), at, -32768, 32767);
+  for (int i = 0; i < ques.n; y += h[i++] + gap) {
+    if (y >= bottom || y + h[i] <= top) continue;
+    int y0 = y < top ? top : y, y1 = y + h[i] > bottom ? bottom : y + h[i];
+    if (y1 > P(264)) y1 = P(264);
+    pk_span(&L, y0, y1 > y0 ? y1 : y0 + 1, ALT(0, P(4)), &x, &w);
+    if (!L.round) w -= P(6);  // the scroll bar's
+    bool on = is_pressed(x, y) && !ques.many;
+    pk_notched(fb, x, y, w, h[i], on ? C(YELLOW) : is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
+    int line = y + (h[i] - mine.lines[i] * step - mine.under[i] * under) / 2 + P(16), tx = x + P(52);
+    if (ques.many) {
+      bool ticked = mine.picks >> i & 1;
+      int side = P(26), dot = D(2);
+      pk_notched(fb, x + P(14), y + (h[i] - side) / 2, side, side, ticked ? C(YELLOW) : is_pressed(x, y) ? C(DIM) : C(RAISED), 3);
+      if (ticked) pk_art(fb, pk_icon("check"), x + P(14) + (side - ICON * dot) / 2, y + (h[i] - ICON * dot) / 2, dot, C(LEAD));
+    } else {
+      snprintf(b, sizeof b, "%d", i + 1);
+      pk_text(fb, b, x + P(27), y + h[i] / 2 + P(6), FONT(17_600), on ? C(LEAD) : C(YELLOW), PK_CENTER);
+    }
+    wrap_in(fb, ques.label[i], tx, line, ASK_LABEL_W, FONT(17_600), on ? C(LEAD) : C(PAPER), step, PK_LEFT, -32768, 32767);
+    if (mine.under[i]) wrap_in(fb, ques.note[i], tx, line + mine.lines[i] * step - P(2), ASK_LABEL_W, FONT(14_500), on ? C(LEAD) : C(SILVER), under, PK_LEFT, -32768, 32767);
+    target(x, y, w, h[i], A_PICK, i);
+  }
+  pk_unclip(fb);
+  scrollbar(fb, top, bottom - top, scroll, content);
+  title_bar(fb, T(QUESTION_TITLE), true, NULL);
+  if (!ask_bar()) return;
+  // The bar, over the rows for a finger too. What is under it is nearest to it (hit), which makes it 7 mm.
+  pk_span(&L, ASK_BAR, ASK_BAR + ASK_BAR_H, ALT(0, P(4)), &x, &w);
+  if (!ques.many) {
+    pk_art(fb, pk_icon("mic"), W / 2 - P(92), ASK_BAR + (ASK_BAR_H - ICON * D(2)) / 2, D(2), C(YELLOW));
+    pk_text(fb, ques.n ? T(QUESTION_SPEAK) : T(TALK_HOLD), W / 2 + P(12), ASK_BAR + P(27), FONT(14_600), C(PAPER), PK_CENTER);
+    target(x, ASK_BAR, w, ASK_BAR_H, A_SPEAK, 0);
+    return;
+  }
+  int half = ask_hears() ? (w - GAP) / 2 : w, right = x + w - half;
+  if (ask_hears()) {
+    pk_notched(fb, x, ASK_BAR, half, ASK_BAR_H, is_pressed(x, ASK_BAR) ? C(RAISED) : C(GRAPHITE), 6);
+    pk_art(fb, pk_icon("mic"), x + (half - ICON * D(3)) / 2, ASK_BAR + (ASK_BAR_H - ICON * D(3)) / 2, D(3), C(YELLOW));
+    target(x, ASK_BAR, half, ASK_BAR_H, A_SPEAK, 0);
+  }
+  pk_notched(fb, right, ASK_BAR, half, ASK_BAR_H, !mine.picks ? C(GRAPHITE) : is_pressed(right, ASK_BAR) ? C(SILVER) : C(YELLOW), 6);
+  pk_text(fb, T(BUTTON_SEND), right + half / 2, ASK_BAR + P(28), FONT(17_600), mine.picks ? C(LEAD) : C(DIM), PK_CENTER);
+  target(right, ASK_BAR, half, ASK_BAR_H, mine.picks ? A_ANSWER : A_NONE, 2);
+}
+
+// What was heard, for the person to see before it goes.
+static void question_said(pk_fb_t *fb, const pk_msg_t *m) {
+  const int top = ALT(P(66), P(106)), bottom = ALT(P(160), P(250)), step = P(23);
+  const pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
+  const int tw = ASK_HEAD_W, x = ALT(MARGIN, W / 2 - tw / 2);
+  char b[160], who[112];
+  int content = wrap_in(NULL, mine.said, 0, 0, tw, FONT(16_500), 0, step, PK_LEFT, 0, 0) * step + P(6), view = bottom - top;
+  scroll_max = content > view ? content - view : 0;
+  if (scroll > scroll_max) scroll = scroll_max;
+  if (scroll < 0) scroll = 0;
+  pk_clip(fb, 0, top, W, view);
+  wrap_in(fb, mine.said, x, top + P(17) - scroll, tw, FONT(16_500), C(YELLOW), step, at, -32768, 32767);
+  pk_unclip(fb);
+  scrollbar(fb, top, view, scroll, content);
+  title_bar(fb, T(QUESTION_YOURS), true, NULL);
+  snprintf(who, sizeof who, "%s%s%s", m->from, ques.part[0] ? " · " : "", ques.part);
+  pk_text(fb, fit(b, sizeof b, who, FONT(14_500), tw), ALT(x, W / 2), ALT(P(58), P(96)), FONT(14_500), C(SILVER), at);
+  pair(fb, (btn_t){T(QUESTION_AGAIN), B_SECONDARY, A_ANSWER, 0}, (btn_t){T(BUTTON_SEND), B_PRIMARY, A_ANSWER, 1});
+}
+
+static void scr_question(pk_fb_t *fb, const pk_msg_t *m) {
+  question_open(m);
+  if (hearing_answer() && tk.state == PK_TALK_LISTENING) talk_listening(fb, T(QUESTION_YOURS));
+  else if (hearing_answer()) talk_waiting(fb, tick_now, T(QUESTION_YOURS));
+  else if (shown.step == ASK_SAID) question_said(fb, m);
+  else if (shown.step == ASK_FAILED) talk_failed(fb, T(QUESTION_YOURS), mine.said);
+  else question_list(fb, m);
+}
+
+static void question_answer(uint8_t picks, const char *said, uint32_t now) {
+  pk_queued_t *q = shown.q;
+  if (host->answer) host->answer(q->m.id, picks, said);
+  pk_queue_drop(q);
+  answered_at = now ? now : 1;
+  if (message_next(now)) toast.until = 0;
+  else show_toast(TX_TOAST_ANSWERED, "check", now);
 }
 
 static void scr_talk(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   switch (tk.state) {
-    case PK_TALK_LISTENING: talk_listening(fb); return;
+    case PK_TALK_LISTENING: talk_listening(fb, T(ASSISTANT_TITLE)); return;
     case PK_TALK_SENDING:
-    case PK_TALK_THINKING: talk_waiting(fb, now); return;
+    case PK_TALK_THINKING: talk_waiting(fb, now, T(ASSISTANT_TITLE)); return;
     case PK_TALK_REPLY:
     case PK_TALK_DONE: talk_reply(fb); return;
-    case PK_TALK_FAILED: talk_failed(fb); return;
+    case PK_TALK_FAILED: talk_failed(fb, T(ASSISTANT_TITLE), tk.why); return;
     case PK_TALK_IDLE: break;
   }
   const char *head;
@@ -3277,7 +3427,10 @@ static void talk_step(uint32_t now) {
   if (host && host->talk && (screen == S_TALK || voice.on || tk.state != PK_TALK_IDLE)) host->talk(&tk);
   voice_step();
   bool rests = touch.down && !touch.moved && !touch.held && !slide.on && !talk.boot;
-  if (rests && pressed < 0 && now - touch.t0 >= TALK_FINGER_MS && can_hear()) talk.finger = touch.held = true, hear_begin();
+  // On a question the whole screen hears, its answers too: there it takes longer than a tap.
+  bool over = asks_here() && pressed >= 0 && targets[pressed].act != A_BACK, bar = over && targets[pressed].act == A_SPEAK;
+  if (rests && (pressed < 0 || over) && now - touch.t0 >= TALK_FINGER_MS * (over && !bar ? 2 : 1) && can_hear())
+    talk.finger = touch.held = true, pressed = -1, hear_begin();
   if (part.goal >= 0 && screen == S_PLUGIN_APP && !touch.down) glide(part.goal > scroll_max ? scroll_max : part.goal);
   if (screen != S_TALK) return;
   bool reading = tk.state == PK_TALK_REPLY || tk.state == PK_TALK_DONE;
@@ -3723,7 +3876,10 @@ static pk_show_t do_show(int i, uint16_t s) {
   return plug.screen == s ? PK_SHOW_THERE : PK_SHOW_COMES;
 }
 
-static bool can_hear(void) { return listens.on && screen == S_PLUGIN_APP && plug.i == listens.i && host && host->talk_hear; }
+static bool can_hear(void) {
+  if (asks_here()) return ask_hears() && !too_soon(tick_now) && !(voice.on && talk_busy());
+  return listens.on && screen == S_PLUGIN_APP && plug.i == listens.i && host && host->talk_hear;
+}
 
 static void do_listen(int i, bool on) {
   if (on || listens.i == i) listens.on = on, listens.i = i;
@@ -3735,6 +3891,13 @@ static void voice_stop(void) {
 }
 static void voice_tell(pk_event_kind_t kind, bool ok, const char *text) {
   int i = voice.i;
+  if (i < 0) {  // of a question; `text` may be the talk's own, which ends with it
+    bool any = text && text[0];
+    snprintf(mine.said, sizeof mine.said, "%s", any ? text : T(TALK_FAILED));
+    voice_stop();
+    if (asks_here()) file_step(ok && any ? ASK_SAID : ASK_FAILED);
+    return;
+  }
   voice_stop();
   pk_plugins_send(i, (pk_event_t){.kind = kind, .id = !ok, .data = text, .len = strlen(text)});
 }
@@ -3743,10 +3906,10 @@ static void hear_begin(void) {
   static PK_SLOW_RAM char why[200];
   const pk_cloud_t *cl = &status_now()->cloud;
   if (voice.on && host->talk_stop) host->talk_stop();  // it was speaking. voice_stop() would forget the finger that is down
-  voice.on = true, voice.says = false, voice.i = plug.i, talk.cancel = false, toast.until = 0;
+  voice.on = true, voice.says = false, voice.i = asks_here() ? -1 : plug.i, talk.since = 0, talk.cancel = false, toast.until = 0;
   if (cl->state == PK_CLOUD_PAIRED && cl->hears && !recording()) {
     pk_clip_t c;
-    if (volume && pk_plugins_sound(plug.i, PK_WHEN_LISTEN, &c)) play_clip(&c);
+    if (volume && voice.i >= 0 && pk_plugins_sound(plug.i, PK_WHEN_LISTEN, &c)) play_clip(&c);
     host->talk_hear(), host->talk(&tk);
     return;
   }
@@ -4023,6 +4186,18 @@ static void act(const target_t *t, uint32_t now) {
       else if (ask && now >= toast.until) show_toast(TX_TOAST_ANSWERED, "check", now);
       break;
     }
+    case A_PICK:
+      if (too_soon(now)) break;
+      if (ques.many) mine.picks ^= (uint8_t)(1u << t->arg);
+      else question_answer((uint8_t)(1u << t->arg), NULL, now);
+      break;
+    case A_SPEAK:
+      show_toast(TX_TALK_HOLD, "mic", now);
+      break;
+    case A_ANSWER:
+      if (!t->arg) file_step(ASK_LIST);
+      else question_answer(t->arg == 2 ? mine.picks : 0, t->arg == 2 ? NULL : mine.said, now);
+      break;
     case A_FILE:
       if (!too_soon(now)) file_step(t->arg);
       break;
@@ -4380,7 +4555,7 @@ static int slop(void) {
     case A_TOGGLE: case A_RESET: case A_LAP: case A_SKIP: case A_CONFIRM: case A_MSG: case A_UPDATE: case A_BACK:
     case A_PLUGIN_DO: case A_PLUGIN_ANSWER: case A_WORK_STOP: case A_WORK_NEXT: case A_READ:
     case A_REC: case A_REC_STOP: case A_REC_OK: case A_REC_AGAIN: case A_REC_KEEP: case A_REC_LISTEN: case A_MINUTES: case A_LATER: case A_NOTE_OPEN:
-    case A_DAY: case A_WATCH: case A_MEMO_LISTEN: case A_SAID_LISTEN: case A_AGAIN: case A_FILE:
+    case A_DAY: case A_WATCH: case A_MEMO_LISTEN: case A_SAID_LISTEN: case A_AGAIN: case A_FILE: case A_ANSWER:
       return P(18);
     default: return TOUCH_SLOP;
   }
@@ -4539,17 +4714,23 @@ static bool focus_from(int i) {
   focus.at = (item_t){true, t->act, t->arg}, focus.first = false;
   // Whole on the screen; on a round one far enough up for the next one to be there too, where the circle is wide.
   int bottom = list_page() && app_style == APPS_GRID ? t->y + (t->h + TILE_H) / 2 : t->y + t->h;
-  int over = bottom - ALT(LIST_FOOT - LIST_SINK, H - P(110));
-  if (in_list() && over > 0) scroll = scroll + over > scroll_max ? scroll_max : scroll + over;
+  int over = bottom - (asks_list() ? ASK_BAR - P(5) : ALT(LIST_FOOT - LIST_SINK, H - P(110)));
+  if ((in_list() || (asks_list() && t->act == A_PICK)) && over > 0) scroll = scroll + over > scroll_max ? scroll_max : scroll + over;
   return true;
 }
 
 static void focus_first(void) { focus.at.on = false, focus.first = true, focus.drawn = false, scroll = 0; }
 
+static bool some_pick(void) {
+  for (int i = 0; i < ntargets; i++)
+    if (targets[i].act == A_PICK) return true;
+  return false;
+}
 static void focus_next(uint32_t now) {
-  if ((screen == S_MESSAGE || screen == S_MEMO || screen == S_SAID_ONE || (screen == S_REC && rec_view() == R_MINUTES) || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
+  if (((screen == S_MESSAGE && !(asks_list() && some_pick())) || screen == S_MEMO || screen == S_SAID_ONE || (screen == S_REC && rec_view() == R_MINUTES) || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
        (screen == S_PLUGIN_APP && part.shown)) && scroll < scroll_max) {  // a long text is read before its buttons
     scroll = scroll + P(60) > scroll_max ? scroll_max : scroll + P(60), part.goal = -1;
+    if (asks_list()) focus.at.on = focus.first = false;  // the answers come before the bar that was there
     return;
   }
   if (endless_page() ? !focus.at.on || apps_next(now) : true)
@@ -4619,7 +4800,7 @@ static void key_held(uint32_t now) {
   uint32_t after = !settings && (screen == S_TALK || can_hear()) ? TALK_FINGER_MS : 600;
   if (key.done || !(key.down[0] || key.down[1]) || now - key.t0 < after) return;
   key.done = true;
-  if (screen == S_LOCK || first_start || must_pick()) return;
+  if (screen == S_LOCK || first_start || (must_pick() && (settings || !can_hear()))) return;
   if (!settings && can_hear()) {
     talk.boot = true, hear_begin();
     return;
@@ -4636,6 +4817,7 @@ static void draw_focus(pk_fb_t *fb) {
   const target_t *t = &targets[i];
   uint16_t c = t->bright ? C(PAPER) : C(YELLOW);
   if (in_list()) pk_clip(fb, 0, LIST_Y - g, W, LIST_FOOT - LIST_Y + g);
+  if (t->act == A_PICK) pk_clip(fb, 0, ASK_TOP - g, W, (ask_bar() ? ASK_BAR - P(1) : H) - ASK_TOP + g);
   pk_rect(fb, t->x + g, t->y - g, t->w - 2 * g, g, c), pk_rect(fb, t->x + g, t->y + t->h, t->w - 2 * g, g, c);
   pk_rect(fb, t->x - g, t->y + g, g, t->h - 2 * g, c), pk_rect(fb, t->x + t->w, t->y + g, g, t->h - 2 * g, c);
   pk_rect(fb, t->x, t->y, g, g, c), pk_rect(fb, t->x + t->w - g, t->y, g, g, c);
@@ -4805,7 +4987,8 @@ bool pk_ui_tick(uint32_t now) {
     k = hash(k, mins_had), k = hash(k, st->cloud.records), k = hash(k, st->cloud.linked);
     for (int i = 0; i < PK_TALK_LEVELS; i++) k = hash(k, rec.level[i]);
   }
-  if (screen == S_TALK) {
+  if (asks_here()) k = hash(k, mine.picks), k = hash(k, st->cloud.hears), k = hash(k, voice.on);
+  if (screen == S_TALK || hearing_answer()) {
     k = hash(k, tk.state), k = hash(k, tk.rev), k = hash(k, (uint32_t)tk.at), k = hash(k, (uint32_t)tk.said);
     k = hash(k, talk.cancel), k = hash(k, st->cloud.talks);
     if (tk.state == PK_TALK_LISTENING) {

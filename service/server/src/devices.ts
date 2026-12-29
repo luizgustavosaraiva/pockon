@@ -155,7 +155,7 @@ const Status = z.object({
   have: z.array(z.string().max(64)).max(16).optional(),
   seen: z.array(z.string().max(64)).max(16).optional(),
   answers: z
-    .array(z.object({ id: z.string().max(64), choice: z.number().int().min(0).max(8).default(0), picks: z.array(z.number().int().min(0).max(7)).max(8).optional(), said: z.string().max(1200).optional() }))
+    .array(z.object({ id: z.string().max(64), choice: z.number().int().min(0).max(8).default(0), picks: z.array(z.number().int().min(0).max(7)).max(8).optional(), said: z.string().max(1600).optional() }))
     .max(16)
     .optional(),
   picks: z.boolean().optional(), // it can show a question with a list of answers

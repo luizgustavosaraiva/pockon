@@ -82,7 +82,19 @@ typedef struct {
   uint8_t look;               // pk_look_t of an `ask`: `code` is the command and `note` what it does, as the service judged it;
   char code[100], note[120];  // `text` has all of it. Of a file, `code` is its address on the dashboard and `note` its kind and size
   bool sheet;                 // the file is a spreadsheet
+  bool question;              // an `ask` with a list of answers, or the person's own words: host->question has them
+  bool follows;               // it goes on with the question before it
 } pk_msg_t;
+
+// What a question offers. Its words are the message's `text`.
+#define PK_PICK_MAX 8
+#define PK_SAID_LEN 1504  // as long as pk_talk_t's `heard`
+typedef struct {
+  bool many, say;  // more than one may be picked; the person may answer in their own words
+  char part[40];   // which of several it is, "2 de 3", or ""
+  int n;
+  char label[PK_PICK_MAX][128], note[PK_PICK_MAX][188];
+} pk_question_t;
 
 // What came of a recording made here (docs/recorder.md).
 typedef struct {
@@ -270,6 +282,10 @@ typedef struct {
   // or -1 for a notice seen).
   bool (*message)(int i, pk_msg_t *out);
   void (*message_done)(const char *id, int choice);
+  // Of a message that is a question: its answers, and what the person answered. `picks` has a bit for each one picked;
+  // `said`, or NULL, is in their own words.
+  bool (*question)(const char *id, pk_question_t *out);
+  void (*answer)(const char *id, uint8_t picks, const char *said);
   // Talking to the Assistant (pockon/talk.h).
   void (*retry)(void);  // the person wants the service, and the last exchange failed: again now
   void (*talk_begin)(bool voice);

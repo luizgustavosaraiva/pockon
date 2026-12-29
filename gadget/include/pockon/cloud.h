@@ -42,6 +42,8 @@ typedef struct { const char *plugin, *data; size_t len; } pk_platform_event_t;  
 bool pk_cloud_event(pk_platform_event_t *out);
 void pk_cloud_event_done(void);
 void pk_cloud_message_done(const char *id, int choice);
+bool pk_cloud_question(const char *id, pk_question_t *out);
+void pk_cloud_answer(const char *id, uint8_t picks, const char *said);
 
 // The newest minutes of a recording made here that the person did not see yet (docs/recorder.md), and what they did with
 // them: seen, made again, its sound kept or erased.
