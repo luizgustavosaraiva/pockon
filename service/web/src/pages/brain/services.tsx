@@ -1,11 +1,10 @@
 // Serviços: what the person connects for Pockon to use outside (docs/brain.md, "Services"), and what each may do alone.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, ChevronDown, Globe, Link2, Pencil, Plug, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { BadgeCheck, ChevronDown, ExternalLink, Globe, Link2, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Code } from "@/components/code";
-import { Empty } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -15,9 +14,11 @@ import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
 import { type Listed, plain, RULE, type Rule, send, type Service, useChange, when } from "@/lib/brain";
 import * as q from "@/lib/queries";
+import { logoOf, READY, type Ready, readyAt } from "@/lib/ready-services";
 import { type Asked, Confirm, Tag } from "./parts";
 
 type Connected = { go?: string; service?: Service };
+const ADDRESS = /^https?:\/\/|^[^\s/]+\.[^\s/]+\/|^[^\s/]+\.[a-z]{2,}$/i;
 const hostOf = (url: string) => new URL(url).host;
 
 export function ServicesTab() {
@@ -25,7 +26,8 @@ export function ServicesTab() {
   const change = useChange();
   const client = useQueryClient();
   const [params, setParams] = useSearchParams(); // how the login went, when the browser comes back from the service
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null); // what the dialog starts with
+  const [picked, setPicked] = useState<Ready | null>(null);
   const [keying, setKeying] = useState<Service | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export function ServicesTab() {
   const arrived = async (r: Connected) => {
     if (r.go) return window.location.assign(r.go);
     await client.invalidateQueries({ queryKey: ["brain"] });
-    setAdding(false), setKeying(null);
+    setAdding(null), setPicked(null), setKeying(null);
     if (r.service) setParams({ conectado: r.service.id }, { replace: true });
   };
   const again = async (s: Service) => {
@@ -49,12 +51,7 @@ export function ServicesTab() {
   };
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-silver">E-mail, agenda, tarefas, notas: ligue um serviço e peça no gadget. O que só lê, ele faz sozinho. O que muda alguma coisa pede o seu sim em um cartão, toda vez.</p>
-        <Button className="w-full sm:w-auto" onClick={() => setAdding(true)}>
-          <Plus /> Conectar serviço
-        </Button>
-      </div>
+      <p className="max-w-xl text-sm text-silver">Ligue um serviço e peça no gadget. O que só lê, ele faz sozinho. O que muda alguma coisa pede o seu sim em um cartão.</p>
       {(came || failed) && (
         <div role="status" className="notch-sm flex flex-wrap items-center gap-3 bg-raised px-4 py-3 text-sm">
           <p className="min-w-0 flex-1">{came ? `${came.title} está conectado. Confira abaixo o que ele pode fazer.` : failed}</p>
@@ -63,15 +60,16 @@ export function ServicesTab() {
           </Button>
         </div>
       )}
-      {!data.length ? (
-        <Empty icon={Plug} title="Nenhum serviço conectado" text="Qualquer serviço que tenha um servidor MCP pela internet serve. Procure pelo nome ou cole o endereço." />
-      ) : (
-        <ul className="grid gap-2">
+      {!!data.length && (
+        <section>
+          <h2 className="font-semibold">Conectados</h2>
+        <ul className="mt-2 grid gap-2">
           {data.map((s) => (
             <li key={s.id} className="notch-sm grid gap-3 bg-card px-4 py-3">
-              <div className="flex items-start gap-3">
+              <div className="flex items-center gap-3">
+                <Tile name={s.title} logo={logoOf(readyAt(s.url)?.id)} />
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-semibold break-words">{s.title}</h2>
+                  <h3 className="font-semibold break-words">{s.title}</h3>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs break-all text-silver">
                     {hostOf(s.url)}
                     {!s.on && <Tag>desligado</Tag>}
@@ -129,11 +127,131 @@ export function ServicesTab() {
             </li>
           ))}
         </ul>
+        </section>
       )}
-      <Connect key={`add ${adding}`} open={adding} onClose={() => setAdding(false)} onDone={arrived} />
+      <Directory connected={data} onPick={setPicked} onOther={setAdding} />
+      <Permit key={`permit ${picked?.id}`} r={picked} onClose={() => setPicked(null)} onDone={arrived} />
+      <Connect key={`add ${adding}`} start={adding} onClose={() => setAdding(null)} onDone={arrived} />
       <NewKey key={`key ${keying?.id}`} s={keying} onClose={() => setKeying(null)} onDone={arrived} />
       <Confirm ask={asked} onClose={() => setAsked(null)} />
     </div>
+  );
+}
+
+function Tile({ name, logo }: { name: string; logo?: string }) {
+  return (
+    <span className="notch-sm grid size-10 shrink-0 place-items-center bg-raised font-bold text-yellow" aria-hidden>
+      {logo ? (
+        <svg viewBox="0 0 24 24" className="size-5 fill-paper">
+          <path d={logo} />
+        </svg>
+      ) : (
+        name[0]
+      )}
+    </span>
+  );
+}
+
+// The ones that connect with a button. Any other is found by its name or its address.
+function Directory({ connected, onPick, onOther }: { connected: Service[]; onPick: (r: Ready) => void; onOther: (text: string) => void }) {
+  const [look, setLook] = useState("");
+  const typed = look.trim(), words = ADDRESS.test(typed) ? [] : plain(typed).split(/\s+/).filter(Boolean);
+  const has = new Set(connected.map((s) => readyAt(s.url)?.id));
+  const groups = READY.map((g) => ({ ...g, services: g.services.filter((r) => !has.has(r.id) && words.every((w) => plain(`${r.name} ${r.about} ${g.group}`).includes(w))) })).filter((g) => g.services.length);
+  return (
+    <section>
+      <h2 className="font-semibold">Prontos para conectar</h2>
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (typed.length > 1) onOther(typed);
+        }}
+      >
+        <Input type="search" className="bg-card" aria-label="Procurar um serviço, ou colar um endereço" placeholder="Procurar um serviço, ou colar um endereço" autoComplete="off" value={look} onChange={(e) => setLook(e.target.value)} />
+        {ADDRESS.test(typed) && (
+          <Button type="submit" className="h-11">
+            <Link2 /> Conectar
+          </Button>
+        )}
+      </form>
+      {groups.map((g) => (
+        <div key={g.group} className="mt-6">
+          <h3 className="text-sm text-silver">{g.group}</h3>
+          <ul className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-[repeat(2,minmax(0,1fr))]">
+            {g.services.map((r) => (
+              <li key={r.id} className="notch-sm flex items-center gap-3 bg-card px-4 py-3">
+                <Tile name={r.name} logo={logoOf(r.id)} />
+                <div className="min-w-0 flex-1">
+                  <h4 className="font-semibold">{r.name}</h4>
+                  <p className="text-xs text-silver">{r.about}</p>
+                </div>
+                <Button size="sm" variant="secondary" className="h-10" aria-label={`Conectar ${r.name}`} onClick={() => onPick(r)}>
+                  Conectar
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <div className="notch-sm mt-6 flex flex-wrap items-center justify-between gap-3 bg-card px-4 py-3 text-sm">
+        <span>{groups.length || !words.length ? "Não achou? Qualquer serviço com um servidor MCP pela internet serve." : `“${typed}” não está nesta lista, mas pode estar na lista pública.`}</span>
+        <Button variant="ghost" onClick={() => onOther(typed)}>
+          {words.length ? <Search /> : <Plus />} {words.length ? "Procurar na lista pública" : "Colar um endereço"}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+// Before the service's own page opens: what happens there, and what to ask for after.
+function Permit({ r, onClose, onDone }: { r: Ready | null; onClose: () => void; onDone: (c: Connected) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState("");
+  if (!r) return null;
+  const go = async () => {
+    setBusy(true), setWhy("");
+    try {
+      await onDone(await api<Connected>("/api/brain/services", send("POST", { url: r.url })));
+    } catch (e) {
+      setWhy((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-dvh overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <Tile name={r.name} logo={logoOf(r.id)} />
+            <DialogTitle>Conectar: {r.name}</DialogTitle>
+          </div>
+          <DialogDescription>A página do serviço abre, você entra lá e permite. O Pockon não vê a sua senha.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-2 text-sm">
+          <p className="font-semibold">Depois, peça no gadget:</p>
+          {r.asks.map((a) => (
+            <p key={a} className="notch-sm bg-raised px-3 py-2">
+              “{a}”
+            </p>
+          ))}
+          <p className="mt-2 text-silver">Consultar ele faz sozinho. Criar, mudar ou apagar aparece no gadget para você aprovar. Dá para mudar isso depois.</p>
+          {why && (
+            <p role="alert" className="text-orange">
+              {why}
+            </p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            Agora não
+          </Button>
+          <Button disabled={busy} onClick={() => void go()}>
+            <Link2 /> {busy ? "Abrindo…" : "Continuar"} <ExternalLink />
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -194,11 +312,9 @@ function Tools({ s, open: first, onRules }: { s: Service; open: boolean; onRules
   );
 }
 
-const ADDRESS = /^https?:\/\/|^[^\s/]+\.[^\s/]+\/|^[^\s/]+\.[a-z]{2,}$/i;
-
-function Connect({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (r: Connected) => Promise<void> }) {
-  const [text, setText] = useState("");
-  const [look, setLook] = useState("");
+function Connect({ start, onClose, onDone }: { start: string | null; onClose: () => void; onDone: (r: Connected) => Promise<void> }) {
+  const [text, setText] = useState(start ?? "");
+  const [look, setLook] = useState(start && !ADDRESS.test(start) ? start : ""); // a name is looked for at once
   const [url, setUrl] = useState<string | null>(null); // the one chosen, once it wants more than the address
   const [more, setMore] = useState({ key: "", header: "", clientId: "", clientSecret: "" });
   const [busy, setBusy] = useState<string | null>(null);
@@ -227,7 +343,7 @@ function Connect({ open, onClose, onDone }: { open: boolean; onClose: () => void
     else setLook(typed), setWhy("");
   };
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={start !== null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-dvh overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Conectar um serviço</DialogTitle>

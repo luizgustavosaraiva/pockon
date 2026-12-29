@@ -157,6 +157,11 @@ address the name really has. What is read is marked for the model as someone els
 Mail, calendar, tasks, notes: any service with an MCP server on the internet. In **Cérebro › Serviços** (Services) the owner types
 a name or pastes an address. If the service has a login, its own page opens and the person permits it there; if not, it asks for a key.
 
+**The ready ones.** The page lists 18 services that connect with one button, such as Notion, Linear, Todoist and Stripe. It is only a list of
+addresses (`service/web/src/lib/ready-services.ts`): the service talks to them as to any other. One enters only after Pockon reached its login
+page with no client registered by hand. Gmail, Google Calendar, Drive and Slack want an app registered in Pockon's name, so for now they are
+reached through Zapier or Composio. Dropbox and Figma announce that anyone may register, but accept only partners.
+
 **Who gets the words.** The name is looked for in the [public MCP registry](https://registry.modelcontextprotocol.io), where anyone can
 publish with any name. So the list shows who published each one, and the seal goes only to a site that has the name looked for.
 

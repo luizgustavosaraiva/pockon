@@ -155,6 +155,11 @@ redirecionamento e pelo endereço que o nome realmente tem. O que é lido vai ma
 E-mail, agenda, tarefas, notas: qualquer serviço que tenha um servidor MCP na internet. Em **Cérebro › Serviços**, o dono digita um nome
 ou cola um endereço. Se o serviço tem login, a página dele abre e a pessoa permite lá; se não tem, ele pede uma chave.
 
+**Os prontos.** A página lista 18 serviços que conectam com um botão, como Notion, Linear, Todoist e Stripe. É só uma lista de endereços
+(`service/web/src/lib/ready-services.ts`): o serviço fala com eles como com qualquer outro. Um só entra depois que o Pockon chegou à página
+de login dele sem cliente registrado à mão. Gmail, Google Agenda, Drive e Slack exigem um aplicativo registrado em nome do Pockon, então por
+enquanto o caminho é o Zapier ou o Composio. Dropbox e Figma anunciam que qualquer um pode se registrar, mas só aceitam parceiros.
+
 **Quem recebe as palavras.** O nome é procurado no [registro público de MCP](https://registry.modelcontextprotocol.io), onde qualquer um
 publica com qualquer nome. Por isso a lista mostra quem publicou cada um, e o selo só vai para o site que tem o nome procurado.
 

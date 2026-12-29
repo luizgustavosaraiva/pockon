@@ -331,10 +331,9 @@ test("connecting a service: found by its name, or by its address, and asking for
     { title: "Notion", about: "Notas", url: "https://mcp.notion.com/mcp", site: "notion.com", own: true, named: true, keyed: false },
     { title: "Notion", about: "", url: "https://outro.dev/mcp", site: "alguem.github.io", own: false, named: false, keyed: false } ] };
   await open("/cerebro/servicos");
-  await click(await screen.findByRole("button", { name: "Conectar serviço" }));
+  await type(await screen.findByLabelText("Procurar um serviço, ou colar um endereço"), "minhas notas");
+  await click(screen.getByRole("button", { name: "Procurar na lista pública" })); // what was typed goes along, and is looked for at once
   const dialog = await screen.findByRole("dialog"), form = () => act(async () => void fireEvent.submit(dialog.querySelector("form")!));
-  await type(within(dialog).getByLabelText("Nome ou endereço"), "notion");
-  await form();
   expect(await within(dialog).findByText("Publicado por notion.com")).toBeTruthy();
   expect(within(dialog).getByText("De outra pessoa: alguem.github.io, em outro.dev")).toBeTruthy();
   reply = () => Response.json({ error: "mcp.notion.com não deixa o Pockon entrar sozinho.", code: "client" }, { status: 502 });
@@ -347,6 +346,28 @@ test("connecting a service: found by its name, or by its address, and asking for
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(await screen.findByText(/Tarefas está conectado/)).toBeTruthy();
   expect(sent.map((s) => s.body)).toEqual([{ url: "https://mcp.notion.com/mcp" }, { url: "https://mcp.notion.com/mcp", key: "abc", header: "", clientId: "", clientSecret: "" }]);
+});
+
+test("the ready ones: found by a word, explained before their page opens, and gone from the list once connected", async () => {
+  await open("/cerebro/servicos");
+  const look = await screen.findByLabelText("Procurar um serviço, ou colar um endereço");
+  expect(screen.getByRole("button", { name: "Conectar Notion" })).toBeTruthy();
+  await type(look, "reuniões");
+  expect(screen.queryByRole("button", { name: "Conectar Notion" })).toBeNull();
+  await click(screen.getByRole("button", { name: "Conectar Granola" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("“O que ficou decidido na última reunião?”")).toBeTruthy();
+  expect(sent).toEqual([]); // nothing goes before the person says so
+  reply = () => Response.json({ error: "mcp.granola.ai não respondeu." }, { status: 502 });
+  await click(within(dialog).getByRole("button", { name: "Continuar" }));
+  expect((await within(dialog).findByRole("alert")).textContent).toBe("mcp.granola.ai não respondeu.");
+  const granola = { ...tasks, title: "Granola", url: "https://mcp.granola.ai/mcp" };
+  answers["/api/brain/services"] = { services: [granola] };
+  reply = () => Response.json({ service: granola });
+  await click(within(dialog).getByRole("button", { name: "Continuar" }));
+  expect(await screen.findByText(/Granola está conectado/)).toBeTruthy();
+  expect(sent.map((s) => s.body)).toEqual([{ url: "https://mcp.granola.ai/mcp" }, { url: "https://mcp.granola.ai/mcp" }]);
+  expect(screen.queryByRole("button", { name: "Conectar Granola" })).toBeNull();
 });
 
 test("a service that lost its login says so, and the menu of tabs counts it", async () => {
