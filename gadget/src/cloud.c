@@ -1023,7 +1023,7 @@ void pk_cloud_message_done(const char *id, int choice) {
     if (!strcmp(inbox[i].id, id)) {
       if (ndone < DONE_MAX) {
         snprintf(done_[ndone].id, sizeof done_[0].id, "%s", id);
-        done_[ndone++].choice = inbox[i].ask ? choice : -1;
+        done_[ndone++].choice = inbox[i].noptions ? choice : -1;
       }
       memmove(inbox + i, inbox + i + 1, (size_t)(inbox_n - i - 1) * sizeof *inbox);
       inbox_n--;
