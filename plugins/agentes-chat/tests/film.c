@@ -410,14 +410,14 @@ int main(int argc, char **argv) {
   CHECK(asked("\"op\":\"say\"") && asked(LODI) && asked("Tudo\\\""));
   answer("{\"ok\":true,\"message\":\"m1\"}", true);
   event("{\"type\":\"progress\",\"id\":\"m1\",\"agent\":\"" LODI "\",\"text\":\"Lendo #vendas\"}");
-  pass(500), shot("25c-thinking"), pass(1500);
+  pass(500), shot("25c-thinking"), pass(1500), CHECK(pk_plugins_busy(0));  // the screen stays lit until it answers
   event("{\"type\":\"reply\",\"id\":\"m2\",\"agent\":\"" LODI "\",\"text\":\"O **relatório** está pronto. As vendas subiram 12% e o melhor dia foi sábado.\",\"more\":false}");
   CHECK(!strcmp(spoken, "O relatório está pronto. As vendas subiram 12% e o melhor dia foi sábado."));
   for (int k = 1; k <= 100; k++) {
     talk.said = k, talk.loud = 20 + k * 31 % 70, pass(50);
     if (k == 45) shot("25d-reply");
   }
-  talk.state = PK_TALK_DONE, pass(2500), shot("home-again"), CHECK(sounds("") && !t_asked[0]);  // no sound over the voice, and nothing asked after it
+  talk.state = PK_TALK_DONE, pass(2500), shot("home-again"), CHECK(!pk_plugins_busy(0) && sounds("") && !t_asked[0]);  // no sound over the voice, and nothing asked after it
 
   // It thinks for long: the person waits, or stops it; and the platform says when it went on elsewhere.
   talk_to("Demora"), answer("{\"ok\":true}", true), pass(300), tap(at(120, 233), at(100, 200)), pass(400), shot("25e-stop"), CHECK(!t_asked[0]);

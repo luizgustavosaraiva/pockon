@@ -599,14 +599,14 @@ int main(int argc, char **argv) {
   CHECK(asked("\"op\":\"say\"") && asked(TUCA) && asked("Tudo\\\""));
   answer("{\"ok\":true,\"message\":\"m1\"}", true);
   event("{\"type\":\"progress\",\"id\":\"m1\",\"agent\":\"" TUCA "\",\"text\":\"Lendo #vendas\"}");
-  pass(500), shot("25c-thinking"), pass(1500);
+  pass(500), shot("25c-thinking"), pass(1500), CHECK(pk_plugins_busy(0));  // the screen stays lit until it answers
   event("{\"type\":\"reply\",\"id\":\"m2\",\"agent\":\"" TUCA "\",\"text\":\"O **relatório** está pronto. As vendas subiram 12% e o melhor dia foi sábado.\",\"more\":false}");
   CHECK(!strcmp(spoken, "O relatório está pronto. As vendas subiram 12% e o melhor dia foi sábado."));
   for (int k = 1; k <= 100; k++) {
     talk.said = k, talk.loud = 20 + k * 31 % 70, pass(50);
     if (k == 45) shot("25d-reply");
   }
-  talk.state = PK_TALK_DONE, pass(2500), shot("home-again"), CHECK(sounds("") && !t_asked[0]);  // no sound over the voice, and nothing asked after it
+  talk.state = PK_TALK_DONE, pass(2500), shot("home-again"), CHECK(!pk_plugins_busy(0) && sounds("") && !t_asked[0]);  // no sound over the voice, and nothing asked after it
 
   // The person speaks over the agent's voice: it goes quiet and hears them, and letting go sends it.
   talk_to("Oi"), answer("{\"ok\":true}", true), event("{\"type\":\"reply\",\"id\":\"m30\",\"agent\":\"" TUCA "\",\"text\":\"Uma resposta longa.\",\"more\":false}"), pass(600);
