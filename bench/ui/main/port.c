@@ -2,6 +2,8 @@
 // for the keys, and the FreeRTOS task that runs pk_cloud_step(). The keys hold the gadget's token: never logged.
 #include "port.h"
 
+#include "flash.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -110,7 +112,9 @@ bool pk_port_kv_get(const char *key, char *out, size_t len) {
   return ok;
 }
 
-void pk_port_kv_set(const char *key, const char *value) {
+typedef struct { const char *key; const void *data; size_t len; } kept_t;
+static void kv_set_now(void *arg) {
+  const char *key = ((kept_t *)arg)->key, *value = ((kept_t *)arg)->data;
   nvs_handle_t h;
   if (nvs_open("pockon", NVS_READWRITE, &h) != ESP_OK) return;
   if (value && value[0]) nvs_set_str(h, key, value);
@@ -118,6 +122,8 @@ void pk_port_kv_set(const char *key, const char *value) {
   nvs_commit(h);
   nvs_close(h);
 }
+
+void pk_port_kv_set(const char *key, const char *value) { flash_do(kv_set_now, &(kept_t){key, value, 0}); }
 
 size_t pk_port_blob_get(const char *key, void *out, size_t len) {
   nvs_handle_t h;
@@ -127,7 +133,10 @@ size_t pk_port_blob_get(const char *key, void *out, size_t len) {
   return len;
 }
 
-void pk_port_blob_set(const char *key, const void *data, size_t len) {
+static void blob_set_now(void *arg) {
+  const char *key = ((kept_t *)arg)->key;
+  const void *data = ((kept_t *)arg)->data;
+  size_t len = ((kept_t *)arg)->len;
   nvs_handle_t h;
   if (nvs_open("pockon", NVS_READWRITE, &h) != ESP_OK) return;
   esp_err_t e = len ? nvs_set_blob(h, key, data, len) : nvs_erase_key(h, key);
@@ -135,6 +144,8 @@ void pk_port_blob_set(const char *key, const void *data, size_t len) {
   nvs_commit(h);
   nvs_close(h);
 }
+
+void pk_port_blob_set(const char *key, const void *data, size_t len) { flash_do(blob_set_now, &(kept_t){key, data, len}); }
 
 int64_t pk_port_now_us(void) { return esp_timer_get_time(); }
 void *pk_port_big(size_t size) {  // the PSRAM; the internal RAM only if it is missing
@@ -203,17 +214,33 @@ int pk_port_http_get(const char *url, const char *bearer, int timeout_ms, pk_por
 static esp_ota_handle_t ota;
 static const esp_partition_t *ota_to;
 
+typedef struct { const void *data; size_t len; esp_err_t e; } ota_step_t;
+static void ota_slot_now(void *arg) { ota_to = esp_ota_get_next_update_partition(NULL); }
+static void ota_begin_now(void *arg) { ((ota_step_t *)arg)->e = esp_ota_begin(ota_to, ((ota_step_t *)arg)->len, &ota); }
+static void ota_write_now(void *arg) { ((ota_step_t *)arg)->e = esp_ota_write(ota, ((ota_step_t *)arg)->data, ((ota_step_t *)arg)->len); }
+static void ota_end_now(void *arg) {
+  esp_err_t e = esp_ota_end(ota);
+  ((ota_step_t *)arg)->e = e == ESP_OK ? esp_ota_set_boot_partition(ota_to) : e;
+}
+static void ota_abort_now(void *arg) { esp_ota_abort(ota); }
+static void ota_confirm_now(void *arg) { ((ota_step_t *)arg)->e = esp_ota_mark_app_valid_cancel_rollback(); }
+static esp_err_t ota_step(void (*fn)(void *), const void *data, size_t len) {
+  ota_step_t s = {data, len, ESP_FAIL};
+  flash_do(fn, &s);
+  return s.e;
+}
+
 bool pk_port_ota_begin(size_t size, const char *version, pk_note_t *why) {
-  ota_to = esp_ota_get_next_update_partition(NULL);
+  flash_do(ota_slot_now, NULL);
   if (!ota_to) return pk_note_plain(why, TX_UPDATE_NO_SLOT), false;
   if (size > ota_to->size) return pk_note(why, TX_UPDATE_TOO_BIG, version), false;
-  esp_err_t e = esp_ota_begin(ota_to, size, &ota);
+  esp_err_t e = ota_step(ota_begin_now, NULL, size);
   if (e != ESP_OK) return pk_note(why, TX_UPDATE_PREPARE, esp_err_to_name(e)), false;
   return true;
 }
 
 bool pk_port_ota_write(const uint8_t *data, size_t len, pk_note_t *why) {
-  esp_err_t e = esp_ota_write(ota, data, len);
+  esp_err_t e = ota_step(ota_write_now, data, len);
   if (e == ESP_OK) return true;
   if (e == ESP_ERR_OTA_VALIDATE_FAILED) pk_note_plain(why, TX_UPDATE_WRONG_BOARD);
   else pk_note(why, TX_UPDATE_WRITE, esp_err_to_name(e));
@@ -221,8 +248,7 @@ bool pk_port_ota_write(const uint8_t *data, size_t len, pk_note_t *why) {
 }
 
 bool pk_port_ota_end(pk_note_t *why) {
-  esp_err_t e = esp_ota_end(ota);
-  if (e == ESP_OK) e = esp_ota_set_boot_partition(ota_to);
+  esp_err_t e = ota_step(ota_end_now, NULL, 0);
   ota = 0;
   if (e == ESP_OK) return true;
   if (e == ESP_ERR_OTA_VALIDATE_FAILED) pk_note_plain(why, TX_UPDATE_BAD_IMAGE);
@@ -231,7 +257,7 @@ bool pk_port_ota_end(pk_note_t *why) {
 }
 
 void pk_port_ota_abort(void) {
-  if (ota) esp_ota_abort(ota), ota = 0;
+  if (ota) flash_do(ota_abort_now, NULL), ota = 0;
 }
 
 void pk_port_restart(void) {
@@ -240,20 +266,28 @@ void pk_port_restart(void) {
 }
 void pk_port_sleep_ms(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 
-bool pk_port_ota_pending(void) {
+static void ota_pending_now(void *arg) {
   esp_ota_img_states_t st;
-  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK &&
-         st == ESP_OTA_IMG_PENDING_VERIFY;
+  *(bool *)arg = esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+}
+bool pk_port_ota_pending(void) {
+  bool pending = false;
+  flash_do(ota_pending_now, &pending);
+  return pending;
 }
 
 void pk_port_ota_confirm(void) {
-  if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) printf("UI update: this version is kept\n");
+  if (ota_step(ota_confirm_now, NULL, 0) == ESP_OK) printf("UI update: this version is kept\n");
 }
 
-bool pk_port_ota_rolled_back(char *version, size_t len) {
+static void ota_bad_now(void *arg) {
   const esp_partition_t *bad = esp_ota_get_last_invalid_partition();
+  if (!bad || esp_ota_get_partition_description(bad, arg) != ESP_OK) ((esp_app_desc_t *)arg)->version[0] = 0;
+}
+bool pk_port_ota_rolled_back(char *version, size_t len) {
   esp_app_desc_t d;
-  if (!bad || esp_ota_get_partition_description(bad, &d) != ESP_OK) return false;
+  flash_do(ota_bad_now, &d);
+  if (!d.version[0]) return false;
   snprintf(version, len, "%s", d.version);
   return true;
 }
@@ -370,5 +404,5 @@ void port_cloud_start(const char *version, const char *board, const char *model,
   talk_lock = xSemaphoreCreateMutex();
   pk_cloud_init(SERVICE_URL, version, board, model, fill);
   esp_log_level_set("HTTP_CLIENT", ESP_LOG_ERROR);  // a wait without news is not a warning (PK_CUT_EVERY_MS)
-  xTaskCreatePinnedToCore(cloud_task, "cloud", 8192, NULL, 3, &task, 0);
+  xTaskCreatePinnedToCoreWithCaps(cloud_task, "cloud", 8192, NULL, 3, &task, 0, MALLOC_CAP_SPIRAM);
 }

@@ -12,6 +12,9 @@
 #include "pockon/layout.h"
 
 extern const pk_panel_t BOARD_PANEL;   // the screen: boards/*/board.json "screen"
+// The picture is drawn in strips of this many even rows, in the internal RAM, each sent while the next one is drawn. Fewer
+// rows leave more RAM free and take longer: measured on each board (docs/memory.md, `strip <rows>` on the console).
+extern const int BOARD_STRIP;
 extern const char *const BOARD_TITLE;  // for people: "Waveshare ESP32-S3-Touch-LCD-1.54"
 extern const char *const BOARD_MODEL;  // boards/*/board.json "id": picks the board's file in each release
 

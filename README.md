@@ -102,6 +102,7 @@ With 4 boards and 4 clients you build 4 firmwares and 4 plugins, never 16 combin
 | [Setup page](docs/setup-page.md) | Wi-Fi by QR code, the page the gadget serves, and the fields plugins add |
 | [Service and dashboard](docs/service.md) | The server and dashboard: login, how they carry the design system, running, testing and deploying |
 | [Saving power](docs/power.md) | Screen time, dozing while reachable, the radio, turning off by itself |
+| [Memory](docs/memory.md) | What goes in the fast RAM and what does not, the checks, and how to measure it |
 | [Debug and release builds](docs/debug.md) | Driving a gadget over USB (screenshots, taps, drags, buttons), and what releases leave out |
 | [API: notices and approvals](docs/api.md) | Sending notices and approvals from any system, with a key from the dashboard |
 | [MCP](docs/mcp.md) | Claude Code, Gemini CLI and other agents: notices, approvals and permissions on the gadget |

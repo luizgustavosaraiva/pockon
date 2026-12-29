@@ -45,14 +45,16 @@ const int8_t BOARD_MOTION[3] = {-1, 2, -3};
 #define CHG_STAT 3       // low while charging
 #define PWR_HOLD_MS 2500
 #define PANEL 240
-#define BAND_ROWS 24
+#define BAND_ROWS 12  // two of them: one is filled while the other goes out
 
 const pk_panel_t BOARD_PANEL = {.w = PANEL, .h = PANEL, .density = 866, .fonts = &pk_fonts_100};
+const int BOARD_STRIP = 60;
 const board_audio_t BOARD_AUDIO = {.mclk = 8, .bclk = 9, .ws = 10, .dout = 12, .din = 11, .pa = 7, .pa_voltage = 3.3f};
 
 static esp_lcd_panel_handle_t panel;
 static SemaphoreHandle_t sent;
-static uint16_t *band;
+static uint16_t *bands[2];
+static bool sending;
 static i2c_master_bus_handle_t i2c;
 static i2c_master_dev_handle_t touch_dev;
 
@@ -103,8 +105,10 @@ i2c_master_bus_handle_t board_init(void) {
   ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
   ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
   ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, true));
-  band = heap_caps_malloc(PANEL * BAND_ROWS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-  assert(band);
+  for (int i = 0; i < 2; i++) {
+    bands[i] = heap_caps_malloc(PANEL * BAND_ROWS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    assert(bands[i]);
+  }
   static const uint16_t black[PANEL * 8];
   for (int y = 0; y < PANEL; y += 8) board_send(black, y, 8, 0, PANEL);
   ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
@@ -113,16 +117,18 @@ i2c_master_bus_handle_t board_init(void) {
 }
 
 void board_send(const uint16_t *px, int y0, int rows, int x0, int x1) {
-  for (int w = x1 - x0; rows > 0;) {
+  static int k;  // the buffer to fill: the other may still be going out
+  for (int w = x1 - x0; rows > 0; k ^= 1) {
     int n = PANEL * BAND_ROWS / w < rows ? PANEL * BAND_ROWS / w : rows;
-    uint16_t *out = band;
+    uint16_t *out = bands[k];
     for (int y = 0; y < n; y++)
       for (int x = x0; x < x1; x++) {
         uint16_t c = px[y * PANEL + x];
         *out++ = (uint16_t)(c << 8 | c >> 8);  // the panel wants big-endian
       }
-    ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel, x0, y0, x1, y0 + n, band));
-    xSemaphoreTake(sent, portMAX_DELAY);
+    if (sending) xSemaphoreTake(sent, portMAX_DELAY);
+    ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel, x0, y0, x1, y0 + n, bands[k]));
+    sending = true;
     y0 += n, rows -= n, px += n * PANEL;
   }
 }

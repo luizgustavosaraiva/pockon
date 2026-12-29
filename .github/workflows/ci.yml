@@ -91,6 +91,10 @@ jobs:
           . "$IDF_PATH/export.sh" > /dev/null
           idf.py -B build-muma -D SDKCONFIG=build-muma/sdkconfig build
 
+      # The internal RAM each one takes before it starts: more than the budget fails here (docs/memory.md).
+      - name: Memory budget
+        run: python3 tools/memory_budget.py bench/ui/build/pockon_ui.elf bench/ui/build-amoled/pockon_ui.elf bench/ui/build-muma/pockon_ui.elf
+
       # What the releases ship: no debug console (docs/debug.md). Built here so a tag never finds it broken.
       - name: Screens firmware, release build (bench/ui)
         working-directory: bench/ui

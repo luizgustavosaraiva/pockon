@@ -103,3 +103,5 @@ costs 13.5 KB of internal RAM with its cache restore. The Wi-Fi's code moved fro
 On 0.3.3 (2026-12-23), made to doze with the cable on: the square board really slept 44 of 48 seconds with the screen off
 and the Wi-Fi joined. The round one was not measured asleep. With the service linked and the screen off there are 78,951
 bytes of internal RAM free on the square board and 107,543 on the round one.
+
+These numbers are from before [the memory was put in order](memory.md#what-it-gave), in 0.3.24.

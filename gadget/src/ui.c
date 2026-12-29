@@ -1481,7 +1481,7 @@ static void scr_wifi_net(pk_fb_t *fb, const pk_ui_status_t *st) {
 static void message(pk_fb_t *fb, const char *title, const pk_art_t *art, int dot, const char *head,
                     const char *body);
 
-static uint8_t qr_mods[57 * 57];
+static PK_SLOW_RAM uint8_t qr_mods[57 * 57];
 static char qr_text[112];  // as long as the longest text here: the setup network's, or a link with the code
 static int qr_side;
 

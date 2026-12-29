@@ -103,3 +103,5 @@ Desligar a CPU no light sleep (`CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP`, cerca 
 Na 0.3.3 (23/12/2026), forçada a cochilar com o cabo ligado: a placa quadrada dormiu de verdade 44 de 48 segundos com a tela
 apagada e o Wi-Fi conectado. O sono da redonda não foi medido. Com a ligação com o serviço aberta e a tela apagada sobram
 78.951 bytes de RAM interna na quadrada e 107.543 na redonda.
+
+Estes números são de antes de [a memória ser arrumada](memory.pt-BR.md#o-que-rendeu), na 0.3.24.

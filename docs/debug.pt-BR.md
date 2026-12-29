@@ -45,6 +45,8 @@ quadro causado pelo comando está no painel, então um print logo depois já mos
 | `press plus [ms]` / `press boot [ms]` | Os botões que andam pelas telas; 600 ms ou mais é segurar | `OK press` |
 | `battery` | Para onde foi a bateria desde que o cabo saiu pela última vez ([Economia de energia](power.pt-BR.md#para-onde-vai-a-bateria)) | uma linha a cada 5%, depois `OK battery` |
 | `perf` | O que a tela custou desde o último `perf`: imagens por segundo, o tempo de cada uma, e quanto do tempo o laço principal trabalhou (esperar o chip de toque e o painel conta também) | uma linha, depois `OK perf` |
+| `mem [all]` | A memória livre agora; com `all`, o que cada passo do começo ocupou e as pilhas das tarefas ([Memória](memory.pt-BR.md#medir)) | linhas `MEM`, depois `OK mem` |
+| `strip <linhas>` | Desenha a imagem em faixas desse tanto de linhas até o gadget reiniciar | `OK strip <linhas>` |
 | `server http://192.168.1.10:8765` | Liga o gadget a outro serviço, como um rodando no seu computador. Ele pede um código novo lá; `server default` o esquece, ou volta ao do seu build, e pede de novo | `OK server` |
 | `remote` | Deixa um computador entrar pelo Wi-Fi, até o gadget reiniciar (abaixo) | `OK remote <endereço> <porta> <código>` |
 | `state` | Qual tela está aberta e se está acesa | `STATE settings on 466x466` (`on`, `dim` ou `off`) |

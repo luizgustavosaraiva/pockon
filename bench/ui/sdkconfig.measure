@@ -1,0 +1,4 @@
+# On top of sdkconfig.defaults, to measure (docs/memory.md): `mem all` tells the tasks' stacks and time too.
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+CONFIG_HEAP_USE_HOOKS=y

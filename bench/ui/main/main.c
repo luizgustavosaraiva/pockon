@@ -19,6 +19,7 @@
 #include "esp_codec_dev_defaults.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
+#include "esp_memory_utils.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
 #include "esp_pm.h"
@@ -28,6 +29,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -35,6 +37,7 @@
 #include "pockon/ui.h"
 #include "esp_app_desc.h"
 #include "board.h"
+#include "flash.h"
 #include "motion.h"
 #include "net.h"
 #include "pockon/cloud.h"
@@ -53,11 +56,10 @@
 #define VERSION (esp_app_get_description()->version)
 #define LCD_W BOARD_PANEL.w
 #define LCD_H BOARD_PANEL.h
-#define STRIP_BYTES (64 * 1024)  // a big panel's strip: more is hardly faster, and the RAM is for Wi-Fi and plugins
 #define RATE PK_TALK_RATE  // 24 kHz: the voice whole, both ways (docs/voice.md), and the core's sounds
 #define TZ "<-03>3"   // Brasília time; a setting later
 
-static uint16_t *strip;           // where the picture is drawn, `strip_rows` rows at a time (all of them on a small panel)
+static uint16_t *strip;           // where the picture is drawn, `strip_rows` rows at a time
 static int strip_rows;
 // A row as a fingerprint of what is on it and where that is: the columns x0..x1 (even), the rest is black.
 typedef struct { uint32_t a, b; int16_t x0, x1; } row_t;
@@ -454,6 +456,50 @@ static void dump_screen(uint32_t now) {
   fflush(stdout);
 }
 
+// Where the internal memory goes (docs/memory.md): what each step of the start took, what is free now, the least that ever
+// was, and how much of each task's stack was never used.
+static EXT_RAM_BSS_ATTR struct { const char *what; unsigned free; } mem_steps[24];
+static int mem_nsteps;
+static void mem_step(const char *what) {
+  if (mem_nsteps < 24) mem_steps[mem_nsteps].what = what, mem_steps[mem_nsteps++].free = (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+#define MEM_STEP(what) mem_step(what)
+// The real least: heap_caps_get_minimum_free_size() adds the least of each region, reached at different moments.
+#if CONFIG_HEAP_USE_HOOKS
+static volatile unsigned mem_least = UINT32_MAX, mem_asked;
+static char mem_who[configMAX_TASK_NAME_LEN];
+void IRAM_ATTR esp_heap_trace_alloc_hook(void *p, size_t size, uint32_t caps) {
+  if (!esp_ptr_internal(p) || xTaskGetSchedulerState() != taskSCHEDULER_RUNNING) return;
+  unsigned free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (free >= mem_least) return;
+  mem_least = free, mem_asked = size;
+  const char *who = pcTaskGetName(NULL);
+  for (int i = 0; i < (int)sizeof mem_who - 1; i++) mem_who[i] = who[i];
+}
+void IRAM_ATTR esp_heap_trace_free_hook(void *p) {}
+#endif
+static void mem_now(void) {
+#if CONFIG_HEAP_USE_HOOKS
+  static unsigned told = UINT32_MAX;
+  if (mem_least < told) printf("MEM low %u asked %u by %s\n", told = mem_least, mem_asked, mem_who);
+#endif
+  const uint32_t in = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+  printf("MEM %lu free %u least %u block %u dma %u psram %u screen %s\n", (unsigned long)now_ms(), (unsigned)heap_caps_get_free_size(in),
+         (unsigned)heap_caps_get_minimum_free_size(in), (unsigned)heap_caps_get_largest_free_block(in), (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA),
+         (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), pk_ui_screen_name());
+}
+static void mem_all(void) {
+  for (int i = 0; i < mem_nsteps; i++) printf("MEM step %s %u\n", mem_steps[i].what, mem_steps[i].free);
+#if CONFIG_FREERTOS_USE_TRACE_FACILITY
+  static EXT_RAM_BSS_ATTR TaskStatus_t t[40];
+  configRUN_TIME_COUNTER_TYPE all = 0;
+  int n = uxTaskGetSystemState(t, 40, &all);
+  for (int i = 0; i < n; i++)
+    printf("MEM task %s stack %s unused %u ran %llu of %llu\n", t[i].pcTaskName, esp_ptr_internal(t[i].pxStackBase) ? "fast" : "psram", (unsigned)t[i].usStackHighWaterMark,
+           (unsigned long long)t[i].ulRunTimeCounter, (unsigned long long)all);
+#endif
+}
+
 static bool in_screen(int x, int y) { return x >= 0 && x < LCD_W && y >= 0 && y < LCD_H; }
 
 static void run_command(char *line) {
@@ -461,6 +507,16 @@ static void run_command(char *line) {
   char word[12] = "", arg[24] = "";
   int n = sscanf(line, "%11s %23s", word, arg);
   if (n < 1) return;
+  if (!strcmp(word, "mem")) {
+    if (n == 2) mem_all();
+    mem_now(), printf("OK mem\n");
+    return;
+  }
+  if (!strcmp(word, "strip") && n == 2) {
+    c.op = 'r', c.x0 = atoi(arg);
+    xQueueSend(cmds, &c, 0);
+    return;
+  }
   if (!strcmp(word, "server") && n == 2) {
     pk_tx_t why;
     bool ok = pk_cloud_set_server(!strcmp(strchr(line, ' ') + 1, "default") ? "" : strchr(line, ' ') + 1, &why);
@@ -494,7 +550,7 @@ static void run_command(char *line) {
   } else if (!strcmp(word, "perf")) {
     c.op = 'f';
   } else {
-    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state, battery, perf, server <address|default>, remote\n", line);
+    printf("ERR unknown \"%s\": shot, open <screen>, tap x y, drag x1 y1 x2 y2 [ms], press home|back|plus|boot, state, battery, perf, mem [all], strip <rows>, server <address|default>, remote\n", line);
     return;
   }
   if (xQueueSend(cmds, &c, 0) != pdTRUE) printf("ERR busy: wait for the last answer\n");
@@ -596,6 +652,15 @@ static bool debug_step(uint32_t now) {
       answer = "OK perf";
       break;
     }
+    case 'r': {  // the picture's strip, in rows: what fewer cost in time
+      int rows = c.x0 < 8 ? 8 : c.x0 > LCD_H ? LCD_H : c.x0 & ~1;
+      heap_caps_free(strip);
+      strip = heap_caps_aligned_alloc(4, rows * LCD_W * sizeof *strip, MALLOC_CAP_INTERNAL);
+      if (!strip) strip = heap_caps_aligned_alloc(4, (rows = 8) * LCD_W * sizeof *strip, MALLOC_CAP_INTERNAL);
+      strip_rows = rows, send_all = true;
+      printf("OK strip %d\n", rows);
+      break;
+    }
     case 'h':
       dump_screen(now);
       break;
@@ -611,6 +676,7 @@ static void debug_answer(void) {
   if (answer) printf("%s\n", answer), fflush(stdout), answer = NULL;
 }
 #else
+#define MEM_STEP(what)
 static void console_init(void) {}
 #endif
 
@@ -787,6 +853,7 @@ static bool button_changed(button_t *b, bool down, uint32_t now) {
 
 void app_main(void) {
   board_early();
+  MEM_STEP("start");
 
   esp_err_t e = nvs_flash_init();
   if (e != ESP_OK) printf("UI settings storage unreadable (%s): using defaults\n", esp_err_to_name(e));
@@ -795,22 +862,28 @@ void app_main(void) {
   pk_set_language(setting("lang", PK_LANG_PT_BR));  // before the network and the link, which speak too
   esp_netif_init();
   esp_event_loop_create_default();
+  MEM_STEP("network base");
 
+  flash_init();
   i2c = board_init();
   motion_init(i2c);
-  // The picture is drawn in the fast internal memory: whole when it is small (240 x 240), else in strips of even rows.
+  MEM_STEP("panel and motion");
+  // The picture is drawn in the fast internal memory, a strip at a time; the rows' fingerprints wait in the PSRAM.
   size_t row = LCD_W * sizeof(uint16_t);
-  strip_rows = LCD_H * row <= 128 * 1024 ? LCD_H : STRIP_BYTES / row & ~1;
+  strip_rows = BOARD_STRIP;
   strip = heap_caps_aligned_alloc(4, strip_rows * row, MALLOC_CAP_INTERNAL);
-  shown = heap_caps_calloc(LCD_H, sizeof *shown, MALLOC_CAP_INTERNAL);
-  drawn = heap_caps_calloc(LCD_H, sizeof *drawn, MALLOC_CAP_INTERNAL);
+  shown = heap_caps_calloc(LCD_H, sizeof *shown, MALLOC_CAP_SPIRAM);
+  drawn = heap_caps_calloc(LCD_H, sizeof *drawn, MALLOC_CAP_SPIRAM);
   assert(strip && shown && drawn);
+  MEM_STEP("drawing strip");
   audio_init();
+  MEM_STEP("sound");
   sounds = xQueueCreate(4, sizeof(play_t));
   audio_lock = xSemaphoreCreateMutex();
   console_init();
   pm_init();
-  xTaskCreatePinnedToCore(sound_task, "sound", 4096, NULL, 5, NULL, 1);
+  MEM_STEP("console and power");
+  xTaskCreatePinnedToCoreWithCaps(sound_task, "sound", 4096, NULL, 5, NULL, 1, MALLOC_CAP_SPIRAM);
 
   show(paint_black, NULL, true, 0, LCD_H);
   set_brightness(brightness);
@@ -821,10 +894,14 @@ void app_main(void) {
   board_touch_init();
   board_battery_init();
   board_battery_update();
+  MEM_STEP("touch and battery");
   net_init(VERSION, BOARD_TITLE);
+  MEM_STEP("wifi");
   port_cloud_start(VERSION, BOARD_TITLE, BOARD_MODEL, ui_status);
+  MEM_STEP("service link");
 
   pk_ui_init(&HOST, &BOARD_PANEL, brightness, volume, touch_sounds);
+  MEM_STEP("screens and plugins");
   ui_paint_t ui;
   pk_fb_init(&ui.fb, strip, LCD_W, LCD_H);
   printf("UI ready, version %s, free internal RAM %u bytes\n", VERSION,

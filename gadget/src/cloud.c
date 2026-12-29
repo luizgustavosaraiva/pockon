@@ -42,8 +42,8 @@
 
 static const char *version_, *board_, *model_;
 static void (*fill_)(pk_ui_status_t *st);
-static char base[96], token[64];
-static char own_base[96], next_base[96];  // the firmware's own address, or none; and one to change to, under the port's lock
+static PK_SLOW_RAM char base[96], token[64];
+static PK_SLOW_RAM char own_base[96], next_base[96];  // the firmware's own address, or none; and one to change to, under the port's lock
 static bool moving;                       // next_base waits, which may be none
 // Until 0.3.19 this was the firmware's own address, and nobody's choice was written down.
 #define FORMER_BASE "https://pockon.cubo.company"
@@ -54,7 +54,7 @@ static int64_t code_until_us;  // when the code on screen stops working
 static char found_id[40], found_how[12];  // a stop to report
 
 // The update the service offers: where it is and what it must hash to.
-static char update_url[512], update_sha[65];
+static PK_SLOW_RAM char update_url[512], update_sha[65];
 static volatile bool install;  // asked to install (screen or dashboard)
 static bool on_trial;          // this firmware is new and not yet kept
 static char report_failed[24];
@@ -64,7 +64,7 @@ static pk_note_t report_why;  // an update that failed, to tell the service once
 static pk_msg_t *inbox;
 static int inbox_n;
 #define DONE_MAX 8
-static struct { char id[40]; int choice; } done_[DONE_MAX];  // choice -1: a notice seen
+static PK_SLOW_RAM struct { char id[40]; int choice; } done_[DONE_MAX];  // choice -1: a notice seen
 static int ndone;
 // What a plugin's platform sent, one at a time: here until the screen's task gives it to the plugin, then told to the
 // service, which sends the next one.
@@ -104,8 +104,8 @@ static pk_order_done_t order_how;
 static char *reply;
 
 // The plugin to install or remove, one at a time, and how the last one went until the service knows.
-static struct { char id[64], plugin[24], sha[65]; bool remove, allowed; size_t size; } job;
-static struct { char id[64]; bool ok; pk_note_t why; } job_done;
+static PK_SLOW_RAM struct { char id[64], plugin[24], sha[65]; bool remove, allowed; size_t size; } job;
+static PK_SLOW_RAM struct { char id[64]; bool ok; pk_note_t why; } job_done;
 static uint32_t plugins_told;  // the list the service has
 
 static const char *host_of(const char *url) {

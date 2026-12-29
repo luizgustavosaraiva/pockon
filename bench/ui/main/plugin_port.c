@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "flash.h"
 #include "esp_attr.h"
 #include "esp_elf.h"
 #include "esp_heap_caps.h"
@@ -41,13 +42,19 @@ const uint8_t *pk_port_plugin_area(size_t *size) {
   return at;
 }
 
-bool pk_port_plugin_erase(size_t offset, size_t len) {
-  return area() && esp_partition_erase_range(area(), offset, len) == ESP_OK;
+typedef struct { const esp_partition_t *part; size_t offset, len; const void *data; bool ok; } change_t;  // no data: erase
+static void change_now(void *arg) {
+  change_t *c = arg;
+  c->ok = (c->data ? esp_partition_write(c->part, c->offset, c->data, c->len) : esp_partition_erase_range(c->part, c->offset, c->len)) == ESP_OK;
+}
+static bool change(const esp_partition_t *part, size_t offset, const void *data, size_t len) {
+  change_t c = {part, offset, len, data, false};
+  if (part) flash_do(change_now, &c);
+  return c.ok;
 }
 
-bool pk_port_plugin_write(size_t offset, const void *data, size_t len) {
-  return area() && esp_partition_write(area(), offset, data, len) == ESP_OK;
-}
+bool pk_port_plugin_erase(size_t offset, size_t len) { return change(area(), offset, NULL, len); }
+bool pk_port_plugin_write(size_t offset, const void *data, size_t len) { return change(area(), offset, data, len); }
 
 // The partition named "plugin" is left from the first tests of plugins, and the table never changes on a gadget out there:
 // it is the recorder's now.
@@ -67,10 +74,8 @@ const uint8_t *pk_port_rec_area(size_t *size) {
   }
   return at;
 }
-bool pk_port_rec_erase(size_t offset, size_t len) { return rec_area() && esp_partition_erase_range(rec_area(), offset, len) == ESP_OK; }
-bool pk_port_rec_write(size_t offset, const void *data, size_t len) {
-  return rec_area() && esp_partition_write(rec_area(), offset, data, len) == ESP_OK;
-}
+bool pk_port_rec_erase(size_t offset, size_t len) { return change(rec_area(), offset, NULL, len); }
+bool pk_port_rec_write(size_t offset, const void *data, size_t len) { return change(rec_area(), offset, data, len); }
 
 bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]) {
   uint8_t point[65] = {4};  // not compressed

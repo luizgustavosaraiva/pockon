@@ -34,6 +34,16 @@ CONFIG_RTC_CLK_SRC_INT_8MD256=y
 CONFIG_ESP_WIFI_IRAM_OPT=n
 CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 
+# Memory (docs/memory.md): the internal RAM is for what is fast or is read by the hardware; the rest goes to the PSRAM.
+# The firmware's code runs from the PSRAM, copied there at start: faster than from the flash, and only a write to the
+# flash still cuts the PSRAM off (flash.h).
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024
+CONFIG_ESP_EVENT_LOOP_IN_EXT_RAM=y
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+CONFIG_SPI_MASTER_ISR_IN_IRAM=n
+CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y
+
 # The screen and touch (app_main) run on the second core. Wi-Fi, TLS and the service's link are on the first: there a
 # handshake froze the screen for 1.4 s.
 CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y

@@ -2,6 +2,10 @@
 
 #include <math.h>
 
+#ifndef PK_SLOW_RAM
+#define PK_SLOW_RAM
+#endif
+
 // The mark, row by row: P = letter, 1/2/3 = signal dots from the P outwards. Same grid as assets/brand/build.py.
 static const char GRID[PK_BOOT_GRID_H][PK_BOOT_GRID_W + 1] = {
     "....1...", "......2.", "PPPPP...", "PPPPPP.3", "PP..PP..",
@@ -105,7 +109,7 @@ void pk_boot_render_rows(pk_boot_mode_t mode, uint16_t *dst, int screen_w, int y
 // then a table read and a multiply, cheap enough to run while the core starts.
 #define WAVE_BITS 10
 #define WAVE_LEN (1 << WAVE_BITS)
-static float wave[WAVE_LEN];
+static PK_SLOW_RAM float wave[WAVE_LEN];
 static bool wave_ready;
 
 static void build_wave(void) {

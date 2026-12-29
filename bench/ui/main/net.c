@@ -1,5 +1,6 @@
 // Wi-Fi for the bench (net.h). Passwords never go to the log, and their buffers are cleared after use.
 #include "net.h"
+#include "flash.h"
 #include "pockon/cloud.h"
 #include "pockon/wifi.h"
 
@@ -24,6 +25,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/semphr.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "nvs.h"
@@ -84,7 +86,7 @@ static volatile bool looking;
 
 // ---------------------------------------------------------------- saved networks
 
-static void store(void) {
+static void store_now(void *arg) {
   nvs_handle_t h;
   if (nvs_open("pockon", NVS_READWRITE, &h) != ESP_OK) return;
   if (saved_n) nvs_set_blob(h, "wifi", saved, saved_n * sizeof saved[0]);
@@ -92,6 +94,7 @@ static void store(void) {
   nvs_commit(h);
   nvs_close(h);
 }
+static void store(void) { flash_do(store_now, NULL); }
 
 // Pockon keeps its networks in "pockon"/"wifi". A gadget that ran the Charm firmware brings them from "wifi"/"nets".
 static void load(void) {
@@ -344,7 +347,7 @@ static void dns_task(void *arg) {
     sendto(dns_sock, buf, end, 0, (struct sockaddr *)&from, fl);
   }
   dns_task_h = NULL;
-  vTaskDelete(NULL);
+  vTaskDeleteWithCaps(NULL);
 }
 
 // ---------------------------------------------------------------- the setup page
@@ -578,7 +581,7 @@ static void setup_start(void) {
   dns_sock = socket(AF_INET, SOCK_DGRAM, 0);
   struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(53), .sin_addr.s_addr = htonl(INADDR_ANY)};
   if (dns_sock >= 0 && bind(dns_sock, (struct sockaddr *)&a, sizeof a) == 0)
-    xTaskCreatePinnedToCore(dns_task, "dns", 3072, NULL, 3, &dns_task_h, 0);
+    xTaskCreatePinnedToCoreWithCaps(dns_task, "dns", 3072, NULL, 3, &dns_task_h, 0, MALLOC_CAP_SPIRAM);
   xSemaphoreTake(lock, portMAX_DELAY);
   net.setup.phase = PK_SETUP_WAITING;
   xSemaphoreGive(lock);
@@ -715,8 +718,8 @@ void net_init(const char *version, const char *board) {
   esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
   esp_wifi_set_mode(WIFI_MODE_STA);
   esp_wifi_start();
-  xTaskCreatePinnedToCore(station_task, "wifi", 6144, NULL, 4, NULL, 0);
-  xTaskCreatePinnedToCore(setup_task, "setup", 4096, NULL, 3, NULL, 0);
+  xTaskCreatePinnedToCoreWithCaps(station_task, "station", 6144, NULL, 4, NULL, 0, MALLOC_CAP_SPIRAM);
+  xTaskCreatePinnedToCoreWithCaps(setup_task, "setup", 4096, NULL, 3, NULL, 0, MALLOC_CAP_SPIRAM);
 }
 
 // ---------------------------------------------------------------- is there internet
