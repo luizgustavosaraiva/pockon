@@ -50,7 +50,7 @@ mais cria conta nele.
 - **Guarde a pasta `pockon`:** o arquivo `.env` dela abre as suas chaves. Sem ele, elas precisam ser digitadas de novo.
 - Em casa, o endereço é o do computador na rede. Se o roteador der outro a ele, os gadgets perdem o painel: reserve o endereço
   no roteador. O login pelo navegador de agentes como o Claude Code, e o do agentes.chat, pedem HTTPS.
-- Já usa Dokploy ou outro servidor? Veja [Subindo](service.pt-BR.md#subindo).
+- No Dokploy, Coolify ou Portainer? [Cole um arquivo](self-hosting.pt-BR.md).
 
 ## 3. Ponha o gadget no Wi-Fi e no seu painel
 

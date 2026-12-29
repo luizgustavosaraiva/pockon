@@ -1,4 +1,5 @@
 import { app } from "./app";
+import { hasOwner } from "./auth";
 import { startBrain } from "./brain/run";
 import { migrateDb } from "./db";
 import { env } from "./env";
@@ -20,3 +21,4 @@ startRecordings();
 // 255 is Bun's most.
 const server = Bun.serve({ port: env.port, fetch: app.fetch, idleTimeout: 255 });
 console.log(`Pockon service on ${server.url} (public address ${env.publicUrl})`);
+if (env.setupCodeMade && !(await hasOwner())) console.log(`\n  Open ${env.publicUrl} and make your account. The code it asks for: ${env.setupCode}\n`);

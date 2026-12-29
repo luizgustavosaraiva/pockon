@@ -1,28 +1,41 @@
-// The service's settings, from the environment. Missing required ones stop the start with a sentence saying which.
+// The service's settings, from the environment, or from a file when `<NAME>_FILE` says where (selfhost/platform.yml).
+// Missing required ones stop the start with a sentence saying which.
 import { existsSync, readFileSync } from "node:fs";
 
+const given = (name: string): string | undefined => {
+  const file = process.env[`${name}_FILE`];
+  return process.env[name] ?? (file ? readFileSync(file, "utf8").trim() : undefined);
+};
 const need = (name: string, fallback?: string): string => {
-  const v = process.env[name] ?? fallback;
+  const v = given(name) ?? fallback;
   if (!v) throw new Error(`${name} is not set: see service/.env.example`);
   return v;
 };
 
 const secret = "/run/secrets/computer_key";
-const computerKey = process.env.COMPUTER_KEY || (existsSync(secret) ? readFileSync(secret, "utf8").trim() : "");
+const computerKey = given("COMPUTER_KEY") || (existsSync(secret) ? readFileSync(secret, "utf8").trim() : "");
 
 const dev = process.env.NODE_ENV !== "production";
+
+/** "pockon.example.com/" as people type it: only the origin, with https when they left it out, or http for a bare IP. */
+export function addressFrom(typed: string): string {
+  const s = typed.trim(), url = URL.parse(/^https?:\/\//i.test(s) ? s : `${/^(localhost|[\d.]+)(:|\/|$)/.test(s) ? "http" : "https"}://${s}`);
+  if (!url || url.username || url.pathname !== "/" || url.search || url.hash) throw new Error(`PUBLIC_URL has to be only the address, as in https://pockon.example.com, and is "${s}"`);
+  return url.origin;
+}
 
 export const env = {
   dev,
   port: Number(process.env.PORT ?? 3000),
   // Where people open the dashboard, e.g. https://pockon.cubo.company. Login cookies and links use it.
-  publicUrl: need("PUBLIC_URL", dev ? "http://localhost:3000" : undefined),
+  publicUrl: addressFrom(need("PUBLIC_URL", dev ? "http://localhost:3000" : undefined)),
   databaseUrl: need("DATABASE_URL", dev ? "postgres://postgres:proto@127.0.0.1:55432/pockon" : undefined),
   // Signs login sessions: 32 random bytes or more, kept secret. A fixed one only on a developer's machine.
   authSecret: need("BETTER_AUTH_SECRET", dev ? "dev-only-secret-not-for-production-use-0000" : undefined),
   // Asked for when the owner's account is made, so whoever finds a new Pockon on the internet first can't take it.
   // Required in production; on a developer's machine the first account needs none.
-  setupCode: process.env.SETUP_CODE ?? (dev ? "" : need("SETUP_CODE")),
+  setupCode: given("SETUP_CODE") ?? (dev ? "" : need("SETUP_CODE")),
+  setupCodeMade: process.env.SETUP_CODE === undefined && !!process.env.SETUP_CODE_FILE, // nobody typed it: the log has to say it
   // The built dashboard (service/web/dist), served by this same process, and the database migrations. Set in the
   // container, where the server is one bundled file and these folders sit beside it.
   webDir: process.env.WEB_DIR ?? new URL("../../web/dist", import.meta.url).pathname,

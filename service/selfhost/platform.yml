@@ -1,0 +1,97 @@
+# Your own Pockon on a platform that takes a compose file: Dokploy, Coolify, Portainer… (docs/self-hosting.md)
+# Paste it whole, set PUBLIC_URL, and point the domain at the service `pockon`, port 3000. The secrets are made at the
+# first start and stay in the volumes. With a terminal, install.sh is simpler still.
+services:
+  pockon:
+    image: ghcr.io/luizgustavosaraiva/pockon:latest
+    pull_policy: always
+    restart: unless-stopped
+    depends_on:
+      pockon-db: { condition: service_healthy }
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?the address people will open, as in https://pockon.example.com}
+      DATABASE_URL_FILE: /keys/database_url
+      BETTER_AUTH_SECRET_FILE: /keys/auth_secret
+      SETUP_CODE_FILE: /keys/setup_code # it shows in this container's log until the first account is made
+      COMPUTER_KEY_FILE: /computer-key/key
+    volumes: ["data:/data", "keys:/keys:ro", "computer-key:/computer-key:ro"]
+    # Any free port, only for this machine: the platform's own proxy brings the domain. With no proxy, LISTEN=8080 opens it.
+    ports: ["${LISTEN:-127.0.0.1:}:3000"]
+
+  # It starts first, so it also makes the secrets, once. Its name is not just "db", which others on the same machine use.
+  pockon-db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pockon
+      POSTGRES_PASSWORD_FILE: /keys/db_password
+    entrypoint:
+      - bash
+      - -euc
+      - |
+        make() { [ -s "$$1" ] || { printf %s "$$3" > "$$1.new"; chown "$$2" "$$1.new"; chmod 400 "$$1.new"; mv "$$1.new" "$$1"; }; }
+        random() { od -An -N"$$1" -tx1 /dev/urandom | tr -d ' \n'; }
+        umask 077; chmod 755 /keys /computer-key
+        make /keys/db_password postgres "$$(random 24)"
+        make /keys/database_url 1000 "postgres://postgres:$$(cat /keys/db_password)@pockon-db:5432/pockon"
+        make /keys/auth_secret 1000 "$$(random 32)"
+        make /keys/setup_code 1000 "$$(random 4)"
+        make /computer-key/key 1000 "$$(random 32)"
+        umask 022; exec docker-entrypoint.sh postgres
+    volumes: ["db:/var/lib/postgresql", "keys:/keys", "computer-key:/computer-key"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "pockon"]
+      interval: 5s
+      retries: 20
+
+  # Where the agent keeps files and runs commands (docs/computer.md): apart from the service and its secrets, and with no
+  # internet. Take these two out, with the COMPUTER_KEY_FILE above, and the agent has no computer.
+  computer:
+    image: ghcr.io/luizgustavosaraiva/pockon-computer:latest
+    pull_policy: always
+    restart: unless-stopped
+    depends_on:
+      pockon-db: { condition: service_healthy } # for the key
+    environment:
+      COMPUTER_KEY_FILE: /computer-key/key
+    networks: [inside]
+    volumes: ["computer:/data", "computer-key:/computer-key:ro"]
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777", "/var/tmp:size=16m,mode=1777"]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, SETPCAP, CHOWN, DAC_OVERRIDE, FOWNER] # to hand each account its own user, which has none
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1
+    pids_limit: 512
+
+  # The only way in and out of it: it lets a command reach the sites the person approved, and nothing else.
+  door:
+    image: ghcr.io/luizgustavosaraiva/pockon-computer:latest
+    pull_policy: always
+    restart: unless-stopped
+    command: bun door.ts
+    user: bun
+    depends_on: [computer]
+    environment:
+      COMPUTER_KEY_FILE: /computer-key/key
+    volumes: ["computer-key:/computer-key:ro"]
+    networks:
+      inside:
+      default: { aliases: [pockon-door] }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 128
+
+networks:
+  inside: { internal: true }
+
+volumes:
+  db:
+  data:
+  keys:
+  computer:
+  computer-key:

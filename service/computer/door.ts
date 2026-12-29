@@ -3,9 +3,10 @@
 // person approved for it, by a pass that ends with the command.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
+import { readFileSync } from "node:fs";
 import { BlockList, connect, createServer, isIPv4, type Socket } from "node:net";
 
-const KEY = process.env.COMPUTER_KEY ?? "";
+const KEY = process.env.COMPUTER_KEY ?? (process.env.COMPUTER_KEY_FILE ? readFileSync(process.env.COMPUTER_KEY_FILE, "utf8").trim() : "");
 if (KEY.length < 24) throw new Error("COMPUTER_KEY is not set, or is shorter than 24 characters.");
 const INSIDE = process.env.COMPUTER_URL ?? "http://computer:4000";
 const PROXY_PORT = Number(process.env.PROXY_PORT ?? 3128);

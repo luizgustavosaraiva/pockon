@@ -51,7 +51,7 @@ yours: nobody else can make an account on it.
 - **Keep the `pockon` folder:** its `.env` file opens your keys. Without it they have to be typed again.
 - At home, the address is the computer's on the network. If the router gives it another one, the gadgets lose the dashboard:
   reserve the address on the router. The browser login of agents such as Claude Code, and agentes.chat's, need HTTPS.
-- Already on Dokploy or another server? See [Deploying](service.md#deploying).
+- On Dokploy, Coolify or Portainer? [Paste one file](self-hosting.md).
 
 ## 3. Put the gadget on Wi-Fi and on your dashboard
 

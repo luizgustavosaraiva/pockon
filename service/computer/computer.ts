@@ -3,11 +3,11 @@
 // cannot read the others. Nothing here decides what may run: the service did, before calling.
 import { Database } from "bun:sqlite";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { chmodSync, chownSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, chownSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import type { Seen } from "./hand";
 
 const DATA = process.env.DATA_DIR ?? "/data";
-const KEY = process.env.COMPUTER_KEY ?? "";
+const KEY = process.env.COMPUTER_KEY ?? (process.env.COMPUTER_KEY_FILE ? readFileSync(process.env.COMPUTER_KEY_FILE, "utf8").trim() : "");
 if (KEY.length < 24) throw new Error("COMPUTER_KEY is not set, or is shorter than 24 characters.");
 const LIMIT = Number(process.env.ACCOUNT_MB ?? 1024) * 1024 ** 2; // what one account may keep
 const FILE_MAX = 100 * 1024 ** 2;

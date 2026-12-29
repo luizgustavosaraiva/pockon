@@ -53,7 +53,7 @@ export function LoginPage({ firstRun, needsCode, onDone }: { firstRun: boolean; 
           )}
         </div>
         {firstRun && needsCode && (
-          <Field id="setupCode" label="Código de instalação" hint="Está na configuração do servidor, em SETUP_CODE.">
+          <Field id="setupCode" label="Código de instalação" hint="Aparece no fim da instalação, ou no registro (log) do serviço pockon.">
             <Input id="setupCode" name="setupCode" autoComplete="off" spellCheck={false} required />
           </Field>
         )}
@@ -112,7 +112,7 @@ function words(e: { code?: string; message?: string; status?: number }): string 
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
       return "Já existe uma conta com esse e-mail. Entre com ela.";
     case "BAD_SETUP_CODE":
-      return "Código de instalação errado. Confira o SETUP_CODE na configuração do servidor.";
+      return "Código de instalação errado. Ele aparece no fim da instalação, ou no registro (log) do serviço pockon.";
     case "INVALID_EMAIL":
       return "Esse e-mail não parece certo. Confira.";
   }
