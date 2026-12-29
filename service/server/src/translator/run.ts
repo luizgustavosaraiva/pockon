@@ -8,6 +8,7 @@ const HTTP_AT_ONCE = 16, STREAMS = 4, WAITS = 64, PATH_MAX = 2000;
 const SOCKETS = 4, SECRET_MAX = 8 << 10, PAIR_MS = 45_000;
 const BODY_MAX = 8 << 20, SEND_MAX = 256 << 10, KEEP_MAX = 16 << 10, TELL_MAX = 16 << 10;
 const PATIENCE_MS = 15_000, QUIET_MS = 90_000; // a stream with nothing in it for so long is over
+const REFUSED_MS = 60_000, REFUSALS = 3; // a login with nothing to renew is only over when it is refused for so long, and so many times
 const AGAIN_MS = 2_000, AGAIN_MAX_MS = 5 * 60_000, WELL_MS = 60_000;
 
 export type Send = { data: unknown; gadget?: string; key?: string; ttl?: number };
@@ -16,6 +17,8 @@ export type Work = {
   server: string;
   /** The login, as headers; `over`: the platform refused the last one. Null when the person has to connect again. */
   login(over: boolean): Promise<Record<string, string> | null>;
+  /** A login that stays the same, such as a key: there is nothing to renew. In ms, how long it has to be refused to be over; REFUSED_MS when true. */
+  fixed?: boolean | number;
   code: string;
   /** Other addresses of the platform that the package names: "https://a.example", or "https://*.example" for any under it. */
   hosts?: string[];
@@ -84,6 +87,7 @@ class Running {
   private fails = 0;
   private since = 0;
   private again: Timer | null = null;
+  private refused: { since: number; times: number } | null = null; // since the last answer that was not a refusal
   private life = new AbortController();
   private open = false;
   private written: Promise<void> = Promise.resolve();
@@ -248,8 +252,15 @@ class Running {
       if (!login) break;
       const headers = { ...(init.headers as Record<string, string>), ...login, origin: this.work.server };
       const r = await fetch(to, { ...init, headers, redirect: "error" });
-      if (r.status !== 401) return r;
+      if (r.status !== 401) return (this.refused = null), r;
       await r.body?.cancel();
+      // A platform that is starting again may refuse a good key for a moment, and the person would have to connect it again.
+      if (!over && this.work.fixed) {
+        this.refused ??= { since: Date.now(), times: 0 };
+        const long = Date.now() - this.refused.since, over = ++this.refused.times >= REFUSALS && long >= (this.work.fixed === true ? REFUSED_MS : this.work.fixed);
+        console.error(`translator: ${this.work.name}: ${to.pathname} refused the login, ${this.refused.times} in ${Math.round(long / 1000)} s${over ? ": the person has to connect again" : ""}`);
+        if (!over) throw new Error("the platform refused the login: trying again");
+      }
     }
     this.stop(); // the person connects again, and it starts again
     throw new Error("the login is over");

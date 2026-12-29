@@ -306,6 +306,7 @@ async function startTranslator(id: string) {
     hosts: r.platform_link.hosts ?? undefined,
     secret: tokensIn(r.platform_link)?.secret,
     over: () => lose(r.platform_link),
+    fixed: !!tokensIn(r.platform_link)?.header,
     async login(over) {
       const [l] = await db.select().from(platformLink).where(eq(platformLink.id, id));
       const had = l && !l.lost ? tokensIn(l) : null;

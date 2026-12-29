@@ -92,6 +92,23 @@ test("a login that is over is renewed once, and then the person connects again",
   expect([seen.length, logins, isRunning("t")]).toEqual([1, 2, false]);
 });
 
+test("a key refused for a moment is tried again, and only one refused for long is over", async () => {
+  run("t", { name: "t", server, code: `pockon.plugin({ ask: () => pockon.http("/a").then((r) => r.status, (e) => e.message) })`, kept: null, fixed: 60,
+    login: async (over) => (logins++, over ? null : { authorization: "key" }), send: async () => {}, gadgets: async () => [], siblings: async () => [], keep: async () => {} });
+  const no = () => new Response(null, { status: 401 }), again = "the platform refused the login: trying again";
+  answer = no;
+  expect([await callIt("t", "ask"), await callIt("t", "ask")]).toEqual([again, again]);
+  answer = () => new Response("hi");
+  expect(await callIt("t", "ask")).toBe(200);
+  answer = no; // counted from the start: the good answer came between
+  await Bun.sleep(70);
+  expect([await callIt("t", "ask"), await callIt("t", "ask"), await callIt("t", "ask")]).toEqual([again, again, again]);
+  expect(isRunning("t")).toBe(true);
+  await Bun.sleep(70);
+  await expect(callIt("t", "ask")).rejects.toThrow();
+  expect(isRunning("t")).toBe(false);
+});
+
 test("the time of a place, winter and summer", async () => {
   start(`pockon.plugin({ ask: (z, at) => pockon.offset(z, at) })`);
   expect(await callIt("t", "ask", "America/Sao_Paulo", Date.UTC(2026, 11, 26))).toBe(-180);
