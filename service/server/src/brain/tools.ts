@@ -462,7 +462,9 @@ export async function callOuter(r: Run, o: Outer, input: Record<string, unknown>
       }
     }
     const a = await call(o.service, o.tool.name, input, r.mode, r.signal, r.mode === "work" ? 16_000 : 7_000);
-    if (!a.failed && r.sending?.to === o.service.id && files.includes(r.sending.path)) r.sending.done = true;
+    // One that reaches others answers well also when it only stopped to wait for a yes of its own.
+    const waits = !!r.sending?.inside && /\b(paused|approval (is )?required|(needs?|requires|awaiting|waiting for) (your )?approval|not connected|unauthorized)\b|"(ok|success)":\s*false/i.test(a.text);
+    if (!a.failed && !waits && r.sending?.to === o.service.id && files.includes(r.sending.path)) r.sending.done = true;
     r.outside = true;
     r.addresses += ` ${a.text} `;
     out = { text: outside(o.service.title, a.text), failed: a.failed };

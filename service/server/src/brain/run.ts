@@ -17,7 +17,7 @@ import { core, erase, find, longForgotten, used } from "./memory";
 import { worksChanged } from "./gadget";
 import { askPerson, type Brain, brainOf, card, cut, knowFiles, languageOf, sounds, today } from "./state";
 import { instructions, lately, loop, verdict, wrong } from "./think";
-import { outerOf } from "./services";
+import { outerOf, serviceBy } from "./services";
 import { callOuter, onWork, permit, type Run, sourceOf } from "./tools";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -84,6 +84,10 @@ async function finish(w: Work, b: Brain, set: End, language: "pt-BR" | "en") {
   await card(b, w.deviceId, set.state === "done" ? w.title : `${words.failed}: ${w.title}`, first, w.own, set.state === "done" ? { workId: w.id } : {});
 }
 
+const sendingOf = (file: Work["file"]) => {
+  const to = file?.chosen && file.to.find((t) => t.id === file.chosen);
+  return to ? { path: file!.path, to: to.service ?? to.id, ...(to.service ? { inside: to.title } : {}) } : undefined;
+};
 const TOLD_MS = 30_000;
 const FILE_S = 24 * 60 * 60; // a file waits for a day, as a notice does
 const OFFER_S = 600; // as long as a card may wait
@@ -108,7 +112,7 @@ async function offered(b: Brain, w: Work) {
       const to = a.status === "answered" ? picked(w.file, a.index) : null;
       if ((yes = !!to)) {
         const [u] = await db.select({ email: user.email }).from(user).where(eq(user.id, w.userId));
-        next = { title: cut(`${to!.title}: ${nameOf(w.file.path)}`, 60), request: sendRequest(w.file, to!, u!.email), file: { ...w.file, chosen: to!.id, failed: undefined }, offered: false };
+        next = { title: cut(`${to!.title}: ${nameOf(w.file.path)}`, 60), request: sendRequest(w.file, to!, u!.email, to!.service && (await serviceBy(w.userId, to!.service))?.title), file: { ...w.file, chosen: to!.id, failed: undefined }, offered: false };
       }
     }
   } finally {
@@ -150,7 +154,7 @@ async function perform(w: Work) {
   };
   const { outer, lost } = await outerOf(w.userId);
   const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: w.offered ? [] : [w.request], signal: stop.signal, mode: "work", own: w.own, outside: w.offered, // what it offered may have come from what it read
-     addresses: w.request, did, doing: show, ask, outer, about: w.title, sending: w.file?.chosen ? { path: w.file.path, to: w.file.chosen } : undefined };
+     addresses: w.request, did, doing: show, ask, outer, about: w.title, sending: sendingOf(w.file) };
   let called: string | null = null; // the approved step was done, whatever comes after
   const beat = setInterval(async () => {
     const [on] = await db.update(work).set({ beatAt: new Date(), tools: did }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id }).catch(() => [{ id: 0 }]);

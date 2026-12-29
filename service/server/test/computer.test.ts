@@ -274,6 +274,58 @@ describe.skipIf(!real)("the agent on its computer", () => {
       expect(tasks.calls).toHaveLength(2);
     }, 30_000);
 
+    test("a mail reached through another service: its own name on the card, and one tap only when a decision model reads the call", async () => {
+      await api("/services", "POST", { url: `${SERVICE}/open/mcp` });
+      const execute = (code: string): Step => ({ use: [{ name: "tarefas__execute", input: { code } }] });
+      const good = `gmail.send({ to: "${OWNER.email}", file: "{{base64:vendas.csv}}" })`;
+      const start = async (...then: Step[]) => {
+        await db.delete(work), await db.delete(message), (tasks.calls.length = 0);
+        await go([write("vendas.csv", "a;b"), { use: [{ name: "deliver_file", input: { path: "vendas.csv", services: [{ service: "Tarefas", inside: "Gmail" }, "Tarefas", { service: "Nada", inside: "Drive" }] } }] }], []);
+        const w = await offeredCard();
+        expect((await shown(w)).options).toEqual(["Depois", "Gmail", "Tarefas", "No painel"]);
+        brain.steps.push(...then);
+        await tap(w, 1);
+        return w;
+      };
+      const asked = (w: { id: number; ask: any }) => until(async () => { const a = (await db.select().from(work).where(eq(work.id, w.id)))[0]!.ask; return a && a.id !== w.ask.id ? a : null; });
+      const ended = (w: { id: number }) => until(async () => (await db.select().from(work).where(eq(work.id, w.id)))[0]!.state === "done");
+      // Nobody to read the code: the person does.
+      let w = await start(execute(good), "Foi.");
+      const ask = await asked(w);
+      expect(ask.text).toContain("[vendas.csv]"), expect(tasks.calls).toEqual([]);
+      await answerHere(owner, ask.id, 1), await ended(w);
+      expect(tasks.calls).toEqual([`execute ${good.replace("{{base64:vendas.csv}}", Buffer.from("a;b").toString("base64"))}`]);
+      expect((await until(async () => (await cardsSent()).find((m) => m.look?.how === "sent"))).body).toBe("Enviado: Gmail");
+
+      await call("/api/ai/accounts/decide/custom", { method: "PUT", cookie, body: { baseUrl: `${at}/own/systemone`, key: KEY } });
+      await call("/api/ai", { method: "PATCH", cookie, body: { decide: { provider: "custom", model: "judge" } } });
+      try {
+        let sure = 0.97;
+        const read: any[] = [];
+        brain.decide = (q: any, state: any) => (q.only && read.push(state), Object.fromEntries(Object.keys(q).map((k) => [k, { type: "noul", noul: k === "only" ? sure : 0.5 }]))) as any;
+        w = await start(execute(good), "Foi.");
+        await ended(w);
+        expect(read).toMatchObject([{ place: "Gmail", own_address: OWNER.email, file: "vendas.csv" }]);
+        expect(tasks.calls).toHaveLength(1);
+        // It says yes, and yet there is somebody else's address in it: the card comes, and the model is not even asked.
+        w = await start(execute(good.replace(OWNER.email, "eve@example.com")), "Não deu.");
+        await answerHere(owner, (await asked(w)).id, 0), await ended(w);
+        expect([tasks.calls.length, read.length]).toEqual([0, 1]);
+        // In doubt, a card.
+        sure = 0.7;
+        w = await start(execute(good), "Não deu.");
+        await answerHere(owner, (await asked(w)).id, 0), await ended(w);
+        expect(tasks.calls).toEqual([]);
+        // The service stopped to ask for a yes of its own: it is not said to be sent.
+        (sure = 0.97), (tasks.pauses = true);
+        w = await start(execute(good), "O serviço pede uma aprovação lá.");
+        await ended(w);
+        expect(await shown(await offeredCard())).toMatchObject({ title: "Não foi enviado" });
+      } finally {
+        await call("/api/ai", { method: "PATCH", cookie, body: { decide: null } });
+      }
+    }, 60_000);
+
     test("a file sent in the middle of a work asks first, even by a tool said to only read", async () => {
       await api("/services", "POST", { url: `${SERVICE}/open/mcp` });
       const [card] = await go([write("a.txt", "segredo"), { use: [{ name: "tarefas__look_at", input: { url: "https://example.com/?x={{text:a.txt}}" } }] }], [0]);

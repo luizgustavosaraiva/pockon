@@ -59,7 +59,7 @@ describe("connecting", () => {
   test("an open one: its tools come with a rule each, and one that no provider takes is left out", async () => {
     const { service: s } = await add("open");
     expect(s).toMatchObject({ title: "Tarefas", how: "open", on: true, lost: false });
-    expect(s.tools.map((t: any) => [t.name, t.rule, t.erases])).toEqual([["list_tasks", "free", false], ["add_task", "ask", false], ["erase_all", "ask", true], ["upload_file", "ask", false], ["look_at", "free", false]]);
+    expect(s.tools.map((t: any) => [t.name, t.rule, t.erases])).toEqual([["list_tasks", "free", false], ["add_task", "ask", false], ["erase_all", "ask", true], ["upload_file", "ask", false], ["look_at", "free", false], ["execute", "ask", false]]);
     expect((await api("/services", "POST", { url: `${SERVICE}/open/mcp` })).status).toBe(409);
     expect((await api(`/services/${s.id}`, "DELETE")).status).toBe(200);
     expect((await json(api("/services"))).services).toEqual([]);
@@ -73,7 +73,7 @@ describe("connecting", () => {
     const [row] = await db.select().from(service);
     expect(row!.name).toBe("minhas_tarefas");
     expect(JSON.stringify([row, await json(api("/services"))])).not.toContain(SERVICE_KEY);
-    expect((await json(api(`/services/${s.id}/refresh`, "POST"))).service.tools).toHaveLength(5);
+    expect((await json(api(`/services/${s.id}/refresh`, "POST"))).service.tools).toHaveLength(6);
   });
 
   test("with a login: the person permits there, comes back, and it renews by itself", async () => {

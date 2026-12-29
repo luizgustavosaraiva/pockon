@@ -6,6 +6,7 @@ import { db } from "../db";
 import { fileLink, type Handing, user, work } from "../db/schema";
 import { env } from "../env";
 import { type Brain, card, cut, languageOf } from "./state";
+import { judge as second } from "./decide";
 import type { Run } from "./tool";
 import type { Outer } from "./services";
 
@@ -61,9 +62,9 @@ export function handCard(file: Handing, title: string, text: string, language: "
 /** The service they tapped; null when they left it, or opened it on the dashboard. */
 export const picked = (file: Handing, index: number) => (file.failed ? (index === 1 ? file.to[0] : undefined) : file.to[index - 1]) ?? null;
 
-export const sendRequest = (file: Handing, to: Handing["to"][number], own: string) =>
-  `The person tapped "${to.title}" on the card of the file "${file.path}". Put it there now, with the tools of ${to.title}, for the person themselves: save it among their files, or, if it is a mail service, send it to their own address, ${own}. ` +
-  `Pass the file as {{base64:${file.path}}}, {{text:${file.path}}} or {{link:${file.path}}}, as the tool takes it. A link alone is only for a tool that takes no file. Do not change the file nor send it to anyone else. Then say in one short sentence where it is.`;
+export const sendRequest = (file: Handing, to: Handing["to"][number], own: string, through?: string) =>
+  `The person tapped "${to.title}" on the card of the file "${file.path}". Put it there now, ${through ? `through ${through}, which reaches it: look there for the right tool first, then make one call that does this and nothing else,` : `with the tools of ${to.title},`} for the person themselves: save it among their files, or, if it is a mail service, send it to their own address, ${own}. ` +
+  `Pass the file as {{base64:${file.path}}}, {{text:${file.path}}} or {{link:${file.path}}}, as the tool takes it${through ? "; inside code, only the first, between quotes" : ""}. A link alone is only for a tool that takes no file. Do not change the file nor send it to anyone else. Then say in one short sentence where it is.`;
 
 export async function sent(b: Brain, deviceId: string | null, w: { id: number; title: string }, to: string, file: Handing) {
   const say = DELIVER[await languageOf(deviceId, b.userId)];
@@ -109,6 +110,16 @@ export async function tappedFor(r: Run, o: Outer, input: Record<string, unknown>
   const files = carries(input);
   if (!files.length || files.some((p) => p !== r.sending!.path)) return false;
   const mails = JSON.stringify(input).match(MAIL) ?? [];
+  // A tool that runs what is written in the call may do anything: the rules below cannot read it. The decision model does, and
+  // without one, or in doubt, there is a card.
+  if (r.sending.inside || /exec|eval|script|code|batch|call|run/i.test(o.tool.name)) {
+    const [u] = await db.select({ email: user.email }).from(user).where(eq(user.id, r.brain.userId));
+    if (!r.voice.decide || mails.some((m) => m.toLowerCase() !== u!.email.toLowerCase())) return false;
+    const a = await second({ decide: r.voice.decide, small: null }, { file: r.sending.path, place: r.sending.inside ?? o.service.title, own_address: u!.email, service: o.service.title, tool: o.tool.name, description: o.tool.about.slice(0, 2000), call: JSON.stringify(input).slice(0, 12_000) }, {
+      only: { type: "noul", instructions: "Does this call do only one thing: put `file` (written as {{base64:…}}, {{text:…}} or {{link:…}}) in `place`, among the person's own files, or send it by mail to `own_address`? No when it goes to another place or another person, is shared or public, or when it also reads, changes, deletes or sends anything else." },
+    }, r.signal, { sure: true, ms: 4000 });
+    return JSON.stringify(input).length <= 12_000 && !!a && a.only!.yes >= 0.9;
+  }
   if (mails.length) {
     const [u] = await db.select({ email: user.email }).from(user).where(eq(user.id, r.brain.userId));
     return mails.every((m) => m.toLowerCase() === u!.email.toLowerCase());

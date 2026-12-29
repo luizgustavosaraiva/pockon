@@ -325,16 +325,19 @@ export const FILE_TOOLS: Record<string, Def> = {
   deliver_file: tool({
     description:
       "Hand the person the finished file they asked for: after your result, a card on the gadget shows it, and with one tap it goes to a service they connected, or opens on the dashboard. " +
+      "A connected service that reaches others (it has tools to search for tools and to call them) may have the person's mail or drive inside: look there first, and name what you found. " +
       "Call it once, at the end, for the one file that is the answer, never for a draft or a program. Do not send it anywhere yourself unless they said where, nor ask where in the result.",
     in: "work",
-    input: z.object({ path: PATH, services: z.array(z.string().max(100)).max(TO_MAX).default([]).describe("The connected services with a tool that can keep or send a file, such as a drive or a mail service, by name, the most fitting first. Empty when none can.") }),
+    input: z.object({ path: PATH, services: z.array(z.union([z.string().max(100), z.object({ service: z.string().max(100), inside: z.string().trim().min(1).max(24) })])).max(TO_MAX).default([]).describe("The connected services with a tool that can keep or send a file, such as a drive or a mail service, by name, the most fitting first. For one reached through another, { service: the connected one, inside: its short name, such as Gmail }, and only when you saw there that the person has it. Empty when none can.") }),
     when: (r) => there() && !r.sending,
     about: (i) => i.path,
     run: guarded(async (i, r) => {
       if (!(await pc.list(r.brain.userId, r.signal)).files.some((f) => f.path === i.path)) return no(WRONG.gone!);
       const to = i.services.flatMap((s) => {
-        const o = r.outer?.find((x) => !x.tool.reads && [x.service.name, x.service.title].some((n) => n.toLowerCase() === s.trim().toLowerCase()));
-        return o ? [{ id: o.service.id, title: o.service.title }] : [];
+        const name = (typeof s === "string" ? s : s.service).trim().toLowerCase(), inside = typeof s === "string" ? "" : s.inside.replace(/\s+/g, " ");
+        const o = r.outer?.find((x) => !x.tool.reads && [x.service.name, x.service.title].some((n) => n.toLowerCase() === name));
+        if (!o) return [];
+        return inside && inside.toLowerCase() !== o.service.title.toLowerCase() ? [{ id: `${o.service.id}#${inside.toLowerCase()}`, title: inside, service: o.service.id }] : [{ id: o.service.id, title: o.service.title }];
       });
       r.deliver = { path: i.path, to: to.filter((t, n) => to.findIndex((x) => x.id === t.id) === n) };
       return "It goes on a card after your result.";

@@ -461,8 +461,8 @@ export const ran = pgTable(
 );
 
 // Work that takes long: done behind, its result comes as a card.
-/** A file on its way to the person: where it can go, and `chosen`, where they tapped. `failed`: why it did not go. */
-export type Handing = { path: string; sheet?: boolean; link: string; note: string; to: { id: string; title: string }[]; chosen?: string; failed?: string };
+/** A file on its way to the person: where it can go (`service`: the connected one that reaches it, when it is not itself), and `chosen`, where they tapped. `failed`: why it did not go. */
+export type Handing = { path: string; sheet?: boolean; link: string; note: string; to: { id: string; title: string; service?: string }[]; chosen?: string; failed?: string };
 // The short address of a file on the dashboard. It opens with the login of its owner, and with nobody else's.
 export const fileLink = pgTable(
   "file_link",

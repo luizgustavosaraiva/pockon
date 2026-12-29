@@ -24,6 +24,10 @@ When what was asked for ends in a file, the card on the gadget is the file: its 
 - **The tap is the yes** to put that file in that service, among the person's own things or to their own e-mail address. Another file,
   another service or somebody else's address asks on a card. So does any file that leaves in the middle of a work, unless the person
   set that tool to "Sem pedir".
+- **A mail or a drive reached through another service**, such as executor.sh or Keyhall: the agent looks inside it, and the card shows the
+  name of what it found, such as Gmail. What such a service takes is often code, which fixed rules cannot read. So the tap is only enough
+  when the decision model (Jev) is sure that the call puts that one file there and does nothing else, and no other address is in it. Without
+  a decision model, or in doubt, a card shows the call. When the service stops for a yes of its own, the file is not said to be sent.
 - **The content never goes through the AI:** it writes `{{base64:path}}`, `{{text:path}}` or `{{link:path}}` where the file goes, and the
   service puts it there, 8 MB at most in one call.
 - **The address**, `/a/` and ten letters and numbers drawn at random, opens the file's page with the login of the account that owns it. For

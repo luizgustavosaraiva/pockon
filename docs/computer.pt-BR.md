@@ -25,6 +25,11 @@ Quando o que foi pedido termina num arquivo, o cartão no gadget é o arquivo: o
 - **O toque é o sim** para pôr aquele arquivo naquele serviço, entre as coisas da própria pessoa ou para o e-mail dela. Outro arquivo,
   outro serviço ou o endereço de outra pessoa perguntam num cartão. Um arquivo que sai no meio de um trabalho também pergunta, a não
   ser que a pessoa tenha deixado aquela ferramenta em "Sem pedir".
+- **Um e-mail ou um drive alcançado por outro serviço**, como o executor.sh ou o Keyhall: o agente procura lá dentro, e o cartão mostra o
+  nome do que ele achou, como Gmail. Esses serviços costumam receber código, que regras fixas não sabem ler. Por isso o toque só basta
+  quando o modelo de decisão (Jev) tem certeza de que a chamada põe só aquele arquivo ali e não faz mais nada, e não há outro endereço
+  nela. Sem modelo de decisão, ou na dúvida, um cartão mostra a chamada. Quando o serviço para e pede um sim dele, o arquivo não é dado
+  como enviado.
 - **O conteúdo nunca passa pela IA:** ela escreve `{{base64:caminho}}`, `{{text:caminho}}` ou `{{link:caminho}}` onde o arquivo entra, e
   o serviço coloca lá, até 8 MB por chamada.
 - **O endereço**, `/a/` e dez letras e números sorteados, abre a página do arquivo com o login da conta dona dele. Para outra conta, a
