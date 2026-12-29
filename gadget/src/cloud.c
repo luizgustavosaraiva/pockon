@@ -590,11 +590,12 @@ static uint32_t send_status(void) {
   char *out = reply;
   pk_note_t why = {0};
   int64_t sent = pk_port_now_us();
+  static int quick;  // waited requests answered at once, in a row (see the end)
   waits = wait;
   int code = body ? post("/api/device/status", body, (wait ? wait_s + 15 : 15) * 1000, out, REPLY_LEN, &why) : -1;
   waits = false;
   cJSON_free(body);
-  if (code == PK_HTTP_CUT) return 1;
+  if (code == PK_HTTP_CUT) return quick = 0, 1;  // it was waiting: this service does wait
   if (code == 401) {  // the service no longer knows this gadget: register again
     save_token("");
     set(PK_CLOUD_CONNECTING, NULL);
@@ -695,7 +696,6 @@ static uint32_t send_status(void) {
   // The next request waits at the service. A service that keeps answering at once without waiting (an older
   // one) gets a pause, so the gadget never asks in a tight loop. One quick answer is only news that came right after the
   // request: pausing there would hold the next approval for 5 s.
-  static int quick;
   if (wait) quick = !event_here && !order_here && pk_port_now_us() - sent < 1000000 ? quick + 1 : 0;
   if (told_rollback) pk_port_kv_set("ota_told", failed);  // the service knows: never told again
   if (on_trial) pk_port_ota_confirm(), on_trial = false;  // reached the service: this firmware is good
