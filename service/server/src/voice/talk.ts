@@ -5,11 +5,12 @@
 //   down  [kind, 1 byte][length, 2 bytes, big endian][content] …
 //         h what was heard   t a sentence of the answer   a an Opus packet of its voice
 //         s its voice starts on sentence n: one byte, from 0
+//         d what it does now, and with what: two parts and a tab, only for a gadget that asks (?steps=1)
 //         f it failed: why   v a note under the answer, such as why it has no voice   e the end (without it the answer was cut off)
 import { and, eq, isNull } from "drizzle-orm";
 import type { Context } from "hono";
 import { brainOf } from "../brain/state";
-import { converse } from "../brain/think";
+import { converse, pairOf } from "../brain/think";
 import { db } from "../db";
 import { message, note, work } from "../db/schema";
 import { gadgetOf } from "../gadget";
@@ -168,7 +169,7 @@ const unknown = (c: Context) => c.json({ error: "Gadget desconhecido: registre d
 export async function talk(c: Context): Promise<Response> {
   const d = await gadgetOf(c);
   if (!d) return unknown(c);
-  const lang = d.language, withVoice = c.req.query("voice") !== "0", hands = c.req.query("hands") === "1";
+  const lang = d.language, withVoice = c.req.query("voice") !== "0", hands = c.req.query("hands") === "1", steps = c.req.query("steps") === "1";
   let packets: Awaited<ReturnType<typeof speech>>;
   try {
     packets = await speech(c.req.raw.body);
@@ -184,7 +185,7 @@ export async function talk(c: Context): Promise<Response> {
     if ("why" in heard) return failed(heard.why);
     await send("h", forGadget(heard.words).slice(0, 300));
     let site = "";
-    const { text, mute } = await tell(d, v, withVoice, converse({ from: (x) => (site = x), userId: d.ownerId, deviceId: d.id, language: lang, text: heard.words, via: "talk", hands }, v, signal), send, signal);
+    const { text, mute } = await tell(d, v, withVoice, converse({ from: (x) => (site = x), userId: d.ownerId, deviceId: d.id, language: lang, text: heard.words, via: "talk", hands, step: steps ? (s) => send("d", `${s.what}\t${s.where}`) : undefined }, v, signal), send, signal);
     if (!text) return failed(say(lang, "empty"));
     const note = [mute, site && `${say(lang, "source")} ${site}`].filter(Boolean).join(" ");
     if (note) await send("v", forGadget(note));
@@ -228,6 +229,10 @@ export async function said(c: Context): Promise<Response> {
   });
 }
 
+const turnAloud = async (d: { ownerId: string | null }, id: number) => {
+  const p = d.ownerId ? await pairOf(d.ownerId, id) : undefined;
+  return p ? [{ userId: d.ownerId!, title: forGadget(p.asked).slice(0, 300), whole: p.answer }] : [];
+};
 const noteAloud = async (d: { ownerId: string | null; language: string }, id: number) =>
   d.ownerId ? (await db.select({ userId: note.userId, whole: note.text }).from(note).where(and(eq(note.id, id), eq(note.userId, d.ownerId), isNull(note.goneAt)))).map((n) => ({ ...n, title: say(d.language, "note") })) : [];
 
@@ -236,8 +241,8 @@ const noteAloud = async (d: { ownerId: string | null; language: string }, id: nu
 export async function read(c: Context): Promise<Response> {
   const d = await gadgetOf(c);
   if (!d) return unknown(c);
-  const rec = c.req.query("rec"), noted = c.req.query("note");
-  const [m] = noted !== undefined ? await noteAloud(d, Number(noted) || 0) : rec !== undefined ? await minutesAloud(rec, d.id, d.language) : await db.select({ userId: message.userId, title: message.title, whole: work.result }).from(message).innerJoin(work, eq(work.id, message.workId)).where(and(eq(message.id, c.req.query("id") ?? ""), eq(message.deviceId, d.id)));
+  const rec = c.req.query("rec"), noted = c.req.query("note"), turn = c.req.query("turn");
+  const [m] = turn !== undefined ? await turnAloud(d, Number(turn) || 0) : noted !== undefined ? await noteAloud(d, Number(noted) || 0) : rec !== undefined ? await minutesAloud(rec, d.id, d.language) : await db.select({ userId: message.userId, title: message.title, whole: work.result }).from(message).innerJoin(work, eq(work.id, message.workId)).where(and(eq(message.id, c.req.query("id") ?? ""), eq(message.deviceId, d.id)));
   return answering(d, async (send, signal) => {
     if (!d.ownerId || m?.userId !== d.ownerId || !m.whole) return send("f", forGadget(say(d.language, "gone")));
     const v = await voiceOf(d.ownerId);

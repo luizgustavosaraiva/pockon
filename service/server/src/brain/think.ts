@@ -12,6 +12,7 @@ import { plainTime, ruleWords } from "./clock";
 import { judge, type Questions } from "./decide";
 import { core, find, type Memory, used } from "./memory";
 import { type Brain, brainOf } from "./state";
+import { accountChanged } from "./gadget";
 import { outerOf } from "./services";
 import { nameOf } from "./routines";
 import { going, isSlow, many, type Run, sourceOf, toolsFor, use } from "./tools";
@@ -186,8 +187,8 @@ export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system
     if (!wants || last) return all;
     // A plan's program asks for its tools one at a time.
     if (wants.raw instanceof Answer && step === 1) steps *= 2;
-    // The person is listening to silence: they hear that it is on its way.
-    if (r.mode === "talk" && !all.trim() && wants.calls.some((c) => isSlow(c.name, r))) {
+    // The person is listening to silence: they hear that it is on its way. A gadget that shows each step does it better.
+    if (r.mode === "talk" && !r.step && !all.trim() && wants.calls.some((c) => isSlow(c.name, r))) {
       const hold = `${HOLD[language === "en" ? "en" : "pt-BR"]} `;
       all += hold;
       yield hold;
@@ -204,7 +205,7 @@ export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system
 }
 
 /** One turn of the conversation, from any gadget or the dashboard. What was said is kept when it ends, even cut off. */
-export async function* converse(p: { userId: string; deviceId: string | null; language: string; text: string; via: "talk" | "write"; hands?: boolean; from?: (site: string) => void }, v: Voice, signal: AbortSignal): AsyncGenerator<string, void> {
+export async function* converse(p: { userId: string; deviceId: string | null; language: string; text: string; via: "talk" | "write"; hands?: boolean; from?: (site: string) => void; step?: Run["step"] }, v: Voice, signal: AbortSignal): AsyncGenerator<string, void> {
   const t0 = Date.now(), b = await brainOf(p.userId);
   const { near, last } = await lately(b);
   const fresh = !last || t0 - last.at.getTime() > TALK_MS;
@@ -219,7 +220,7 @@ export async function* converse(p: { userId: string; deviceId: string | null; la
   ]);
   const ready = await prepare(b, v, p.text, before, all.filter((m) => !memories.some((c) => c.id === m.id)), signal);
   const heard = [...near.filter((t) => t.from === "person" && t.talk === talk).map((t) => t.text), p.text];
-  const r: Run = { brain: b, voice: v, deviceId: p.deviceId, turnId: mine!.id, heard, signal, mode: "talk", own: false, outside: false, addresses: heard.join(" "), did: [], hands: !!p.hands && !!p.deviceId, outer };
+  const r: Run = { brain: b, voice: v, deviceId: p.deviceId, turnId: mine!.id, heard, signal, mode: "talk", own: false, outside: false, addresses: heard.join(" "), did: [], hands: !!p.hands && !!p.deviceId, outer, step: p.step, language: p.language };
   const turns: Turn[] = [...near.map((t) => ({ from: t.from, text: t.text })), { from: "person", text: p.text }];
   const system = await instructions(b, v, { language: p.language, mode: "talk", memories, found: ready.found, outer, lost });
   let text = "";
@@ -238,9 +239,27 @@ export async function* converse(p: { userId: string; deviceId: string | null; la
       const [a] = await db.insert(brainTurn).values({ userId: p.userId, deviceId: p.deviceId, talk, from: "assistant", text: text.trim(), via: p.via, tools: r.did.length ? r.did : null, outside: r.outside, model: ready.who.model, ms: Date.now() - t0 }).returning({ id: brainTurn.id });
       await used(ready.found, a!.id);
       await afterTurn(b, a!.id);
+      await accountChanged(p.userId); // the last talks, on its gadgets
     }
   }
 }
+
+/** The last things said, each with its answer, for the gadget: a work's result has what was asked for as its question. */
+export async function pairsOf(userId: string, limit: number) {
+  const rows = (await turnsOf(userId, 0, limit * 4)).reverse(), out: { id: number; asked: string; answer: string; at: Date }[] = [];
+  rows.forEach((t, i) => {
+    if (t.from !== "assistant") return;
+    const before = rows[i - 1];
+    if (t.via === "work") {
+      const cut = t.text.indexOf(": ");
+      out.push({ id: t.id, asked: cut > 0 ? t.text.slice(0, cut) : "", answer: t.text.slice(cut > 0 ? cut + 2 : 0), at: t.at });
+    } else if (before?.from === "person" && before.talk === t.talk) out.push({ id: before.id, asked: before.text, answer: t.text, at: t.at });
+  });
+  return out.reverse().slice(0, limit);
+}
+/** One of them, whole. */
+export const pairOf = async (userId: string, id: number) => (await pairsOf(userId, PAIRS)).find((p) => p.id === id);
+export const PAIRS = 10; // how many the gadget has
 
 /** The conversation as the dashboard shows it. */
 export const turnsOf = (userId: string, before: number, limit: number) =>

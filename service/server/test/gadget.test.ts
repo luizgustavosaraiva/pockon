@@ -96,6 +96,40 @@ test("an older gadget, and the dashboard, are not offered what they cannot do", 
   expect(tools()).not.toContain("gadget_level");
 });
 
+test("a gadget that asks for the steps sees each one, in order, and hears no filler", async () => {
+  brain.open = { parallel: JSON.stringify({ results: [{ title: "Dólar", url: "https://valemoney.com.br/x", excerpts: ["R$ 5,65"] }] }) };
+  const use: Step = { use: [{ name: "web_search", input: { query: "dólar hoje" } }] };
+  step(use, "Cinco e sessenta e cinco.");
+  const r = await say("Quanto está o dólar?", "?hands=1&voice=0&steps=1");
+  expect(r.text.d).toEqual(["Buscando na internet\tdólar hoje", "Lendo o resultado\tdólar hoje"]);
+  expect(r.kinds.indexOf("d")).toBeLessThan(r.kinds.indexOf("t"));
+  expect(r.text.t).toEqual(["Cinco e sessenta e cinco."]);
+  // One that does not know them gets none, and hears that it is on its way.
+  step(use, "Cinco e sessenta e cinco.");
+  const old = await say("Quanto está o dólar?");
+  expect(old.text.d).toBeUndefined();
+  expect(old.text.t!.length).toBe(2);
+});
+
+test("the last talks: on the gadget, read aloud again, and erased from there", async () => {
+  const all = async (said = true) => (await (await call("/api/device/day", { token, body: said ? { said: true } : {} })).text()).split("\n").filter((l) => l.startsWith("C\t")).map((l) => l.split("\t"));
+  for (let i = 1; i <= 11; i++) step(`Resposta ${i}.`), await say(`Pergunta ${i}`);
+  const list = await all();
+  expect(list.length).toBe(10);
+  expect(list[0]!.slice(3)).toEqual(["Pergunta 11", "Resposta 11."]);
+  expect(list.at(-1)!.slice(3)).toEqual(["Pergunta 2", "Resposta 2."]);
+  expect(await all(false)).toEqual([]);
+  const turn = list[0]![1]!;
+  const r = await talkAs(token, new Uint8Array(0), `?turn=${turn}&voice=0`, "read");
+  expect(r.text).toMatchObject({ h: ["Pergunta 11"], t: ["Resposta 11."] });
+  const before = (await status({ day: { tag: "", said: true } })).day;
+  const after = (await status({ day: { tag: before, said: true, did: { n: "f1", do: "forget", id: Number(turn) } } })).day;
+  expect(after).not.toBe(before);
+  expect((await all())[0]!.slice(3)).toEqual(["Pergunta 10", "Resposta 10."]);
+  expect((await db.select().from(brainTurn)).some((t) => t.text.includes("11"))).toBe(false);
+  expect((await talkAs(token, new Uint8Array(0), `?turn=${turn}&voice=0`, "read")).text.f).toBeDefined();
+}, 20_000);
+
 test("a gadget that does not answer: nobody says that it was done", async () => {
   const off = living(() => null);
   step({ use: [{ name: "gadget_level", input: { what: "volume", to: 50 } }] }, "Não consegui confirmar.");
@@ -107,9 +141,9 @@ test("a gadget that does not answer: nobody says that it was done", async () => 
 }, 15_000);
 
 test("a work shows on the gadget that asked, and stops from there", async () => {
-  const [w] = await db.insert(work).values({ userId: (await db.select().from(device).where(eq(device.id, id)))[0]!.ownerId!, deviceId: id, title: "Comparar voos", request: "x", state: "working", beatAt: new Date(), doing: "voos para Lisboa" }).returning();
+  const [w] = await db.insert(work).values({ userId: (await db.select().from(device).where(eq(device.id, id)))[0]!.ownerId!, deviceId: id, title: "Comparar voos", request: "x", state: "working", beatAt: new Date(), doing: "voos para Lisboa", tools: [{ name: "web_search", about: "a", ok: true, step: "Buscando na internet" }, { name: "web_search", about: "b", ok: true, step: "Buscando na internet" }, { name: "x", about: "c", ok: false, step: "Falhou" }, { name: "read_page", about: "d", ok: true, step: "Lendo uma página" }] }).returning();
   const s = await status({ works: "" });
-  expect(s.works.list).toEqual([{ id: w!.id, title: "Comparar voos", doing: "voos para Lisboa" }]);
+  expect(s.works.list).toEqual([{ id: w!.id, title: "Comparar voos", doing: "voos para Lisboa", steps: ["Buscando na internet", "Lendo uma página"] }]);
   // The same as it has: the request waits for news.
   const t = Date.now();
   expect((await status({ works: s.works.tag, wait: 1, have: [], talks: true })).works.tag).toBe(s.works.tag);

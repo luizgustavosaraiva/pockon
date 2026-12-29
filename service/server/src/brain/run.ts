@@ -154,7 +154,7 @@ async function perform(w: Work) {
   };
   const { outer, lost } = await outerOf(w.userId);
   const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: w.offered ? [] : [w.request], signal: stop.signal, mode: "work", own: w.own, outside: w.offered, // what it offered may have come from what it read
-     addresses: w.request, did, doing: show, ask, outer, about: w.title, sending: sendingOf(w.file) };
+     addresses: w.request, did, step: (s) => show(s.where ? `${s.what} · ${s.where}` : s.what), language, ask, outer, about: w.title, sending: sendingOf(w.file) };
   let called: string | null = null; // the approved step was done, whatever comes after
   const beat = setInterval(async () => {
     const [on] = await db.update(work).set({ beatAt: new Date(), tools: did }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id }).catch(() => [{ id: 0 }]);

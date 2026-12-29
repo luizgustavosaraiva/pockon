@@ -5,6 +5,7 @@ import type { AskResult } from "../messages";
 import type { Voice } from "../voice/settings";
 import type { Outer } from "./services";
 import type { Brain } from "./state";
+import type { Step } from "./steps";
 
 /** One answer being made, and what it has done so far. */
 export type Run = {
@@ -35,6 +36,8 @@ export type Run = {
   routine?: { id: number; trusts: string[] };
   approved?: string[]; // the commands they approved in it, by their print
   doing?: (about: string) => Promise<void>; // a work says what it is at
+  step?: (s: Step) => Promise<void> | void; // the same in a person's words, for the gadget's screen
+  language?: string;
   ask?: (title: string, text: string, options: string[], look?: Look) => Promise<AskResult>; // a work asks the person, and waits
   outer?: Outer[]; // the tools of the services the person connected
   looks?: Map<string, boolean>; // which of them only read, as the decision model says

@@ -2,7 +2,7 @@
 // on its screen. Both go in the answers to the gadget's status (devices.ts).
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
-import { device, work } from "../db/schema";
+import { device, type ToolUse, work } from "../db/schema";
 import { forGadget } from "../messages";
 
 export type Clock = "timer" | "stopwatch" | "pomodoro";
@@ -52,11 +52,13 @@ const cut = (s: string, max: number) => {
   const t = forGadget(s.replace(/\s+/g, " "));
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };
+/** The last two things a work did, in a person's words, once each. */
+const stepsDone = (did: ToolUse[]) => [...new Set(did.filter((d) => d.ok && !d.waits && d.step).map((d) => cut(d.step!, 34)))].slice(-2);
 /** What was asked on this gadget and still goes on. `tag` changes with any of it: the gadget says which one it has. */
 export async function worksFor(deviceId: string) {
-  const rows = await db.select({ id: work.id, title: work.title, doing: work.doing }).from(work)
+  const rows = await db.select({ id: work.id, title: work.title, doing: work.doing, tools: work.tools }).from(work)
     .where(and(eq(work.deviceId, deviceId), eq(work.hidden, false), inArray(work.state, ["waiting", "working"]))).orderBy(asc(work.id)).limit(3);
-  const list = rows.map((w) => ({ id: w.id, title: cut(w.title, 50), doing: cut(w.doing, 60) }));
+  const list = rows.map((w) => ({ id: w.id, title: cut(w.title, 50), doing: cut(w.doing, 60), steps: stepsDone(w.tools) }));
   return { tag: list.length ? Bun.hash(JSON.stringify(list)).toString(36) : "", list };
 }
 export const worksChanged = (deviceId: string | null) => void (deviceId && wake(deviceId));

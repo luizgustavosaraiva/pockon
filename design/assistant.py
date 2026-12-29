@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The assistant while it works, what was said before, and answering an agent with one's own voice. Approved on 2026-12-29, except
-the lists of answers (09 to 12), which wait for the owner's word. Run: python3 design/assistant.py. Output in design/out/assistant/."""
+"""The assistant while it works, what was said before, and answering an agent with one's own voice. Approved on
+2026-12-29. Run: python3 design/assistant.py. Output in design/out/assistant/."""
 import icons
 from build import C, button, card, page_dots, scrollbar, title_bar
 from day import sheets

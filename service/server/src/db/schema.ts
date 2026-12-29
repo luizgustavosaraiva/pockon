@@ -254,7 +254,7 @@ export const brain = pgTable("brain", {
 });
 
 // `waits`: asked for, and not done before the person's yes.
-export type ToolUse = { name: string; about: string; ok: boolean; waits?: boolean };
+export type ToolUse = { name: string; about: string; ok: boolean; waits?: boolean; step?: string }; // `step`: in a person's words
 
 // The conversation, the same on every gadget of the account.
 export const brainTurn = pgTable(

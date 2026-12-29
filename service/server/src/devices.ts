@@ -225,7 +225,7 @@ gadgetApi.post("/status", async (c) => {
   if (d.ownerId && s.rec?.id && s.rec.do) await didWithRecording(d.ownerId, d.id, s.rec.id, s.rec.do);
   if (d.ownerId && s.day?.did) await didOnDay(d.ownerId, d.id, s.day.did);
   const language = s.language ?? d.language;
-  let day = d.ownerId && s.day ? (await dayFor(d.ownerId, language)).tag : undefined;
+  let day = d.ownerId && s.day ? (await dayFor(d.ownerId, language, s.day.said)).tag : undefined;
   let rec = d.ownerId && s.rec ? await minutesFor(d.ownerId, d.id) : undefined;
   const moved = () => !!orderFor(d.id) || (works && works.tag !== s.works) || (rec && rec.tag !== s.rec!.tag) || (day !== undefined && day !== s.day!.tag);
   // The open messages differ from the ones the gadget holds: news.
@@ -249,7 +249,7 @@ gadgetApi.post("/status", async (c) => {
     job = await nextJob(fresh);
     if (s.event !== undefined) event = await nextEvent(fresh);
     if (works) works = fresh.ownerId ? await worksFor(d.id) : { tag: "", list: [] };
-    if (day !== undefined) day = fresh.ownerId ? (await dayFor(fresh.ownerId, language)).tag : undefined;
+    if (day !== undefined) day = fresh.ownerId ? (await dayFor(fresh.ownerId, language, s.day!.said)).tag : undefined;
     if (rec) rec = fresh.ownerId ? await minutesFor(fresh.ownerId, d.id) : { tag: "" };
   }
   const owner = fresh.ownerId
@@ -278,7 +278,8 @@ gadgetApi.post("/status", async (c) => {
 gadgetApi.post("/day", async (c) => {
   const d = await gadgetOf(c);
   if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
-  return c.text(d.ownerId ? wire(await dayFor(d.ownerId, d.language)) : ".");
+  const said = ((await c.req.json().catch(() => null)) as { said?: unknown } | null)?.said === true;
+  return c.text(d.ownerId ? wire(await dayFor(d.ownerId, d.language, said)) : ".");
 });
 gadgetApi.post("/talk", talk);
 gadgetApi.post("/read", read);

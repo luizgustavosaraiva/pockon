@@ -186,6 +186,37 @@ describe("using", () => {
     await call("/api/ai/accounts/decide/custom", { method: "DELETE", cookie });
   });
 
+  test("each call of a tool that runs what is written in it is judged: a look goes on alone, the rest asks", async () => {
+    await add("open");
+    await call("/api/ai/accounts/decide/custom", { method: "PUT", cookie, body: { baseUrl: `${at}/own/systemone`, key: KEY } });
+    await call("/api/ai", { method: "PATCH", cookie, body: { decide: { provider: "custom", model: "judge" } } });
+    const calls: string[] = [];
+    // The tool itself may change things; this very call only lists.
+    brain.decide = (q, state) => Object.fromEntries(Object.entries(q).map(([k, v]: any) => {
+      if (k === "changes" && state.call) calls.push(state.call);
+      return [k, v.type === "noul" ? { type: "noul", noul: k !== "changes" ? 0.5 : state.call?.includes("list") ? 0.01 : 0.9 } : { type: "choice", choice: Object.fromEntries(Object.keys(v.options ?? v.choices ?? {}).map((o, i) => [o, i ? 0 : 1])) }];
+    }));
+    const run = (code: string) => (step({ use: [{ name: "tarefas__execute", input: { code, pockon_step: "Buscando os domínios" } }] }, "Pronto."), said("Quais são os meus domínios?"));
+    expect(await run("zones.list()")).toBe("Pronto.");
+    expect(tasks.calls).toEqual(["execute zones.list()"]); // the words of the step went nowhere
+    expect(calls).toEqual(['{"code":"zones.list()"}']);
+    expect(await db.select().from(message)).toEqual([]);
+    expect((await db.select().from(brainTurn)).at(-1)!.tools![0]).toMatchObject({ name: "tarefas__execute", ok: true, step: "Buscando os domínios" });
+    await run("zones.delete(1)");
+    const c = await card();
+    expect(c.body).toBe("code: zones.delete(1)");
+    await tap(c.id, 0), await ended();
+    expect(tasks.calls.length).toBe(1);
+    // One that the person wants to be asked about is asked about, whatever it does.
+    const [s] = await db.select().from(service);
+    await db.delete(message), await db.delete(work);
+    await setRule(s!.id, { execute: "ask" });
+    await run("zones.list()");
+    await tap((await card()).id, 0), await ended();
+    expect(tasks.calls.length).toBe(1);
+    await call("/api/ai/accounts/decide/custom", { method: "DELETE", cookie });
+  });
+
   test("a request that does not fit on the card says so, and is whole on the dashboard", async () => {
     await add("open");
     const title = "palavra ".repeat(80).trim();
