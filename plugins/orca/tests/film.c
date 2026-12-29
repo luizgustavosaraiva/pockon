@@ -215,7 +215,7 @@ int main(int argc, char **argv) {
   CHECK(pk_ui_open("plugin:orca", now_ms) || pk_ui_open("orca", now_ms)), pass(300), shot("00-looking"), CHECK(asked("\"op\":\"home\""));
   answer("{\"away\":true}", true), pass(400), shot("14-away"), tap(at(120, 233), at(150, 250)), pass(100), CHECK(asked("\"op\":\"home\""));
   answer("O Orca não está conectado. Conecte no painel.", false), pass(400), shot("14-why");
-  pass(12000), CHECK(asked("\"op\":\"home\"")), answer(EMPTY, true), pass(300), shot("01-empty");  // it tried again by itself
+  pass(12000), CHECK(asked("\"op\":\"home\"")), answer(EMPTY, true), pass(300), shot("01-empty"), CHECK(!pk_plugins_busy(0));  // it tried again by itself
   tap(at(174, 296), at(45, 88)), pass(500), shot("01-no-bots"), tap(at(66, 170), at(45, 88)), pass(500);
   look_again(HOME), pass(300), shot("01-agents");
   drag(at(120, 233), at(200, 380), at(120, 233), at(80, 140)), drag(at(120, 233), at(200, 380), at(120, 233), at(80, 140)), shot("01-agents-end");
@@ -268,7 +268,7 @@ int main(int argc, char **argv) {
   tap(at(174, 296), at(45, 88)), pass(900), settle_home(), shot("08-bot"), swipe(1), pass(700), shot("08-bot-2"), swipe(1), pass(700), shot("12-waits"), swipe(1), pass(700), shot("12-own-picture");
   for (int k = 0; k < 3; k++) swipe(-1), pass(500), settle_home();
   played[0] = 0, speak("Como está o site?", "09-listen"), CHECK(sounds("record.wav send.wav ") && asked("\"bot\":\"b1\"") && asked("Como está o site?")), answer("{\"work\":\"s1\"}", true), pass(700), shot("10-think");
-  event("{\"type\":\"progress\",\"work\":\"s1\",\"bot\":\"b1\",\"title\":\"Orquinha\",\"text\":\"Bash\"}"), pass(300), shot("10-does");
+  event("{\"type\":\"progress\",\"work\":\"s1\",\"bot\":\"b1\",\"title\":\"Orquinha\",\"text\":\"Bash\"}"), pass(300), shot("10-does"), CHECK(pk_plugins_busy(0));
   event("{\"type\":\"done\",\"work\":\"s1\",\"bot\":\"b1\",\"title\":\"Orquinha\",\"who\":\"Claude\",\"mine\":true,\"ok\":true,\"took\":4,\"text\":\"O site está no ar. Nenhum erro hoje. Ontem foram três, todos de quem digitou o endereço errado, e nenhum depois das oito da noite.\"}");
   CHECK(strstr(spoken, "O site está no ar")), pass(500), shot("11-speak");
   for (int k = 1; k <= 100; k++) talk.said = k, talk.loud = 20 + k * 31 % 70, pass(40), k == 70 ? shot("11-speak-later") : (void)0;

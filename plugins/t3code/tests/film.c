@@ -219,7 +219,7 @@ int main(int argc, char **argv) {
   CHECK(pk_ui_open("plugin:t3code", now_ms) || pk_ui_open("t3code", now_ms)), pass(300), shot("00-looking"), CHECK(asked("\"op\":\"home\""));
   answer("{\"away\":true}", true), pass(400), shot("13-away"), tap(at(120, 233), at(150, 250)), pass(100), CHECK(asked("\"op\":\"home\""));
   answer("O T3 Code não está conectado. Conecte no painel.", false), pass(400), shot("13-why");
-  pass(12000), CHECK(asked("\"op\":\"home\"")), answer(EMPTY, true), pass(300), shot("01-empty");  // it tried again by itself
+  pass(12000), CHECK(asked("\"op\":\"home\"")), answer(EMPTY, true), pass(300), shot("01-empty"), CHECK(!pk_plugins_busy(0));  // it tried again by itself
   look_again(HOME), pass(300), shot("01-threads");
   down(2), shot("01-threads-end"), drag(at(120, 233), at(90, 150), at(120, 233), at(225, 420)), drag(at(120, 233), at(90, 150), at(120, 233), at(225, 420)), settle_home();
   swipe(1), pass(700), settle_home(), shot("01-other-project"), swipe(-1), pass(700), settle_home();
@@ -271,7 +271,7 @@ int main(int argc, char **argv) {
 
   // A thread under way: its words, what it does now, stopping it, speaking to it.
   row(2), pass(300);
-  CHECK(asked("\"op\":\"work\"") && asked(W2)), shot("07-comes"), answer(WORK("works", FOUND), true), pass(300), shot("07-work");
+  CHECK(asked("\"op\":\"work\"") && asked(W2)), shot("07-comes"), answer(WORK("works", FOUND), true), pass(300), shot("07-work"), CHECK(pk_plugins_busy(0));
   event("{\"type\":\"progress\",\"work\":\"" W2 "\",\"title\":\"Corrigir os testes\",\"who\":\"Claude\",\"does\":\"edit\",\"text\":\"src/data.test.ts\"}"), pass(100), shot("07-edits");
   left_button(), CHECK(asked("\"op\":\"stop\"") && asked(W2)), answer("{\"ok\":true}", true), pass(300), shot("07-stopped");
   right_button(), pass(500), shot("11-speak-to"), played[0] = 0, speak("Rode os testes de novo", "11-listen"), CHECK(sounds("record.wav send.wav ") && asked("\"op\":\"say\"") && asked(W2)), pass(300), shot("11-sending");

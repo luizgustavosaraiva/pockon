@@ -1969,6 +1969,14 @@ static bool init(const pk_api_t *a) {
   return true;
 }
 
+// The screen stays lit while somebody works for the person: only a change is told.
+static bool told_busy;
+static void tell_busy(void) {
+  bool works_on = false;
+  for (int i = 0; agents && i < count; i++) works_on |= agents[i].does == WORKING;
+  if (works_on != told_busy) api->busy(told_busy = works_on);
+}
+
 static void on_event(const pk_event_t *ev) {
   if (ev->kind != PK_EV_DRAW && ev->kind != PK_EV_TIMER) touched_at = now();
   switch (ev->kind) {
@@ -2003,6 +2011,8 @@ static void on_event(const pk_event_t *ev) {
     case PK_EV_NOTICE: on_notice(ev->data, ev->id); break;
     default: break;
   }
+  if (ev->kind == PK_EV_STOP) told_busy = false;  // the core forgets it too
+  else tell_busy();
 }
 
 PK_PLUGIN(init, on_event)

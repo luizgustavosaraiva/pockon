@@ -1114,6 +1114,14 @@ static bool init(const pk_api_t *a) {
   return true;
 }
 
+// The screen stays lit while somebody works for the person: only a change is told.
+static bool told_busy;
+static void tell_busy(void) {
+  bool works_on = false;
+  for (int i = 0; works && i < nworks; i++) works_on |= works[i].state == IS_WORKING;
+  if (works_on != told_busy) api->busy(told_busy = works_on);
+}
+
 static void on_event(const pk_event_t *ev) {
   switch (ev->kind) {
     case PK_EV_START:
@@ -1154,6 +1162,8 @@ static void on_event(const pk_event_t *ev) {
     case PK_EV_LANGUAGE: api->redraw(); break;
     default: break;
   }
+  if (ev->kind == PK_EV_STOP) told_busy = false;  // the core forgets it too
+  else tell_busy();
 }
 
 PK_PLUGIN(init, on_event)
