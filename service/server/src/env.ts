@@ -24,12 +24,19 @@ export function addressFrom(typed: string): string {
   return url.origin;
 }
 
+/** The database's address, with its password from a setting of its own when it is not written in it. */
+export function databaseFrom(address: string, password?: string): string {
+  const url = new URL(address);
+  if (password && !url.password) url.password = encodeURIComponent(password);
+  return url.href;
+}
+
 export const env = {
   dev,
   port: Number(process.env.PORT ?? 3000),
   // Where people open the dashboard, e.g. https://pockon.cubo.company. Login cookies and links use it.
   publicUrl: addressFrom(need("PUBLIC_URL", dev ? "http://localhost:3000" : undefined)),
-  databaseUrl: need("DATABASE_URL", dev ? "postgres://postgres:proto@127.0.0.1:55432/pockon" : undefined),
+  databaseUrl: databaseFrom(need("DATABASE_URL", dev ? "postgres://postgres:proto@127.0.0.1:55432/pockon" : undefined), given("DATABASE_PASSWORD")),
   // Signs login sessions: 32 random bytes or more, kept secret. A fixed one only on a developer's machine.
   authSecret: need("BETTER_AUTH_SECRET", dev ? "dev-only-secret-not-for-production-use-0000" : undefined),
   // Asked for when the owner's account is made, so whoever finds a new Pockon on the internet first can't take it.
