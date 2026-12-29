@@ -1024,6 +1024,7 @@ void pk_cloud_message_done(const char *id, int choice) {
       if (ndone < DONE_MAX) {
         snprintf(done_[ndone].id, sizeof done_[0].id, "%s", id);
         done_[ndone++].choice = inbox[i].noptions ? choice : -1;
+        if (inbox[i].noptions && !inbox[i].ask) hurries++;  // a request may be waiting at the service: a choice does not wait for its end
       }
       memmove(inbox + i, inbox + i + 1, (size_t)(inbox_n - i - 1) * sizeof *inbox);
       inbox_n--;
