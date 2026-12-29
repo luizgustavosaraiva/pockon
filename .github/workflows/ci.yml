@@ -359,6 +359,7 @@ jobs:
           plugins/agentes-chat/tests/run.sh
           plugins/tucano/tests/run.sh
           plugins/orca/tests/run.sh
+          plugins/t3code/tests/run.sh
 
   site:
     name: Site (pockon.com)

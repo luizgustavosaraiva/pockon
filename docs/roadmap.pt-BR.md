@@ -72,7 +72,7 @@ nesta ordem (decisão 120).
 |---|---|---|
 | Tucano | um [tradutor](translators.pt-BR.md) no plugin, pela entrada que o aplicativo de celular do próprio Tucano usa; a pessoa informa o endereço e um código de conexão | o campo do código no painel; as duas placas; um Tucano que está só no computador da pessoa, que o serviço não alcança |
 | Orca | um [tradutor](translators.pt-BR.md#um-pareamento) no plugin, pareado como o app de celular dele, pelo Orca Relay ou em casa: feito (decisão 143) | o relay de verdade e as placas; o protocolo não é uma API pública, e pode mudar |
-| T3 Code | um tradutor no plugin, pela entrada que o T3 Code dá a outros aparelhos | as telas e o tradutor; eles não aceitam funcionalidades de fora |
+| T3 Code | um [tradutor](translators.pt-BR.md#um-pareamento) no plugin, pareado como mais um aparelho pelo link que a pessoa cria, pelo T3 Connect ou em casa: feito (decisão 145) | o T3 Connect de verdade e as placas; o protocolo não é uma API pública, e pode mudar |
 | OpenBot (por último) | o servidor MCP dele com a chave da pessoa: listar, mandar, esperar, parar | aprovar, e ser avisado do que acontece |
 
 O logotipo de uma plataforma é usado só como ícone do plugin dela e em vídeo que mostra a integração.

@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../schemas/store.schema.json",
+  "tagline": "Suas threads do T3 Code, por voz",
+  "about": "Plugin não oficial: feito pelo Pockon, sem vínculo com a T3 Tools. Veja o que cada thread do T3 Code está fazendo, aprove ou recuse o que o agente quer rodar, responda o que ele pergunta e mande fazer o plano, sem sentar no computador.",
+  "does": [
+    "Ver cada projeto e o que as threads dele estão fazendo",
+    "Aprovar ou recusar um comando, depois de ler ele todo",
+    "Responder perguntas no toque ou por voz",
+    "Ler o plano e mandar fazer, ou pedir mudança",
+    "Falar com o agente, parar ele ou tentar de novo",
+    "Começar uma thread nova por voz",
+    "Ser avisado do que termina quando você está longe"
+  ],
+  "needs": [
+    "Pockon 0.3.17 ou mais novo",
+    "T3 Code 0.1.18 ou mais novo, aberto no computador",
+    "T3 Connect ligado, para alcançar ele de qualquer lugar"
+  ],
+  "headline": "O T3 Code, no bolso",
+  "pitch": "Aprove, responda e acompanhe suas threads sem sentar no computador. Plugin não oficial.",
+  "steps": [
+    {
+      "do": "No T3 Code, abra Configurações.",
+      "more": "Em Compartilhamento e acesso, com o T3 Connect ligado."
+    },
+    {
+      "do": "Aperte Criar link.",
+      "more": "Se ele mostrar mais de um endereço, escolha o T3 Connect."
+    },
+    {
+      "do": "Copie o link",
+      "more": "e cole aqui logo: ele vale uma vez e só por alguns minutos."
+    }
+  ]
+}

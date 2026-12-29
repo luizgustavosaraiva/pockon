@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The T3 Code plugin's screens, on both boards. Run: python3 design/t3code.py. Output in design/out/t3code/, and the two boards
-in design/preview/. They wait for the owner's yes. The look follows T3 Code's dark theme: black, its blue for what is done with a
-tap, and the color of each state as in its list of threads. Its logo is only the plugin's icon: it is a trademark."""
+in design/preview/. Approved by the owner on 2026-12-28. The look follows T3 Code's dark theme: black, its blue for what is done with a
+tap, and the color of each state as in its list of threads. Its logo is a trademark that
+packages by others may not use: the plugin has an icon of its own."""
 import math
 import shutil
 import subprocess
@@ -67,6 +68,16 @@ def approve(L):
     s.head(APPROVE, "Aprovação pendente", "Login com Google")
     s.panel((("Rodar comando", S), "npm install", "google-auth-library"), s.at(54, 112), s.at(88, 150), 17, 24, 600)
     s.middle("Toque para ver tudo", 160, 293, 14, DIM)
+    s.buttons("Recusar", "Aprovar")
+    return s
+
+
+def file(L):
+    """T3 Code asks before changing a file, but does not tell what changes in it: the screen says so."""
+    s = T3(L)
+    s.head(APPROVE, "Aprovação pendente", "Login com Google")
+    s.panel((("Mudar arquivo", S), "src/login.ts", ("Toque: mais opções", S)), s.at(54, 112), s.at(88, 150), 17, 24, 600)
+    s.middle("O T3 Code não diz o conteúdo", 160, 293, 14, S)
     s.buttons("Recusar", "Aprovar")
     return s
 
@@ -189,7 +200,7 @@ def away(L):
     return s
 
 
-SCREENS = [("1-threads", threads), ("2-approve", approve), ("3-choices", choices), ("4-question", question), ("5-several", several), ("6-plan", plan),
+SCREENS = [("1-threads", threads), ("2-approve", approve), ("2b-file", file), ("3-choices", choices), ("4-question", question), ("5-several", several), ("6-plan", plan),
            ("7-work", work), ("8-done", done), ("9-many", many), ("10-new", new), ("11-listen", listen), ("12-failed", failed), ("13-away", away)]
 
 

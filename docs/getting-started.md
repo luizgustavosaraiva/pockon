@@ -102,6 +102,16 @@ Orca stays open on the computer where your agents run.
 
 If the dashboard is in the same home as the computer, Orca's **LAN** option works too, with no account.
 
+### T3 Code
+
+T3 Code stays open on the computer where your agents run. The plugin is unofficial.
+
+1. In **T3 Code**, turn on **T3 Connect** with your account. It is what lets the dashboard reach your computer.
+2. In **Settings › Sharing & access**, tap **Create link**, choose the **T3 Connect** address and copy the link.
+3. In **Pockon**, under **Plugins › T3 Code**, on the gear, tap **Connect**, choose the gadget and paste the link. It works once and only for a few minutes.
+
+If the dashboard is in the same home as the computer, the home network's address works too, with no account.
+
 ### agentes.chat
 
 Under **Plugins › agentes.chat**, in the gear, press **Conectar** and sign in with your account. There is no code.

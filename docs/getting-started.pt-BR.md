@@ -100,6 +100,16 @@ O Orca fica aberto no computador onde os seus agentes rodam.
 
 Se o painel está na mesma casa que o computador, a opção **LAN** do Orca também serve, e não pede conta.
 
+### T3 Code
+
+O T3 Code fica aberto no computador onde os seus agentes rodam. O plugin não é oficial.
+
+1. No **T3 Code**, ligue o **T3 Connect** com a sua conta. É o que deixa o painel alcançar o seu computador.
+2. Em **Configurações › Compartilhamento e acesso**, aperte **Criar link**, escolha o endereço do **T3 Connect** e copie o link.
+3. No **Pockon**, em **Plugins › T3 Code**, na engrenagem, aperte **Conectar**, escolha o gadget e cole o link. Ele vale uma vez e só por alguns minutos.
+
+Se o painel está na mesma casa que o computador, o endereço da rede de casa também serve, e não pede conta.
+
 ### agentes.chat
 
 Em **Plugins › agentes.chat**, na engrenagem, aperte **Conectar** e entre com a sua conta. Não há código.

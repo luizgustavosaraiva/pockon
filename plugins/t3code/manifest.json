@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/manifest.schema.json",
+  "id": "t3code",
+  "version": "0.1.0",
+  "author": "Pockon",
+  "license": "Apache-2.0",
+  "permissions": [
+    "messages:send",
+    "messages:receive",
+    "talk:answer",
+    "voice:play",
+    "notices:show",
+    "background:run"
+  ],
+  "connect": {
+    "server": "https://app.t3.codes",
+    "own_server": true,
+    "pair": {
+      "hosts": []
+    }
+  },
+  "ram_kb": 2048,
+  "store": {
+    "category": "agents"
+  }
+}

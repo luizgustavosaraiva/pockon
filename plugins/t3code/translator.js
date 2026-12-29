@@ -367,7 +367,7 @@ async function finished(on, t) {
   if (plan) return to(t, { type: "plan", ...base, ...cut(plan.markdown) });
   to(t, { type: "done", ...base, ...cut(answerOf(p, run)), ...changed(p, run) });
 }
-const trouble = (t) => ({ ...(t.lastErrorClass === "usage_limit" ? { limit: true } : {}), ...(at(t.usageLimitResetAt) > Date.now() ? { back: at(t.usageLimitResetAt) } : {}), ...cut(t.lastError, 600) });
+const trouble = (t) => ({ ...(t.lastErrorClass === "usage_limit" ? { limit: true } : {}), ...(at(t.usageLimitResetAt) > Date.now() ? { back: Math.round((at(t.usageLimitResetAt) - Date.now()) / 1000) } : {}), ...cut(t.lastError, 600) });
 const planOf = (p) => p.plans.findLast((x) => x.kind === "proposed_plan" && x.status === "active");
 
 /** What it does now, for the gadget that waits for it; not each step, since a battery pays for them. */

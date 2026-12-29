@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../schemas/store.schema.json",
+  "tagline": "Your T3 Code threads, by voice",
+  "about": "Unofficial plugin: made by Pockon, not affiliated with T3 Tools. See what each T3 Code thread is doing, approve or decline what the agent wants to run, answer what it asks and have the plan built, without sitting at the computer.",
+  "does": [
+    "See each project and what its threads are doing",
+    "Approve or decline a command, after reading all of it",
+    "Answer questions by touch or by voice",
+    "Read the plan and have it built, or ask for a change",
+    "Speak to the agent, stop it or try again",
+    "Start a new thread by voice",
+    "Be told of what ends while you are away"
+  ],
+  "needs": [
+    "Pockon 0.3.17 or newer",
+    "T3 Code 0.1.18 or newer, open on the computer",
+    "T3 Connect on, to reach it from anywhere"
+  ],
+  "headline": "T3 Code, in your pocket",
+  "pitch": "Approve, answer and follow your threads without sitting at the computer. Unofficial plugin.",
+  "steps": [
+    {
+      "do": "In T3 Code, open Settings.",
+      "more": "In Sharing & access, with T3 Connect on."
+    },
+    {
+      "do": "Tap Create link.",
+      "more": "If it shows more than one address, choose T3 Connect."
+    },
+    {
+      "do": "Copy the link",
+      "more": "and paste it here right away: it works once and only for a few minutes."
+    }
+  ]
+}
