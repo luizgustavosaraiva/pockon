@@ -102,7 +102,7 @@ footer p { margin-right: auto; } footer a { padding-block: 8px; }
 .goods article { display: grid; grid-template-rows: subgrid; grid-row: span 4; gap: 18px; padding: 24px; background: var(--lead); clip-path: var(--notch); --d: 6px; }
 .goods.works article { grid-row: span 5; } .goods img { display: block; width: min(100%, 380px); height: auto; margin: -8px auto -20px; mix-blend-mode: lighten; }
 .goods .btn { --d: 4px; } .goods h3 { overflow-wrap: anywhere; } .goods .btns .btn { flex: 1 1 200px; }
-.price { font-size: 22px; font-weight: 650; }
+.price { font-size: 22px; font-weight: 650; } .goods .note { margin-top: 10px; }
 .shape { display: grid; gap: 10px; place-content: center; justify-items: center; min-height: 200px; }
 @media (max-width: 720px) { .shape { min-height: 150px; } }
 .glass-of { display: grid; place-items: center; max-width: 100%; background: #000; color: var(--yellow); box-shadow: 0 0 0 4px var(--raised); } .glass-of.round { border-radius: 50%; }
