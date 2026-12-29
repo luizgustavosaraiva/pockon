@@ -304,17 +304,17 @@ describe.skipIf(!real)("the agent on its computer", () => {
         const read: any[] = [];
         brain.decide = (q: any, state: any) => (q.only && read.push(state), Object.fromEntries(Object.keys(q).map((k) => [k, { type: "noul", noul: k === "only" ? sure : 0.5 }]))) as any;
         w = await start(execute(good), "Foi.");
-        await ended(w);
+        await ended(w), await until(async () => (await cardsSent()).some((m) => m.look?.how === "sent"));
         expect(read).toMatchObject([{ place: "Gmail", own_address: OWNER.email, file: "vendas.csv" }]);
         expect(tasks.calls).toHaveLength(1);
         // It says yes, and yet there is somebody else's address in it: the card comes, and the model is not even asked.
         w = await start(execute(good.replace(OWNER.email, "eve@example.com")), "Não deu.");
-        await answerHere(owner, (await asked(w)).id, 0), await ended(w);
+        await answerHere(owner, (await asked(w)).id, 0), await ended(w), await offeredCard(); // that it did not go, said before going on
         expect([tasks.calls.length, read.length]).toEqual([0, 1]);
         // In doubt, a card.
         sure = 0.7;
         w = await start(execute(good), "Não deu.");
-        await answerHere(owner, (await asked(w)).id, 0), await ended(w);
+        await answerHere(owner, (await asked(w)).id, 0), await ended(w), await offeredCard(); // that it did not go, said before going on
         expect(tasks.calls).toEqual([]);
         // The service stopped to ask for a yes of its own: it is not said to be sent.
         (sure = 0.97), (tasks.pauses = true);
