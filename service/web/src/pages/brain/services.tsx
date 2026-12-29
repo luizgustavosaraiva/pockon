@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
 import { type Listed, plain, RULE, type Rule, send, type Service, useChange, when } from "@/lib/brain";
 import * as q from "@/lib/queries";
-import { logoOf, READY, type Ready, readyAt } from "@/lib/ready-services";
+import { type Logo, logoOf, READY, type Ready, readyAt } from "@/lib/ready-services";
 import { type Asked, Confirm, Tag } from "./parts";
 
 type Connected = { go?: string; service?: Service };
@@ -138,12 +138,12 @@ export function ServicesTab() {
   );
 }
 
-function Tile({ name, logo }: { name: string; logo?: string }) {
+function Tile({ name, logo }: { name: string; logo?: Logo }) {
   return (
     <span className="notch-sm grid size-10 shrink-0 place-items-center bg-raised font-bold text-yellow" aria-hidden>
       {logo ? (
-        <svg viewBox="0 0 24 24" className="size-5 fill-paper">
-          <path d={logo} />
+        <svg viewBox={logo.box} className="size-5 fill-paper">
+          <path d={logo.d} />
         </svg>
       ) : (
         name[0]

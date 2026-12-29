@@ -1,7 +1,7 @@
 // The services that connect with one button, in Cérebro › Serviços. This is only a list, as a phone book is: each one is an
 // ordinary MCP server on the internet, and the service talks to all of them in the same way (docs/brain.md, "Services").
 // One enters only after `Pockon` reached its login page without a client registered by hand, at the address its owner
-// publishes. The logos are Simple Icons' (CC0); who has none there shows its first letter.
+// publishes. The logos are Simple Icons' (CC0), or, for who has none there, the one of the service's own site.
 import logos from "@/design/service-logos.json";
 
 export type Ready = { id: string; name: string; about: string; url: string; asks: [string, string, string] };
@@ -56,4 +56,5 @@ const bare = (url: string) => url.replace(/\/$/, "");
 const ALL = READY.flatMap((g) => g.services);
 /** The one of the list at this address, if any: a connected service then shows with its logo. */
 export const readyAt = (url: string) => ALL.find((r) => bare(r.url) === bare(url));
-export const logoOf = (id?: string): string | undefined => (id ? (logos as Record<string, string>)[id] : undefined);
+export type Logo = { box: string; d: string };
+export const logoOf = (id?: string): Logo | undefined => (id ? (logos as Record<string, Logo>)[id] : undefined);
