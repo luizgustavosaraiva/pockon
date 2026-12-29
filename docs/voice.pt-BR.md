@@ -87,7 +87,8 @@ Um pedido só leva a conversa inteira, então a primeira frase toca enquanto o r
 
 `POST /api/device/talk`, com o token do gadget. `?voice=0` pede a resposta só por escrito, e `?hands=1` diz que
 este gadget faz [o que o cérebro pede](brain.pt-BR.md#no-gadget). `POST /api/device/read?id=<aviso>` não manda nada para cima e traz o
-resultado inteiro de um trabalho do mesmo jeito, para os avisos que dizem `whole`.
+resultado inteiro de um trabalho do mesmo jeito, para os avisos que dizem `whole`; `?turn=<id>` faz isso com uma conversa de
+antes. `?steps=1` diz que este gadget mostra o que está sendo feito.
 
 | Sentido | Formato |
 |---|---|
@@ -98,6 +99,7 @@ resultado inteiro de um trabalho do mesmo jeito, para os avisos que dizem `whole
 |---|---|
 | `h` | o que foi ouvido, ou o título do que é lido |
 | `t` | uma frase da resposta |
+| `d` | o que está sendo feito agora, um tab, e em qual serviço; só com `?steps=1` |
 | `s` | a voz começa a frase *n* (um byte, a partir de 0) |
 | `a` | um pacote Opus da voz, 40 ms |
 | `v` | uma linha embaixo da resposta: por que não há voz (ela segue por escrito), ou onde está o resto |

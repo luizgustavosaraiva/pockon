@@ -208,7 +208,9 @@ static pk_plan_t plans[PK_PLAN_MAX];
 static pk_list_t lists[2];
 static pk_memo_t memos[2];
 static struct { int n, id; pk_day_do_t what; char msg[40]; bool full; } dayed;
-static int read_memo;
+static int read_memo, read_turn;
+static pk_said_t before_[PK_SAID_MAX];
+static bool said_n(int i, pk_said_t *out) { return i < cloud.said && (*out = before_[i], true); }
 static bool plan_n(int i, pk_plan_t *out) { return i < cloud.day_n[PK_DAY_AGENDA] && (*out = plans[i], true); }
 static bool list_n(int i, pk_list_t *out) { return i < cloud.day_n[PK_DAY_LISTS] && (*out = lists[i], true); }
 static bool memo_n(int i, pk_memo_t *out) { return i < cloud.day_n[PK_DAY_NOTES] && (*out = memos[i], true); }
@@ -221,11 +223,16 @@ static bool day_do(pk_day_do_t what, int id, const char *msg) {
     for (int i = 0; i < lists[0].n; i++) lists[0].items[i].done = lists[0].items[i].id == id ? what == PK_DAY_TICK : lists[0].items[i].done;
   if (what == PK_DAY_ERASE) memos[0] = memos[1], cloud.day_n[PK_DAY_NOTES]--;
   if (what == PK_DAY_CANCEL) memmove(plans, plans + 1, sizeof plans - sizeof *plans), cloud.day_n[PK_DAY_AGENDA]--;
+  if (what == PK_DAY_FORGET) memmove(before_, before_ + 1, sizeof before_ - sizeof *before_), cloud.said--;
   return cloud.day_rev++, true;
 }
 static void talk_memo(int id, bool voice) {
   (void)voice, read_memo = id;
   said = (pk_talk_t){.state = PK_TALK_THINKING, .rev = said.rev + 1, .heard = "Sua nota"};
+}
+static void talk_turn(int id, bool voice) {
+  (void)voice, read_turn = id;
+  said = (pk_talk_t){.state = PK_TALK_THINKING, .rev = said.rev + 1, .heard = "Os domínios"};
 }
 static int retries;
 static void retry(void) { retries++; }
@@ -244,7 +251,7 @@ static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_set
                                   .work = work_n, .work_stop = work_stop, .order = order, .order_done = order_done,
                                   .rec_start = rec_start, .rec_pause = rec_pause, .rec_stop = rec_stop, .rec = rec_status,
                                   .minutes = minutes, .minutes_done = minutes_done, .talk_minutes = talk_minutes,
-                                  .plan = plan_n, .list = list_n, .memo = memo_n, .day_do = day_do, .talk_memo = talk_memo, .retry = retry};
+                                  .plan = plan_n, .list = list_n, .memo = memo_n, .day_do = day_do, .talk_memo = talk_memo, .said = said_n, .talk_turn = talk_turn, .retry = retry};
 
 #define EXPECT(cond, ...) \
   if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
@@ -1278,6 +1285,9 @@ int main(int argc, char **argv) {
     snprintf(said.heard, sizeof said.heard, "%s", saved_lang == PK_LANG_EN ? "What time is the meeting tomorrow?" : "Que horas é a reunião de amanhã?");
     said.state = PK_TALK_THINKING, said.rev++;
     SHOW("talk-thinking");
+    snprintf(said.step, sizeof said.step, "%s", saved_lang == PK_LANG_EN ? "Looking for the domains" : "Buscando os domínios"), snprintf(said.where, sizeof said.where, "Cloudflare"), said.rev++;
+    pk_ui_tick(g += 12000), SHOW("talk-step");
+    said.step[0] = said.where[0] = 0, said.rev++, pk_ui_tick(g);
     {  // a question of a whole minute is cut with "…": what is under it stays as it was
       const pk_talk_t kept = said;
       static uint16_t was[466 * 466];
@@ -1585,6 +1595,99 @@ int main(int argc, char **argv) {
     pk_ui_open("home", g += 100);
     cloud = was, said = (pk_talk_t){.rev = said.rev + 1};
     pk_ui_tick(g += 100);
+  }
+  // The Assistant at work: its steps, the answer in the same screen, what was said before, and a screen that stays lit.
+  {
+    uint32_t g = 5000000;
+    const pk_cloud_t was = cloud;
+    bool en = saved_lang == PK_LANG_EN;
+    cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .talks = true, .works = 1, .works_rev = 50};
+    inbox_n = 0, sync_inbox();
+    for (int what = PK_DO_TIMER; what <= PK_DO_POMODORO; what++) wanted = (pk_order_t){.id = "o", .what = (pk_do_t)what, .act = PK_ACT_STOP}, pk_ui_tick(g += 100);
+    jobs[0] = (pk_work_t){.id = 9};
+    SAYS(jobs[0].title, "Relatório dos domínios", "Report on the domains"), SAYS(jobs[0].doing, "Montando a planilha", "Making the sheet");
+    SAYS(jobs[0].steps[0], "Buscando os domínios", "Looking for the domains"), SAYS(jobs[0].steps[1], "Vendo as datas", "Going through the dates");
+    pk_ui_open("assistant", g += 3000), SHOW("assistant-works");
+    // It stays lit while the work goes on, and only then; a hand turns it off all the same.
+    for (int i = 0; i < 200; i++) pk_ui_tick(g += 1000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_ON, "it went dark while the Assistant worked");
+    pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g += 100), pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g += 100);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "a button does not turn it off");
+    pk_ui_open("assistant", g += 100), pk_ui_wake(g), pk_ui_tick(g);
+    for (int i = 0; i < 1900; i++) pk_ui_tick(g += 1000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "lit for longer than half an hour with nobody there");
+    pk_ui_open("assistant", g += 100), pk_ui_wake(g), pk_ui_tick(g), draw(&fb, g);
+    pk_ui_touch(true, panel->w / 2, panel->round ? 285 : 181, g += 100), pk_ui_touch(false, 0, 0, g += 50), SHOW("work-steps");
+    ON("work");
+    // Its answer: no other screen, no sound but the voice.
+    int heard_before = notice_sounds;
+    memset(talked, 0, sizeof talked), reading[0] = done_id[0] = 0;
+    push_message((pk_msg_t){.id = "in-place", .from = "Pockon", .whole = true, .title = "Domínios", .text = "São 14."});
+    pk_ui_tick(g += 100);
+    ON("assistant");
+    EXPECT(!strcmp(reading, "in-place") && !strcmp(done_id, "in-place") && notice_sounds == heard_before, "the answer did not come in its place: '%s'", reading);
+    // Another one waits for the first to be read, and an approval still comes over all.
+    said.state = PK_TALK_DONE, said.rev++, pk_ui_tick(g += 100);
+    push_message((pk_msg_t){.id = "second", .from = "Pockon", .whole = true, .title = "Outro", .text = "Pronto."});
+    pk_ui_tick(g += 1000);
+    EXPECT(strcmp(reading, "second"), "it took the place of one being read");
+    pk_ui_tick(g += 6000);
+    EXPECT(!strcmp(reading, "second"), "the second never came");
+    said.state = PK_TALK_IDLE, said.rev++, cloud.works = 0, cloud.works_rev++, pk_ui_tick(g += 100);
+    // Nothing goes on: it sleeps, whatever the screen.
+    for (int i = 0; i < 40; i++) pk_ui_tick(g += 1000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "lit with nothing going on");
+    pk_ui_open("settings", g += 100), pk_ui_wake(g);
+    for (int i = 0; i < 40; i++) pk_ui_tick(g += 1000);
+    EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "Settings keeps it lit");
+    static const struct { pk_do_t what; const char *screen; int value; } CLOCKS[] = {{PK_DO_STOPWATCH, "stopwatch", 0}, {PK_DO_TIMER, "timer", 600}, {PK_DO_POMODORO, "pomodoro", 0}};
+    for (int i = 0; i < 3; i++) {
+      pk_ui_open(CLOCKS[i].screen, g += 100), pk_ui_wake(g), pk_ui_tick(g);
+      wanted = (pk_order_t){.id = "o", .what = CLOCKS[i].what, .act = PK_ACT_START, .value = CLOCKS[i].value}, pk_ui_tick(g += 100);
+      for (int n = 0; n < 120; n++) pk_ui_tick(g += 1000);
+      EXPECT(pk_ui_screen_state() == PK_SCREEN_ON, "%s went dark while it ran", CLOCKS[i].screen);
+      wanted = (pk_order_t){.id = "o", .what = CLOCKS[i].what, .act = PK_ACT_STOP}, pk_ui_tick(g += 100);
+      for (int n = 0; n < 40; n++) pk_ui_tick(g += 1000);
+      EXPECT(pk_ui_screen_state() == PK_SCREEN_OFF, "%s is lit and does not run", CLOCKS[i].screen);
+    }
+    // The last talks: a drag to the left, one of them, heard, and erased; without any, the drag does nothing.
+    pk_ui_open("assistant", g += 100), pk_ui_wake(g), SHOW("assistant-first");
+#define LEFT() for (int i = 0; i <= 10; i++) pk_ui_touch(true, panel->w - 40 - i * (panel->w - 80) / 10, panel->h / 2, g += 16), pk_ui_tick(g), draw(&fb, g); \
+    pk_ui_touch(false, 0, 0, g += 16); for (int i = 0; i < 30; i++) pk_ui_tick(g += 16), draw(&fb, g)
+    LEFT();
+    ON("assistant");
+    static const char *const ASKED[2][3] = {{"Quais são os meus domínios e quando cada um deles vence?", "Me lembra do remédio às 20h", "Como fica o tempo amanhã?"},
+                                            {"Which are my domains, and when does each of them expire?", "Remind me of the pill at 8 pm", "What is the weather tomorrow?"}};
+    static const char *const ANSWERED[2][3] = {{"São 14. Três vencem em janeiro: o primeiro é o da loja, no dia 9, depois o do blog, no dia 17, e o da empresa, no dia 30. Os outros onze só vencem no segundo semestre, e todos estão com a renovação automática ligada.", "Certo, eu aviso às 20h.", "Chuva à tarde, 24 graus."},
+                                               {"There are 14. Three expire in January: first the one of the shop, on the 9th, then the blog's, on the 17th, and the company's, on the 30th. The other eleven only expire in the second half of the year, and all of them renew by themselves.", "Right, I will tell you at 8 pm.", "Rain in the afternoon, 24 degrees."}};
+    for (int i = 0; i < PK_SAID_MAX; i++) {
+      before_[i] = (pk_said_t){.id = 100 + i};
+      snprintf(before_[i].asked, sizeof before_[i].asked, "%s", ASKED[en][i % 3]), snprintf(before_[i].answer, sizeof before_[i].answer, "%s", ANSWERED[en][i % 3]);
+      snprintf(before_[i].when, sizeof before_[i].when, "%s", i < 2 ? "11:20" : en ? "Yesterday, 18:05" : "Ontem, 18:05");
+    }
+    cloud.said = PK_SAID_MAX, cloud.day = cloud.days = true, cloud.day_rev++;
+    pk_ui_tick(g += 100), draw(&fb, g), SHOW("assistant-idle");
+    LEFT();
+    ON("talks");
+    SHOW("talks");
+    drag(120, 200, 150, g += 100), pk_ui_tick(g += 400), draw(&fb, g), save(&fb, dir, "talks-down");
+    drag(120, 100, 200, g += 400), pk_ui_tick(g += 400), draw(&fb, g);
+    pk_ui_touch(true, panel->w / 2, panel->round ? 150 : 80, g += 500), pk_ui_touch(false, 0, 0, g += 50), SHOW("talk-one");
+    ON("talk");
+    tap(RIGHT_BTN, g += 600), pk_ui_tick(g += 100), draw(&fb, g);
+    ON("assistant");
+    int first = before_[0].id;
+    EXPECT(read_turn >= 100 && read_turn <= 101, "heard talk %d", read_turn);
+    said.state = PK_TALK_IDLE, said.rev++, pk_ui_button(PK_BTN_BACK, g += 100), pk_ui_tick(g += 100), draw(&fb, g);
+    ON("talk");
+    tap(LEFT_BTN, g += 600), pk_ui_tick(g += 100), draw(&fb, g);
+    EXPECT(dayed.what == PK_DAY_FORGET && dayed.id == read_turn && before_[0].id != first, "erase: %d of %d", dayed.what, dayed.id);
+    ON("talks");
+    cloud.said = 0, cloud.day_rev++, pk_ui_tick(g += 100);
+    ON("assistant");
+    cloud = was, said = (pk_talk_t){.rev = said.rev + 1};
+    inbox_n = 0, sync_inbox(), pk_ui_open("home", g += 100), pk_ui_wake(g), pk_ui_tick(g);
+    wanted = (pk_order_t){.id = "o", .what = PK_DO_STOPWATCH, .act = PK_ACT_START}, pk_ui_tick(g += 100);  // it runs in the tests below
   }
   // A hold is saved once at its end, also when a button takes the screen away in the middle of it.
   for (int button = 0; button < 2; button++) {

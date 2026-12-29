@@ -133,9 +133,14 @@ Um toque ali aparece na hora e é contado ao serviço na hora, mesmo enquanto o 
   então o modelo diz que está feito. Sem notícia do gadget em 6 segundos, ele diz que não conseguiu confirmar. O mesmo pedido nunca é feito
   duas vezes. Um app abre quando a resposta acaba; um toque antes disso desiste dele.
 - **Um trabalho demorado aparece** no Início e no Assistente do gadget em que foi pedido, nunca nos outros. Um toque abre: o que ele está
-  fazendo, e **Parar**. Ele sai da tela na hora, e o serviço fica sabendo na hora.
+  fazendo, os dois últimos passos que terminou, e **Parar**. Ele sai da tela na hora, e o serviço fica sabendo na hora.
+- **Cada passo diz o que é**, na conversa e no trabalho: "Buscando os domínios", e embaixo o serviço, "Cloudflare". O modelo escreve essa
+  frase junto com a chamada, e ela nunca é mandada ao serviço chamado. Sem ela, o gadget mostra uma frase nossa para o tipo de ferramenta.
 - **O resultado** chega num cartão com **Ouvir**: o gadget lê ele inteiro, até cerca de 1200 letras, e o resto fica no **Cérebro** do painel.
-  Segurar a tela depois continua a conversa.
+  Segurar a tela depois continua a conversa. Com o Assistente na tela não há cartão: a resposta chega ali mesmo e é lida, cinco segundos
+  depois de outra que tenha acabado de terminar.
+- **As dez últimas conversas** ficam a um arrasto para a esquerda do Assistente, pergunta e resposta. Um toque abre uma, para ouvir ou
+  apagar. O gadget recebe cerca de 600 letras de cada resposta; ela inteira é lida por voz e fica no painel.
 - **Um cartão silencioso** não toca nem acende a tela: ele está lá quando a pessoa olhar. O que pede uma escolha sempre toca.
 
 O gadget diz o que sabe fazer, então nada é pedido a um firmware antigo que não conheça ([Voz](voice.pt-BR.md#como-funciona)).

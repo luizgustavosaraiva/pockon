@@ -30,6 +30,9 @@ nunca desliga com o cronômetro, o temporizador ou o pomodoro rodando, tocando p
   0.3.3 qualquer contato segurava a tela acesa enquanto durasse, então um bolso podia mantê-la ligada.
 - **Fica acesa** enquanto toca para ser encontrado, enquanto baixa uma atualização, enquanto o temporizador toca e
   enquanto o código de pareamento ou o QR do Wi-Fi está na tela, durante uma [conversa](voice.pt-BR.md).
+- **Também fica acesa enquanto o que ela mostra continua** (decisão 150): o Assistente ou a tela do trabalho enquanto ele trabalha, o
+  cronômetro, o timer e o pomodoro enquanto correm, e um plugin que diz que alguém trabalha ali (`busy`). No máximo 30 minutos depois
+  do último toque, e apagar com a mão sempre funciona. Qualquer outra tela, os Ajustes também, apaga no tempo dela.
 
 ## Alcançável cochilando
 

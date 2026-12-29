@@ -100,6 +100,7 @@ typedef enum { PK_MINUTES_SEEN, PK_MINUTES_AGAIN, PK_MINUTES_KEEP, PK_MINUTES_DR
 typedef struct {
   int id;
   char title[104], doing[124];  // `doing` is empty until it starts
+  char steps[2][72];            // the last ones done, the newest last; or ""
 } pk_work_t;
 
 // "Meu dia" (docs/brain.md): the owner's agenda, lists and notes, the newest or nearest of each, as the service sends them.
@@ -116,7 +117,10 @@ typedef struct {
 typedef struct { int id; bool done; char text[104]; } pk_item_t;
 typedef struct { int id, n; char name[64]; pk_item_t items[PK_ITEM_MAX]; } pk_list_t;
 typedef struct { int id; char when[48], text[812]; } pk_memo_t;
-typedef enum { PK_DAY_PAUSE, PK_DAY_RESUME, PK_DAY_RUN, PK_DAY_CANCEL, PK_DAY_TICK, PK_DAY_UNTICK, PK_DAY_ERASE, PK_DAY_WATCH } pk_day_do_t;
+// Something said to the Assistant and the start of its answer, the newest first (host->said).
+#define PK_SAID_MAX 10
+typedef struct { int id; char when[48], asked[212], answer[620]; } pk_said_t;
+typedef enum { PK_DAY_PAUSE, PK_DAY_RESUME, PK_DAY_RUN, PK_DAY_CANCEL, PK_DAY_TICK, PK_DAY_UNTICK, PK_DAY_ERASE, PK_DAY_WATCH, PK_DAY_FORGET } pk_day_do_t;
 typedef enum { PK_DAY_AGENDA, PK_DAY_LISTS, PK_DAY_NOTES, PK_DAY_PARTS } pk_day_part_t;
 
 // Something the brain asks the gadget to do. It is done on the screen's task, which says how it went (order_done).
@@ -181,6 +185,7 @@ typedef struct {
   uint32_t day_rev;
   int day_n[PK_DAY_PARTS], day_all[PK_DAY_PARTS];
   char day_line[PK_DAY_PARTS][72];
+  int said;  // the last talks that are here (host->said); they come and change with the day
 } pk_cloud_t;
 
 typedef struct {
@@ -291,8 +296,10 @@ typedef struct {
   bool (*plan)(int i, pk_plan_t *out);
   bool (*list)(int i, pk_list_t *out);
   bool (*memo)(int i, pk_memo_t *out);
+  bool (*said)(int i, pk_said_t *out);
   bool (*day_do)(pk_day_do_t what, int id, const char *msg);
   void (*talk_memo)(int id, bool voice);  // reads a note, as an answer
+  void (*talk_turn)(int id, bool voice);  // and one of `said`, whole
   void (*order_done)(const pk_order_done_t *how);
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);

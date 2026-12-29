@@ -90,6 +90,7 @@ bool pk_cloud_cut(void) { return waits && hurries != hurries_told; }
 static PK_SLOW_RAM pk_plan_t plans[PK_PLAN_MAX];
 static PK_SLOW_RAM pk_list_t lists[PK_LIST_MAX];
 static PK_SLOW_RAM pk_memo_t memos[PK_MEMO_MAX];
+static PK_SLOW_RAM pk_said_t said[PK_SAID_MAX];
 static char day_tag[16];
 #define DID_MAX 16
 typedef struct { char n[20], msg[40]; pk_day_do_t what; int id; } day_did_t;
@@ -100,7 +101,7 @@ static enum { ORDER_NONE, ORDER_HERE, ORDER_DONE } order_step;
 static PK_SLOW_RAM pk_order_t order;
 static pk_order_done_t order_how;
 // The service's answer: big with notices or an event in it, so in the big memory too.
-#define REPLY_LEN 16384
+#define REPLY_LEN 24576
 static char *reply;
 
 // The plugin to install or remove, one at a time, and how the last one went until the service knows.
@@ -236,6 +237,11 @@ static void take_works(cJSON *w) {
     pk_work_t *to = &works[cloud.works++];
     to->id = num(x, "id");
     copy_(to->title, sizeof to->title, x, "title"), copy_(to->doing, sizeof to->doing, x, "doing");
+    cJSON *steps = cJSON_GetObjectItem(x, "steps");
+    for (int i = 0; i < 2; i++) {
+      cJSON *s = cJSON_GetArrayItem(steps, i);
+      snprintf(to->steps[i], sizeof to->steps[i], "%s", cJSON_IsString(s) ? s->valuestring : "");
+    }
   }
 }
 
@@ -255,7 +261,7 @@ static void no_minutes(void) { cloud.minutes = false, cloud.minutes_rev++, minut
 
 static void no_day(void) {
   memset(cloud.day_n, 0, sizeof cloud.day_n), memset(cloud.day_all, 0, sizeof cloud.day_all), memset(cloud.day_line, 0, sizeof cloud.day_line);
-  cloud.day = cloud.days = false, cloud.day_rev++, day_tag[0] = 0, ndid = 0;
+  cloud.said = 0, cloud.day = cloud.days = false, cloud.day_rev++, day_tag[0] = 0, ndid = 0;
 }
 
 // The next part of a line, which ends at a tab or with the line; what is after it is left in `at`.
@@ -273,7 +279,7 @@ static void take_day(char *s) {
   size_t len = strlen(s);
   if (len < 2 || strcmp(s + len - 2, "\n.")) return;
   int *n = cloud.day_n, part = 0;
-  memset(cloud.day_n, 0, sizeof cloud.day_n);
+  memset(cloud.day_n, 0, sizeof cloud.day_n), cloud.said = 0;
   for (char *line = s, *next; line; line = next) {
     if ((next = strchr(line, '\n'))) *next++ = 0;
     char *at = line;
@@ -297,6 +303,9 @@ static void take_day(char *s) {
     } else if (*kind == 'N' && n[PK_DAY_NOTES] < PK_MEMO_MAX) {
       pk_memo_t *m = &memos[n[PK_DAY_NOTES]++];
       m->id = id, PUT(m->when, part_of(&at)), PUT(m->text, part_of(&at));
+    } else if (*kind == 'C' && cloud.said < PK_SAID_MAX) {
+      pk_said_t *p = &said[cloud.said++];
+      p->id = id, PUT(p->when, part_of(&at)), PUT(p->asked, part_of(&at)), PUT(p->answer, part_of(&at));
     }
   }
   cloud.day = true, cloud.day_rev++;
@@ -304,23 +313,24 @@ static void take_day(char *s) {
 
 static void fetch_day(void) {
   pk_note_t why = {0};
-  if (post("/api/device/day", "{}", 15000, reply, REPLY_LEN, &why) != 200) return;  // the next status asks for it again
+  if (post("/api/device/day", "{\"said\":true}", 15000, reply, REPLY_LEN, &why) != 200) return;  // the next status asks for it again
   pk_port_cloud_lock();
   if (!ndid && cloud.state == PK_CLOUD_PAIRED) take_day(reply);  // else it is from before what the person has just done
   pk_port_cloud_unlock();
 }
 
-#define DAY_GET(name, type, list_, part)                  \
+#define DAY_GET(name, type, list_, count)                 \
   bool name(int i, type *out) {                           \
     pk_port_cloud_lock();                                 \
-    bool some = i >= 0 && i < cloud.day_n[part];          \
+    bool some = i >= 0 && i < (count);                    \
     if (some) *out = list_[i];                            \
     pk_port_cloud_unlock();                               \
     return some;                                          \
   }
-DAY_GET(pk_cloud_plan, pk_plan_t, plans, PK_DAY_AGENDA)
-DAY_GET(pk_cloud_list, pk_list_t, lists, PK_DAY_LISTS)
-DAY_GET(pk_cloud_memo, pk_memo_t, memos, PK_DAY_NOTES)
+DAY_GET(pk_cloud_plan, pk_plan_t, plans, cloud.day_n[PK_DAY_AGENDA])
+DAY_GET(pk_cloud_list, pk_list_t, lists, cloud.day_n[PK_DAY_LISTS])
+DAY_GET(pk_cloud_memo, pk_memo_t, memos, cloud.day_n[PK_DAY_NOTES])
+DAY_GET(pk_cloud_said, pk_said_t, said, cloud.said)
 
 // It shows now; the service hears of it at once, and sends what came of it.
 bool pk_cloud_day_do(pk_day_do_t what, int id, const char *msg) {
@@ -343,6 +353,8 @@ bool pk_cloud_day_do(pk_day_do_t what, int id, const char *msg) {
         if (lists[l].items[i].id == id) lists[l].items[i].done = what == PK_DAY_TICK;
     for (int i = 0; i < n[PK_DAY_NOTES] && what == PK_DAY_ERASE; i++)
       if (memos[i].id == id) memmove(memos + i, memos + i + 1, (size_t)(--n[PK_DAY_NOTES] - i) * sizeof *memos), cloud.day_all[PK_DAY_NOTES]--;
+    for (int i = 0; i < cloud.said && what == PK_DAY_FORGET; i++)
+      if (said[i].id == id) memmove(said + i, said + i + 1, (size_t)(--cloud.said - i) * sizeof *said);
     strcpy(day_tag, "-");  // nothing has this tag: what comes is taken, also when the service could not do it
     cloud.day_rev++;
   }
@@ -549,9 +561,9 @@ static uint32_t send_status(void) {
   cJSON_AddStringToObject(rec, "tag", m_tag);
   if (m_id[0]) cJSON_AddStringToObject(rec, "id", m_id), cJSON_AddStringToObject(rec, "do", DID[m_what]);
   cJSON *day = cJSON_AddObjectToObject(b, "day");
-  cJSON_AddStringToObject(day, "tag", d_tag);
+  cJSON_AddStringToObject(day, "tag", d_tag), cJSON_AddTrueToObject(day, "said");
   if (did.n[0]) {
-    static const char *const DO[] = {"pause", "resume", "run", "cancel", "tick", "untick", "erase", "watch"};
+    static const char *const DO[] = {"pause", "resume", "run", "cancel", "tick", "untick", "erase", "watch", "forget"};
     cJSON *x = cJSON_AddObjectToObject(day, "did");
     cJSON_AddStringToObject(x, "n", did.n), cJSON_AddStringToObject(x, "do", DO[did.what]);
     if (did.msg[0]) cJSON_AddStringToObject(x, "id", did.msg);

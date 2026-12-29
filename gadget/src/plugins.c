@@ -64,6 +64,7 @@ typedef struct {
   pk_plugin_ask_t ask;
   uint16_t ask_screen;
   struct { bool own; pk_clip_t clip; } sound[PK_WHENS];
+  bool busy;
   int late;                  // events in a row over their time
   bool slow;
   uint8_t keep[KEEP_MAX];    // name, zero, size (2 bytes), value, again and again
@@ -431,7 +432,7 @@ static void unload(slot_t *s) {
   memset(s->timer, 0, sizeof s->timer);
   s->code = NULL, s->plugin = NULL, s->blocks = NULL, s->used = 0, s->late = 0, s->slow = false;
   s->ask = PK_ASK_NOTHING;
-  memset(s->sound, 0, sizeof s->sound);
+  memset(s->sound, 0, sizeof s->sound), s->busy = false;
 }
 
 static void save(slot_t *s) {
@@ -669,6 +670,10 @@ static void a_voice(pk_voice_t *out) {
   if (cur) does->voice(number(cur), out);
 }
 
+static void a_busy(bool on) {
+  if (cur) cur->busy = on;
+}
+
 static void a_redraw(void) { all.rev++; }
 static void a_redraw_rows(int16_t y, int16_t h) {
   if (h <= 0) return;
@@ -756,7 +761,7 @@ void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *screen_
   api.get = a_get, api.set = a_set, api.timer = a_timer, api.timer_stop = a_timer_stop, api.t = a_t;
   api.language = a_language, api.asset = a_asset, api.redraw = a_redraw, api.push = a_push, api.pop = a_pop;
   api.provide = a_provide, api.capability = a_capability, api.ask = a_ask;
-  api.allowed = a_allowed, api.motion = a_motion, api.notice = a_notice, api.notify = a_notify, api.notice_over = a_notice_over;
+  api.allowed = a_allowed, api.motion = a_motion, api.notice = a_notice, api.notify = a_notify, api.notice_over = a_notice_over, api.busy = a_busy;
   api.show = a_show, api.pages = a_pages, api.listen = a_listen, api.say = a_say, api.say_as = a_say_as, api.hush = a_hush, api.voice = a_voice;
   api.redraw_rows = a_redraw_rows;
   api.play = a_play, api.sound_for = a_sound_for;
@@ -865,6 +870,7 @@ void pk_plugins_home_set(int i) {
   pk_port_kv_set(HOME_KEY, all.home);
 }
 
+bool pk_plugins_busy(int i) { return i >= 0 && i < all.count && all.slot[i]->busy; }
 bool pk_plugins_sound(int i, pk_when_t when, pk_clip_t *out) {
   if (i < 0 || i >= all.count || !all.slot[i]->sound[when].own) return false;
   *out = all.slot[i]->sound[when].clip;

@@ -46,7 +46,7 @@ static PK_SLOW_RAM struct {
   pk_talk_t shown;
   uint32_t talk;
   bool voice;                   // the answer should come with one
-  enum { TALK, READ, HEAR, SAY, MINUTES, MEMO } what;
+  enum { TALK, READ, HEAR, SAY, MINUTES, MEMO, TURN } what;
   char read[80];                // the notice or the minutes to read, or who says it
   uint8_t *up, *down;
   size_t up_len, down_len, down_at;
@@ -97,11 +97,13 @@ static void begin(int what, bool voice, const char *text, const char *of) {
 void pk_talk_begin(bool voice) { begin(TALK, voice, "", ""); }
 void pk_talk_read(const char *id, bool voice) { begin(READ, voice, "", id); }
 void pk_talk_minutes(const char *id, bool voice) { begin(MINUTES, voice, "", id); }
-void pk_talk_memo(int id, bool voice) {
+static void numbered(int what, int id, bool voice) {
   char of[12];
   snprintf(of, sizeof of, "%d", id);
-  begin(MEMO, voice, "", of);
+  begin(what, voice, "", of);
 }
+void pk_talk_memo(int id, bool voice) { numbered(MEMO, id, voice); }
+void pk_talk_turn(int id, bool voice) { numbered(TURN, id, voice); }
 void pk_talk_hear(void) { begin(HEAR, false, "", ""); }
 void pk_talk_say(const char *text, const char *as) { begin(SAY, true, text, as); }
 
@@ -304,6 +306,14 @@ static bool take(uint32_t talk, char kind, const uint8_t *data, int len) {
         t.shown.state = PK_TALK_REPLY, t.shown.rev++;
         break;
       }
+      case 'd': {  // what it does now: words, a tab, and with what
+        const char *tab = memchr(data, '\t', (size_t)len);
+        int words = tab ? (int)(tab - (const char *)data) : len;
+        snprintf(t.shown.step, sizeof t.shown.step, "%.*s", words, (const char *)data);
+        snprintf(t.shown.where, sizeof t.shown.where, "%.*s", tab ? len - words - 1 : 0, tab ? tab + 1 : "");
+        t.shown.rev++;
+        break;
+      }
       case 's':  // the voice of sentence data[0] starts
         if (len == 1 && data[0] < t.sentences && t.down_len + 2 <= DOWN_MAX) {
           t.down[t.down_len++] = MARK >> 8, t.down[t.down_len++] = data[0];
@@ -395,7 +405,8 @@ static void converse(uint32_t talk, int what, const char *read, bool voice) {
   else if (what == MINUTES) snprintf(path, sizeof path, "/api/device/read?rec=%s&voice=%d", read, voice);
   else if (what == MEMO) snprintf(path, sizeof path, "/api/device/read?note=%s&voice=%d", read, voice);
   else if (what == READ) snprintf(path, sizeof path, "/api/device/read?id=%s&voice=%d", read, voice);
-  else snprintf(path, sizeof path, "/api/device/talk?hands=1&voice=%d", voice);  // hands: it does what the brain asks
+  else if (what == TURN) snprintf(path, sizeof path, "/api/device/read?turn=%s&voice=%d", read, voice);
+  else snprintf(path, sizeof path, "/api/device/talk?hands=1&steps=1&voice=%d", voice);  // hands: it does what the brain asks; steps: it shows each
   int status = -1;
   for (int tries = 0; tries < 2 && status < 0; tries++) {
     if (!pk_cloud_link(url, sizeof url, path, token, sizeof token)) break;

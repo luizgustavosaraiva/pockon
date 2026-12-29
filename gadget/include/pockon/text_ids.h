@@ -47,6 +47,7 @@ typedef enum {
   TX_BUTTON_LAP,  // Lap
   TX_BUTTON_RESET,  // Reset
   TX_BUTTON_LATER,  // Later
+  TX_BUTTON_LEAVE,  // Leave
   TX_BUTTON_RETRY,  // Try again
   TX_BUTTON_UPDATE,  // Update
   TX_BUTTON_POWER_OFF,  // Turn off
@@ -290,6 +291,7 @@ typedef enum {
   TX_ASSISTANT_TITLE,  // ASSISTANT
   TX_TALK_HOLD,  // Hold the screen and speak
   TX_TALK_HOLD_HELP,  // Let go to send. Slide away to cancel.
+  TX_TALK_BEFORE,  // Swipe to see what was said
   TX_TALK_LISTENING,  // Listening…
   TX_TALK_LET_GO,  // Let go to send
   TX_TALK_LEFT,  // Sends in {seconds} s
@@ -313,6 +315,7 @@ typedef enum {
   TX_TALK_OLD,  // Your dashboard does not talk yet. Update the service.
   TX_TALK_ERROR,  // The dashboard answered error {code}. Try again.
   TX_TALK_CUT,  // The answer was cut off. Check the Wi-Fi and try again.
+  TX_SAID_TITLE,  // TALKS
   TX_REC_TOAST_KEPT,  // Sound kept
   TX_REC_TOAST_ERASED,  // Sound erased
   TX_REC_TOAST_FIRST,  // Finish recording first
@@ -358,7 +361,6 @@ typedef enum {
   TX_REC_NO_ROOM,  // The memory is full. Connect the Wi-Fi to send what was recorded.
   TX_REC_NO_MEMORY,  // No memory to record. Restart Pockon.
   TX_REC_OLD,  // Your dashboard does not record yet. Update the service.
-  TX_WORK_TITLE,  // WORKING
   TX_WORK_OF,  // {n} of {total}
   TX_WORK_WAITING,  // Just a moment.
   TX_TOAST_WORK_STOPPED,  // Work stopped

@@ -56,6 +56,7 @@ void pk_cloud_work_stop(int id);
 bool pk_cloud_plan(int i, pk_plan_t *out);
 bool pk_cloud_list(int i, pk_list_t *out);
 bool pk_cloud_memo(int i, pk_memo_t *out);
+bool pk_cloud_said(int i, pk_said_t *out);
 bool pk_cloud_day_do(pk_day_do_t what, int id, const char *msg);
 bool pk_cloud_order(pk_order_t *out);
 void pk_cloud_order_done(const pk_order_done_t *how);

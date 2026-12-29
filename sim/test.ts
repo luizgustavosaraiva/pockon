@@ -504,6 +504,8 @@ await step("o cérebro pede um timer: o gadget inicia, mostra, confirma, e abre 
   expect(/40%/.test(lastTool()), lastTool());
 });
 
+const row = (n: number) => (round ? { x: 233, y: 144 + n * 88 } : { x: 120, y: 71 + n * 66 });  // of a list
+
 await step("um trabalho longo aparece no gadget, e o resultado chega num cartão que ele lê inteiro", async () => {
   const works = Promise.withResolvers<string>(), result = `O melhor é o de terça, direto. ${"Mais um detalhe do voo. ".repeat(12)}`.trim();
   voices.heard = "Compara os voos para Lisboa";
@@ -537,7 +539,7 @@ await step("Parar no gadget cancela o trabalho no serviço", async () => {
   await Bun.sleep(300);
   await sim("/api/tap", running);
   await until("a tela do trabalho", state, (s) => s.cloud.view === "work", 3000);
-  await sim("/api/tap", SPOT.ok);
+  await sim("/api/tap", SPOT.left);
   await until("sair da tela", state, (s) => s.cloud.works === 0 && s.cloud.view === "home", 3000);
   await until("o serviço", async () => (await api("/api/brain/works")).body, (b) => JSON.stringify(b).includes('"cancelled"'), 8000);  // a wait of 5 s may be out
   never.resolve("tarde demais");
@@ -546,9 +548,45 @@ await step("Parar no gadget cancela o trabalho no serviço", async () => {
   await sim("/api/open", { screen: "home" });
 });
 
-// "Meu dia" (docs/brain.md): what the person keeps with the assistant is on the gadget, and what is done there is done.
-const row = (n: number) => (round ? { x: 233, y: 144 + n * 88 } : { x: 120, y: 71 + n * 66 });
+await step("com o Assistente na tela, o resultado chega ali mesmo, e as conversas ficam ao lado", async () => {
+  const works = Promise.withResolvers<string>();
+  voices.heard = "Vê os meus domínios";
+  await sim("/api/open", { screen: "assistant" });
+  await speak({ use: [{ name: "start_work", input: { title: "Domínios", request: "Liste os domínios." } }] }, "Já vejo.", () => works.promise);
+  await talked("Já vejo.");
+  await until("o trabalho na tela", state, (s) => s.cloud.works === 1, 5000);
+  const notices = (await state()).cloud.messages;
+  works.resolve("São 14 domínios.");
+  const s = await until("a resposta ali mesmo", state, (s) => s.cloud.talk.reply === "São 14 domínios." && s.cloud.talk.state === "done", 25000);
+  expect(s.cloud.view === "assistant" && s.cloud.talk.heard === "Domínios" && s.cloud.messages === notices, JSON.stringify(s.cloud));
+  await shot("work-in-place");
+  const had = (await until("as conversas", state, (s) => s.cloud.said >= 2, 8000)).cloud.said;
+  const left = { x0: SPOT.middle.x * 1.7, y0: SPOT.middle.y, x1: SPOT.middle.x * 0.4, y1: SPOT.middle.y };
+  await sim("/api/swipe", left);
+  await until("a lista delas", state, (s) => s.cloud.view === "talks", 3000);
+  await Bun.sleep(400);
+  await shot("talks");
+  await sim("/api/tap", row(0));
+  await until("uma delas", state, (s) => s.cloud.view === "talk", 3000);
+  await shot("talk-one");
+  await sim("/api/tap", SPOT.right);
+  const read = await until("a leitura", state, (s) => s.cloud.talk.state === "done", 20000);
+  expect(read.cloud.talk.reply === "São 14 domínios.", JSON.stringify(read.cloud.talk));
+  await sim("/api/open", { screen: "home" });
+  await sim("/api/open", { screen: "assistant" });
+  await Bun.sleep(300);
+  await sim("/api/swipe", left);
+  await until("a lista outra vez", state, (s) => s.cloud.view === "talks", 3000);
+  await Bun.sleep(400);
+  await sim("/api/tap", row(0));
+  await until("ela de novo", state, (s) => s.cloud.view === "talk", 3000);
+  await sim("/api/tap", SPOT.left);
+  await until("apagada", async () => JSON.stringify((await api("/api/brain/turns")).body), (t) => !t.includes("São 14 domínios."), 8000);
+  await until("e no gadget", state, (s) => s.cloud.view === "talks" && s.cloud.said <= had, 5000);
+  await sim("/api/open", { screen: "home" });
+});
 
+// "Meu dia" (docs/brain.md): what the person keeps with the assistant is on the gadget, and what is done there is done.
 await step("a agenda, as listas e as notas aparecem no gadget, e o que se faz lá vale na conta", async () => {
   const made = await api("/api/brain/reminders", { body: { text: "Diga as notícias do dia.", title: "Notícias do dia", act: true, at: "2030-01-07T08:00", repeat: "days", days: [1, 2, 3, 4, 5], times: ["08:00"], newsOnly: true } });
   expect(made.status < 300, `rotina ${JSON.stringify(made.body)}`);

@@ -358,6 +358,8 @@ static void with(const pk_event_t *ev) {
   CHECK(api->notify(&(pk_notice_t){.id = "a", .kind = PK_NOTICE_ASK, .who = "Lia", .title = "Posso?", .text = "x"}) && !strcmp(told, "Clima|Posso?|x|Lia"));
   CHECK(!api->notify(NULL) && !api->notify(&(pk_notice_t){.title = ""}) && !api->notify(&(pk_notice_t){.kind = 7, .title = "x"}));
   api->notice_over("a"), CHECK(strstr(told, " over a"));
+  api->busy(true), CHECK(pk_plugins_busy(pk_plugins_now()));
+  api->busy(false), CHECK(!pk_plugins_busy(pk_plugins_now()));
   CHECK(!api->ask("a", 1) && !t_asked[0]);
   no_motion = true;
   CHECK(!api->motion(&m));

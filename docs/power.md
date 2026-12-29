@@ -30,6 +30,9 @@ arrive. It never turns off while the stopwatch, the timer or the pomodoro runs, 
   0.3.3 any contact kept the screen lit for as long as it lasted, so a pocket could hold it on.
 - **It stays lit** while it rings to be found, while an update downloads, while the timer rings, while the pairing
   code or the Wi-Fi QR code is on screen, during a [talk](voice.md).
+- **It also stays lit while what it shows goes on** (decision 150): the Assistant or its work screen while it works, the stopwatch, the
+  timer and the pomodoro while they run, and a plugin that says that somebody works there (`busy`). At most 30 minutes after the
+  last touch, and turning it off by hand always works. Any other screen, Settings too, turns off at its time.
 
 ## Reachable while dozing
 

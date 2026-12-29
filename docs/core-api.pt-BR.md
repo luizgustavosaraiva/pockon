@@ -5,7 +5,7 @@
 O que o core oferece ao código de um plugin, e as regras que esse código segue. A API inteira é um cabeçalho comentado,
 [`gadget/include/pockon/plugin.h`](../gadget/include/pockon/plugin.h); esta página é o mapa.
 
-Versão 0.12. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
+Versão 0.13. Até a versão 1 ela pode mudar sem aviso, e um plugin feito para outra versão maior é recusado.
 
 ## A forma de um plugin
 
@@ -48,6 +48,7 @@ Duas das telas dele são abertas pelo core, quando a pessoa permitiu: `PK_SCREEN
 | A outra metade dele, no serviço | `ask` ([abaixo](#falar-com-o-serviço)) |
 | O sensor de movimento | `motion`: a gravidade nos eixos da tela (`motion:read`) |
 | Chamar a pessoa | `notify`, `notice_over` e `notice`: [a fila única](notices.pt-BR.md). `show`, que abre uma tela dele quando a pessoa está livre (`notices:show`) |
+| Enquanto algo continua | `busy`: um agente trabalha ou uma resposta é esperada, então a tela do plugin [fica acesa](power.pt-BR.md) |
 | Texto que vem de fora | `readable` (tira os caracteres que o gadget não sabe desenhar), `text_width` |
 | Mais do que cabe | `scroll`, `scroll_end`, `scroll_rest`, `scroll_to`: uma parte que rola; `pages`: telas lado a lado |
 | A cara do próprio core | `status` (hora, Wi-Fi, bateria), `ring` |

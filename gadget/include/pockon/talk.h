@@ -31,6 +31,7 @@ typedef struct {
   int loud;                       // how loud its voice is now, 0..100
   bool voice;                     // the reply has a voice
   char heard[1504], reply[1536];
+  char step[72], where[64];       // thinking: what the brain does now, in a person's words, and with what; or ""
   char why[208];                  // failed: why. Else, when not empty, why the reply has no voice
 } pk_talk_t;
 
@@ -52,6 +53,7 @@ void pk_talk_status(pk_talk_t *out);
 
 // The same, with a recording's minutes (pockon/rec.h).
 void pk_talk_memo(int id, bool voice);  // one of the person's notes
+void pk_talk_turn(int id, bool voice);  // something said before, with its answer (host->said)
 void pk_talk_minutes(const char *id, bool voice);
 int pk_loudness(const int16_t *pcm, int samples);  // 0..100, for the bars
 

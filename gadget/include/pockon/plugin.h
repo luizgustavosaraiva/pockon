@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define PK_API_MAJOR 0  // changes when something stops working as before: plugins made for another are refused
-#define PK_API_MINOR 12 // changes when something is added: older plugins keep running, newer ones wait for an update
+#define PK_API_MINOR 13 // changes when something is added: older plugins keep running, newer ones wait for an update
 
 // ---------------------------------------------------------------- events
 
@@ -273,6 +273,11 @@ typedef struct {
   // (decided elsewhere, read here). Opening the plugin already takes its news and answers away, not its decisions.
   bool (*notify)(const pk_notice_t *n);
   void (*notice_over)(const char *id);
+
+  // Since 0.13. Something goes on that the person waits for, such as an agent that works or an answer to come: while one
+  // of this plugin's screens is up it stays lit, up to 30 minutes after the last touch, and turning it off by hand still
+  // works. Say false as soon as it ends. Nothing is lost with the screen off.
+  void (*busy)(bool on);
 } pk_api_t;
 
 // ---------------------------------------------------------------- the plugin

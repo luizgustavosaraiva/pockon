@@ -86,7 +86,8 @@ One request carries the whole talk, so the first sentence plays while the rest i
 
 `POST /api/device/talk`, with the gadget's token. `?voice=0` asks for an answer in writing only, and
 `?hands=1` says that this gadget does [what the brain asks](brain.md#on-the-gadget). `POST /api/device/read?id=<notice>` sends
-nothing up and brings the whole result of a work the same way, for the notices that say `whole`.
+nothing up and brings the whole result of a work the same way, for the notices that say `whole`; `?turn=<id>` does it for an earlier
+talk. `?steps=1` says that this gadget shows what is being done.
 
 | Way | Format |
 |---|---|
@@ -97,6 +98,7 @@ nothing up and brings the whole result of a work the same way, for the notices t
 |---|---|
 | `h` | what was heard, or the title of what is read |
 | `t` | a sentence of the answer |
+| `d` | what is being done now, a tab, and in which service; only with `?steps=1` |
 | `s` | the voice starts on sentence *n* (one byte, from 0) |
 | `a` | an Opus packet of the voice, 40 ms |
 | `v` | a line under the answer: why there is no voice (it goes on in writing), or where the rest is |

@@ -79,6 +79,8 @@ int pk_plugins_asks(void);   // one that asks and the person was not shown yet, 
 // pk_plugin_info_t.icon). Made once for each size and kept.
 const uint16_t *pk_plugins_picture(int i, int side, uint16_t under);
 
+bool pk_plugins_busy(int i);  // it said that something goes on (pk_api_t.busy)
+
 int pk_plugins_now(void);  // the one whose code runs now, or -1
 
 // The plugin's own sound for `when`. False: the core's.

@@ -134,9 +134,15 @@ A tap there shows at once and is told to the service at once, even while the gad
   service, and only then does the model say that it is done. With no word from the gadget in 6 seconds, it says that it could not confirm.
   The same request is never done twice. An app opens when the answer ends; a touch before that gives it up.
 - **A long work shows** on Home and in the Assistant of the gadget that asked for it, never on the others. A tap opens it: what it is
-  doing, and **Parar** (Stop). It leaves the screen at once, and the service hears of it at once.
+  doing, the last two steps it finished, and **Parar** (Stop). It leaves the screen at once, and the service hears of it at once.
+- **Each step says what it is**, while it talks and while it works: "Looking for the domains", and under it the service, "Cloudflare". The
+  model writes that sentence together with the call, and it is never sent to the service that is called. Without one, the gadget shows a
+  sentence of ours for the kind of tool.
 - **The result** arrives on a card with **Ouvir** (Listen): the gadget reads it whole, up to about 1200 letters, and the rest is in the
-  dashboard's **Cérebro** (Brain). Holding the screen afterwards goes on with the conversation.
+  dashboard's **Cérebro** (Brain). Holding the screen afterwards goes on with the conversation. With the Assistant on the screen there is no
+  card: the answer comes right there and is read, five seconds after another one that has just ended.
+- **The last ten talks** are one drag to the left of the Assistant, question and answer. A tap opens one, to hear or to erase. The gadget
+  gets about 600 letters of each answer; the whole is read by voice and is in the dashboard.
 - **A silent card** neither sounds nor lights the screen: it is there when the person looks. One that asks for a choice always sounds.
 
 A gadget says what it can do, so older firmware is never asked for something it does not know ([Voice](voice.md#how-it-works)).
