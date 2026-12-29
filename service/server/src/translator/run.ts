@@ -60,6 +60,10 @@ function offset(timeZone: string, at: number) {
   return Math.round((Date.UTC(p.year!, p.month! - 1, p.day, p.hour, p.minute) - Math.floor(at / 60_000) * 60_000) / 60_000);
 }
 
+/** The headers that a translator may write: the login that pairing gave it, and the platform's own. */
+const own = (given: unknown) =>
+  Object.fromEntries(Object.entries((given ?? {}) as object).filter(([k, v]) => /^(authorization|dpop|x-[a-z0-9-]{1,60})$/i.test(k) && /^[\x20-\x7e]{1,4000}$/.test(String(v))).map(([k, v]) => [k.toLowerCase(), String(v)]));
+
 async function textUpTo(r: Response, max: number) {
   const parts: Uint8Array[] = [];
   let n = 0;
@@ -237,6 +241,8 @@ class Running {
   private async fetch(path: unknown, init: RequestInit) {
     const to = this.at(path);
     if (to.origin !== this.work.server) return fetch(to, { ...init, redirect: "error" }); // the login is not for this one
+    // Its own login, from what pairing gave: what a refusal means is for it to say.
+    if ((init.headers as Record<string, string>)?.authorization || (init.headers as Record<string, string>)?.dpop) return fetch(to, { ...init, redirect: "error" });
     for (const over of [false, true]) {
       const login = await this.work.login(over);
       if (!login) break;
@@ -249,14 +255,15 @@ class Running {
     throw new Error("the login is over");
   }
 
-  private async http(m: { path: unknown; method: unknown; json?: unknown }, life: AbortSignal) {
+  private async http(m: { path: unknown; method: unknown; json?: unknown; form?: unknown; headers?: unknown }, life: AbortSignal) {
     if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(m.method as string)) throw new Error("unknown method");
-    const body = m.json === undefined ? undefined : JSON.stringify(m.json);
+    const form = m.form && typeof m.form === "object" ? new URLSearchParams(Object.fromEntries(Object.entries(m.form).map(([k, v]) => [k, String(v)]))).toString() : undefined;
+    const body = form ?? (m.json === undefined ? undefined : JSON.stringify(m.json));
     if (body && body.length > SEND_MAX) throw new Error("the request is too big");
     const r = await this.fetch(m.path, {
       method: m.method as string,
       body,
-      headers: body ? { "content-type": "application/json" } : {},
+      headers: { ...own(m.headers), ...(body ? { "content-type": form === undefined ? "application/json" : "application/x-www-form-urlencoded" } : {}) },
       signal: AbortSignal.any([life, AbortSignal.timeout(PATIENCE_MS)]),
     });
     return { status: r.status, body: await textUpTo(r, BODY_MAX) };
@@ -270,8 +277,7 @@ class Running {
       const login = to.origin === this.work.server ? await this.work.login(false) : {};
       if (!login) throw new Error("the login is over");
       if (life.signal.aborted) return;
-      const headers: Record<string, string> = { ...login };
-      for (const [k, v] of Object.entries((m.headers ?? {}) as object)) if (/^(authorization|x-[a-z0-9-]{1,60})$/i.test(k) && /^[\x20-\x7e]{1,4000}$/.test(String(v))) headers[k] = String(v);
+      const headers: Record<string, string> = { ...login, ...own(m.headers) };
       to.protocol = to.protocol === "https:" ? "wss:" : "ws:";
       const s = new WebSocket(to, { headers } as never);
       s.binaryType = "arraybuffer";

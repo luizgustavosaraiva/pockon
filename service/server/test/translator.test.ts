@@ -1,6 +1,6 @@
 // A translator in its box (src/translator): what it can reach, and what happens when it breaks.
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { createCipheriv, createHash, diffieHellman, generateKeyPairSync, hkdfSync } from "node:crypto";
+import { createCipheriv, createHash, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, verify } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { Away, callIt, isRunning, pair, run, stop, type Send } from "../src/translator/run";
 
@@ -131,13 +131,25 @@ test("what it needs to encrypt, against Node's own", async () => {
       return { mine: b(c.public(mine)), box: b(box), back: text(c.open(key, iv, box, bytes("head"))), bad: c.open(key, iv, bad, bytes("head")), other: c.open(key, iv, box, bytes("x")), zip: text(c.gunzip(u(zipped))), random: c.random(9).length, zeros: [b(bytes("\\0a\\0\\0é\\0")), text(bytes("\\0a\\0\\0é\\0")) === "\\0a\\0\\0é\\0", bytes("").length] };
     } })`);
   const r = await callIt("t", "ask", { theirs: theirs.toString("base64"), zipped: gzipSync("x".repeat(5000)).toString("base64url") });
-  const { createPublicKey } = await import("node:crypto"), pub = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b656e032100", "hex"), Buffer.from(r.mine, "base64")]), type: "spki", format: "der" });
+  const pub = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b656e032100", "hex"), Buffer.from(r.mine, "base64")]), type: "spki", format: "der" });
   const key = Buffer.from(hkdfSync("sha256", diffieHellman({ privateKey: them.privateKey, publicKey: pub }), createHash("sha256").update("sal").digest(), "info", 32));
   const c = createCipheriv("aes-256-gcm", key, Buffer.alloc(12, 3)).setAAD(Buffer.from("head"));
   expect(r.box).toBe(Buffer.concat([c.update("olá 🐳"), c.final(), c.getAuthTag()]).toString("base64"));
   expect(r).toMatchObject({ back: "olá 🐳", bad: null, other: null, zip: "x".repeat(5000), random: 9, zeros: [Buffer.from("\0a\0\0é\0").toString("base64"), true, 0] });
   start(`pockon.plugin({ ask() { try { pockon.crypto.shared(new Uint8Array(3), new Uint8Array(3)) } catch (e) { return e.message } } })`);
   expect(await callIt("t", "ask")).toBe("the bytes are not right for this");
+});
+
+test("a signature that Node takes, and a login of its own whose refusal is only an answer", async () => {
+  start(`const { crypto: c, bytes, base64 } = pockon;
+    pockon.plugin({ async ask() { const k = c.signer(), r = await pockon.http("/token", { method: "POST", form: { a: "b c" }, headers: { authorization: "DPoP x", dpop: "p", cookie: "no", host: "no" } }); return { k: base64(c.verifier(k)), s: base64(c.sign(k, bytes("olá"))), n: k.length, status: r.status } } })`);
+  answer = () => new Response("", { status: 401 });
+  const r = await callIt("t", "ask"), xy = Buffer.from(r.k, "base64");
+  expect(r).toMatchObject({ n: 32, status: 401 });
+  const key = createPublicKey({ key: { kty: "EC", crv: "P-256", x: xy.subarray(0, 32).toString("base64url"), y: xy.subarray(32).toString("base64url") }, format: "jwk" });
+  expect(verify("sha256", Buffer.from("olá"), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(r.s, "base64"))).toBe(true);
+  expect(seen[0]).toMatchObject({ path: "/token", body: "a=b+c" });
+  expect([logins, isRunning("t"), seen[0]!.headers.get("authorization"), seen[0]!.headers.get("dpop"), seen[0]!.headers.get("cookie")]).toEqual([0, true, "DPoP x", "p", null]);
 });
 
 test("pairing: the code goes in, what comes out is kept, and start() gets it", async () => {

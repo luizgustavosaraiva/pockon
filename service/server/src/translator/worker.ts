@@ -3,7 +3,7 @@
 // ask for is decided outside, in box.ts.
 import variant from "@jitl/quickjs-singlefile-mjs-release-sync";
 import { newQuickJSWASMModuleFromVariant, type QuickJSContext, type QuickJSHandle, type QuickJSRuntime } from "quickjs-emscripten-core";
-import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createECDH, createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes, sign } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import inside from "./inside.js" with { type: "text" };
 
@@ -17,6 +17,13 @@ declare const self: { onmessage: ((e: MessageEvent<ToWorker>) => void) | null; p
 // What a platform that encrypts end to end needs, and QuickJS does not have. It only turns bytes into bytes.
 const PUBLIC = Buffer.from("302a300506032b656e032100", "hex"), SECRET = Buffer.from("302e020100300506032b656e04220420", "hex"); // X25519, before the 32 bytes of a key
 const BYTES_MAX = 8 << 20;
+/** The public half of a P-256 key: x and y, 32 bytes each. */
+function verifier(key: Uint8Array) {
+  const c = createECDH("prime256v1");
+  c.setPrivateKey(key);
+  return c.getPublicKey().subarray(1);
+}
+const url64 = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 const TOOLS: Record<string, (...a: any[]) => Uint8Array | string | null> = {
   text: (b: Uint8Array) => new TextDecoder().decode(b),
   bytes: (s: string) => new TextEncoder().encode(s),
@@ -27,6 +34,12 @@ const TOOLS: Record<string, (...a: any[]) => Uint8Array | string | null> = {
   public: (k: Uint8Array) => createPublicKey(createPrivateKey({ key: Buffer.concat([SECRET, k]), type: "pkcs8", format: "der" })).export({ type: "spki", format: "der" }).subarray(12),
   shared: (mine: Uint8Array, theirs: Uint8Array) =>
     diffieHellman({ privateKey: createPrivateKey({ key: Buffer.concat([SECRET, mine]), type: "pkcs8", format: "der" }), publicKey: createPublicKey({ key: Buffer.concat([PUBLIC, theirs]), type: "spki", format: "der" }) }),
+  signer: () => Buffer.from((generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" }) as { d: string }).d, "base64url"),
+  verifier,
+  sign(key: Uint8Array, data: Uint8Array) {
+    const xy = verifier(key), jwk = { kty: "EC", crv: "P-256", d: url64(key), x: url64(xy.subarray(0, 32)), y: url64(xy.subarray(32)) };
+    return sign("sha256", data, { key: createPrivateKey({ key: jwk, format: "jwk" }), dsaEncoding: "ieee-p1363" });
+  },
   sha256: (b: Uint8Array) => createHash("sha256").update(b).digest(),
   hkdf: (key: Uint8Array, salt: Uint8Array, info: Uint8Array, n: number) => new Uint8Array(hkdfSync("sha256", key, salt, info, Math.min(n | 0, 1024))),
   seal(key: Uint8Array, iv: Uint8Array, data: Uint8Array, aad: Uint8Array) {

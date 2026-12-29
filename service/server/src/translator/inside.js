@@ -34,8 +34,8 @@
   const pockon = {
     /** The plugin's side: { start(kept, secret), ask(data, gadget), speakers(), told(data), pair(code, name) }. */
     plugin: (p) => void (plugin = p),
-    /** A request to the platform the person connected. Gives { status, body }; the login is added outside. */
-    http: (path, { method = "GET", json } = {}) => call("http", { path, method, json }),
+    /** A request to the platform the person connected. Gives { status, body }; the login is added outside, unless `headers` brings one. */
+    http: (path, { method = "GET", json, form, headers } = {}) => call("http", { path, method, json, form, headers }),
     /** A WebSocket with the platform: on("open"), on("message", text or bytes) and, once, on("closed", why, code). */
     socket: (at, { headers, on }) => {
       const id = ++last;
@@ -51,7 +51,7 @@
     /** The platform no longer takes what pairing gave: the person has to connect again. */
     over: () => tell({ what: "over" }),
     text, bytes, base64, unbase64,
-    crypto: Object.freeze(Object.fromEntries(["random", "secret", "public", "shared", "sha256", "hkdf", "seal", "open", "gunzip"].map((n) => [n, use(n)]))),
+    crypto: Object.freeze(Object.fromEntries(["random", "secret", "public", "shared", "signer", "verifier", "sign", "sha256", "hkdf", "seal", "open", "gunzip"].map((n) => [n, use(n)]))),
     /** Server-sent events: on(name, data) for each one, and on("closed") when it ends. */
     stream: (path, on) => {
       const id = ++last;
