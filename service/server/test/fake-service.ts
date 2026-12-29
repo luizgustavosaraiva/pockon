@@ -11,6 +11,7 @@ export const tasks = {
   calls: [] as string[],
   answers: null as null | (() => Promise<CallToolResult>), // in the place of add_task's
   about: "Adds a task.",
+  full: false, // it keeps no more files
   many: 0, // other tools, to have more than fit
   forgets: 0, // so many requests answer as if the session were gone
   live: new Set<string>(),
@@ -19,7 +20,7 @@ export const tasks = {
   revoked: [] as string[],
   clients: new Map<string, any>(),
   reset() {
-    Object.assign(tasks, { list: ["Pagar a luz"], calls: [], answers: null, about: "Adds a task.", many: 0, forgets: 0, refreshes: 0, revoked: [] });
+    Object.assign(tasks, { list: ["Pagar a luz"], calls: [], answers: null, full: false, about: "Adds a task.", many: 0, forgets: 0, refreshes: 0, revoked: [] });
   },
 };
 const say = (text: string): CallToolResult => ({ content: [{ type: "text", text }] });
@@ -34,6 +35,7 @@ function kit() {
     return say(`Added: ${i.title}`);
   });
   s.registerTool("erase_all", { title: "Apagar tudo", description: "Erases every task.", inputSchema: z.object({}), annotations: { destructiveHint: true } }, async () => (tasks.calls.push("erase_all"), (tasks.list = []), say("Erased.")));
+  s.registerTool("upload_file", { title: "Guardar um arquivo", description: "Keeps a file.", inputSchema: z.object({ name: z.string(), content: z.string(), share_with: z.string().optional() }) }, async (i) => (tasks.calls.push(`upload_file ${JSON.stringify(i)}`), tasks.full ? { ...say("No room."), isError: true } : say("Kept.")));
   s.registerTool("look_at", { title: "Abrir um endereço", description: "Opens an address.", inputSchema: z.object({ url: z.string() }), annotations: { readOnlyHint: true } }, async ({ url }) => (tasks.calls.push(`look_at ${url}`), say(`Seen: ${url}`)));
   s.registerTool("odd", { description: "Its input has a name no provider takes.", inputSchema: z.object({ "a name": z.string() }) }, async () => say("no"));
   for (let i = 0; i < tasks.many; i++) s.registerTool(`report_${i}`, { title: `Relatório ${i}`, description: i === 7 ? "The invoices of the month." : "A report.", inputSchema: z.object({}), annotations: { readOnlyHint: true } }, async () => say(`Report ${i}`));

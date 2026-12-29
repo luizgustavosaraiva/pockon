@@ -19,7 +19,7 @@ prévia é a tela do gadget, pixel por pixel.
 |---|---|
 | [`tokens.py`](../design/tokens.py) | cores, o ponto de 3 px, os espaçamentos, o toque mínimo de 61 px, os degraus dos cantos |
 | [`pixfont.py`](../design/pixfont.py) | a Pockon Pixel, fonte de 5 × 7: maiúsculas, números, pontuação e acentos do português |
-| [`icons.py`](../design/icons.py) | 46 ícones do sistema (9 × 9) e 9 de apps (16 × 16), e o logo como ícone do Assistente |
+| [`icons.py`](../design/icons.py) | 60 ícones do sistema (9 × 9) e 9 de apps (16 × 16), e o logo como ícone do Assistente |
 | [`draw.py`](../design/draw.py) | as funções de desenho: grades de pixel, texto pixel, cantos em degrau, texto em Inter |
 | [`build.py`](../design/build.py) | os componentes, as telas de referência e as folhas |
 | [`layout.py`](../design/layout.py) | como a tela se adapta à placa: densidade, toque, a largura livre dentro do círculo ([Responsivo](#responsivo)) |

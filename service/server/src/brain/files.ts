@@ -9,6 +9,7 @@ import { type Look, ran, reminder } from "../db/schema";
 import { SendError } from "../messages";
 import { judge as second } from "./decide";
 import { graver, judge, judgeCode, type Judged, type Kind, type Why } from "./guard";
+import { TO_MAX } from "./deliver";
 import { askPerson, type Brain, languageOf } from "./state";
 import { type Def, type Made, no, outside, type Run, tool } from "./tool";
 import { download, PageError } from "./web";
@@ -319,6 +320,24 @@ export const FILE_TOOLS: Record<string, Def> = {
       r.outside = true;
       (r.foreign ??= new Set()).add(clean(i.path));
       return `Downloaded: ${i.path} (${kb(bytes.length)}).`;
+    }),
+  }),
+  deliver_file: tool({
+    description:
+      "Hand the person the finished file they asked for: after your result, a card on the gadget shows it, and with one tap it goes to a service they connected, or opens on the dashboard. " +
+      "Call it once, at the end, for the one file that is the answer, never for a draft or a program. Do not send it anywhere yourself unless they said where, nor ask where in the result.",
+    in: "work",
+    input: z.object({ path: PATH, services: z.array(z.string().max(100)).max(TO_MAX).default([]).describe("The connected services with a tool that can keep or send a file, such as a drive or a mail service, by name, the most fitting first. Empty when none can.") }),
+    when: (r) => there() && !r.sending,
+    about: (i) => i.path,
+    run: guarded(async (i, r) => {
+      if (!(await pc.list(r.brain.userId, r.signal)).files.some((f) => f.path === i.path)) return no(WRONG.gone!);
+      const to = i.services.flatMap((s) => {
+        const o = r.outer?.find((x) => !x.tool.reads && [x.service.name, x.service.title].some((n) => n.toLowerCase() === s.trim().toLowerCase()));
+        return o ? [{ id: o.service.id, title: o.service.title }] : [];
+      });
+      r.deliver = { path: i.path, to: to.filter((t, n) => to.findIndex((x) => x.id === t.id) === n) };
+      return "It goes on a card after your result.";
     }),
   }),
   delete_files: tool({

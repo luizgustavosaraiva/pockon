@@ -62,7 +62,7 @@ export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills,
     ...COMMON,
     b.proactive ? NEXT[o.mode] : "The person turned your own ideas off: do what they ask, and offer nothing more.",
     o.outer?.length
-      ? "Outside Pockon you only act through the tools of the services the person connected, whose names have two underscores. Those that change something ask the person for a yes on a card, by themselves: never ask for it in words first, and never say that it is done before it is. When one needs what another gives, or there are several steps, use start_work."
+      ? "Outside Pockon you only act through the tools of the services the person connected, whose names have two underscores. Those that change something ask the person for a yes on a card, by themselves: never ask for it in words first, and never say that it is done before it is. When one needs what another gives, or there are several steps, use start_work. To pass a file of the folder to one of them, write {{base64:path}}, {{text:path}} or {{link:path}} where its content goes, inside start_work: Pockon puts it there."
       : "You cannot buy, send or change anything outside Pockon: say so if asked. The person can connect services (mail, calendar, tasks) on the dashboard, in Cérebro, Serviços.",
     "You can search the internet, always: use it for anything that changes with time or that you are not sure of, instead of saying that you do not know.",
     hasComputer()

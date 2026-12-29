@@ -64,7 +64,9 @@ typedef enum {
 // (the service brings it to them).
 #define PK_MSG_MAX 4
 // A command the agent wants to run on its computer (docs/computer.md), or one that was not let run.
-typedef enum { PK_LOOK_NONE, PK_LOOK_COMMAND, PK_LOOK_DANGER, PK_LOOK_BLOCKED } pk_look_t;
+// From PK_LOOK_FILE on, a file that gets to the person: ready, sent, or not sent.
+typedef enum { PK_LOOK_NONE, PK_LOOK_COMMAND, PK_LOOK_DANGER, PK_LOOK_BLOCKED, PK_LOOK_FILE, PK_LOOK_FAILED, PK_LOOK_SENT } pk_look_t;
+#define PK_OPTION_MAX 6
 typedef struct {
   char id[40];
   bool ask;     // an approval: the person picks one of `options`
@@ -75,10 +77,11 @@ typedef struct {
   bool watch;   // an answer that the person can ask to be told of when it changes (host->day_do)
   char web[64]; // the site an answer came from; empty when it is not one
   char from[64], title[160], text[512];
-  char options[2][40];
+  char options[PK_OPTION_MAX][40];  // an `ask` has two at most; a file, "later", where it can go, and the dashboard
   int noptions;
   uint8_t look;               // pk_look_t of an `ask`: `code` is the command and `note` what it does, as the service judged it;
-  char code[100], note[120];  // `text` has all of it
+  char code[100], note[120];  // `text` has all of it. Of a file, `code` is its address on the dashboard and `note` its kind and size
+  bool sheet;                 // the file is a spreadsheet
 } pk_msg_t;
 
 // What came of a recording made here (docs/recorder.md).

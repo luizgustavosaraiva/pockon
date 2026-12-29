@@ -152,7 +152,8 @@ export const callLog = pgTable(
 // A notice or an approval on one gadget. One request to the API makes a row per gadget, sharing `groupId`: the first
 // answer on any of them closes the others.
 /** A command on a card: `code` is it, `note` what the rules found, in at most two lines. */
-export type Look = { how: "command" | "danger" | "blocked"; code: string; note: string };
+// "file", "failed" and "sent" are of a file on its way to the person: `code` is its link (docs/computer.md).
+export type Look = { how: "command" | "danger" | "blocked" | "file" | "failed" | "sent"; code: string; note: string; sheet?: boolean };
 export const message = pgTable("message", {
   id: text("id").primaryKey(),
   groupId: text("group_id").notNull(),
@@ -460,6 +461,21 @@ export const ran = pgTable(
 );
 
 // Work that takes long: done behind, its result comes as a card.
+/** A file on its way to the person: where it can go, and `chosen`, where they tapped. `failed`: why it did not go. */
+export type Handing = { path: string; sheet?: boolean; link: string; note: string; to: { id: string; title: string }[]; chosen?: string; failed?: string };
+// The short address of a file on the dashboard. It opens with the login of its owner, and with nobody else's.
+export const fileLink = pgTable(
+  "file_link",
+  {
+    code: text("code").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("file_link_path").on(t.userId, t.path)],
+);
 export const work = pgTable(
   "work",
   {
@@ -484,6 +500,7 @@ export const work = pgTable(
     offered: boolean("offered").notNull().default(false), // its own idea of the next step: only a yes on the card starts it
     hidden: boolean("hidden").notNull().default(false), // it shows nowhere unless there is something to tell
     source: text("source"), // the site its result came from
+    file: jsonb("file").$type<Handing>(), // the file it hands to the person
     createdAt: created(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },

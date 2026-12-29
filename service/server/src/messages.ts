@@ -111,9 +111,10 @@ export type GadgetMessage = {
   web?: string; // the site it came from
   watch?: boolean; // the person can ask to be told when it changes (brain/day.ts)
   minutes?: boolean; // it tells of a recording made here: its button opens the minutes
-  look?: Look["how"]; // a command: the gadget shows `code` and `note`, and `text` when asked for all of it
+  look?: Look["how"]; // a command, or a file: the gadget shows `code` and `note`, and `text` when asked for all of it
   code?: string;
   note?: string;
+  sheet?: boolean; // the file is a spreadsheet
 };
 
 // The messages open on this gadget, oldest first, at most GADGET_MAX.
@@ -124,7 +125,8 @@ export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
     .leftJoin(work, eq(work.id, message.workId))
     .leftJoin(recording, and(eq(recording.id, message.recordingId), eq(recording.deviceId, message.deviceId)))
     .where(and(eq(message.deviceId, deviceId), eq(message.state, "open"), gt(message.expiresAt, new Date())))
-    .orderBy(asc(message.createdAt))
+    // A file may wait for a day: it never takes the place of what somebody is waiting for.
+    .orderBy(sql`coalesce(${message.look} ->> 'how' in ('file', 'failed'), false)`, asc(message.createdAt))
     .limit(GADGET_MAX);
   return rows.map((m) => ({
     id: m.id,
@@ -138,7 +140,7 @@ export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
     ...(m.workId ? { whole: true } : {}),
     ...(m.web ? { web: forGadget(m.web).slice(0, 60), ...(m.routine ? {} : { watch: true }) } : {}),
     ...(m.minutes ? { minutes: true } : {}),
-    ...(m.look ? { look: m.look.how, code: m.look.code, note: m.look.note } : {}),
+    ...(m.look ? { look: m.look.how, code: m.look.code, note: m.look.note, ...(m.look.sheet ? { sheet: true } : {}) } : {}),
   }));
 }
 
@@ -236,7 +238,7 @@ export const AskInput = z.object({
   timeoutSec: z.number().int().min(10).max(ASK_MAX_S).optional(),
 });
 // Pockon's own: `quiet` makes no sound, and it may tell in short of a work's result or of a recording's minutes.
-export type About = { workId?: number; recordingId?: string };
+export type About = { workId?: number; recordingId?: string; look?: Look };
 export type Notice = z.infer<typeof NoticeInput> & { quiet?: boolean } & About;
 export type Ask = z.infer<typeof AskInput>;
 

@@ -1,8 +1,9 @@
 // The owner's brain: how they set it (docs/brain.md), and how it reaches them.
-import { and, countDistinct, eq, gte } from "drizzle-orm";
+import { and, countDistinct, eq, gte, inArray } from "drizzle-orm";
 import { db } from "../db";
 import { brain, device, type Look, message } from "../db/schema";
 import { type About, cancelAsk, forGadget, gadgetsOf, sendAsk, type AskResult, sendNotice, type Sender } from "../messages";
+import { newer } from "../releases";
 import { dayOf, HERE, hourOf, midnight, quietNow } from "./clock";
 
 export type Brain = Omit<typeof brain.$inferSelect, "timeZone"> & { timeZone: string };
@@ -33,6 +34,14 @@ async function to(userId: string, deviceId: string | null): Promise<string[] | n
   return on.length ? on : asked ? [asked.id] : null;
 }
 
+/** Do all the gadgets a card goes to know the file cards? One that does not would keep its screen on until the answer. */
+export async function knowFiles(userId: string, deviceId: string | null) {
+  const ids = await to(userId, deviceId);
+  const list = await db.select({ version: device.version }).from(device).where(ids ? inArray(device.id, ids) : eq(device.ownerId, userId));
+  return list.every((d) => !!d.version && !newer(FILES_FROM, d.version));
+}
+const FILES_FROM = "0.3.23";
+
 export const cut = (s: string, max: number) => {
   const t = forGadget(s).trim();
   if (t.length <= max) return t;
@@ -60,9 +69,9 @@ export async function card(b: Brain, deviceId: string | null, title: string, tex
 export async function askPerson(b: Brain, deviceId: string | null, title: string, text: string, options: string[], signal: AbortSignal, sent?: (id: string) => Promise<void>, more: { seconds?: number; quiet?: boolean; own?: boolean; look?: Look } = {}): Promise<AskResult> {
   const whole = (await languageOf(deviceId, b.userId)) === "en" ? " (whole on the dashboard)" : " (inteiro no painel)";
   // A command is shown as far as the gadget can: 512 bytes.
-  const max = more.look ? 440 : 280;
+  const max = more.look ? 440 : 280, link = more.look?.how === "file" || more.look?.how === "failed";
   if (forGadget(text).trim().length > max) text = cut(text, max - whole.length) + whole;
-  const a = await sendAsk(sender(b.userId, await to(b.userId, deviceId), more.own), { title: cut(title, 60), text: cut(text, max), from: "Pockon", options: options.map((o) => cut(o, 12)), timeoutSec: more.seconds ?? 240, quiet: more.quiet, look: more.look && { how: more.look.how, code: cut(more.look.code.replace(/\s+/g, " "), 80), note: more.look.note.split("\n").map((l) => cut(l, 48)).join("\n") } }, 240, signal, sent);
+  const a = await sendAsk(sender(b.userId, await to(b.userId, deviceId), more.own), { title: cut(title, 60), text: cut(text, max), from: "Pockon", options: options.map((o) => cut(o, more.look?.how === "file" ? 24 : 12)), timeoutSec: more.seconds ?? 240, quiet: more.quiet, look: more.look && { how: more.look.how, code: cut(more.look.code.replace(/\s+/g, " "), link ? 99 : 80), note: more.look.note.split("\n").map((l) => cut(l, 48)).join("\n"), ...(more.look.sheet ? { sheet: true } : {}) } }, 240, signal, sent);
   if (signal.aborted) await cancelAsk(b.userId, a.id); // the work was stopped: the card leaves the gadget
   return a;
 }

@@ -23,6 +23,8 @@ export type Run = {
   nothing?: string; // and this time there is nothing to tell: why
   did: ToolUse[];
   offer?: { title: string; request: string }; // the next step it would take, for the person to accept
+  deliver?: { path: string; to: { id: string; title: string }[] }; // the finished file, for a card
+  sending?: { path: string; to: string; done?: boolean }; // it puts this file in this service, where the person tapped
   hands?: boolean; // the gadget it talks from does what it is asked (its firmware says so)
   allowed?: Set<string>; // what the person said yes to for the rest of this work
   before?: Set<string>; // the files that were there when this work first touched its computer

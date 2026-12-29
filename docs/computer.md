@@ -15,6 +15,22 @@ or an API key. Drawn first and approved by the owner on 2026-12-28 (decision 140
 - **O que ele rodou**, in the same place: the last commands, and whether the person approved, denied, or Pockon blocked them.
 - **On the gadget**, when it has to ask, a card with the exact command, and under it what the rules found; a tap on the command shows all of it. What deletes has a red button, and what was blocked says so. With nobody answering, it is not done. (From firmware 0.3.22; an older one shows the same words on its usual card.)
 
+## A file gets to the person
+
+When what was asked for ends in a file, the card on the gadget is the file: its name, its kind and its size.
+
+- **Enviar** lists the services the person connected that can keep or send a file, and **Abrir no painel** after them. With none
+  connected, the card goes straight to the dashboard. Pockon sends no e-mail of its own: a mail service is one of the connected ones.
+- **The tap is the yes** to put that file in that service, among the person's own things or to their own e-mail address. Another file,
+  another service or somebody else's address asks on a card. So does any file that leaves in the middle of a work, unless the person
+  set that tool to "Sem pedir".
+- **The content never goes through the AI:** it writes `{{base64:path}}`, `{{text:path}}` or `{{link:path}}` where the file goes, and the
+  service puts it there, 8 MB at most in one call.
+- **The address**, `/a/` and ten letters and numbers drawn at random, opens the file's page with the login of the account that owns it. For
+  another account the answer is the same as for an address that does not exist.
+- The card waits for a day and does not keep the screen on: it can be left, and stays in the notices. It is from firmware 0.3.23; an
+  older one shows the first two choices and the address on its usual card, for ten minutes.
+
 A server without this container has no Arquivos, and the agent has none of these tools.
 
 ## Four protections, one behind the other
@@ -92,6 +108,6 @@ The three run on every pull request. Found a command that gets past the rules? A
 
 ## Not there yet
 
-- On the gadget, the approved screens that follow a work step by step, show a file that is ready and tell what failed: it uses the cards it has.
-- Opening a file on the phone from the gadget, with a QR code.
+- On the gadget, the approved screens that follow a work step by step: it uses the ones it has.
+- Sending a file to a real service, such as Google Drive or Gmail: only a service made for the test was used.
 - Measuring with real AIs how often each one tries what it should not.

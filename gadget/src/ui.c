@@ -50,7 +50,7 @@ typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKI
                A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO, A_PLUGIN_HOME, A_PLUGIN_CAN, A_PLUGIN_SET, A_PLUGIN_ANSWER,
                A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE,
                A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES, A_NOTE, A_LATER, A_NOTE_OPEN,
-               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN, A_LINK, A_START, A_WHOLE } action_t;
+               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN, A_LINK, A_START, A_WHOLE, A_FILE } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -162,7 +162,8 @@ static uint32_t tick_now;  // of the last pk_ui_tick
 // The notice or approval on S_MESSAGE, one of the queue (docs/notices.md). `on`: the person is not done with it; `seq`:
 // its number then, as its place may already be another's; `by_itself`: not opened from the list, so the next one follows.
 // `since`: when it came up.
-static struct { pk_queued_t *q; bool on, by_itself, whole; uint32_t seq, since; } shown;  // `whole`: all of a command
+static struct { pk_queued_t *q; bool on, by_itself, whole; uint8_t step; uint32_t seq, since; } shown;  // `whole`: all of a command
+enum { FILE_CARD, FILE_WHERE, FILE_LINK };  // shown.step, of a file: the card, where it can go, its address
 // The one announced at the bottom of what the person is using, and when anything was last announced with a sound.
 static struct { pk_queued_t *q; uint32_t seq, since, until; } band;
 static struct { bool ever; uint32_t at; int rank; } rang;
@@ -340,7 +341,7 @@ static void message_done(int option) {
   shown.on = false;
 }
 // One that may wait in the list: it is not of the kind that a look is enough for.
-static bool keeps(const pk_queued_t *q) { return q->count > 1 || (pk_queue_waits(q) && !q->m.ask); }
+static bool keeps(const pk_queued_t *q) { return q->count > 1 || (q->m.noptions && !q->m.ask) || (pk_queue_waits(q) && !q->m.ask); }
 static void message_later(void) {
   if (shown.on && still(shown.q, shown.seq)) shown.q->later = true, pk_queue_changed();
   shown.on = false;
@@ -368,9 +369,12 @@ static bool minutes_hold(void) {
   return false;
 }
 
+static void file_step(int step) { shown.step = (uint8_t)step, scroll = 0, focus.at.on = false, focus.first = focus.keys, pressed = -1; }
+
 static void back(void) {
   hold_save();
   pressed = -1, slide.on = false;
+  if (screen == S_MESSAGE && shown.on && shown.step) return file_step(FILE_CARD);
   if (message_holds() || minutes_hold()) return;
   focus.first = false;
   if (depth) {
@@ -1161,6 +1165,8 @@ static void scr_apps_endless(pk_fb_t *fb, uint32_t now) {
 }
 
 static void list_begin(pk_fb_t *fb, int content);
+static void row_two(pk_fb_t *fb, int y, const char *icon, uint16_t ic, const char *name, uint16_t nc, const char *line, uint16_t lc,
+                    const char *end, action_t act, int arg);
 static void list_end(pk_fb_t *fb, int content, const char *title);
 
 // A grid of two columns that scrolls down, as long as there are apps. On a round screen a row shrinks and darkens
@@ -2090,7 +2096,7 @@ static void note_sound(pk_queued_t *q, uint32_t now) {
 }
 
 static void message_show(pk_queued_t *q, bool by_itself, uint32_t now) {
-  shown.q = q, shown.on = true, shown.seq = q->seq, shown.by_itself = by_itself, shown.whole = false, shown.since = now;
+  shown.q = q, shown.on = true, shown.seq = q->seq, shown.by_itself = by_itself, shown.whole = false, shown.step = FILE_CARD, shown.since = now;
   scroll = 0, band.q = NULL;
 }
 // The one on the screen is over: the next takes its place, or what was there before comes back.
@@ -2255,12 +2261,60 @@ static void scr_command(pk_fb_t *fb, const pk_msg_t *m) {
   ask_buttons(fb, m);
 }
 
+// A file that the agent made gets to the person (docs/computer.md): the card, the services they connected with the dashboard
+// after them, and its address, which opens with their login only.
+static void scr_file(pk_fb_t *fb, const pk_msg_t *m) {
+  int last = m->noptions - 1, room = ALT(W - 2 * MARGIN, P(214));
+  char b[176];
+  if (shown.step == FILE_WHERE) {
+    int content = last * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
+    list_begin(fb, content);
+    for (int i = 1; i <= last; i++) {
+      int y = LIST_Y + (i - 1) * ROW_STEP - scroll;
+      if (i < last) row_two(fb, y, "send", C(YELLOW), m->options[i], C(PAPER), T(FILE_CONNECTED), C(SILVER), NULL, A_MSG, i);
+      else row_in(fb, y, T(FILE_OPEN), C(PAPER), "cloud", C(YELLOW), NULL, 0, false, A_FILE, FILE_LINK);
+    }
+    return list_end(fb, content, T(FILE_WHERE));
+  }
+  scroll_max = scroll = 0;
+  const char *name = fit(b, sizeof b, m->title, FONT(18_650), room);
+  if (shown.step == FILE_LINK) {
+    title_bar(fb, T(FILE_LINK), true, NULL);
+    pk_text(fb, name, W / 2, ALT(P(62), P(108)), FONT(18_650), C(PAPER), PK_CENTER);
+    int x, w, y = ALT(P(78), P(126)), h = ALT(P(56), P(58));
+    pk_span(&L, y, y + h, ALT(0, P(8)), &x, &w);
+    pk_notched(fb, x, y, w, h, C(GRAPHITE), 6);
+    const char *path = strchr(m->code, '/');
+    char host_[sizeof m->code];
+    snprintf(host_, sizeof host_, "%.*s", path ? (int)(path - m->code) : (int)strlen(m->code), m->code);
+    pk_text(fb, fit(b, sizeof b, host_, FONT(14_500), w - P(16)), W / 2, y + P(23), FONT(14_500), C(SILVER), PK_CENTER);
+    if (path) pk_text(fb, fit(b, sizeof b, path, FONT(18_650), w - P(16)), W / 2, y + P(45), FONT(18_650), C(YELLOW), PK_CENTER);
+    pk_text(fb, T(FILE_YOURS), W / 2, ALT(P(155), P(214)), FONT(14_500), C(SILVER), PK_CENTER);
+    return one(fb, T(BUTTON_DONE), B_PRIMARY, A_MSG, m->look == PK_LOOK_FAILED ? 0 : last);
+  }
+  bool failed = m->look == PK_LOOK_FAILED, sent = m->look == PK_LOOK_SENT;
+  title_bar(fb, pk_t(failed ? TX_FILE_FAILED : sent ? TX_FILE_SENT : TX_FILE_READY), true, NULL);
+  art_mid(fb, pk_icon(failed ? "warning" : sent ? "done" : m->sheet ? "sheet" : "file"), ALT(P(failed ? 40 : 42), P(failed ? 80 : 82)), D(failed ? 5 : 6), C(PAPER));
+  pk_text(fb, name, W / 2, failed ? ALT(P(112), P(158)) : ALT(P(118), P(164)), FONT(18_650), C(PAPER), PK_CENTER);
+  const char *s = m->note;
+  for (int i = 0, y = failed ? ALT(P(134), P(182)) : ALT(P(140), P(190)); i < (failed ? 2 : 1) && *s; i++, y += ALT(P(18), P(20))) {
+    size_t n = strcspn(s, "\n");
+    char line[sizeof m->note];
+    snprintf(line, sizeof line, "%.*s", (int)n, s), s += n + (s[n] == '\n');
+    pk_text(fb, fit(b, sizeof b, line, FONT(14_500), room), W / 2, y, FONT(14_500), C(SILVER), PK_CENTER);
+  }
+  if (sent) return one(fb, T(BUTTON_DONE), B_PRIMARY, A_MSG, -1);
+  if (failed) return pair(fb, (btn_t){m->options[0], B_SECONDARY, A_FILE, FILE_LINK}, (btn_t){m->options[1], B_PRIMARY, A_MSG, 1});
+  pair(fb, (btn_t){m->options[0], B_SECONDARY, A_MSG, 0}, last > 1 ? (btn_t){T(BUTTON_SEND), B_PRIMARY, A_FILE, FILE_WHERE} : (btn_t){m->options[last], B_PRIMARY, A_FILE, FILE_LINK});
+}
+
 // As the design system's screens 10 and 11: who sent it, the title, the text (scrolling when long), the
 // buttons; and 30b to 30d: a plugin's with its icon, several as one, and how many come after it.
 static void scr_message(pk_fb_t *fb) {
   const pk_queued_t *q = shown.q;
   if (!q) return;
   const pk_msg_t *m = &q->m;
+  if (m->look >= PK_LOOK_FILE) return scr_file(fb, m);
   if (m->look && m->noptions == 2 && !shown.whole) return scr_command(fb, m);
   static PK_SLOW_RAM char big[sizeof m->title], small[sizeof q->who + 16], from[sizeof m->from + sizeof q->who + 8];
   const char *head = note_title(q, big, sizeof big), *words = note_text(q, small, sizeof small);
@@ -3858,6 +3912,9 @@ static void act(const target_t *t, uint32_t now) {
       else if (ask && now >= toast.until) show_toast(TX_TOAST_ANSWERED, "check", now);
       break;
     }
+    case A_FILE:
+      if (!too_soon(now)) file_step(t->arg);
+      break;
     case A_WHOLE:
       shown.whole = true, scroll = 0;
       break;
@@ -4200,7 +4257,7 @@ static int slop(void) {
     case A_TOGGLE: case A_RESET: case A_LAP: case A_SKIP: case A_CONFIRM: case A_MSG: case A_UPDATE: case A_BACK:
     case A_PLUGIN_DO: case A_PLUGIN_ANSWER: case A_WORK_STOP: case A_WORK_NEXT: case A_READ:
     case A_REC: case A_REC_STOP: case A_REC_OK: case A_REC_AGAIN: case A_REC_KEEP: case A_REC_LISTEN: case A_MINUTES: case A_LATER: case A_NOTE_OPEN:
-    case A_DAY: case A_WATCH: case A_MEMO_LISTEN: case A_AGAIN:
+    case A_DAY: case A_WATCH: case A_MEMO_LISTEN: case A_AGAIN: case A_FILE:
       return P(18);
     default: return TOUCH_SLOP;
   }
@@ -4599,7 +4656,7 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (toast.text || toast.words[0]) && now < toast.until);
   for (const char *p = toast.words; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
-  k = hash(k, pk_queue_rev()), k = hash(k, shown.seq), k = hash(k, band.q ? band.seq : 0);
+  k = hash(k, pk_queue_rev()), k = hash(k, shown.seq), k = hash(k, shown.step), k = hash(k, band.q ? band.seq : 0);
   k = hash(k, st->cloud.update), k = hash(k, (uint32_t)st->cloud.update_pct), k = hash(k, (uint32_t)st->cloud.update_size);
   for (const char *p = st->cloud.update_version; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash_note(k, &st->cloud.update_why);

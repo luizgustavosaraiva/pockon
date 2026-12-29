@@ -168,6 +168,7 @@ export const makeClient = () =>
 const going = (state?: string) => state === "live" || state === "writing";
 export const files = queryOptions({ queryKey: ["files", "all"], queryFn: () => api<Files>("/api/files"), refetchOnWindowFocus: "always", retry: false, throwOnError: false, meta: { quiet: true } });
 export const file = (id: string) => queryOptions({ queryKey: ["files", "one", id], queryFn: () => api<FileFull>(`/api/files/${id}`), retry: false, throwOnError: false, meta: { quiet: true } });
+export const fileLink = (code: string) => queryOptions({ queryKey: ["files", "link", code], queryFn: () => api<{ id: string }>(`/api/files/link/${encodeURIComponent(code)}`), retry: false, throwOnError: false, meta: { quiet: true } });
 export const trash = queryOptions({ queryKey: ["files", "trash"], queryFn: () => api<{ files: { id: number; name: string; size: number; at: string }[] }>("/api/files/trash") });
 
 export const recordings = queryOptions({

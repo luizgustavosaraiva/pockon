@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Download, File, FileSpreadsheet, FileText, Folder, FolderPlus, Image, type LucideIcon, Pencil, Presentation, Search, Trash2, Undo2, Upload } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Empty, Page } from "@/components/page";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -178,6 +178,24 @@ export function FilesPage() {
             <Trash count={data.trash} />
           )}
         </>
+      )}
+    </Page>
+  );
+}
+
+/** /a/<code>, as a gadget shows it: the file's own page, for its owner. */
+export function FileLinkPage() {
+  const { data, error } = useQuery(q.fileLink(useParams().code!));
+  if (data) return <Navigate to={`/arquivos/${data.id}`} replace />;
+  return (
+    <Page title="Arquivos">
+      {error && (
+        <div className="grid justify-items-start gap-4">
+          <p className="text-orange">{error.message}</p>
+          <Button asChild variant="secondary">
+            <Link to="/arquivos">Ver os meus arquivos</Link>
+          </Button>
+        </div>
       )}
     </Page>
   );

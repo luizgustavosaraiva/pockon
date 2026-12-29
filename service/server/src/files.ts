@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "./auth";
+import { pathOfLink } from "./brain/deliver";
 import { PATH } from "./brain/files";
 import { wakeWork } from "./brain/tools";
 import { cut } from "./brain/state";
@@ -100,6 +101,12 @@ async function rowsOf(user: string, path: string): Promise<string[][] | null> {
   }
 }
 
+// The short link of the gadget's card. Of another account, or made up, it is the same answer.
+filesApi.get("/link/:code", async (c) => {
+  const path = await pathOfLink(c.get("user")!.id, c.req.param("code"));
+  if (!path) return c.json(words("Esse link não existe, ou é de outra conta."), 404);
+  return c.json({ id: idOf(path) });
+});
 filesApi.get("/:id", async (c) => {
   const user = c.get("user")!.id, path = pathOf(c.req.param("id"));
   const f = (await pc.list(user)).files.find((x) => x.path === path);

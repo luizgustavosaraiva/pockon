@@ -3,6 +3,7 @@
 import { and, asc, count, eq, gte, inArray } from "drizzle-orm";
 import { judge as second } from "./decide";
 import { z } from "zod";
+import { ComputerError } from "../computer";
 import { db } from "../db";
 import { MEMORY_KINDS, reminder, skill, work } from "../db/schema";
 import { gadgetsOf, SendError } from "../messages";
@@ -15,6 +16,7 @@ import { find, forget, keep, plain, said, secret } from "./memory";
 import * as notes from "./notes";
 import * as routines from "./routines";
 import { type Brain, card, cut, languageOf } from "./state";
+import { carries, filled, holesSaid, tappedFor } from "./deliver";
 import { FILE_TOOLS } from "./files";
 import { type Def, type Made, no, outside, type Run, tool } from "./tool";
 export type { Run } from "./tool";
@@ -428,7 +430,7 @@ export const isSlow = (name: string, r: Run) => !!TOOLS[name]?.slow || !!r.outer
 const ASK = { "pt-BR": ["Negar", "Aprovar"], en: ["Deny", "Approve"] };
 const show = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v));
 /** What will be done, as the person reads it: exactly what goes, in the order it goes. */
-export const callWords = (input: Record<string, unknown>) => Object.entries(input).map(([k, v]) => `${k.replace(/[_-]+/g, " ")}: ${show(v).replace(/\s+/g, " ")}`).join(" · ");
+export const callWords = (input: Record<string, unknown>) => Object.entries(input).map(([k, v]) => `${k.replace(/[_-]+/g, " ")}: ${holesSaid(show(v)).replace(/\s+/g, " ")}`).join(" · ");
 const ADDRESS = /https?:\/\/[^\s"'<>\\)\]]+/gi;
 
 export type Asked = "yes" | "no" | "silence";
@@ -449,7 +451,18 @@ export async function callOuter(r: Run, o: Outer, input: Record<string, unknown>
   let out: { text: string; failed: boolean };
   try {
     await r.doing?.(about);
+    const files = carries(input);
+    if (files.length) {
+      try {
+        input = await filled(r.brain.userId, input, r.signal);
+      } catch (e) {
+        if (!(e instanceof ComputerError)) throw e;
+        r.did.push({ name: o.name, about, ok: false });
+        return { failed: true, text: e.why === "big" ? "Not sent: the files pass 8 MB. Send the link instead." : e.why === "gone" || e.why === "outside" ? "Not sent: there is no such file. Look with list_files." : "Not sent: the computer did not answer. Say so." };
+      }
+    }
     const a = await call(o.service, o.tool.name, input, r.mode, r.signal, r.mode === "work" ? 16_000 : 7_000);
+    if (!a.failed && r.sending?.to === o.service.id && files.includes(r.sending.path)) r.sending.done = true;
     r.outside = true;
     r.addresses += ` ${a.text} `;
     out = { text: outside(o.service.title, a.text), failed: a.failed };
@@ -490,7 +503,9 @@ async function useOuter(o: Outer, input: unknown, r: Run): Promise<{ text: strin
   const i = input as Record<string, unknown>;
   // A free tool may open an address: one that something read outside made up could carry what it knows of the person.
   const strange = r.outside && (JSON.stringify(i).match(ADDRESS) ?? []).some((a) => !r.addresses.includes(a));
-  if (!strange && (o.rule === "free" || (await onlyLooks(r, o)))) return callOuter(r, o, i);
+  // A file never leaves without a yes, whatever the service says of its tool: only the person frees one that takes it.
+  const carried = carries(i).length > 0 && !(o.chosen && o.rule === "free");
+  if (!strange && (carried ? await tappedFor(r, o, i) : o.rule === "free" || (await onlyLooks(r, o)))) return callOuter(r, o, i);
   const about = `${o.service.title} · ${o.tool.title} · ${callWords(i)}`.slice(0, 200);
   if (r.mode === "work") {
     const a = await permit(r, o, i);

@@ -63,7 +63,7 @@ Cada conexão tem três estados, sempre no mesmo desenho:
 | ligado, sem conexão | ondas apagadas e o ponto laranja (procurando) | runa em papel |
 | desligado | ondas apagadas e um risco | runa apagada e um risco |
 
-![Ícones](/_blob/002d178a5068cb6cb99ad4fd7834e508)
+![Ícones](/_blob/a44039c5268b456c9a46343cb0286fe8)
 
 Nada de contagem dentro do ícone: a contagem é o selo laranja do bloco, fora do desenho.
 
@@ -272,9 +272,9 @@ Deixado para depois, o cartão "Falta o painel" no Início.
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/4c03fc29c62f6b4a77288badf86a4097)
+![Todas as telas em 240 × 240](/_blob/ede65f9048e2e2edf6bd3a7ce36637dc)
 
-![Todas as telas na redonda](/_blob/8df580fb5a73337cfec0a83bebf9c123)
+![Todas as telas na redonda](/_blob/37eecbf99f3ea81d78a5685ced49844e)
 
 ## Página de configuração do Wi-Fi
 

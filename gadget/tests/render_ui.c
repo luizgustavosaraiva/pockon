@@ -254,8 +254,9 @@ static const pk_panel_t *panel = &SQUARE;
 static uint16_t px[466 * 466];
 
 // Where a person taps for each thing, on the square panel and on the round one.
-typedef enum { LEFT_BTN, RIGHT_BTN, OK_BTN, MINUS, FIRST_NET, MIDDLE, SPOTS } spot_t;
+typedef enum { LEFT_BTN, FILE_SECOND, FILE_LAST, RIGHT_BTN, OK_BTN, MINUS, FIRST_NET, MIDDLE, SPOTS } spot_t;
 static const struct { int x, y, rx, ry; } SPOT[SPOTS] = {
+    [FILE_SECOND] = {120, 134, 233, 225}, [FILE_LAST] = {120, 195, 233, 345},
     [LEFT_BTN] = {60, 197, 160, 345}, [RIGHT_BTN] = {170, 197, 306, 345}, [OK_BTN] = {120, 197, 233, 345},
     [MINUS] = {60, 200, 70, 232},     [FIRST_NET] = {120, 158, 233, 236}, [MIDDLE] = {120, 120, 233, 233}};
 
@@ -763,6 +764,48 @@ int main(int argc, char **argv) {
     ON("home");
     EXPECT(inbox_n == 1, "nobody had read it");
     inbox_n = 0, sync_inbox(), pk_ui_tick(m += 100);
+    // A file gets to the person: it holds neither the screen nor its light, and only a tap on a service sends it.
+    {
+      pk_msg_t file = {.id = "f1", .from = "Pockon", .title = "Vendas de dezembro", .text = "Pronto.", .look = PK_LOOK_FILE, .sheet = true, .code = "pockon.exemplo.com/a/k7m2p9qxw4",
+                       .note = "Planilha · 24 KB", .options = {"Depois", "Google Drive", "Gmail", "No painel"}, .noptions = 4};
+      inbox_n = 0, sync_inbox(), pk_ui_open("home", m += 5000), pk_ui_wake(m), done_id[0] = 0;
+      push_message(file), pk_ui_tick(m += 100), draw(&fb, m), save(&fb, dir, "file-ready");
+      ON("message");
+      tap(RIGHT_BTN, m += 600), pk_ui_tick(m += 100), draw(&fb, m), save(&fb, dir, "file-where");
+      EXPECT(!done_id[0], "choosing where answered already: %s", done_id);
+      pk_ui_button(PK_BTN_BACK, m += 100), pk_ui_tick(m += 100), draw(&fb, m);
+      ON("message");
+      tap(RIGHT_BTN, m += 600), pk_ui_tick(m += 100), draw(&fb, m), tap(FILE_SECOND, m += 600), pk_ui_tick(m += 100);
+      EXPECT(!strcmp(done_id, "f1") && done_choice == 2, "Gmail answered %s %d", done_id, done_choice);
+      ON("home");
+      // Four places: the list scrolls, and the last row is the dashboard.
+      memcpy(file.id, "f2", 3), snprintf(file.options[3], sizeof file.options[3], "Notion"), snprintf(file.options[4], sizeof file.options[4], "Dropbox da empresa inteira"), snprintf(file.options[5], sizeof file.options[5], "No painel"), file.noptions = 6;
+      push_message(file), pk_ui_tick(m += 100), draw(&fb, m), tap(RIGHT_BTN, m += 600), pk_ui_tick(m += 100), draw(&fb, m);
+      for (int i = 0; i < 3; i++) drag(120, 200, 60, m += 1500), pk_ui_tick(m += 1500);
+      draw(&fb, m), save(&fb, dir, "file-where-end");
+      done_id[0] = 0, tap(FILE_LAST, m += 600), pk_ui_tick(m += 100), draw(&fb, m), save(&fb, dir, "file-link");
+      EXPECT(!done_id[0], "the last row is the dashboard, and it answered %s %d", done_id, done_choice);
+      tap(OK_BTN, m += 600), pk_ui_tick(m += 100);
+      EXPECT(!strcmp(done_id, "f2") && done_choice == 5, "the address left with %s %d", done_id, done_choice);
+      // Nothing connected: the dashboard at once. Left alone, the screen goes off and the card stays in the list.
+      memcpy(file.id, "f3", 3), snprintf(file.options[1], sizeof file.options[1], "No painel"), file.noptions = 2, file.sheet = false;
+      done_id[0] = 0, push_message(file), pk_ui_tick(m += 100), draw(&fb, m), save(&fb, dir, "file-alone");
+      tap(RIGHT_BTN, m += 600), pk_ui_tick(m += 100), draw(&fb, m), save(&fb, dir, "file-alone-link");
+      pk_ui_tick(m += 60000);
+      EXPECT(power.screen == PK_SCREEN_OFF, "a file kept the screen on");
+      pk_ui_button(PK_BTN_HOME, m += 100), pk_ui_tick(m += 100), draw(&fb, m), pk_ui_button(PK_BTN_HOME, m += 600), pk_ui_tick(m += 100);  // the first press only lights it
+      ON("message");  // nobody answered: it comes up once more, and leaving it keeps it in the list
+      pk_ui_button(PK_BTN_HOME, m += 600), pk_ui_tick(m += 100);
+      ON("home");
+      EXPECT(inbox_n == 1 && !done_id[0], "a file that was left is gone");
+      inbox_n = 0, sync_inbox(), pk_ui_tick(m += 100);
+      push_message((pk_msg_t){.id = "f4", .from = "Pockon", .title = "Não foi enviado", .look = PK_LOOK_FAILED, .code = "pockon.exemplo.com/a/k7m2p9qxw4", .note = "Vendas de dezembro\nEstá guardado no painel", .options = {"No painel", "Tentar"}, .noptions = 2});
+      pk_ui_tick(m += 100), draw(&fb, m), save(&fb, dir, "file-failed"), tap(RIGHT_BTN, m += 600), pk_ui_tick(m += 100);
+      EXPECT(!strcmp(done_id, "f4") && done_choice == 1, "trying again answered %s %d", done_id, done_choice);
+      push_message((pk_msg_t){.id = "f5", .from = "Pockon", .title = "Vendas de dezembro", .text = "Enviado: Google Drive", .look = PK_LOOK_SENT, .whole = true, .note = "Enviado: Google Drive"});
+      pk_ui_tick(m += 100), draw(&fb, m), save(&fb, dir, "file-sent"), tap(OK_BTN, m += 600), pk_ui_tick(m += 100);
+      EXPECT(!strcmp(done_id, "f5") && done_choice == -1, "sent was seen: %s %d", done_id, done_choice);
+    }
     // Answered on another gadget while the next one waits.
     pk_ui_open("home", m += 5000), pk_ui_wake(m);
     push_message((pk_msg_t){.id = "k6", .ask = true, .from = "ERP", .title = "Liberar?", .options = {"Não", "Sim"}, .noptions = 2});

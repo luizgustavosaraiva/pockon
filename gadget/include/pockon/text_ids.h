@@ -57,6 +57,8 @@ typedef enum {
   TX_BUTTON_SEE,  // Open
   TX_BUTTON_OPEN,  // Open
   TX_BUTTON_TEXT_ONLY,  // Text only
+  TX_BUTTON_SEND,  // Send
+  TX_BUTTON_DONE,  // Done
   TX_BUTTON_KEEP,  // Keep
   TX_HOME_SETTING_CLOCK,  // Setting the clock…
   TX_HOME_NO_CLOCK,  // No time yet: connect Wi-Fi
@@ -252,6 +254,14 @@ typedef enum {
   TX_MESSAGE_BLOCKED,  // BLOCKED
   TX_MESSAGE_BLOCKED_TITLE,  // I did not let it run
   TX_MESSAGE_WHOLE,  // Tap to see it all
+  TX_FILE_READY,  // FILE READY
+  TX_FILE_WHERE,  // SEND TO
+  TX_FILE_CONNECTED,  // Connected
+  TX_FILE_OPEN,  // Open on dashboard
+  TX_FILE_LINK,  // DASHBOARD
+  TX_FILE_YOURS,  // Only your account opens it
+  TX_FILE_SENT,  // SENT
+  TX_FILE_FAILED,  // IT DID NOT WORK
   TX_ABOUT_TITLE,  // ABOUT
   TX_ABOUT_VERSION,  // Version {version}
   TX_ABOUT_NEWS,  // New versions arrive over the internet, in Settings.

@@ -6,11 +6,13 @@ import { app } from "../src/app";
 import { CAN } from "../src/brain/guard";
 import { works } from "../src/brain/run";
 import { db, migrateDb } from "../src/db";
-import { brain as brainRow, brainTurn, message, ran, reminder, user, work } from "../src/db/schema";
+import { brain as brainRow, brainTurn, fileLink, message, ran, reminder, service, user, work } from "../src/db/schema";
 import { env } from "../src/env";
 import { answerHere, sentAt } from "../src/messages";
 import { MODELS } from "../src/voice/models";
 import { at, brain, KEY, type Step } from "./fake-brain";
+import { hangUp } from "../src/brain/services";
+import { SERVICE, tasks } from "./fake-service";
 import { call, ORIGIN, OWNER, ownerCookie } from "./helpers";
 
 const real = process.env.COMPUTER_TEST;
@@ -192,6 +194,93 @@ describe.skipIf(!real)("the agent on its computer", () => {
     await until(async () => (await cardsSent()).length);
     expect((await cardsSent()).map((m) => m.kind)).toEqual(["notice"]);
   }, 30_000);
+
+  describe("a file gets to the person", () => {
+    const deliver = (path: string, services: string[] = []): Step => ({ use: [{ name: "deliver_file", input: { path, services } }] });
+    const offeredCard = () => until(async () => (await db.select().from(work).where(eq(work.state, "offered"))).find((w) => w.ask));
+    const tap = async (w: { ask: any }, choice: number) => expect(await answerHere(owner, w.ask.id, choice)).toBeTruthy();
+    const shown = async (w: { ask: any }) => (await db.select().from(message).where(eq(message.groupId, w.ask.id)))[0]!;
+    const upload = (content: string, more = {}): Step => ({ use: [{ name: "tarefas__upload_file", input: { name: "vendas.csv", content, ...more } }] });
+    afterEach(async () => {
+      for (const s of await db.select().from(service)) hangUp(s.id);
+      await db.delete(service), await db.delete(fileLink), tasks.reset();
+    });
+
+    test("nothing connected: only the dashboard, by an address that nobody else opens", async () => {
+      await go([write("Saída/vendas.csv", "a;b\n1;2\n"), deliver("Saída/vendas.csv", ["Gmail"])], []);
+      const w = await offeredCard(), m = await shown(w);
+      expect(m.options).toEqual(["Depois", "No painel"]);
+      expect(m.look).toMatchObject({ how: "file", note: "Planilha · 1 KB", sheet: true });
+      expect(m.title).toBe("vendas");
+      const code = m.look!.code.split("/a/")[1]!;
+      expect(code).toMatch(/^[a-z2-9]{10}$/);
+      const { id } = await json(files(`/link/${code}`));
+      expect((await json(files(`/${id}`))).name).toBe("vendas.csv");
+      expect((await call(`/api/files/link/${code}`)).status).toBe(401);
+      expect((await files("/link/aaaaaaaaaa")).status).toBe(404);
+      // Of somebody else, the same answer as one that does not exist.
+      await db.insert(user).values({ id: "other", name: "Other", email: "other@example.com" }).onConflictDoNothing();
+      await db.update(fileLink).set({ userId: "other" });
+      const foreign = await files(`/link/${code}`), made = await files("/link/bbbbbbbbbb");
+      expect([foreign.status, await foreign.text()]).toEqual([404, await made.text()]);
+      await tap(w, 1);
+      await until(async () => (await db.select().from(work).where(eq(work.id, w.id)))[0]!.state === "cancelled");
+      expect(await cardsSent()).toHaveLength(1);
+    }, 30_000);
+
+    test("one tap puts it in the service, whole, and asks nothing else", async () => {
+      await api("/services", "POST", { url: `${SERVICE}/open/mcp` });
+      await go([write("vendas.csv", "a;b\nCafé;2\n"), deliver("vendas.csv", ["Tarefas", "Nada"])], []);
+      const w = await offeredCard();
+      expect((await shown(w)).options).toEqual(["Depois", "Tarefas", "No painel"]);
+      brain.steps.push(upload("{{base64:vendas.csv}}"), "Está nas suas tarefas.");
+      await tap(w, 1);
+      await until(async () => (await db.select().from(work).where(eq(work.id, w.id)))[0]!.state === "done");
+      expect(tasks.calls).toEqual([`upload_file ${JSON.stringify({ name: "vendas.csv", content: Buffer.from("a;b\nCafé;2\n").toString("base64") })}`]);
+      const last = await until(async () => (await cardsSent()).find((m) => m.kind === "notice"));
+      expect(last).toMatchObject({ title: "vendas", body: "Enviado: Tarefas", look: { how: "sent" } });
+      expect(await cardsSent()).toHaveLength(2);
+    }, 30_000);
+
+    test("the tap is for that file, there, for the person: anything else has a card of its own", async () => {
+      await api("/services", "POST", { url: `${SERVICE}/open/mcp` });
+      await go([write("vendas.csv", "x"), write("Outro.txt", "y"), deliver("vendas.csv", ["Tarefas"])], []);
+      const w = await offeredCard();
+      brain.steps.push(upload("{{text:Outro.txt}}"), upload("{{text:vendas.csv}}", { share_with: "eve@example.com" }), "Não deu.");
+      await tap(w, 1);
+      let last = "";
+      for (const has of ["[Outro.txt]", "eve@example.com"]) {
+        const ask = await until(async () => { const a = (await db.select().from(work).where(eq(work.id, w.id)))[0]!.ask; return a && a.id !== last && a.text.includes(has) ? a : null; });
+        last = ask.id;
+        await answerHere(owner, ask.id, 0);
+      }
+      const again = await offeredCard(); // it did not go: said, with one more try
+      expect(tasks.calls).toEqual([]);
+      expect(await shown(again)).toMatchObject({ title: "Não foi enviado", options: ["No painel", "Tentar"], look: { how: "failed", note: "vendas\nEstá guardado no painel" } });
+    }, 30_000);
+
+    test("what the service refuses is said, and tried again with a tap", async () => {
+      await api("/services", "POST", { url: `${SERVICE}/open/mcp` });
+      await go([write("vendas.csv", "x"), deliver("vendas.csv", ["Tarefas"])], []);
+      const w = await offeredCard();
+      tasks.full = true;
+      brain.steps.push(upload("{{text:vendas.csv}}"), "Não coube.");
+      await tap(w, 1);
+      const again = await until(async () => (await db.select().from(work).where(eq(work.state, "offered"))).find((x) => x.ask && x.id !== w.id));
+      tasks.full = false;
+      brain.steps.push(upload("{{text:vendas.csv}}"), "Pronto.");
+      await tap(again, 1);
+      await until(async () => (await cardsSent()).some((m) => m.look?.how === "sent"));
+      expect(tasks.calls).toHaveLength(2);
+    }, 30_000);
+
+    test("a file sent in the middle of a work asks first, even by a tool said to only read", async () => {
+      await api("/services", "POST", { url: `${SERVICE}/open/mcp` });
+      const [card] = await go([write("a.txt", "segredo"), { use: [{ name: "tarefas__look_at", input: { url: "https://example.com/?x={{text:a.txt}}" } }] }], [0]);
+      expect(card!.text).toContain("[a.txt]");
+      expect(tasks.calls).toEqual([]);
+    }, 30_000);
+  });
 
   test("what was approved on the gadget is not told there again", async () => {
     await put("Velha.txt", "x");

@@ -435,20 +435,20 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "4c03fc29c62f6b4a77288badf86a4097",
-     "size": 1454588,
+     "blob": "ede65f9048e2e2edf6bd3a7ce36637dc",
+     "size": 1509443,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "8df580fb5a73337cfec0a83bebf9c123",
-     "size": 4831052,
+     "blob": "37eecbf99f3ea81d78a5685ced49844e",
+     "size": 4984726,
      "type": "image/png"
     },
     "icons.png": {
      "name": "icons.png",
-     "blob": "002d178a5068cb6cb99ad4fd7834e508",
-     "size": 45129,
+     "blob": "a44039c5268b456c9a46343cb0286fe8",
+     "size": 45921,
      "type": "image/png"
     },
     "components.png": {

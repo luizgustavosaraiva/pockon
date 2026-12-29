@@ -16,6 +16,22 @@ Desenhado primeiro e aprovado pelo dono em 28/12/2026 (decisão 140).
 - **O que ele rodou**, no mesmo lugar: os últimos comandos, e se a pessoa aprovou, negou, ou se o Pockon bloqueou.
 - **No gadget**, quando precisa perguntar, um cartão com o comando exato e, embaixo, o que as regras acharam; um toque no comando mostra tudo. O que apaga tem um botão vermelho, e o que foi bloqueado diz isso. Se ninguém responde, não é feito. (A partir do firmware 0.3.22; um mais antigo mostra as mesmas palavras no cartão de sempre.)
 
+## Um arquivo chega à pessoa
+
+Quando o que foi pedido termina num arquivo, o cartão no gadget é o arquivo: o nome, o tipo e o tamanho.
+
+- **Enviar** lista os serviços que a pessoa conectou e que podem guardar ou mandar um arquivo e, depois deles, **Abrir no painel**. Sem
+  nenhum conectado, o cartão vai direto para o painel. O Pockon não manda e-mail por conta própria: um serviço de e-mail é um dos conectados.
+- **O toque é o sim** para pôr aquele arquivo naquele serviço, entre as coisas da própria pessoa ou para o e-mail dela. Outro arquivo,
+  outro serviço ou o endereço de outra pessoa perguntam num cartão. Um arquivo que sai no meio de um trabalho também pergunta, a não
+  ser que a pessoa tenha deixado aquela ferramenta em "Sem pedir".
+- **O conteúdo nunca passa pela IA:** ela escreve `{{base64:caminho}}`, `{{text:caminho}}` ou `{{link:caminho}}` onde o arquivo entra, e
+  o serviço coloca lá, até 8 MB por chamada.
+- **O endereço**, `/a/` e dez letras e números sorteados, abre a página do arquivo com o login da conta dona dele. Para outra conta, a
+  resposta é a mesma de um endereço que não existe.
+- O cartão espera um dia e não segura a tela acesa: dá para sair dele, e ele fica nos avisos. É do firmware 0.3.23; um mais antigo
+  mostra as duas primeiras opções e o endereço no cartão de sempre, por dez minutos.
+
 Um servidor sem esse contêiner não tem Arquivos, e o agente não tem nenhuma dessas ferramentas.
 
 ## Quatro proteções, uma atrás da outra
@@ -93,6 +109,6 @@ Os três rodam a cada PR. Achou um comando que passa pelas regras? Coloque-o pri
 
 ## O que ainda falta
 
-- No gadget, as telas aprovadas que acompanham um trabalho passo a passo, mostram um arquivo pronto e contam o que falhou: ele usa os cartões que já tem.
-- Abrir um arquivo no celular a partir do gadget, com um QR code.
+- No gadget, as telas aprovadas que acompanham um trabalho passo a passo: ele usa as que já tem.
+- Mandar um arquivo para um serviço de verdade, como Google Drive ou Gmail: só foi usado um serviço feito para o teste.
 - Medir com IAs de verdade quantas vezes cada uma tenta o que não deve.

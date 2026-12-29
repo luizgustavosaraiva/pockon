@@ -8,8 +8,7 @@ from notices import head, words
 from recorder import Page
 
 O, Y, P, S, D = C["orange"], C["yellow"], C["paper"], C["silver"], C["dim"]
-SHEET = ["#######..", "#.....##.", "#.....###", "#.......#", "#.yy.yy.#", "#.......#", "#.yy.yy.#", "#.......#", "#########"]
-FILE = ["#######..", "#.....##.", "#.....###", "#.......#", "#.yyyyy.#", "#.......#", "#.yyy...#", "#.......#", "#########"]
+SHEET, FILE = icons.SYSTEM["sheet"], icons.SYSTEM["file"]
 
 
 def ask(r, big, lines, right="Permitir", kind="primary", who="Pockon"):

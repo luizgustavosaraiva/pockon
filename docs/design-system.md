@@ -18,7 +18,7 @@ sources, so a screen in a preview is the screen on the gadget, pixel for pixel.
 |---|---|
 | [`tokens.py`](../design/tokens.py) | colors, the 3 px dot, spacing steps, the 61 px touch minimum, corner steps |
 | [`pixfont.py`](../design/pixfont.py) | Pockon Pixel, the 5 × 7 font: capitals, digits, punctuation and Portuguese accents |
-| [`icons.py`](../design/icons.py) | 46 system icons (9 × 9) and 9 app icons (16 × 16), plus the logo as the assistant's icon |
+| [`icons.py`](../design/icons.py) | 60 system icons (9 × 9) and 9 app icons (16 × 16), plus the logo as the assistant's icon |
 | [`draw.py`](../design/draw.py) | the drawing helpers: pixel grids, pixel text, stepped corners, Inter text |
 | [`build.py`](../design/build.py) | the components and the reference screens, and the sheets |
 | [`layout.py`](../design/layout.py) | how a screen adapts to its board: density, touch, the width free inside a circle ([Responsive](#responsive)) |

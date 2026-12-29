@@ -2,7 +2,7 @@
 // daily tidying up. All of it is in the database, so a restart loses nothing.
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "../db";
-import { brain, brainJob, brainTurn, type Call, memory, reminder, skill, work } from "../db/schema";
+import { brain, brainJob, brainTurn, type Call, memory, reminder, skill, user, work } from "../db/schema";
 import { askResult } from "../messages";
 import { voiceOf } from "../voice/settings";
 import { whyWords } from "../voice/words";
@@ -10,11 +10,12 @@ import type { Turn } from "../voice/models";
 import { hourOf, nextTime } from "./clock";
 import { sweep } from "./notes";
 import { briefing, ended, fire, onFire } from "./routines";
+import { hand, handCard, nameOf, picked, sendRequest, sent } from "./deliver";
 import { trust } from "./files";
 import { doJobs, promote } from "./learn";
 import { core, erase, find, longForgotten, used } from "./memory";
 import { worksChanged } from "./gadget";
-import { askPerson, type Brain, brainOf, card, languageOf, sounds, today } from "./state";
+import { askPerson, type Brain, brainOf, card, cut, knowFiles, languageOf, sounds, today } from "./state";
 import { instructions, lately, loop, verdict, wrong } from "./think";
 import { outerOf } from "./services";
 import { callOuter, onWork, permit, type Run, sourceOf } from "./tools";
@@ -52,9 +53,9 @@ async function take(): Promise<Work | null> {
   return mine ?? take();
 }
 
-type End = { state: "done" | "failed"; result?: string; why?: string; tools: Work["tools"]; outside: boolean; model?: string; source?: string | null; nothing?: boolean; told?: boolean };
+type End = { state: "done" | "failed"; result?: string; why?: string; tools: Work["tools"]; outside: boolean; model?: string; source?: string | null; nothing?: boolean; told?: boolean; deliver?: Run["deliver"]; sent?: boolean };
 async function finish(w: Work, b: Brain, set: End, language: "pt-BR" | "en") {
-  const { outside, model, nothing, told, ...row } = set;
+  const { outside, model, nothing, told, deliver, sent: gone, ...row } = set;
   const [closed] = await db.update(work).set({ ...row, doing: "", ask: null, endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
   if (!closed) return; // cancelled meanwhile
   worksChanged(w.deviceId);
@@ -69,10 +70,22 @@ async function finish(w: Work, b: Brain, set: End, language: "pt-BR" | "en") {
   if (set.state === "done") await db.insert(brainTurn).values({ userId: w.userId, deviceId: w.deviceId, talk: `work-${w.id}`, from: "assistant", text: `${w.title}: ${text}`.slice(0, 3000), via: "work", tools: set.tools, outside, model });
   // They have just approved it on the gadget, and it was all there was to do: another card would only repeat it.
   if (told) return;
+  if (w.file?.chosen) {
+    const to = w.file.to.find((t) => t.id === w.file!.chosen)!;
+    if (set.state === "done" && gone) return sent(b, w.deviceId, w, to.title, w.file);
+    const again = await hand(b, w.deviceId, { path: w.file.path, to: [to] }, first, cut(first, 100));
+    if (again) return void offered(b, again).catch((e) => console.warn(`brain: file: ${(e as Error).message}`));
+  }
+  // The file on the card is the news: another card with the same words would only be in its way.
+  if (deliver && set.state === "done") {
+    const o = await hand(b, w.deviceId, deliver, first).catch((e) => void console.warn(`brain: file: ${(e as Error).message}`));
+    if (o) return void offered(b, o).catch((e) => console.warn(`brain: file: ${(e as Error).message}`));
+  }
   await card(b, w.deviceId, set.state === "done" ? w.title : `${words.failed}: ${w.title}`, first, w.own, set.state === "done" ? { workId: w.id } : {});
 }
 
 const TOLD_MS = 30_000;
+const FILE_S = 24 * 60 * 60; // a file waits for a day, as a notice does
 const OFFER_S = 600; // as long as a card may wait
 /** Puts the next step on a card. It holds no work's place while it waits, and says nothing more when nobody takes it. */
 async function offer(b: Brain, from: Work, o: { title: string; request: string }) {
@@ -81,16 +94,25 @@ async function offer(b: Brain, from: Work, o: { title: string; request: string }
 }
 async function offered(b: Brain, w: Work) {
   const words = SAY[await languageOf(w.deviceId, w.userId)], still = and(eq(work.id, w.id), eq(work.state, "offered"));
-  let yes = false;
+  let yes = false, next: Partial<Work> = {};
+  const c = w.file && handCard(w.file, w.title, w.request, await languageOf(w.deviceId, w.userId));
+  const title = c?.title ?? w.title, text = c?.text ?? w.request, options: string[] = c?.options ?? [words.later, words.go];
   try {
     const on = new AbortController().signal;
     let a = w.ask
       ? await askResult(w.userId, w.ask.id, 240)
-      : await askPerson(b, w.deviceId, w.title, w.request, [words.later, words.go], on, async (id) => void (await db.update(work).set({ ask: { id, title: w.title, text: w.request, options: [words.later, words.go] } }).where(still)), { seconds: OFFER_S, own: true, quiet: !(await sounds(b)) });
+      : await askPerson(b, w.deviceId, title, text, options, on, async (id) => void (await db.update(work).set({ ask: { id, title, text, options } }).where(still)), c ? { seconds: (await knowFiles(w.userId, w.deviceId)) ? FILE_S : OFFER_S, look: c.look } : { seconds: OFFER_S, own: true, quiet: !(await sounds(b)) });
     while (a.status === "pending") a = await askResult(w.userId, a.id, 240);
     yes = a.status === "answered" && a.index === 1;
+    if (w.file) {
+      const to = a.status === "answered" ? picked(w.file, a.index) : null;
+      if ((yes = !!to)) {
+        const [u] = await db.select({ email: user.email }).from(user).where(eq(user.id, w.userId));
+        next = { title: cut(`${to!.title}: ${nameOf(w.file.path)}`, 60), request: sendRequest(w.file, to!, u!.email), file: { ...w.file, chosen: to!.id, failed: undefined }, offered: false };
+      }
+    }
   } finally {
-    await db.update(work).set(yes ? { state: "waiting", ask: null } : { state: "cancelled", ask: null, endedAt: new Date() }).where(still);
+    await db.update(work).set(yes ? { state: "waiting", ask: null, ...next } : { state: "cancelled", ask: null, endedAt: new Date() }).where(still);
   }
   if (yes) worksChanged(w.deviceId), await works();
 }
@@ -128,7 +150,7 @@ async function perform(w: Work) {
   };
   const { outer, lost } = await outerOf(w.userId);
   const r: Run = { brain: b, voice: v, deviceId: w.deviceId, turnId: null, heard: w.offered ? [] : [w.request], signal: stop.signal, mode: "work", own: w.own, outside: w.offered, // what it offered may have come from what it read
-     addresses: w.request, did, doing: show, ask, outer, about: w.title };
+     addresses: w.request, did, doing: show, ask, outer, about: w.title, sending: w.file?.chosen ? { path: w.file.path, to: w.file.chosen } : undefined };
   let called: string | null = null; // the approved step was done, whatever comes after
   const beat = setInterval(async () => {
     const [on] = await db.update(work).set({ beatAt: new Date(), tools: did }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id }).catch(() => [{ id: 0 }]);
@@ -190,7 +212,7 @@ async function perform(w: Work) {
       if (!again) break;
       text = again;
     }
-    await finish(w, b, text ? { state: "done", result: text.slice(0, 12_000), tools: did, outside: r.outside, model: v.work.model, source: sourceOf(r, text), told: !!r.tapped && Date.now() - r.tapped < TOLD_MS && did.filter((d) => d.ok && d.name !== "list_files").every((d, _, all) => all.length === 1 && d.name === "delete_files" || all.length === 1 && d.name === "run_command" && /^\s*rm\s/.test(d.about)) } : { state: "failed", why: words.empty, tools: did, outside: false }, language);
+    await finish(w, b, text ? { state: "done", result: text.slice(0, 12_000), tools: did, outside: r.outside, model: v.work.model, source: sourceOf(r, text), deliver: r.deliver, sent: r.sending?.done, told: !r.deliver && !!r.tapped && Date.now() - r.tapped < TOLD_MS && did.filter((d) => d.ok && d.name !== "list_files").every((d, _, all) => all.length === 1 && d.name === "delete_files" || all.length === 1 && d.name === "run_command" && /^\s*rm\s/.test(d.about)) } : { state: "failed", why: words.empty, tools: did, outside: false }, language);
     if (text) trusting();
     if (text && r.offer) await offer(b, w, r.offer);
   } catch (e) {
