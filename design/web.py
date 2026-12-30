@@ -47,8 +47,9 @@ def page():
     css_vars = "".join(f"--{k}:{v};" for k, v in C.items())
     icon_set = {name: pixel_svg(icons.SYSTEM[name], 3)
                 for name in ("wifi", "lock", "check", "error", "warning", "next", "plus")}
-    texts = {f.stem: {k[5:]: v for k, v in json.loads(f.read_text()).items() if k.startswith("page.")}
-             for f in sorted((ROOT / "gadget/translations").glob("*.json"))}
+    files = {f.stem: json.loads(f.read_text()) for f in sorted((ROOT / "gadget/translations").glob("*.json"))}
+    # What a language does not have yet is in English (tools/translations.py says which may).
+    texts = {lang: {k[5:]: t.get(k, v) for k, v in files["en"].items() if k.startswith("page.")} for lang, t in files.items()}
     return (TEMPLATE.read_text().replace("/*TOKENS*/", css_vars)
                 .replace("<!--LOGO-->", pixel_svg(icons.LOGO, 6, cls="logo"))
                 .replace("<!--WORDMARK-->", pixel_text_svg("POCKON", 3))

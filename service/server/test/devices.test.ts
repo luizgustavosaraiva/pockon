@@ -43,6 +43,9 @@ describe("a gadget on its own", () => {
     await status(g.token, { language: "en" });
     expect((await status(g.token, { language: "tlh" })).status).toBe(200);
     expect(await languageOf(g.id)).toBe("en");
+    // One without words here is kept: the gadget shows it, and what the service writes comes in English.
+    await status(g.token, { language: "fr" });
+    expect(await languageOf(g.id)).toBe("fr");
   });
 
   test("a bad registration is refused", async () => {

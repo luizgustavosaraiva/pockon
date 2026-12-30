@@ -17,9 +17,9 @@ Status: both are built. The store's workflow has not run yet, and no link was tr
 Wherever it is hosted, a plugin must:
 
 1. Have a `manifest.json` valid against [`schemas/manifest.schema.json`](../schemas/manifest.schema.json).
-2. Ship every language the core supports, with translations valid against
+2. Ship English and Portuguese, with translations valid against
    [`schemas/translations.schema.json`](../schemas/translations.schema.json) and the same keys and placeholders in
-   every language ([Languages](languages.md)).
+   both; other languages are optional ([Languages](languages.md)).
 3. Follow the [rules for plugin code](core-api.md#rules-for-plugin-code): events only, fast returns, memory through
    the API, no hard-coded visible text.
 4. Be packed in the [package format](plugin-package.md). The store's signature is not yours to make.

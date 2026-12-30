@@ -1,6 +1,7 @@
 // "Meu dia" on the gadget (docs/brain.md, "On the gadget"): the agenda, the lists and the notes, as its small screen shows
 // them, the same on every gadget of the account. The gadget's status only says which version it has (`tag`); what changed is
 // asked for apart (POST /api/device/day), and what the person taps there comes back with the next status.
+import { wordsIn } from "../i18n";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
@@ -59,7 +60,7 @@ async function view(b: Brain, language: Language, talks: boolean, now = new Date
 
 /** What the gadget shows, and the tag that changes with any of it. */
 export async function dayFor(userId: string, language: string, talks = false) {
-  const v = await view(await brainOf(userId), language === "en" ? "en" : "pt-BR", talks);
+  const v = await view(await brainOf(userId), wordsIn(language), talks);
   return { tag: Bun.hash(JSON.stringify(v)).toString(36).slice(0, 14), ...v };
 }
 

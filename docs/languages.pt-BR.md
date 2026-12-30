@@ -83,8 +83,9 @@ pk_say(buf, sizeof buf, TX_DATE, weekday, month, PK_NUM(day));  // a quantidade 
 
 ## Regras para quem faz plugin
 
-1. **Trazer todos os idiomas que o core suporta.** A ferramenta de empacotar recusa um plugin sem algum idioma, sem
-   alguma chave num deles, ou com campos variáveis diferentes entre os idiomas. O core confere de novo ao instalar.
+1. **Trazer inglês e português, completos.** A ferramenta de empacotar recusa um plugin sem um dos dois, ou sem alguma
+   chave num deles. Qualquer outro idioma é bem-vindo e pode vir incompleto: ponha em `translations/fr.json`, e em
+   `store/fr.json` para a loja. O que ele não tem aparece em inglês.
 2. **Nenhum texto visível escrito no código.** Toda frase que a pessoa lê vem de `text(chave)`. Nomes (o nome de um
    agente, de uma plataforma) são dados, não traduções.
 3. **Seguir o gadget, não o celular.** O idioma é o que o core informa, mesmo que a conta na plataforma esteja em
@@ -107,9 +108,17 @@ pk_say(buf, sizeof buf, TX_DATE, weekday, month, PK_NUM(day));  // a quantidade 
 
 ## Acrescentar um idioma
 
-Um idioma novo entra primeiro no core: o arquivo de tradução dele, o nome no **fim** de `LANGUAGES` em
-`tools/translations.py` (a posição nessa lista é o número que o gadget guarda), os caracteres necessários nas fontes
-(`design/c_export.py`), o código dele no serviço (`Language` em `service/server/src/devices.ts`) e a tela Idioma, que
-foi desenhada para dois. A partir
-da versão seguinte do core, a ferramenta de empacotar passa a exigir o idioma dos plugins novos. Os plugins feitos
-antes continuam funcionando e usam o inglês naquele idioma, com um alerta no painel do serviço.
+Inglês e português do Brasil estão sempre completos: o CI falha quando falta um texto num deles. Todo outro idioma é da
+comunidade. O texto que ele ainda não tem aparece em inglês, então um trabalho novo nunca espera tradução, e
+`python3 tools/translations.py --check` lista o que falta traduzir. O que ele tem é conferido como nos outros: nenhum
+texto vazio, os mesmos campos variáveis, só caracteres que as fontes têm.
+
+Primeiro abra uma issue com o formulário "New language". Depois, um pull request para cada parte:
+
+1. **Gadget:** `gadget/translations/<código>.json`; o código no **fim** de `LANGUAGES` em `tools/translations.py` (a
+   posição nessa lista é o número que o gadget guarda); as letras necessárias nas fontes (`design/c_export.py`); a página
+   de configuração dele em `bench/ui/main/CMakeLists.txt` e `net.c`; e a tela Idioma, que foi desenhada para dois.
+2. **Serviço:** `service/server/src/translations/<código>.json` e o lugar dele em `service/server/src/i18n.ts`, com as
+   frases escritas no código (`git grep '"pt-BR": {' service/server/src`). Até lá, um gadget naquele idioma recebe as
+   palavras do serviço em inglês; o assistente já responde uma conversa no idioma do gadget.
+3. **Painel:** `service/web/src/translations/<código>.json` e o lugar dele em `service/web/src/lib/i18n.tsx`.

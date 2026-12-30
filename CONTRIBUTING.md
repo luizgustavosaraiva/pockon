@@ -84,7 +84,7 @@ in both languages. Reviews check this.
 ### 6. English code, two-language docs
 
 - Code, identifiers, comments, logs and commit messages are in English.
-- Every visible text comes from translation files, in every language the core supports.
+- Every visible text comes from translation files, whole in English and Portuguese ([Languages](docs/languages.md)).
 - Documentation is written in English with a Portuguese twin (`file.md` and `file.pt-BR.md`), updated in the same
   pull request. If you can't write one of the two languages, say so in the pull request and a maintainer will help.
 

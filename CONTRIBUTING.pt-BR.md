@@ -86,7 +86,7 @@ idiomas. A revisão confere isso.
 ### 6. Código em inglês, documentação nos dois idiomas
 
 - Código, nomes, comentários, registros e mensagens de commit em inglês.
-- Todo texto visível vem dos arquivos de tradução, em todos os idiomas que o core suporta.
+- Todo texto visível vem dos arquivos de tradução, completos em inglês e português ([Idiomas](docs/languages.pt-BR.md)).
 - A documentação é escrita em inglês com a versão em português (`arquivo.md` e `arquivo.pt-BR.md`), atualizadas no
   mesmo pull request. Se você não escreve um dos dois idiomas, diga no pull request e um mantenedor ajuda.
 

@@ -1,4 +1,4 @@
-import { tr, requestLanguage } from "../i18n";
+import { tr, requestLanguage, wordsIn } from "../i18n";
 // A plugin and its platform (docs/connecting-a-platform.md). The package says only where the platform is; the person
 // presses "Conectar", the platform opens and they permit there (OAuth, by oauth4webapi). From then on the service passes
 // messages on, both ways, and never knows what they mean: what the plugin asks goes to the platform with the person's
@@ -417,7 +417,7 @@ gadgetPlatform.post("/plugin/:id", async (c) => {
   const d = await gadgetOf(c);
   if (!d) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
   if (!d.ownerId) return c.json(words(tr("error.plugins.platform.this_gadget_has_no_owner")), 409);
-  const say = SAY[d.language === "pt-BR" ? "pt-BR" : "en"];
+  const say = SAY[wordsIn(d.language)];
   const data = await readUpTo(c.req.raw.body, ASK_MAX);
   if (!data?.length) return c.json(words(tr("error.plugins.platform.empty_or_oversized_request")), 400);
   const l = await linkOf(d, c.req.param("id"));

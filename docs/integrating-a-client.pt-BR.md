@@ -150,6 +150,6 @@ gancho de permissão chama `POST /ask` com o comando e as opções, espera o toq
 1. A plataforma é aberta o bastante para aceitar pull requests quando faltar algo.
 2. `supports` declara só o que funciona de verdade; a bridge não mostra o resto.
 3. Tokens só no `SecretStore`, nunca em registros.
-4. O plugin traz todos os idiomas que o core suporta.
+4. O plugin traz inglês e português, completos.
 5. O plugin passa no mesmo teste de desempenho do core (nada pior que o firmware de referência).
 6. Código, comentários e registros em inglês.

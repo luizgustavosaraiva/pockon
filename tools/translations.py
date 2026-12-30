@@ -7,8 +7,8 @@ each language may order them as it speaks. Keys that start with "page." are the 
 it), and "sim." the simulator's: the firmware carries neither.
 
   python3 tools/translations.py           writes the files
-  python3 tools/translations.py --check   writes nothing; fails when a language misses a key or has an empty text or
-                                          other placeholders, when the fonts lack a character, when a generated file
+  python3 tools/translations.py --check   writes nothing; fails when English or Portuguese misses a key, when a text is
+                                          empty or has other placeholders, when the fonts lack a character, when a generated file
                                           (the setup page too) is behind, or when Portuguese is written in the code
 
 Stdlib only."""
@@ -21,6 +21,9 @@ sys.path.insert(0, str(ROOT / "design"))
 # In the order of the picker, which is also the number a gadget saves: a new language goes at the end.
 LANGUAGES = ["pt-BR", "en"]
 SOURCE = "en"  # the one the others are compared with
+# These have every text. The others are the community's: a text one of them does not have yet is shown in English, so a
+# new text never waits for its translation.
+WHOLE = ["pt-BR", "en"]
 FOLDER = ROOT / "gadget/translations"
 IDS, TABLE = ROOT / "gadget/include/pockon/text_ids.h", ROOT / "gadget/src/text_table.c"
 PAGE = ROOT / "gadget/web/setup.html"
@@ -51,7 +54,7 @@ def compare(texts):
     extra = {f.stem for f in FOLDER.glob("*.json")} - set(LANGUAGES)
     out += [f"{n}.json is not in LANGUAGES (tools/translations.py)" for n in sorted(extra)]
     for lang, t in texts.items():
-        for k in texts[SOURCE].keys() - t.keys():
+        for k in texts[SOURCE].keys() - t.keys() if lang in WHOLE else ():
             out.append(f"{lang}.json: \"{k}\" is missing")
         for k in t.keys() - texts[SOURCE].keys():
             out.append(f"{lang}.json: \"{k}\" is not in {SOURCE}.json")
@@ -92,7 +95,7 @@ def generate(texts):
          + ", ".join(f'"{n}"' for n in LANGUAGES) + "};", "", "const char *const pk_texts[PK_LANGS][TX_COUNT] = {"]
     for n in LANGUAGES:
         def entry(k):
-            return f"        [{c_name(k)}] = {c_text(texts[n][k], order[k])},"
+            return f"        [{c_name(k)}] = {c_text(texts[n].get(k, texts[SOURCE][k]), order[k])},"
         c += [f"    [PK_LANG_{n.upper().replace('-', '_')}] = {{", '        [TX_NONE] = "",'] + [entry(k) for k in keys]
         c += ["#ifdef PK_SIM_TEXTS"] + [entry(k) for k in sim] + ["#endif", "    },"]
     return "\n".join(h) + "\n", "\n".join(c + ["};"]) + "\n"
@@ -139,7 +142,11 @@ def main():
     wrong += written_in_code(texts)
     if wrong:
         sys.exit("\n".join(wrong))
-    print(f"translations: {len(texts[SOURCE])} texts, the same in {', '.join(LANGUAGES)}")
+    print(f"translations: {len(texts[SOURCE])} texts, all of them in {', '.join(WHOLE)}")
+    for n in LANGUAGES:
+        if n not in WHOLE:
+            gone = [k for k in texts[SOURCE] if k not in texts[n]]
+            print(f"{n}: {len(gone)} in English until someone translates them" + "".join(f"\n  {k}" for k in gone))
 
 
 if __name__ == "__main__":

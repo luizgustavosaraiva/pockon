@@ -1,4 +1,4 @@
-import { tr, gadgetLanguage } from "./i18n";
+import { tr, gadgetLanguage, LANGUAGE_CODE } from "./i18n";
 // Gadgets: the gadget's own API (it registers, then sends its status every minute and, while it has no owner, gets
 // the pairing code it shows) and the dashboard's (pairing with that code, the list, renaming, removing, finding).
 //
@@ -111,8 +111,8 @@ const words = (message: string, code?: string) => ({ error: message, ...(code ? 
 // ---------------------------------------------------------------- the gadget's API
 
 const Model = z.string().regex(/^[a-z0-9-]{1,48}$/);
-// One this service does not know yet is left out, not refused: a newer gadget still works.
-const Language = z.enum(["en", "pt-BR"]).optional().catch(undefined);
+// One without words here is kept too: it gets English (i18n.ts, wordsIn). What is no code is left out, not refused.
+const Language = z.string().regex(LANGUAGE_CODE).optional().catch(undefined);
 const Register = z.object({
   board: z.string().min(1).max(80),
   version: z.string().min(1).max(40),

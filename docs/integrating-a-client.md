@@ -150,6 +150,6 @@ and returns allow or deny.
 1. The platform is open enough to accept pull requests when something is missing.
 2. `supports` only declares what really works; the bridge doesn't show the rest.
 3. Tokens only in `SecretStore`, never in logs.
-4. The plugin ships every language the core supports.
+4. The plugin ships English and Portuguese, whole.
 5. The plugin passes the same performance test as the core (nothing worse than the reference firmware).
 6. Code, comments and logs in English.

@@ -63,7 +63,7 @@ loja.
 
 `category` é uma destas: `agents`, `games`, `tools`, `home`, `media`, `health` e `other`.
 
-`store/<idioma>.json`, um para cada idioma e com os mesmos campos ([`store.schema.json`](../schemas/store.schema.json)):
+`store/<idioma>.json`, um para cada idioma e com os mesmos campos; `en` e `pt-BR` sempre, outros se quiser ([`store.schema.json`](../schemas/store.schema.json)):
 
 | Campo | O que é | No máximo |
 |---|---|---|

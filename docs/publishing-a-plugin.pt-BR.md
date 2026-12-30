@@ -17,9 +17,9 @@ Estado: as duas estão construídas. O workflow da loja ainda não rodou, e nenh
 Esteja onde estiver hospedado, um plugin tem de:
 
 1. Ter um `manifest.json` válido contra o [`schemas/manifest.schema.json`](../schemas/manifest.schema.json).
-2. Trazer todos os idiomas que o core suporta, com traduções válidas contra o
-   [`schemas/translations.schema.json`](../schemas/translations.schema.json) e as mesmas chaves e campos em todos os
-   idiomas ([Idiomas](languages.pt-BR.md)).
+2. Trazer inglês e português, com traduções válidas contra o
+   [`schemas/translations.schema.json`](../schemas/translations.schema.json) e as mesmas chaves e campos nos
+   dois; outros idiomas são opcionais ([Idiomas](languages.pt-BR.md)).
 3. Seguir as [regras do código de plugin](core-api.pt-BR.md#regras-do-código-de-plugin): só eventos, volta rápida,
    memória pela API, nenhum texto visível escrito no código.
 4. Estar empacotado no [formato do pacote](plugin-package.pt-BR.md). A assinatura da loja não é você quem faz.

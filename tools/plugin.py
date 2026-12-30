@@ -30,7 +30,8 @@ CATEGORIES = ["agents", "games", "tools", "home", "media", "health", "other"]
 PICTURE_SIDE = 128  # as the gadget keeps it: more than any screen shows
 CHIPS = {"esp32s3": 9, "host": 0xFFFF}
 AREA, AREA_SIZE = 0x820000, 0x6E0000  # "storage" in bench/ui/partitions.csv
-LANGUAGES = ["en", "pt-BR"]
+LANGUAGES = ["en", "pt-BR"]  # every plugin has them; it may bring others, and what one does not have is shown in English
+LANGUAGE = re.compile(r"[a-z]{2}(-[A-Z]{2})?")
 
 
 class Refused(Exception):
@@ -105,9 +106,17 @@ def compile_code(folder, chip, out):
         raise Refused("its code has an address that the gadget's loader cannot place")
 
 
+def languages(folder):
+    """The languages every plugin has, and the others in this folder."""
+    more = {f.stem for f in folder.glob("*.json")} - set(LANGUAGES)
+    if odd := sorted(lang for lang in more if not LANGUAGE.fullmatch(lang)):
+        raise Refused(f'{folder.name}/{odd[0]}.json: a language is a code like "fr" or "pt-BR"')
+    return LANGUAGES + sorted(more)
+
+
 def texts(folder):
     out = {}
-    for lang in LANGUAGES:
+    for lang in languages(folder / "translations"):
         f = folder / "translations" / f"{lang}.json"
         if not f.exists():
             raise Refused(f"translations/{lang}.json is missing")
@@ -118,6 +127,9 @@ def texts(folder):
     for lang in LANGUAGES[1:]:
         for k in out["en"].keys() ^ out[lang].keys():
             raise Refused(f"\"{k}\" is not in every translation")
+    for lang in out.keys() - set(LANGUAGES):
+        for k in out[lang].keys() - out["en"].keys():
+            raise Refused(f"translations/{lang}.json: \"{k}\" is not in en.json")
     if "name" not in out["en"]:
         raise Refused("translations need \"name\", what the person sees")
     return out
@@ -355,15 +367,15 @@ def shop(folder, m):
         if here.exists():
             raise Refused('store/: the manifest has no "store"')
         return []
-    words = {lang: shop_text(folder, lang) for lang in LANGUAGES}
+    words = {lang: shop_text(folder, lang) for lang in languages(here)}
     if len({frozenset(t) for t in words.values()}) > 1:
         raise Refused("store/: each language has the same texts")
     parts = [(SHOP_ABOUT, "", json.dumps(m["store"]).encode())]
     parts += [(SHOP_TEXT, lang, json.dumps(t, ensure_ascii=False).encode()) for lang, t in words.items()]
     pictures = sorted(here.glob("*.png"), key=lambda f: (f.stem not in ("banner", "hero"), f.stem))
     for f in here.iterdir():
-        if f.name not in [f"{lang}.json" for lang in LANGUAGES] and not re.fullmatch(r"banner\.png|hero\.png|(round|square)-[1-9]\.png", f.name):
-            raise Refused(f"store/{f.name}: it takes en.json, pt-BR.json, banner.png, hero.png, and round-1.png or square-1.png and so on")
+        if f.name not in [f"{lang}.json" for lang in words] and not re.fullmatch(r"banner\.png|hero\.png|(round|square)-[1-9]\.png", f.name):
+            raise Refused(f"store/{f.name}: it takes en.json, pt-BR.json, other languages, banner.png, hero.png, and round-1.png or square-1.png and so on")
     if len(pictures) > 10:
         raise Refused("store/ takes up to 8 pictures of the screen")
     for f in pictures:

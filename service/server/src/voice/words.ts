@@ -1,12 +1,12 @@
 // Why a talk did not work, for people: what happened and how to fix it, in the gadget's language. Written to fit the
 // gadget's screen: two short sentences.
+import { type Language, wordsIn } from "../i18n";
 import { type Part, type Reason, VoiceError } from "./ask";
 import { DECIDE } from "../brain/decide";
 import { SEARCH } from "../brain/web";
 import { MODELS } from "./models";
 import { NAMES } from "./providers";
 
-type Language = "pt-BR" | "en";
 
 const DOES: Record<Language, Record<Part, string>> = {
   "pt-BR": { hear: "ouvir", think: "responder", speak: "falar", small: "responder", work: "responder", spare: "responder", decide: "decidir", search: "buscar" },
@@ -99,8 +99,7 @@ const OTHER = {
 const CALLED: Record<string, string> = { ...Object.fromEntries([...Object.entries(SEARCH), ...Object.entries(DECIDE), ...Object.entries(MODELS)].map(([id, m]) => [id, m.name])), ...NAMES };
 const called = (id: string) => CALLED[id] ?? id;
 
-const language = (l: string): Language => (l === "en" ? "en" : "pt-BR");
-export const say = (l: string, id: keyof (typeof OTHER)["en"]) => OTHER[language(l)][id];
+export const say = (l: string, id: keyof (typeof OTHER)["en"]) => OTHER[wordsIn(l)][id];
 
 /** When a limit is over, with the day when it is not today. */
 export function clock(lang: string, iso: string, timeZone: string): string {
@@ -112,7 +111,7 @@ export function clock(lang: string, iso: string, timeZone: string): string {
 
 export function whyWords(l: string, e: unknown, timeZone?: string): string {
   if (!(e instanceof VoiceError)) return say(l, "broken");
-  const lang = language(l), own = e.provider === "custom";
+  const lang = wordsIn(l), own = e.provider === "custom";
   const who = own ? (lang === "en" ? "Your server" : "Seu servidor") : called(e.provider);
   return WHY[lang][e.reason](who, DOES[lang][e.part], e.reason === "limit" && timeZone ? clock(lang, e.detail, timeZone) : "");
 }

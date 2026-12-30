@@ -62,7 +62,7 @@ for byte, with it or without it.
 
 `category` is one of `agents`, `games`, `tools`, `home`, `media`, `health` and `other`.
 
-`store/<language>.json`, one for each language and with the same fields ([`store.schema.json`](../schemas/store.schema.json)):
+`store/<language>.json`, one for each language and with the same fields; `en` and `pt-BR` always, others if you like ([`store.schema.json`](../schemas/store.schema.json)):
 
 | Field | Meaning | At most |
 |---|---|---|

@@ -1,6 +1,7 @@
 // What the assistant is doing now, in a person's words, for the small screens (docs/brain.md, "What it is doing"). For the
 // brain's own tools the words are here. For a service's tool the model says them with the call, in `STEP_KEY`, which never
 // reaches the service; the service's name under them is always the real one.
+import { wordsIn } from "../i18n";
 import { forGadget } from "../messages";
 import type { Outer } from "./services";
 
@@ -44,7 +45,7 @@ export function withStep(input: Record<string, unknown>): Record<string, unknown
 }
 
 export function stepOf(name: string, input: unknown, said: string, outer: Outer | undefined, language: string): Step | null {
-  const en = language === "en";
+  const en = wordsIn(language) === "en";
   if (outer) return { what: short(said || outer.tool.title, 34), where: short(outer.service.title, 24) };
   const own = OWN[name];
   if (!own) return null;
@@ -53,4 +54,4 @@ export function stepOf(name: string, input: unknown, said: string, outer: Outer 
   return { what: own[en ? 1 : 0], where: short(where, 28) };
 }
 /** After a call, while the model goes through what came. */
-export const readingStep = (s: Step, language: string): Step => ({ what: language === "en" ? "Reading the result" : "Lendo o resultado", where: s.where });
+export const readingStep = (s: Step, language: string): Step => ({ what: wordsIn(language) === "en" ? "Reading the result" : "Lendo o resultado", where: s.where });

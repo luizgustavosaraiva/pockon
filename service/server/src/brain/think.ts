@@ -1,5 +1,6 @@
 // How the brain answers (docs/brain.md, "One answer, step by step"): what it knows goes with the question, the model
 // uses its tools until it is done, and in the end what it says it did is checked against what it did.
+import { languageName, wordsIn } from "../i18n";
 import { and, desc, eq, gt, lt } from "drizzle-orm";
 import { hasComputer } from "../computer";
 import { db } from "../db";
@@ -24,7 +25,7 @@ const CORE_CHARS = 2200;
 const FOUND_CHARS = 1600;
 const STEPS = { talk: 5, work: 16 };
 
-const zoned = (b: Brain, language: string, now: Date) => now.toLocaleString(language === "en" ? "en-US" : "pt-BR", { dateStyle: "full", timeStyle: "short", timeZone: b.timeZone });
+const zoned = (b: Brain, language: string, now: Date) => now.toLocaleString(language === "en" ? "en-US" : language, { dateStyle: "full", timeStyle: "short", timeZone: b.timeZone });
 const lines = (list: string[], max: number) => {
   let size = 0;
   return list.filter((l) => (size += l.length + 1) <= max).join("\n");
@@ -49,7 +50,7 @@ type Known = { language: string; mode: "talk" | "work"; memories: Memory[]; foun
 export const instructions = async (b: Brain, v: Voice, o: Known) => prompt(b, v, o, await going(b));
 
 export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills, lists }: Awaited<ReturnType<typeof going>>) {
-  const en = o.language === "en", now = o.now ?? new Date();
+  const en = wordsIn(o.language) === "en", tongue = languageName(o.language), now = o.now ?? new Date();
   const at = (d: Date | null) => (d ? plainTime(d, b.timeZone) : "");
   const block = (title: string, text: string) => text && `\n## ${title}\n${text}`;
   return [
@@ -57,8 +58,8 @@ export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills,
       ? "You are Pockon, the person's own assistant, who lives in a small gadget with a tiny screen and a speaker. You are the same on all their gadgets. The person spoke to you and will hear your answer."
       : "You are Pockon, the person's own assistant. You are doing a work behind, while they do something else. Nobody is listening now.",
     o.mode === "talk"
-      ? `Answer in ${en ? "English" : "Brazilian Portuguese"}, in one to three short sentences, as people talk. Plain text only: no markdown, lists, emoji or links.`
-      : `Write in ${en ? "English" : "Brazilian Portuguese"}. Do the whole work before you answer. Your answer is the result: first one paragraph of at most 240 characters that says it by itself, for a small card; then, after an empty line, the details if there are any, in plain text, with the sources.`,
+      ? `Answer in ${tongue}, in one to three short sentences, as people talk. Plain text only: no markdown, lists, emoji or links.`
+      : `Write in ${tongue}. Do the whole work before you answer. Your answer is the result: first one paragraph of at most 240 characters that says it by itself, for a small card; then, after an empty line, the details if there are any, in plain text, with the sources.`,
     o.mode === "talk" ? "The words come from speech recognition and may have small mistakes: go by the meaning. If what was heard makes no sense, ask." : "",
     ...COMMON,
     b.proactive ? NEXT[o.mode] : "The person turned your own ideas off: do what they ask, and offer nothing more.",
@@ -189,7 +190,7 @@ export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system
     if (wants.raw instanceof Answer && step === 1) steps *= 2;
     // The person is listening to silence: they hear that it is on its way. A gadget that shows each step does it better.
     if (r.mode === "talk" && !r.step && !all.trim() && wants.calls.some((c) => isSlow(c.name, r))) {
-      const hold = `${HOLD[language === "en" ? "en" : "pt-BR"]} `;
+      const hold = `${HOLD[wordsIn(language)]} `;
       all += hold;
       yield hold;
     }

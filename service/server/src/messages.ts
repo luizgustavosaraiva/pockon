@@ -1,4 +1,4 @@
-import { tr, withLanguage } from "./i18n";
+import { tr, withLanguage, wordsIn } from "./i18n";
 // Notices and approvals (docs/api.md): anyone with an API key, or an agent through MCP, sends them; the gadget shows
 // them at once, lit and with a sound, and an approval comes back with the button tapped.
 //
@@ -343,7 +343,7 @@ async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partia
   const groupId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ms);
   await db.insert(message).values(
-    gadgets.map((g) => withLanguage(g.language === "en" ? "en" : "pt-BR", () => {
+    gadgets.map((g) => withLanguage(wordsIn(g.language), () => {
       const labels = input.labels?.();
       return {
         id: crypto.randomUUID(),

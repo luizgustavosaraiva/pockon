@@ -83,8 +83,9 @@ pk_say(buf, sizeof buf, TX_DATE, weekday, month, PK_NUM(day));  // the number of
 
 ## Rules for plugin authors
 
-1. **Ship every language the core supports.** The packing tool refuses a plugin that is missing a language or a
-   key in one of them, or that has different placeholders between languages. The core checks again on install.
+1. **Ship English and Portuguese, whole.** The packing tool refuses a plugin that is missing one of the two, or a key
+   in one of them. Any other language is welcome and may be incomplete: put it in `translations/fr.json`, and in
+   `store/fr.json` for the store. What it does not have is shown in English.
 2. **No hard-coded visible text.** Every string a person reads comes from `text(key)`. Names (an agent's name, a
    platform's name) are data, not translations.
 3. **Follow the gadget, not the phone.** The language is the one the core reports, even if the platform account is
@@ -108,9 +109,17 @@ pk_say(buf, sizeof buf, TX_DATE, weekday, month, PK_NUM(day));  // the number of
 
 ## Adding a language
 
-A new language is added to the core first: its translation file, its name at the **end** of `LANGUAGES` in
-`tools/translations.py` (the place in that list is the number a gadget saves), the characters it needs in the fonts
-(`design/c_export.py`), its code in the service (`Language` in `service/server/src/devices.ts`), and the Language screen,
-which was drawn for two. From
-the next core version on, the packing tool requires it from new plugins. Plugins built before keep working and fall
-back to English for that language, with a warning in the service's dashboard.
+English and Brazilian Portuguese are always whole: CI fails when one of them misses a text. Every other language is the
+community's. A text it does not have yet is shown in English, so new work never waits for a translation, and
+`python3 tools/translations.py --check` lists what is left to translate. What it does have is checked like the others:
+no empty text, the same placeholders, only characters the fonts have.
+
+Open an issue with the "New language" form first. Then, one pull request for each part:
+
+1. **Gadget:** `gadget/translations/<code>.json`; the code at the **end** of `LANGUAGES` in `tools/translations.py` (the
+   place in that list is the number a gadget saves); the letters it needs in the fonts (`design/c_export.py`); its setup
+   page in `bench/ui/main/CMakeLists.txt` and `net.c`; and the Language screen, which was drawn for two.
+2. **Service:** `service/server/src/translations/<code>.json` and its place in `service/server/src/i18n.ts`, with the
+   sentences written in the code (`git grep '"pt-BR": {' service/server/src`). Until then a gadget in that language gets
+   the service's words in English; the assistant already answers a talk in the gadget's language.
+3. **Dashboard:** `service/web/src/translations/<code>.json` and its place in `service/web/src/lib/i18n.tsx`.

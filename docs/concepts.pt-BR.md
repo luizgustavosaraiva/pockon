@@ -63,7 +63,7 @@ Um plugin tem:
 | **Bridge** | no plugin de um client | código nativo que liga o gadget àquele client |
 | **Extensions** | não | código nativo que acrescenta capabilities que o core não tem |
 | **Assets** | não | imagens, animações, vídeos curtos em H.264, sons |
-| **Translations** | sim, se o plugin mostra algum texto | os textos do plugin em todos os idiomas que o core suporta |
+| **Translations** | sim, se o plugin mostra algum texto | os textos do plugin em inglês, português e qualquer outro idioma |
 | **Assinatura** | sim | prova quem fez o pacote e que nada mudou |
 
 O formato exato está em [Pacote do plugin](plugin-package.pt-BR.md).
@@ -148,7 +148,7 @@ O gadget fala só com o serviço, por um WebSocket: JSON para controle, quadros 
    - se foi feito para este chip e para esta versão da API do core;
    - se toda capability exigida existe;
    - se cabe na flash livre;
-   - se traz todos os idiomas que o core suporta.
+   - se traz inglês e português.
    Qualquer falha para a instalação, mantém a versão anterior e mostra na tela o que está errado e como resolver.
 3. O core coloca cada parte no lugar: o código na área de plugins, os assets e as traduções junto dele. A versão nova
    fica ao lado da antiga até provar que funciona (abaixo).

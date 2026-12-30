@@ -63,7 +63,7 @@ A plugin contains:
 | **Bridge** | in a client's plugin | native code that connects the gadget to that client |
 | **Extensions** | no | native code that adds capabilities the core doesn't have |
 | **Assets** | no | images, animations, short H.264 videos, sounds |
-| **Translations** | yes, if the plugin shows any text | the plugin's text in every language the core supports |
+| **Translations** | yes, if the plugin shows any text | the plugin's text in English, Portuguese and any other language |
 | **Signature** | yes | proves who made the package and that nothing changed |
 
 The exact format is in [Plugin package](plugin-package.md).
@@ -147,7 +147,7 @@ The gadget talks only to the service, over one WebSocket: JSON for control, bina
    - that it was built for this chip and this core API version;
    - that every required capability exists;
    - that it fits in the free flash;
-   - that it ships every language the core supports.
+   - that it ships English and Portuguese.
    Any failure stops the install, keeps the previous version, and shows on screen what is wrong and how to fix it.
 3. The core puts each part in its place: code in the plugin area, assets and translations next to it. The new
    version is kept next to the old one until it proves itself (below).

@@ -116,8 +116,20 @@ class Build(Folder, unittest.TestCase):
         self.change("translations/pt-BR.json", roll=" ")
         self.refused("empty")
         self.change("translations/pt-BR.json", roll="Jogar")
+        french = self.folder / "translations/fr.json"
+        french.write_text(json.dumps({"rolls": "Lancer"}))
+        self.refused("rolls")
+        french.rename(self.folder / "translations/french.json")
+        self.refused("french")
+        (self.folder / "translations/french.json").unlink()
         (self.folder / "icon.txt").write_text("....")
         self.refused("icon")
+
+    def test_another_language_may_miss_texts(self):
+        (self.folder / "translations/fr.json").write_text(json.dumps({"roll": "Lancer"}))
+        words = plugin.texts(self.folder)
+        self.assertEqual(list(words), ["en", "pt-BR", "fr"])
+        self.assertEqual(words["fr"], {"roll": "Lancer"})  # the gadget says the rest in English (plugins.c, say)
 
     def test_connect(self):
         good = {"server": "https://example.com", "path": "/api/pockon", "scopes": ["pockon"], "own_server": True, "hosted": "https://{name}.pro.example.com"}
