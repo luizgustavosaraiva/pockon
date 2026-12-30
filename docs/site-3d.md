@@ -4,6 +4,10 @@
 
 How the gadgets that turn on [pockon.com](https://pockon.com) are made, so that anyone can redo them or add a board.
 
+## English images
+
+From `site/`, run `bun 3d/english.ts` to rebuild the English stills from the packed films. It uses the same Home screens in the design system as the Portuguese stills, with the date and Focus label from the gadget catalog. No Blender render is needed. Run `bun share.ts` to refresh the static sharing pictures, then `bun build.ts`. For `img/panel-en.webp`, capture Brain › Lists and notes in English with sample data only, at 390 CSS pixels wide and double resolution.
+
 ## In one paragraph
 
 Each board is a model that a script builds in Blender, from the maker's size drawing and photos. Blender renders it frame by frame **with the screen off**, on a transparent background, and writes down where the glass is in each frame. The page shows those frames as the person scrolls, and lays over the glass a **live screen**: the gadget's own interface, compiled for the browser. Nothing on the screen is a drawing made for the site.

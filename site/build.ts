@@ -48,7 +48,8 @@ function page(name: Name, t: Texts) {
   const links = name === "links" ? "./" : `${inside ? home : ""}links/`;
   const docs = t.lang === "en" ? "" : ".pt-BR";
   const other = up + PATHS[name][t.lang === "en" ? "pt-BR" : "en"].slice(1);
-  const still = (b: { screen: string }) => `<img src="${up}img/board-${b.screen}.webp" alt="" width="640" height="640">`;
+  const suffix = t.lang === "en" ? "-en" : "";
+  const still = (b: { screen: string }) => `<img src="${up}img/board-${b.screen}${suffix}.webp" alt="" width="640" height="640">`;
   const code = (...lines: string[]) => `<div class="code"><pre>${lines.join("\n")}</pre><button class="btn" data-copy type="button">${t.copy}</button></div>`;
   const get = `curl -fsSLO ${RAW}/service/selfhost/install.sh`;
   const where = `<div class="pick" role="tablist" aria-label="${esc(t.panel!)}">
@@ -77,7 +78,7 @@ function page(name: Name, t: Texts) {
     ({ screen: t[`${b.screen}_screen`], resolution: `${b.spec.screen.width_px} × ${b.spec.screen.height_px}`, touch: t.touch_yes, buttons: t[`${b.screen}_buttons`], sound: t.sound_all,
        battery: t[`${b.screen}_battery`], memory: `${b.spec.flash_mb} MB + ${b.spec.psram_mb} MB PSRAM`, size: t[`${b.screen}_size`], body: t[`${b.screen}_body`] })[k];
   const index = () => `${header}<main>
-  <div class="film"><div class="stage"><div class="gadget"><img class="poster" src="${up}img/hero.webp" alt="${esc(t.alt_hero!)}" fetchpriority="high"></div></div>
+  <div class="film"><div class="stage"><div class="gadget"><img class="poster" src="${up}img/hero${suffix}.webp" alt="${esc(t.alt_hero!)}" fetchpriority="high"></div></div>
     <div class="acts">${[
       act("hero", "home", 0, 16, 0.7, 1.5, `<h1 aria-label="${esc(t.hero!)}">${words(t.hero_1!, 7)}${words(t.hero_2!, 7)}</h1><p>${t.hero_text}</p><div class="btns"><a class="btn go" href="${install}">${t.hero_go}</a><a class="btn" href="#boards">${t.hero_boards}</a></div>`),
       act("talk", "talk", 56, 82, 0.26, 1.8, moment("talk")),
@@ -92,7 +93,7 @@ function page(name: Name, t: Texts) {
       <div><p class="soft small">${t.search_for}</p>${code(`${b.maker} ${b.model}`)}<p class="soft small pick">${t[`pick_${b.screen}`]}</p></div>
       <div class="btns"><a class="btn go" href="${install}?${b.id}">${t.install_this}</a><a class="btn" href="${shopOf(b.id)}" target="_blank" rel="noopener sponsored">${t.buy}</a></div></article>`).join("")}</div>
     <div class="after"><p>${t.model_note}</p><p><strong>${t.more_boards}</strong> ${t.more_boards_text} <a href="${REPO}/blob/main/docs/adding-a-board${docs}.md">${t.more_boards_go}</a></p></div><p class="where"><a class="btn" href="${links}">${t.links_go}</a><span class="soft small">${t.links_pay}</span></p></div></section>
-  <section class="band" id="panel"><div class="in two"><div><div class="head"><h2>${words(t.panel!, 4)}</h2><p>${t.panel_text}</p></div>${where}</div><img src="${up}img/panel.webp" alt="${esc(t.alt_panel!)}" loading="lazy" width="780" height="1553"></div></section>
+  <section class="band" id="panel"><div class="in two"><div><div class="head"><h2>${words(t.panel!, 4)}</h2><p>${t.panel_text}</p></div>${where}</div><img src="${up}img/panel${suffix}.webp" alt="${esc(t.alt_panel!)}" loading="lazy" width="780" height="1553"></div></section>
   <section class="band lead" id="ai"><div class="in"><div class="head"><h2 aria-label="${esc(t.ai!)}">${lines(t.ai!, 4)}</h2><p>${t.ai_text}</p></div>
     <div class="plans">${(["claude", "chatgpt", "go", "key"] as const).map((k) => `<div><small class="on">${t.ai_now}</small><h3>${t[`ai_${k}`]}</h3><p>${t[`ai_${k}_text`]}</p></div>`).join("")}</div><p class="note">${t.ai_voice}</p></div></section>
   <section class="band"><div class="in"><div class="head"><h2>${words(t.faq!, 4)}</h2></div>

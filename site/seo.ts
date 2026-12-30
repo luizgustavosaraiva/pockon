@@ -12,7 +12,7 @@ const json = (value: unknown) => `<script type="application/ld+json">${JSON.stri
 
 export function head(name: Name, t: Texts, up: string, title: string, about: string, demo: boolean) {
   if (demo) return `<link rel="icon" href="${up}img/icon.svg">`;
-  const lang = t.lang!, url = at(name, lang), picture = `${SITE}/share-${lang}.jpg`, code = lang === "en" ? "en_US" : "pt_BR";
+  const lang = t.lang!, url = at(name, lang), picture = `${SITE}/share-${lang}.jpg${lang === "en" ? "?v=2" : ""}`, code = lang === "en" ? "en_US" : "pt_BR";
   const meta = { "og:type": "website", "og:site_name": "Pockon", "og:title": title, "og:description": about, "og:url": url, "og:locale": code, "og:locale:alternate": code === "en_US" ? "pt_BR" : "en_US",
     "og:image": picture, "og:image:type": "image/jpeg", "og:image:width": "1200", "og:image:height": "630", "og:image:alt": t.alt_hero! };
   const about_us = [
@@ -22,7 +22,7 @@ export function head(name: Name, t: Texts, up: string, title: string, about: str
     { "@type": "FAQPage", inLanguage: lang, mainEntity: [1, 2, 3, 4].map((n) => ({ "@type": "Question", name: t[`q${n}`], acceptedAnswer: { "@type": "Answer", text: t[`a${n}`] } })) },
   ];
   return `<link rel="canonical" href="${url}"><link rel="alternate" hreflang="pt-BR" href="${at(name, "pt-BR")}"><link rel="alternate" hreflang="en" href="${at(name, "en")}"><link rel="alternate" hreflang="x-default" href="${at(name, "en")}">
-<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/img/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
+<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/img/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/${lang === "en" ? "en/" : ""}site.webmanifest">
 ${Object.entries(meta).map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`).join("")}<meta name="twitter:card" content="summary_large_image">
 ${name === "index" ? json({ "@context": "https://schema.org", "@graph": about_us }) : ""}`;
 }
@@ -32,7 +32,7 @@ export async function extras(out: string, pt: Texts, en: Texts, boards: { id: st
   await write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   const pages = (["index", "install", "panel", "links"] as const).flatMap((n) => ["pt-BR", "en"].map((l) => `  <url><loc>${at(n, l)}</loc>${["pt-BR", "en"].map((o) => `<xhtml:link rel="alternate" hreflang="${o}" href="${at(n, o)}"/>`).join("")}</url>`));
   await write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${pages.join("\n")}\n</urlset>\n`);
-  await write("site.webmanifest", JSON.stringify({ name: "Pockon", short_name: "Pockon", description: pt.description, lang: "pt-BR", start_url: "/", display: "browser", background_color: "#000000", theme_color: "#000000",
+  for (const t of [pt, en]) await write(t === en ? "en/site.webmanifest" : "site.webmanifest", JSON.stringify({ name: "Pockon", short_name: "Pockon", description: t.description, lang: t.lang === "en" ? "en-US" : "pt-BR", start_url: t === en ? "/en/" : "/", display: "browser", background_color: "#000000", theme_color: "#000000",
     icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png" }, { src: "/icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] }));
   const doc = (file: string, name: string, about: string) => `- [${name}](${RAW}/docs/${file}.md): ${about}`;
   await write("llms.txt", `# Pockon

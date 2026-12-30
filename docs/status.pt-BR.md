@@ -6,6 +6,7 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
+- **Site em inglês.** As páginas em inglês têm imagens, captura do painel, prévia de compartilhamento e manifesto próprios. Conferidos o build estático e a imagem local. Sem publicação ou teste de prévia nas redes.
 - **Idiomas do painel (decisão 156).** Troca na entrada, no menu do usuário ou em Minha conta. Conferido no Chromium local em larguras de computador e celular com uma conta descartável. Sem teste em celular físico.
 - **Idiomas do serviço (decisão 156).** A API respeita o idioma do pedido ou do gadget e guarda a preferência do painel. Testado com PostgreSQL 18, inclusive pedidos simultâneos nos dois idiomas. Sem teste em placas físicas ou contas reais de provedores.
 - **Um arquivo para colar no Dokploy, Coolify ou Portainer (decisão 154, [Auto-hospedagem](self-hosting.pt-BR.md)):** ele só pede o endereço. Rodado do zero com Docker num computador, com imagens feitas deste código: a conta criada com o código do registro, tudo recriado e mantido, e os comandos do agente não conseguem ler a chave. No Dokploy, com domínio e HTTPS, ele subiu sozinho em 29/12/2026 e mostrou um defeito: na rede que o Dokploy divide entre os aplicativos, o serviço achou o computador do agente de outro Pockon, que recusou a chave dele. Agora os nomes internos terminam no do projeto; a mesma cópia foi atualizada com isso e funcionou, com a conta mantida e o computador dela, e depois foi apagada. **Não testado:** Coolify, Portainer e arm64.

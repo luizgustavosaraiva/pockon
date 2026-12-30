@@ -207,14 +207,14 @@ def toast(s, text, icon="check", y=None):
 
 # ---------------------------------------------------------------- screens
 
-def scr_face():
+def scr_face(date="Sáb, 20 de dezembro", focus="Foco"):
     s = Svg(W, W)
     status_bar(s)
     big_time(s, "09:41", 52, 7)
-    s.text("Sáb, 20 de dezembro", W // 2, 126, 16, C["silver"], 500, "middle")
+    s.text(date, W // 2, 126, 16, C["silver"], 500, "middle")
     card(s, MARGIN, 150, W - 2 * MARGIN, 62)
     s.pixels(icons.APPS["pomodoro"], MARGIN + 10, 157, 3)
-    s.text("Foco", MARGIN + 70, 176, 15, C["silver"], 500)
+    s.text(focus, MARGIN + 70, 176, 15, C["silver"], 500)
     s.ptext("18:20", MARGIN + 70, 186, 2, C["orange"])
     s.pixels(icons.SYSTEM["pause"], W - MARGIN - 39, 167, 3)
     page_dots(s, 2, 0)

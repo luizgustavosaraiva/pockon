@@ -26,7 +26,7 @@ for (const t of [pt, en]) {
 *{margin:0;box-sizing:border-box}body{width:1200px;height:630px;background:#000;color:#F4F4F2;font:500 28px/1.4 I;overflow:hidden}
 div{position:absolute;left:72px;top:0;height:630px;width:560px;display:grid;align-content:center;gap:20px}p{color:#C4C7CE;max-width:440px;margin-top:12px}b{color:#FFC20E;font-weight:600}
 img{position:absolute;right:-70px;top:-55px;width:740px}</style>
-<img src="file://${here("img/hero.webp")}"><div>${words(t.hero_1, 7)}${words(t.hero_2, 7)}<p>${t.share}</p><b>pockon.com</b></div>`);
+<img src="file://${here(t.lang === "en" ? "img/hero-en.webp" : "img/hero.webp")}"><div>${words(t.hero_1, 7)}${words(t.hero_2, 7)}<p>${t.share}</p><b>pockon.com</b></div>`);
   await $`chromium --headless --disable-gpu --hide-scrollbars --allow-file-access-from-files --window-size=1200,630 --virtual-time-budget=2000 --screenshot=${tmp}/s.png file://${tmp}/s.html`.quiet();
   await $`magick ${tmp}/s.png -quality 88 ${here(`public/share-${t.lang}.jpg`)}`;
 }

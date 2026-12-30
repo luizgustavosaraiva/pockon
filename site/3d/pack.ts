@@ -27,3 +27,6 @@ for (const [name, take, n, screen, size] of [["hero", "take", 0, "round", 1200],
   const shape = args.findIndex((a) => a === "Perspective"), end = args.indexOf(")");
   await $`magick ${[...args.slice(0, shape + 1), args.slice(shape + 1, end).join(" "), ...args.slice(end)]}`;
 }
+
+// Reuse the packed films so the English stills can also be rebuilt on their own.
+await import("./english");

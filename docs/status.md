@@ -6,6 +6,7 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
+- **English site.** The English pages use their own stills, dashboard capture, share image and manifest. Checked the static build and the local sharing image. No deployment or live social preview tested.
 - **Dashboard languages (decision 156).** Switch at sign-in, from the user menu or in My account. Checked in local Chromium on desktop and phone layouts with a disposable account. No physical phone tested.
 - **Service languages (decision 156).** The API uses the request or gadget language and stores a dashboard preference. Checked with PostgreSQL 18, including concurrent requests in both languages. No physical boards or live provider accounts tested.
 - **One file to paste in Dokploy, Coolify or Portainer (decision 154, [Self-hosting](self-hosting.md)):** it asks only for the address. Run from zero with Docker on a computer, with images built from this code: the account made with the code from the log, everything recreated and kept, and the agent's commands cannot read the key. On Dokploy, with a domain and HTTPS, it went up by itself on 2026-12-29 and showed a fault: in the network that Dokploy shares between apps, the service found the agent's computer of another Pockon, which refused its key. Now the names inside end in the project's; the same copy was updated with that and worked, with its account kept and its own computer, and then was removed. **Not tested:** Coolify, Portainer and arm64.

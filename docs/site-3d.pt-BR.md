@@ -4,6 +4,10 @@
 
 Como são feitos os gadgets que giram em [pockon.com](https://pockon.com), para qualquer pessoa refazer ou acrescentar uma placa.
 
+## Imagens em inglês
+
+Em `site/`, rode `bun 3d/english.ts` para gerar as imagens em inglês a partir dos filmes empacotados. Ele usa as mesmas telas de Início do design system das imagens em português, com data e Foco no idioma do catálogo do gadget. Dispensa um novo render do Blender. Rode `bun share.ts` para atualizar as imagens de compartilhamento e depois `bun build.ts`. Para `img/panel-en.webp`, capture Brain › Lists and notes em inglês, só com dados de exemplo, na largura de 390 pixels CSS e resolução dupla.
+
 ## Em um parágrafo
 
 Cada placa é um modelo que um script monta no Blender, a partir do desenho de medidas e das fotos do fabricante. O Blender gera quadro por quadro **com a tela apagada**, em fundo transparente, e anota onde está o vidro em cada um. A página mostra esses quadros conforme a pessoa rola e põe sobre o vidro uma **tela viva**: a interface do próprio gadget, compilada para o navegador. Nada na tela é desenho feito para o site.

@@ -72,19 +72,19 @@ def sides(s, y):
 
 # ---------------------------------------------------------------- screens
 
-def scr_face():
+def scr_face(date="Sáb, 20 de dezembro", focus="Foco"):
     s = screen()
     side = 9 * D(2)
     x = L.cx - (3 * side + 2 * p(10)) // 2
     for i, name in enumerate(("bluetooth", "wifi", "battery-full")):
         s.pixels(icons.SYSTEM[name], x + i * (side + p(10)), p(34), D(2))
     big_time(s, "09:41", p(84), 13)
-    mid(s, "Sáb, 20 de dezembro", p(188), 17, C["silver"])
+    mid(s, date, p(188), 17, C["silver"])
     y, h = p(214), p(66)
     x, w = L.span(y, y + h, p(22))
     card(s, x, y, w, h)
     s.pixels(icons.APPS["pomodoro"], x + p(14), y + (h - 16 * D(3)) // 2, D(3))
-    s.text("Foco", x + p(82), y + p(28), F(15), C["silver"], 500)
+    s.text(focus, x + p(82), y + p(28), F(15), C["silver"], 500)
     s.ptext("18:20", x + p(82), y + p(38), D(2), C["orange"])
     s.pixels(icons.SYSTEM["pause"], x + w - p(18) - 9 * D(3), y + (h - 9 * D(3)) // 2, D(3))
     page_dots(s, 2, 0, p(312))
