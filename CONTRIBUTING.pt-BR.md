@@ -129,8 +129,9 @@ Depois do merge, o branch é apagado sozinho.
 ### Etiquetas e ciclo de vida
 
 - Toda issue começa por um dos [formulários](https://github.com/luizgustavosaraiva/pockon/issues/new/choose), que já dá
-  a etiqueta (`bug`, `translation`, `enhancement`, `board`, `plugin`). Uma resposta automática diz o próximo passo, ou
-  lista os formulários quando a issue veio sem nenhum. Depois um mantenedor lê.
+  a etiqueta (`bug`, `translation`, `enhancement`, `board`, `plugin`). Uma conferência automática
+  responde o que está certo e o que falta. Edite a issue e a resposta se atualiza; ela fica com `needs info` até ter
+  tudo. Depois um mantenedor lê.
 - Uma issue com `good first issue` é um bom lugar para começar. Comente nela antes de começar, para duas pessoas não
   fazerem o mesmo trabalho.
 - Um pull request sem atividade do autor por 30 dias depois de um pedido de revisão pode ser fechado. Ele pode ser

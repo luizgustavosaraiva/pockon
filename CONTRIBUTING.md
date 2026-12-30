@@ -128,8 +128,9 @@ After the merge, the branch is deleted automatically.
 ### Labels and lifecycle
 
 - Every issue starts from one of the [forms](https://github.com/luizgustavosaraiva/pockon/issues/new/choose), which
-  gives it its label (`bug`, `translation`, `enhancement`, `board`, `plugin`). An automatic answer says what comes next,
-  or lists the forms when the issue came without one. Then a maintainer reads it.
+  gives it its label (`bug`, `translation`, `enhancement`, `board`, `plugin`). An automatic check answers what is right and
+  what is missing. Edit the issue and the answer updates; it carries `needs info` until everything is there. Then a
+  maintainer reads it.
 - An issue labeled `good first issue` is a good place to start. Comment on it before you begin, so two people don't
   do the same work.
 - A pull request with no activity from its author for 30 days after a review request may be closed. It can be

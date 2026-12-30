@@ -6,7 +6,7 @@ Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Últ
 
 ## Agora
 
-- **Formulários de issue e primeira resposta (decisão 158):** formulários novos para idioma e para melhoria, o de erro pede a placa e a versão, e uma Action do GitHub responde cada issue nova de fora. Os textos da resposta têm teste; a Action ainda não respondeu uma issue de verdade.
+- **Issue segue formulário, e o GitHub confere (decisão 158):** formulários novos para idioma e para melhoria, o de erro pede a placa e a versão, e uma Action responde o que está certo e o que falta (`tools/issue_check.py`). A conferência tem testes; a Action ainda não respondeu uma issue de verdade.
 - **Mais fácil de rodar em casa (decisão 157, [Auto-hospedagem](self-hosting.pt-BR.md)):** os comandos só do Docker Compose, também no PowerShell; o instalador oferece instalar o Docker no Linux, diz como resolver um Docker parado ou fechado para o usuário, aceita outra porta e, dentro do WSL, dá o endereço do Windows, onde antes dava um que nenhum gadget alcançava. Rodado do zero no Linux em 30/12/2026, dos dois jeitos, com as imagens publicadas: conta, login, cópia de tudo, tudo apagado e trazido de volta. **Falta testar:** um Windows de verdade, um Mac de verdade, arm64 e o instalador pondo o Docker numa máquina limpa.
 - **Site em inglês.** As páginas em inglês têm imagens, captura do painel, prévia de compartilhamento e manifesto próprios. Conferidos o build estático e a imagem local. Sem publicação ou teste de prévia nas redes.
 - **Idiomas do painel (decisão 156).** Troca na entrada, no menu do usuário ou em Minha conta. Conferido no Chromium local em larguras de computador e celular com uma conta descartável. Sem teste em celular físico.

@@ -1,0 +1,65 @@
+# Checks a new issue against its form (tools/issue_check.py) and answers what is right and what is missing. An edited
+# issue is checked again and the same answer changes. No AI. The text of an issue is written by anyone: it goes to the
+# script as an environment variable, and never into a command.
+name: Issue check
+
+on:
+  issues:
+    types: [opened, edited]
+  # Shows what the answer to an issue would be, without writing it.
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Issue number
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: issue-check-${{ github.event.issue.number || inputs.number }}
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Maintainers may open an issue without a form.
+    if: github.event_name == 'workflow_dispatch' || !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number || inputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check
+        run: |
+          gh api "repos/$REPO/issues/$NUMBER" > issue.json
+          ISSUE_BODY=$(jq -r '.body // ""' issue.json) ISSUE_LABELS=$(jq -r '[.labels[].name] | join(",")' issue.json) \
+            python3 tools/issue_check.py .
+          cat answer.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Answer
+        if: github.event_name == 'issues'
+        env:
+          ACTION: ${{ github.event.action }}
+        run: |
+          mine=$(gh api --paginate "repos/$REPO/issues/$NUMBER/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- pockon-issue-check -->"))) | .id' | head -n 1)
+          if [ -n "$mine" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$mine" -F body=@answer.md > /dev/null
+          elif [ "$ACTION" = opened ]; then
+            gh issue comment "$NUMBER" --repo "$REPO" --body-file answer.md
+          else
+            exit 0  # an issue from before this check: an edit does not start it
+          fi
+          label=$(jq -r '.label // ""' result.json)
+          [ -z "$label" ] || gh issue edit "$NUMBER" --repo "$REPO" --add-label "$label"
+          if [ "$(jq -r .ok result.json)" = true ]; then
+            gh issue edit "$NUMBER" --repo "$REPO" --remove-label "needs info"
+          else
+            gh issue edit "$NUMBER" --repo "$REPO" --add-label "needs info"
+          fi
