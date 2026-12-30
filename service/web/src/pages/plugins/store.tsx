@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // The store: every plugin that Pockon offers, by what it is for. Its pictures and words come from inside its package.
 import { useQuery } from "@tanstack/react-query";
 import { Check, Search } from "lucide-react";
@@ -12,20 +13,20 @@ import { PluginsFrame } from "./frame";
 
 /** The categories of the packages (server/src/plugins/shop.ts), one by one. */
 export const CATEGORY: Record<string, string> = {
-  agents: "Agentes",
-  games: "Jogos",
-  tools: "Ferramentas",
-  home: "Casa",
-  media: "Música e vídeo",
-  health: "Saúde",
-  other: "Outros",
+  get agents() { return tr("shell.agents"); },
+  get games() { return tr("plugins.store.games"); },
+  get tools() { return tr("plugins.store.tools"); },
+  get home() { return tr("plugins.store.home"); },
+  get media() { return tr("plugins.store.music_and_video"); },
+  get health() { return tr("plugins.store.health"); },
+  get other() { return tr("plugins.store.other"); },
 };
 export const categoryOf = (p: Package) => CATEGORY[p.shop?.category ?? "other"] ?? CATEGORY.other!;
 const SHELVES: { name: string; has: string[] }[] = [
-  { name: "Para seus agentes", has: ["agents"] },
-  { name: "Jogos e ferramentas", has: ["games", "tools"] },
-  { name: "Casa, música e saúde", has: ["home", "media", "health"] },
-  { name: "Outros", has: ["other"] },
+  { get name() { return tr("plugins.store.for_your_agents"); }, has: ["agents"] },
+  { get name() { return tr("plugins.store.games_and_tools"); }, has: ["games", "tools"] },
+  { get name() { return tr("plugins.store.home_music_and_health"); }, has: ["home", "media", "health"] },
+  { get name() { return tr("plugins.store.other"); }, has: ["other"] },
 ];
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -36,6 +37,7 @@ const everywhere = (p: Package, gadgets: Gadget[]) => {
 };
 
 export function StorePage() {
+  useI18n();
   const { data: state } = useQuery(q.plugins);
   const [words, setWords] = useState("");
   const [picked, setPicked] = useState<Package | null>(null);
@@ -53,7 +55,7 @@ export function StorePage() {
       action={
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-dim" aria-hidden />
-          <Input type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder="Buscar plugins" aria-label="Buscar plugins" className="bg-card pl-9" />
+          <Input type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder={tr("plugins.store.search_plugins")} aria-label={tr("plugins.store.search_plugins")} className="bg-card pl-9" />
         </div>
       }
     >
@@ -61,7 +63,7 @@ export function StorePage() {
         found.length ? (
           <ul className={GRID}>{found.map(card)}</ul>
         ) : (
-          <p className="text-sm text-silver">Nenhum plugin com “{words.trim()}”.</p>
+          <p className="text-sm text-silver">{tr("plugins.store.no_plugins_matching")}{words.trim()}”.</p>
         )
       ) : (
         <>
@@ -87,14 +89,15 @@ export function StorePage() {
 const GRID = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
 
 function Highlight({ pkg }: { pkg: Package }) {
+  useI18n();
   return (
-    <section aria-label="Destaque" className="notch relative overflow-hidden bg-black md:h-[310px]">
+    <section aria-label={tr("plugins.store.featured")} className="notch relative overflow-hidden bg-black md:h-[310px]">
       <div className="relative z-10 flex flex-col items-start justify-center px-5 pt-6 md:h-full md:w-[410px] md:px-10 md:pt-0">
-        <p className="text-sm font-semibold text-yellow">DESTAQUE</p>
+        <p className="text-sm font-semibold text-yellow">{tr("plugins.store.featured_2")}</p>
         <h2 className="mt-3 text-2xl leading-tight font-bold md:text-[32px]">{pkg.shop!.headline}</h2>
         <p className="mt-2 text-silver">{pkg.shop!.pitch}</p>
         <Button asChild className="mt-5">
-          <Link to={`/plugins/${pkg.plugin}`}>Ver plugin</Link>
+          <Link to={`/plugins/${pkg.plugin}`}>{tr("plugins.store.view_plugin")}</Link>
         </Button>
       </div>
       <img src={pkg.shop!.hero!} alt="" width={960} height={640} className="mt-4 h-auto w-full md:absolute md:top-0 md:right-0 md:mt-0 md:h-full md:w-auto" />
@@ -103,6 +106,7 @@ function Highlight({ pkg }: { pkg: Package }) {
 }
 
 function StoreCard({ pkg, gadgets, onPick }: { pkg: Package; gadgets: Gadget[]; onPick: () => void }) {
+  useI18n();
   return (
     <li className="notch relative flex flex-col bg-card has-[a:hover]:bg-raised/60">
       {pkg.shop?.banner ? (
@@ -122,7 +126,7 @@ function StoreCard({ pkg, gadgets, onPick }: { pkg: Package; gadgets: Gadget[]; 
                 {pkg.name}
               </Link>
             </h3>
-            <p className="text-sm text-silver">{pkg.shop?.tagline ?? `Por ${pkg.author}`}</p>
+            <p className="text-sm text-silver">{pkg.shop?.tagline ?? tr("plugins.store.by", { value: pkg.author })}</p>
           </div>
         </div>
         <div className="flex min-h-8 items-center justify-between gap-3">
@@ -136,10 +140,11 @@ function StoreCard({ pkg, gadgets, onPick }: { pkg: Package; gadgets: Gadget[]; 
 
 /** The one thing left to do with it: nothing when every gadget has this version. */
 export function StoreAction({ pkg, gadgets, onPick, big }: { pkg: Package; gadgets: Gadget[]; onPick: () => void; big?: boolean }) {
+  useI18n();
   if (everywhere(pkg, gadgets))
     return (
       <span className="flex shrink-0 items-center gap-1.5 text-sm text-silver">
-        <Check className="size-4 text-yellow" aria-hidden /> Instalado
+        <Check className="size-4 text-yellow" aria-hidden /> {tr("plugins.store.installed")}
       </span>
     );
   const able = gadgets.filter((g) => g.plugins).map((g) => standsOn(g, pkg).to);
@@ -147,7 +152,7 @@ export function StoreAction({ pkg, gadgets, onPick, big }: { pkg: Package; gadge
   const waits = able.includes("wait") && !left.length;
   return (
     <Button size={big ? "default" : "sm"} className="relative z-10 shrink-0" disabled={waits} onClick={onPick}>
-      {waits ? "Instalando…" : left.includes("update") ? "Atualizar" : big ? "Instalar no gadget" : "Instalar"}
+      {waits ? tr("plugins.store.installing") : left.includes("update") ? tr("plugins.update") : big ? tr("plugins.store.install_on_gadget") : tr("plugins.install")}
     </Button>
   );
 }

@@ -8,6 +8,7 @@ import type { Key } from "@/components/keys";
 import type { State as Plugins } from "@/components/plugins";
 import type { SpeakersState } from "@/components/speakers";
 import type { Webhook, WebhookFull } from "@/components/webhooks";
+import { accountLanguage } from "./i18n";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import type { Brain, List, Listed, Memory, Note, Older, Reminder, Score, Service, Skill, Turn, Work } from "@/lib/brain";
@@ -27,7 +28,11 @@ export const session = queryOptions({
   queryKey: ["session"],
   queryFn: async (): Promise<Session> => {
     const { data } = await authClient.getSession();
-    if (data?.user && !agentAsks()) return { kind: "in", user: { name: data.user.name, email: data.user.email } };
+    if (data?.user && !agentAsks()) {
+      const language = accountLanguage(data.user.language);
+      if (language) await authClient.updateUser({ language });
+      return { kind: "in", user: { name: data.user.name, email: data.user.email } };
+    }
     const s = await api<{ hasOwner: boolean; needsSetupCode: boolean }>("/api/state");
     return { kind: "login", firstRun: !s.hasOwner, needsCode: s.needsSetupCode };
   },

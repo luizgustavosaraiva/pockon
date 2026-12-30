@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // The API's calls, as the dashboard's API page shows them. A test (server/test/calls.test.ts) checks that every call the
 // service answers is here, and nothing else.
 export type Field = { name: string; type: string; needed?: boolean; what: string };
@@ -11,94 +12,94 @@ export type Call = {
   answers: object;
 };
 
-const GADGET: Field = { name: "gadget", type: "texto", what: "Nome ou id de um gadget. Sem ele, vai para todos os que a chave alcança." };
-const FROM: Field = { name: "from", type: "texto, até 24", what: "Quem manda, no lugar do nome da chave." };
+const GADGET: Field = { name: "gadget", get type() { return tr("api_docs.text"); }, get what() { return tr("api_docs.gadget_name_or_id_omit"); } };
+const FROM: Field = { name: "from", get type() { return tr("api_docs.text_up_to_24"); }, get what() { return tr("api_docs.sender_shown_instead_of_the"); } };
 
 export const CALLS: Call[] = [
   {
     method: "POST",
     path: "/notify",
-    title: "Mandar um aviso",
-    what: "O aviso abre no gadget na hora, com som, mesmo com a tela apagada.",
+    get title() { return tr("api_docs.send_a_notice"); },
+    get what() { return tr("api_docs.the_notice_appears_immediately_with"); },
     fields: [
-      { name: "title", type: "texto, até 60", needed: true, what: "O que aconteceu." },
-      { name: "text", type: "texto, até 280", what: "O detalhe. No gadget ele rola." },
-      { name: "urgent", type: "true ou false", what: "Toca três vezes." },
+      { name: "title", get type() { return tr("api_docs.text_up_to_60"); }, needed: true, get what() { return tr("api_docs.what_happened"); } },
+      { name: "text", get type() { return tr("api_docs.text_up_to_280"); }, get what() { return tr("api_docs.details_scroll_on_the_gadget"); } },
+      { name: "urgent", get type() { return tr("api_docs.true_or_false"); }, get what() { return tr("api_docs.plays_three_times"); } },
       GADGET,
       FROM,
     ],
-    sends: { title: "Nota de entrada", text: "Chegou a NF 4812 no depósito." },
-    answers: { id: "b1c2…", gadgets: [{ id: "a7f0…", name: "Mesa" }] },
+    sends: { get title() { return tr("api_docs.incoming_shipment"); }, get text() { return tr("api_docs.invoice_4812_arrived_at_the"); } },
+    answers: { id: "b1c2…", gadgets: [{ id: "a7f0…", get name() { return tr("api_docs.desk"); } }] },
   },
   {
     method: "POST",
     path: "/ask",
-    title: "Pedir uma aprovação",
-    what: "Mostra a pergunta com um ou dois botões e espera o toque. Só o status \"answered\" com a opção certa é uma aprovação.",
+    get title() { return tr("api_docs.request_approval"); },
+    get what() { return tr("api_docs.shows_a_question_with_one"); },
     fields: [
-      { name: "title", type: "texto, até 60", needed: true, what: "A pergunta." },
-      { name: "text", type: "texto, até 280", what: "Exatamente o que será feito." },
-      { name: "options", type: "1 ou 2 textos, até 12", what: "Os botões, a recusa primeiro. Padrão: Negar e Aprovar." },
-      { name: "timeoutSec", type: "número, 10 a 600", what: "Quanto tempo fica no gadget. Padrão: 120." },
-      { name: "wait", type: "true ou false", what: "false responde na hora com \"pending\". Padrão: espera até 240 s." },
+      { name: "title", get type() { return tr("api_docs.text_up_to_60"); }, needed: true, get what() { return tr("api_docs.the_question"); } },
+      { name: "text", get type() { return tr("api_docs.text_up_to_280"); }, get what() { return tr("api_docs.exactly_what_will_happen"); } },
+      { name: "options", get type() { return tr("api_docs.1_or_2_strings_up"); }, get what() { return tr("api_docs.buttons_rejection_first_defaults_to"); } },
+      { name: "timeoutSec", get type() { return tr("api_docs.number_10_to_600"); }, get what() { return tr("api_docs.how_long_it_stays_on"); } },
+      { name: "wait", get type() { return tr("api_docs.true_or_false"); }, get what() { return tr("api_docs.false_returns_pending_immediately_by"); } },
       GADGET,
       FROM,
     ],
-    sends: { title: "Liberar o pedido 4812?", options: ["Recusar", "Liberar"], timeoutSec: 300 },
-    answers: { id: "b1c2…", status: "answered", choice: "Liberar", index: 1, gadget: { id: "a7f0…", name: "Mesa" } },
+    sends: { get title() { return tr("api_docs.release_order_4812"); }, get options() { return [tr("api_docs.reject"), tr("api_docs.release")]; }, timeoutSec: 300 },
+    answers: { id: "b1c2…", status: "answered", get choice() { return tr("api_docs.release"); }, index: 1, gadget: { id: "a7f0…", get name() { return tr("api_docs.desk"); } } },
   },
   {
     method: "POST",
     path: "/question",
-    title: "Fazer uma pergunta",
-    what: "Mostra uma pergunta com as respostas em lista. A pessoa toca em uma, marca várias ou responde falando. Não é uma aprovação. Precisa do firmware 0.3.26.",
+    get title() { return tr("api_docs.ask_a_question"); },
+    get what() { return tr("api_docs.displays_a_question_with_a"); },
     fields: [
-      { name: "question", type: "texto, até 280", needed: true, what: "A pergunta." },
-      { name: "options", type: "até 8 de {label, note}", what: "As respostas: label até 60, e note até 90, que explica embaixo." },
-      { name: "many", type: "true ou false", what: "Permite marcar mais de uma." },
-      { name: "say", type: "true ou false", what: "Permite responder falando. Padrão: true." },
-      { name: "part", type: "texto, até 12", what: "Qual de várias perguntas é: \"2 de 3\"." },
-      { name: "timeoutSec", type: "número, 10 a 600", what: "Quanto tempo fica no gadget. Padrão: 120." },
-      { name: "wait", type: "true ou false", what: "false responde na hora com \"pending\". Padrão: espera até 240 s." },
+      { name: "question", get type() { return tr("api_docs.text_up_to_280"); }, needed: true, get what() { return tr("api_docs.the_question"); } },
+      { name: "options", get type() { return tr("api_docs.up_to_8_label_note"); }, get what() { return tr("api_docs.answers_with_a_label_up"); } },
+      { name: "many", get type() { return tr("api_docs.true_or_false"); }, get what() { return tr("api_docs.allows_multiple_selections"); } },
+      { name: "say", get type() { return tr("api_docs.true_or_false"); }, get what() { return tr("api_docs.allows_voice_replies_defaults_to"); } },
+      { name: "part", get type() { return tr("api_docs.text_up_to_12"); }, get what() { return tr("api_docs.position_in_a_series_like"); } },
+      { name: "timeoutSec", get type() { return tr("api_docs.number_10_to_600"); }, get what() { return tr("api_docs.how_long_it_stays_on"); } },
+      { name: "wait", get type() { return tr("api_docs.true_or_false"); }, get what() { return tr("api_docs.false_returns_pending_immediately_by"); } },
       GADGET,
       FROM,
     ],
-    sends: { question: "Qual banco de dados?", options: [{ label: "Postgres", note: "O que já existe" }, { label: "SQLite" }] },
-    answers: { id: "b1c2…", status: "answered", picks: [0], choices: ["Postgres"], said: null, gadget: { id: "a7f0…", name: "Mesa" } },
+    sends: { get question() { return tr("api_docs.which_database"); }, options: [{ label: "Postgres", get note() { return tr("api_docs.the_existing_one"); } }, { label: "SQLite" }] },
+    answers: { id: "b1c2…", status: "answered", picks: [0], choices: ["Postgres"], said: null, gadget: { id: "a7f0…", get name() { return tr("api_docs.desk"); } } },
   },
   {
     method: "GET",
     path: "/ask/:id",
-    title: "Ver uma aprovação ou pergunta",
-    what: "O resultado de uma aprovação ou pergunta: answered, timeout, cancelled ou pending.",
-    fields: [{ name: "wait", type: "segundos, até 240", what: "No endereço (?wait=60): espera a resposta por esse tempo." }],
+    get title() { return tr("api_docs.view_an_approval_or_question"); },
+    get what() { return tr("api_docs.the_result_of_an_approval"); },
+    fields: [{ name: "wait", get type() { return tr("api_docs.seconds_up_to_240"); }, get what() { return tr("api_docs.in_the_url_wait_60"); } }],
     answers: { id: "b1c2…", status: "pending" },
   },
   {
     method: "DELETE",
     path: "/ask/:id",
-    title: "Cancelar uma aprovação",
-    what: "A pergunta sai dos gadgets.",
+    get title() { return tr("api_docs.cancel_an_approval"); },
+    get what() { return tr("api_docs.removes_the_question_from_the"); },
     fields: [],
     answers: { id: "b1c2…", cancelled: true },
   },
   {
     method: "GET",
     path: "/gadgets",
-    title: "Listar os gadgets",
-    what: "Os gadgets que a chave alcança, se cada um está online e o idioma dele.",
+    get title() { return tr("api_docs.list_gadgets"); },
+    get what() { return tr("api_docs.gadgets_the_key_can_reach"); },
     fields: [],
-    answers: { gadgets: [{ id: "a7f0…", name: "Mesa", online: true, language: "pt-BR" }] },
+    answers: { gadgets: [{ id: "a7f0…", get name() { return tr("api_docs.desk"); }, online: true, language: "pt-BR" }] },
   },
 ];
 
-export const ERRORS: [number, string][] = [
-  [400, "Um campo está errado; a frase diz qual."],
-  [401, "Chave ausente ou errada."],
-  [403, "Essa chave não pode fazer isso."],
-  [404, "O gadget ou a aprovação não existe para essa chave."],
-  [409, "A conta não tem nenhum gadget."],
-  [429, "Mais de 20 mensagens em um minuto, ou mais de 5 aprovações esperando."],
+export const errors = (): [number, string][] => [
+  [400, tr("api_docs.the_message_identifies_the_invalid")],
+  [401, tr("api_docs.missing_or_invalid_key")],
+  [403, tr("api_docs.this_key_doesnt_allow_that")],
+  [404, tr("api_docs.the_gadget_or_approval_doesnt")],
+  [409, tr("api_docs.this_account_has_no_gadgets")],
+  [429, tr("api_docs.more_than_20_messages_in")],
 ];
 
 export function curl(c: Call, base: string, key = "$POCKON_KEY") {

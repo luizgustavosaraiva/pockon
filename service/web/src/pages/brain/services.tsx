@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // Serviços: what the person connects for Pockon to use outside (docs/brain.md, "Services"), and what each may do alone.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, ChevronDown, ExternalLink, Globe, Link2, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
@@ -22,6 +23,7 @@ const ADDRESS = /^https?:\/\/|^[^\s/]+\.[^\s/]+\/|^[^\s/]+\.[a-z]{2,}$/i;
 const hostOf = (url: string) => new URL(url).host;
 
 export function ServicesTab() {
+  useI18n();
   const { data } = useQuery(q.services);
   const change = useChange();
   const client = useQueryClient();
@@ -51,18 +53,18 @@ export function ServicesTab() {
   };
   return (
     <div className="grid gap-4">
-      <p className="max-w-xl text-sm text-silver">Ligue um serviço e peça no gadget. O que só lê, ele faz sozinho. O que muda alguma coisa pede o seu sim em um cartão.</p>
+      <p className="max-w-xl text-sm text-silver">{tr("brain.services.connect_a_service_and_ask")}</p>
       {(came || failed) && (
         <div role="status" className="notch-sm flex flex-wrap items-center gap-3 bg-raised px-4 py-3 text-sm">
-          <p className="min-w-0 flex-1">{came ? `${came.title} está conectado. Confira abaixo o que ele pode fazer.` : failed}</p>
+          <p className="min-w-0 flex-1">{came ? tr("brain.services.is_connected_review_what_it", { value: came.title }) : failed}</p>
           <Button variant="ghost" size="sm" onClick={() => setParams({}, { replace: true })}>
-            Entendi
+            {tr("brain.services.got_it")}
           </Button>
         </div>
       )}
       {!!data.length && (
         <section>
-          <h2 className="font-semibold">Conectados</h2>
+          <h2 className="font-semibold">{tr("brain.services.connected")}</h2>
         <ul className="mt-2 grid gap-2">
           {data.map((s) => (
             <li key={s.id} className="notch-sm grid gap-3 bg-card px-4 py-3">
@@ -72,51 +74,51 @@ export function ServicesTab() {
                   <h3 className="font-semibold break-words">{s.title}</h3>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs break-all text-silver">
                     {hostOf(s.url)}
-                    {!s.on && <Tag>desligado</Tag>}
+                    {!s.on && <Tag>{tr("brain.services.off")}</Tag>}
                   </p>
                 </div>
-                <Switch aria-label={`Usar ${s.title}`} checked={s.on} onCheckedChange={(on) => void change(`/services/${s.id}`, send("PATCH", { on }))} />
+                <Switch aria-label={tr("brain.services.use", { value: s.title })} checked={s.on} onCheckedChange={(on) => void change(`/services/${s.id}`, send("PATCH", { on }))} />
               </div>
               {s.lost && (
                 <div className="flex flex-wrap items-center gap-3">
-                  <p className="min-w-0 flex-1 text-sm text-orange">{s.how === "key" ? "Não aceita mais a chave." : "Não aceita mais a entrada."} O Pockon não usa este serviço até você conectar de novo.</p>
+                  <p className="min-w-0 flex-1 text-sm text-orange">{s.how === "key" ? tr("brain.services.the_key_is_no_longer") : tr("brain.services.sign_in_is_no_longer")} {tr("brain.services.pockon_wont_use_this_service")}</p>
                   <Button size="sm" className="h-10" disabled={busy === s.id} onClick={() => void again(s)}>
-                    <Link2 /> Conectar de novo
+                    <Link2 /> {tr("brain.services.reconnect")}
                   </Button>
                 </div>
               )}
               <Tools key={String(came?.id === s.id)} s={s} open={came?.id === s.id} onRules={(rules) => void change(`/services/${s.id}`, send("PATCH", { rules }))} />
               <div className="flex flex-wrap items-center gap-y-1 text-xs text-silver">
-                <span>ações conferidas em {when(s.checkedAt)}</span>
+                <span>{tr("brain.services.actions_checked_on")} {when(s.checkedAt)}</span>
                 <span className="ml-auto flex">
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Conferir as ações de ${s.title}`}
+                    aria-label={tr("brain.services.check_actions_for", { value: s.title })}
                     disabled={busy === s.id}
                     onClick={async () => {
                       setBusy(s.id);
-                      await change(`/services/${s.id}/refresh`, send("POST"), "Ações conferidas.");
+                      await change(`/services/${s.id}/refresh`, send("POST"), tr("brain.services.actions_checked"));
                       setBusy(null);
                     }}
                   >
                     <RefreshCw className={busy === s.id ? "animate-spin" : ""} />
                   </Button>
                   {s.how !== "open" && !s.lost && (
-                    <Button variant="ghost" size="icon" aria-label={s.how === "key" ? `Trocar a chave de ${s.title}` : `Entrar de novo em ${s.title}`} onClick={() => void again(s)}>
+                    <Button variant="ghost" size="icon" aria-label={s.how === "key" ? tr("brain.services.replace_key_for", { value: s.title }) : tr("brain.services.sign_in_to_again", { value: s.title })} onClick={() => void again(s)}>
                       <Pencil />
                     </Button>
                   )}
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Desconectar ${s.title}`}
+                    aria-label={tr("agents.disconnect", { value: s.title })}
                     onClick={() =>
                       setAsked({
-                        title: `Desconectar ${s.title}?`,
-                        text: "O Pockon perde o acesso na hora, e as suas escolhas para as ações somem. No serviço, nada muda.",
-                        button: "Desconectar",
-                        run: () => void change(`/services/${s.id}`, send("DELETE"), `${s.title} foi desconectado.`),
+                        title: tr("brain.services.disconnect", { value: s.title }),
+                        text: tr("brain.services.pockon_immediately_loses_access_and"),
+                        button: tr("plugins.disconnect"),
+                        run: () => void change(`/services/${s.id}`, send("DELETE"), tr("agents.disconnected", { value: s.title })),
                       })
                     }
                   >
@@ -139,6 +141,7 @@ export function ServicesTab() {
 }
 
 function Tile({ name, logo }: { name: string; logo?: Logo }) {
+  useI18n();
   return (
     <span className="notch-sm grid size-10 shrink-0 place-items-center bg-raised font-bold text-yellow" aria-hidden>
       {logo ? (
@@ -154,13 +157,14 @@ function Tile({ name, logo }: { name: string; logo?: Logo }) {
 
 // The ones that connect with a button. Any other is found by its name or its address.
 function Directory({ connected, onPick, onOther }: { connected: Service[]; onPick: (r: Ready) => void; onOther: (text: string) => void }) {
+  useI18n();
   const [look, setLook] = useState("");
   const typed = look.trim(), words = ADDRESS.test(typed) ? [] : plain(typed).split(/\s+/).filter(Boolean);
   const has = new Set(connected.map((s) => readyAt(s.url)?.id));
   const groups = READY.map((g) => ({ ...g, services: g.services.filter((r) => !has.has(r.id) && words.every((w) => plain(`${r.name} ${r.about} ${g.group}`).includes(w))) })).filter((g) => g.services.length);
   return (
     <section>
-      <h2 className="font-semibold">Prontos para conectar</h2>
+      <h2 className="font-semibold">{tr("brain.services.ready_to_connect")}</h2>
       <form
         className="mt-2 flex gap-2"
         onSubmit={(e) => {
@@ -168,10 +172,10 @@ function Directory({ connected, onPick, onOther }: { connected: Service[]; onPic
           if (typed.length > 1) onOther(typed);
         }}
       >
-        <Input type="search" className="bg-card" aria-label="Procurar um serviço, ou colar um endereço" placeholder="Procurar um serviço, ou colar um endereço" autoComplete="off" value={look} onChange={(e) => setLook(e.target.value)} />
+        <Input type="search" className="bg-card" aria-label={tr("brain.services.find_a_service_or_paste")} placeholder={tr("brain.services.find_a_service_or_paste")} autoComplete="off" value={look} onChange={(e) => setLook(e.target.value)} />
         {ADDRESS.test(typed) && (
           <Button type="submit" className="h-11">
-            <Link2 /> Conectar
+            <Link2 /> {tr("plans.connect")}
           </Button>
         )}
       </form>
@@ -186,8 +190,8 @@ function Directory({ connected, onPick, onOther }: { connected: Service[]; onPic
                   <h4 className="font-semibold">{r.name}</h4>
                   <p className="text-xs text-silver">{r.about}</p>
                 </div>
-                <Button size="sm" variant="secondary" className="h-10" aria-label={`Conectar ${r.name}`} onClick={() => onPick(r)}>
-                  Conectar
+                <Button size="sm" variant="secondary" className="h-10" aria-label={tr("brain.services.connect", { value: r.name })} onClick={() => onPick(r)}>
+                  {tr("plans.connect")}
                 </Button>
               </li>
             ))}
@@ -195,9 +199,9 @@ function Directory({ connected, onPick, onOther }: { connected: Service[]; onPic
         </div>
       ))}
       <div className="notch-sm mt-6 flex flex-wrap items-center justify-between gap-3 bg-card px-4 py-3 text-sm">
-        <span>{groups.length || !words.length ? "Não achou? Qualquer serviço com um servidor MCP pela internet serve." : `“${typed}” não está nesta lista, mas pode estar na lista pública.`}</span>
+        <span>{groups.length || !words.length ? tr("brain.services.cant_find_it_any_service") : tr("brain.services.isnt_on_this_list_try", { value: typed })}</span>
         <Button variant="ghost" onClick={() => onOther(typed)}>
-          {words.length ? <Search /> : <Plus />} {words.length ? "Procurar na lista pública" : "Colar um endereço"}
+          {words.length ? <Search /> : <Plus />} {words.length ? tr("brain.services.search_public_directory") : tr("brain.services.paste_an_address")}
         </Button>
       </div>
     </section>
@@ -206,6 +210,7 @@ function Directory({ connected, onPick, onOther }: { connected: Service[]; onPic
 
 // Before the service's own page opens: what happens there, and what to ask for after.
 function Permit({ r, onClose, onDone }: { r: Ready | null; onClose: () => void; onDone: (c: Connected) => Promise<void> }) {
+  useI18n();
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");
   if (!r) return null;
@@ -224,18 +229,18 @@ function Permit({ r, onClose, onDone }: { r: Ready | null; onClose: () => void; 
         <DialogHeader>
           <div className="flex items-center gap-3">
             <Tile name={r.name} logo={logoOf(r.id)} />
-            <DialogTitle>Conectar: {r.name}</DialogTitle>
+            <DialogTitle>{tr("brain.services.connect_2")} {r.name}</DialogTitle>
           </div>
-          <DialogDescription>A página do serviço abre, você entra lá e permite. O Pockon não vê a sua senha.</DialogDescription>
+          <DialogDescription>{tr("brain.services.sign_in_and_grant_access")}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2 text-sm">
-          <p className="font-semibold">Depois, peça no gadget:</p>
+          <p className="font-semibold">{tr("brain.services.then_ask_your_gadget")}</p>
           {r.asks.map((a) => (
             <p key={a} className="notch-sm bg-raised px-3 py-2">
               “{a}”
             </p>
           ))}
-          <p className="mt-2 text-silver">Consultar ele faz sozinho. Criar, mudar ou apagar aparece no gadget para você aprovar. Dá para mudar isso depois.</p>
+          <p className="mt-2 text-silver">{tr("brain.services.pockon_can_read_on_its")}</p>
           {why && (
             <p role="alert" className="text-orange">
               {why}
@@ -244,10 +249,10 @@ function Permit({ r, onClose, onDone }: { r: Ready | null; onClose: () => void; 
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
-            Agora não
+            {tr("brain.services.not_now")}
           </Button>
           <Button disabled={busy} onClick={() => void go()}>
-            <Link2 /> {busy ? "Abrindo…" : "Continuar"} <ExternalLink />
+            <Link2 /> {busy ? tr("plugins.opening") : tr("plugins.continue")} <ExternalLink />
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -258,40 +263,41 @@ function Permit({ r, onClose, onDone }: { r: Ready | null; onClose: () => void; 
 const SOME = 12; // with more than these, a box to look for one
 
 function Tools({ s, open: first, onRules }: { s: Service; open: boolean; onRules: (rules: Record<string, Rule>) => void }) {
+  useI18n();
   const [open, setOpen] = useState(first);
   const [look, setLook] = useState("");
   const words = plain(look).split(/\s+/).filter(Boolean);
   const list = s.tools.filter((t) => words.every((w) => plain(`${t.title} ${t.name} ${t.about}`).includes(w)));
   const n = (rule: Rule) => s.tools.filter((t) => t.rule === rule).length;
   const changed = s.tools.some((t) => t.changed);
-  if (!s.tools.length) return <p className="text-sm text-silver">Este serviço não oferece nenhuma ação.</p>;
+  if (!s.tools.length) return <p className="text-sm text-silver">{tr("brain.services.this_service_offers_no_actions")}</p>;
   return (
     <div className="grid gap-3">
       <button type="button" aria-expanded={open} className="flex min-h-10 items-center gap-2 text-left text-sm" onClick={() => setOpen(!open)}>
         <ChevronDown className={`size-4 shrink-0 text-dim transition-transform ${open ? "" : "-rotate-90"}`} aria-hidden />
         <span>
-          {n("free")} sem pedir, {n("ask")} {n("ask") === 1 ? "pede" : "pedem"} o seu sim
-          {n("off") > 0 && `, ${n("off")} fora de uso`}
+          {tr("brain.services.summary", { free: n("free"), n: n("ask") })}
+          {n("off") > 0 && tr("brain.services.disabled", { value: n("off") })}
         </span>
-        {changed && <Tag strong>mudou</Tag>}
+        {changed && <Tag strong>{tr("brain.services.changed")}</Tag>}
       </button>
       {open && (
         <>
-          {s.tools.length > SOME && <Input type="search" aria-label={`Procurar nas ações de ${s.title}`} placeholder="Procurar uma ação" value={look} onChange={(e) => setLook(e.target.value)} />}
+          {s.tools.length > SOME && <Input type="search" aria-label={tr("brain.services.search_actions", { value: s.title })} placeholder={tr("brain.services.find_an_action")} value={look} onChange={(e) => setLook(e.target.value)} />}
           <ul className="grid gap-2">
             {list.map((t) => (
               <li key={t.name} className="notch-sm grid gap-3 bg-raised px-4 py-3 sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-center">
                 <div className="min-w-0">
                   <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold break-words">
                     {t.title}
-                    {t.erases && <Tag>pode apagar</Tag>}
+                    {t.erases && <Tag>{tr("brain.services.can_delete")}</Tag>}
                   </h3>
                   {t.about && <p className="mt-1 line-clamp-2 text-xs break-words text-silver">{t.about}</p>}
-                  {t.changed && <p className="mt-1 text-xs text-orange">O serviço mudou esta ação depois da sua escolha: voltou a pedir o seu sim.</p>}
-                  {t.rule === "free" && !t.reads && <p className="mt-1 text-xs text-orange">Muda coisas sem perguntar, mesmo quando um texto de fora pedir.</p>}
+                  {t.changed && <p className="mt-1 text-xs text-orange">{tr("brain.services.the_service_changed_this_action")}</p>}
+                  {t.rule === "free" && !t.reads && <p className="mt-1 text-xs text-orange">{tr("brain.services.makes_changes_without_asking_even")}</p>}
                 </div>
                 <Select value={t.rule} onValueChange={(v) => onRules({ [t.name]: v as Rule })}>
-                  <SelectTrigger className="w-full" aria-label={`O que fazer com ${t.title}`}>
+                  <SelectTrigger className="w-full" aria-label={tr("brain.services.what_to_do_with", { value: t.title })}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -305,7 +311,7 @@ function Tools({ s, open: first, onRules }: { s: Service; open: boolean; onRules
               </li>
             ))}
           </ul>
-          {!list.length && <p className="text-sm text-silver">Nenhuma ação com essas palavras.</p>}
+          {!list.length && <p className="text-sm text-silver">{tr("brain.services.no_actions_match_your_search")}</p>}
         </>
       )}
     </div>
@@ -313,6 +319,7 @@ function Tools({ s, open: first, onRules }: { s: Service; open: boolean; onRules
 }
 
 function Connect({ start, onClose, onDone }: { start: string | null; onClose: () => void; onDone: (r: Connected) => Promise<void> }) {
+  useI18n();
   const [text, setText] = useState(start ?? "");
   const [look, setLook] = useState(start && !ADDRESS.test(start) ? start : ""); // a name is looked for at once
   const [url, setUrl] = useState<string | null>(null); // the one chosen, once it wants more than the address
@@ -346,46 +353,46 @@ function Connect({ start, onClose, onDone }: { start: string | null; onClose: ()
     <Dialog open={start !== null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-dvh overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Conectar um serviço</DialogTitle>
-          <DialogDescription>{url ? `${url} pede uma chave.` : "Se ele pedir para entrar, a página dele abre aqui mesmo e você permite lá."}</DialogDescription>
+          <DialogTitle>{tr("brain.services.connect_a_service")}</DialogTitle>
+          <DialogDescription>{url ? tr("brain.services.requires_a_key", { value: url }) : tr("brain.services.if_sign_in_is_required")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-4">
           {!url ? (
             <div className="grid gap-1">
-              <Label htmlFor="service-text">Nome ou endereço</Label>
+              <Label htmlFor="service-text">{tr("brain.services.name_or_address")}</Label>
               <div className="flex gap-2">
-                <Input id="service-text" placeholder="Notion, ou https://mcp.exemplo.com/mcp" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+                <Input id="service-text" placeholder={tr("brain.services.notion_or_https_mcp_example")} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
                 <Button type="submit" disabled={text.trim().length < 2 || !!busy || isFetching}>
-                  {ADDRESS.test(text.trim()) ? <Link2 /> : <Search />} {ADDRESS.test(text.trim()) ? "Conectar" : "Procurar"}
+                  {ADDRESS.test(text.trim()) ? <Link2 /> : <Search />} {ADDRESS.test(text.trim()) ? tr("plans.connect") : tr("brain.memory.search")}
                 </Button>
               </div>
             </div>
           ) : (
             <>
               <div className="grid gap-1">
-                <Label htmlFor="service-key">Chave</Label>
+                <Label htmlFor="service-key">{tr("brain.services.key")}</Label>
                 <Input id="service-key" type="password" autoComplete="off" value={more.key} onChange={set("key")} />
-                <p className="text-xs text-silver">Você cria no site do serviço. Dê a ela só o que o Pockon precisa. Fica cifrada no seu servidor.</p>
+                <p className="text-xs text-silver">{tr("brain.services.create_it_on_the_services")}</p>
               </div>
               <details className="text-sm">
-                <summary className="cursor-pointer py-1 text-silver">Avançado</summary>
+                <summary className="cursor-pointer py-1 text-silver">{tr("brain.services.advanced")}</summary>
                 <div className="mt-2 grid gap-4">
                   <div className="grid gap-1">
-                    <Label htmlFor="service-header">Cabeçalho da chave</Label>
+                    <Label htmlFor="service-header">{tr("brain.services.key_header")}</Label>
                     <Input id="service-header" placeholder="Authorization" value={more.header} onChange={set("header")} />
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="grid gap-1">
-                      <Label htmlFor="service-client">Cliente OAuth seu</Label>
+                      <Label htmlFor="service-client">{tr("brain.services.your_oauth_client")}</Label>
                       <Input id="service-client" placeholder="client id" autoComplete="off" value={more.clientId} onChange={set("clientId")} />
                     </div>
                     <div className="grid gap-1">
-                      <Label htmlFor="service-secret">Segredo do cliente</Label>
+                      <Label htmlFor="service-secret">{tr("brain.services.client_secret")}</Label>
                       <Input id="service-secret" type="password" autoComplete="off" value={more.clientSecret} onChange={set("clientSecret")} />
                     </div>
                   </div>
                   <div className="grid gap-1">
-                    <p className="text-xs text-silver">Endereço de retorno, para colar no cliente que você criar lá:</p>
+                    <p className="text-xs text-silver">{tr("brain.services.redirect_url_to_paste_into")}</p>
                     <Code>{`${window.location.origin}/api/brain/services/connected`}</Code>
                   </div>
                 </div>
@@ -400,14 +407,14 @@ function Connect({ start, onClose, onDone }: { start: string | null; onClose: ()
           {!url && look && (
             <div className="grid gap-2" aria-live="polite">
               {isFetching ? (
-                <p className="animate-pulse text-sm text-silver">Procurando…</p>
+                <p className="animate-pulse text-sm text-silver">{tr("brain.services.searching")}</p>
               ) : error ? (
                 <p className="text-sm text-orange">{(error as Error).message}</p>
               ) : !found?.length ? (
-                <p className="text-sm text-silver">Nada com esse nome na lista pública. Procure no site do serviço por “MCP” e cole o endereço.</p>
+                <p className="text-sm text-silver">{tr("brain.services.no_match_in_the_public")}</p>
               ) : (
                 <>
-                  <p className="text-xs text-silver">Quem cuida do serviço recebe o que o Pockon mandar. Qualquer um pode usar o nome de outro: confira o endereço.</p>
+                  <p className="text-xs text-silver">{tr("brain.services.the_service_operator_receives_what")}</p>
                   <ul className="grid gap-2">
                     {found.map((f) => (
                       <Found key={f.url} f={f} busy={busy} onPick={() => void connect(f.url, f.keyed)} />
@@ -420,10 +427,10 @@ function Connect({ start, onClose, onDone }: { start: string | null; onClose: ()
           {url && (
             <DialogFooter>
               <Button type="button" variant="secondary" onClick={() => (setUrl(null), setWhy(""))}>
-                Voltar
+                {tr("plans.back")}
               </Button>
               <Button type="submit" disabled={!!busy || !(more.key.trim() || more.clientId.trim())}>
-                {busy ? "Conectando…" : "Conectar"}
+                {busy ? tr("plans.connecting") : tr("plans.connect")}
               </Button>
             </DialogFooter>
           )}
@@ -434,16 +441,17 @@ function Connect({ start, onClose, onDone }: { start: string | null; onClose: ()
 }
 
 function Found({ f, busy, onPick }: { f: Listed; busy: string | null; onPick: () => void }) {
+  useI18n();
   return (
     <li>
       <button type="button" disabled={!!busy} className="notch-sm grid w-full gap-1 bg-raised px-4 py-3 text-left text-sm hover:bg-secondary disabled:opacity-60" onClick={onPick}>
         <span className="flex flex-wrap items-center gap-2 font-semibold break-words">
           {f.title}
-          {busy === f.url && <span className="animate-pulse text-xs text-silver">conectando…</span>}
+          {busy === f.url && <span className="animate-pulse text-xs text-silver">{tr("brain.services.connecting")}</span>}
         </span>
         <span className={`flex items-center gap-1.5 text-xs break-all ${f.named ? "text-yellow" : "text-silver"}`}>
           {f.named ? <BadgeCheck className="size-4 shrink-0" aria-hidden /> : <Globe className="size-4 shrink-0" aria-hidden />}
-          {f.own ? `Publicado por ${f.site}` : `De outra pessoa: ${f.site}, em ${hostOf(f.url)}`}
+          {f.own ? tr("brain.services.published_by", { value: f.site }) : tr("brain.services.third_party_at", { value: f.site, other: hostOf(f.url) })}
         </span>
         {f.about && <span className="line-clamp-2 text-xs text-silver">{f.about}</span>}
       </button>
@@ -452,6 +460,7 @@ function Found({ f, busy, onPick }: { f: Listed; busy: string | null; onPick: ()
 }
 
 function NewKey({ s, onClose, onDone }: { s: Service | null; onClose: () => void; onDone: (r: Connected) => Promise<void> }) {
+  useI18n();
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
@@ -468,17 +477,17 @@ function NewKey({ s, onClose, onDone }: { s: Service | null; onClose: () => void
     <Dialog open={!!s} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Chave nova para {s?.title}</DialogTitle>
-          <DialogDescription>A de antes sai, e as suas escolhas para as ações continuam.</DialogDescription>
+          <DialogTitle>{tr("brain.services.new_key_for")} {s?.title}</DialogTitle>
+          <DialogDescription>{tr("brain.services.the_previous_key_is_removed")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
           <div className="grid gap-1">
-            <Label htmlFor="service-new-key">Chave</Label>
+            <Label htmlFor="service-new-key">{tr("brain.services.key")}</Label>
             <Input id="service-new-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
           </div>
           <DialogFooter>
             <Button type="submit" disabled={busy || !key.trim()}>
-              {busy ? "Conferindo…" : "Trocar"}
+              {busy ? tr("ai.checking") : tr("brain.services.replace")}
             </Button>
           </DialogFooter>
         </form>

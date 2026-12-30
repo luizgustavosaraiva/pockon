@@ -1,3 +1,4 @@
+import { tr, dateTime, decimal, useI18n } from "@/lib/i18n";
 // Registros: what came in by the API, the MCP server and Claude Code's permissions, and how each call went.
 import { ScrollText } from "lucide-react";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
@@ -11,14 +12,15 @@ import * as q from "@/lib/queries";
 type Call = { id: number; via: "api" | "mcp" | "hook" | "webhook"; by: string; what: string; status: number; why: string | null; ms: number; at: string };
 export type Answer = { calls: Call[]; more: boolean; today: { calls: number; failed: number } };
 
-const VIA = { api: "API", mcp: "MCP", hook: "Permissões", webhook: "Webhook" };
-const SHOWN = { all: "Todas as chamadas", failed: "Só as que falharam", api: "Só API", mcp: "Só MCP", hook: "Só permissões", webhook: "Só webhooks" };
+const VIA = { api: "API", mcp: "MCP", get hook() { return tr("calls.permissions"); }, get webhook() { return tr("calls.webhook"); } };
+const SHOWN = { get all() { return tr("calls.all_calls"); }, get failed() { return tr("calls.failed_only"); }, get api() { return tr("calls.api_only"); }, get mcp() { return tr("calls.mcp_only"); }, get hook() { return tr("calls.permissions_only"); }, get webhook() { return tr("calls.webhooks_only"); } };
 export type Shown = keyof typeof SHOWN;
 
-const time = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const took = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
+const time = (iso: string) => dateTime(new Date(iso), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const took = (ms: number) => (ms < 1000 ? `${ms} ms` : `${decimal(ms / 1000)} s`);
 
 export function CallsPage() {
+  useI18n();
   const [shown, setShown] = useState<Shown>("all");
   // Another filter keeps the list in place until its own arrives.
   const { data, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isPlaceholderData } = useInfiniteQuery({
@@ -30,11 +32,11 @@ export function CallsPage() {
 
   return (
     <Page
-      title="REGISTROS"
-      text="Cada chamada que chegou com uma chave sua, de um agente conectado ou por um webhook. Guardados por 30 dias, sem o texto das mensagens."
+      title={tr("calls.logs")}
+      text={tr("calls.every_call_made_with_one")}
       action={
         <Button variant="secondary" onClick={() => refetch()}>
-          Atualizar
+          {tr("plugins.update")}
         </Button>
       }
     >
@@ -42,11 +44,11 @@ export function CallsPage() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-silver">
-              Últimas 24 horas: <b className="text-paper">{today.calls}</b> {today.calls === 1 ? "chamada" : "chamadas"},{" "}
-              <b className={today.failed ? "text-orange" : "text-paper"}>{today.failed}</b> com erro
+              {tr("calls.last_24_hours")} <b className="text-paper">{today.calls}</b> {today.calls === 1 ? tr("calls.call") : tr("calls.calls")},{" "}
+              <b className={today.failed ? "text-orange" : "text-paper"}>{today.failed}</b> {tr("calls.failed")}
             </p>
             <Select value={shown} onValueChange={(v) => setShown(v as Shown)}>
-              <SelectTrigger className="w-56 bg-card" aria-label="Quais chamadas mostrar">
+              <SelectTrigger className="w-56 bg-card" aria-label={tr("calls.which_calls_to_show")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -59,7 +61,7 @@ export function CallsPage() {
             </Select>
           </div>
           {!calls.length ? (
-            <Empty icon={ScrollText} title="Nada por aqui" text="Quando um agente ou um sistema seu falar com o Pockon, a chamada aparece nesta lista." />
+            <Empty icon={ScrollText} title={tr("calls.nothing_here_yet")} text={tr("calls.calls_appear_here_when_an")} />
           ) : (
             <>
             <ul className="mt-4 grid gap-2 md:hidden">
@@ -80,11 +82,11 @@ export function CallsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Quando</TableHead>
-                    <TableHead>Quem</TableHead>
-                    <TableHead>Chamada</TableHead>
-                    <TableHead>Resultado</TableHead>
-                    <TableHead className="text-right">Tempo</TableHead>
+                    <TableHead>{tr("calls.when")}</TableHead>
+                    <TableHead>{tr("calls.who")}</TableHead>
+                    <TableHead>{tr("calls.call_2")}</TableHead>
+                    <TableHead>{tr("calls.result")}</TableHead>
+                    <TableHead className="text-right">{tr("calls.time")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -108,7 +110,7 @@ export function CallsPage() {
           )}
           {hasNextPage && (
             <Button variant="secondary" className="mt-4" disabled={isFetchingNextPage || isPlaceholderData} onClick={() => fetchNextPage()}>
-              Mostrar mais antigas
+              {tr("brain.talk.show_older_messages")}
             </Button>
           )}
         </>
@@ -118,9 +120,10 @@ export function CallsPage() {
 }
 
 // A webhook that came and did not tell: why.
-const KEPT: Record<string, string> = { kept: "Guardado: falta montar o aviso", skipped: "Não avisou: fora da condição", notice: "Avisou" };
+const KEPT: Record<string, string> = { get kept() { return tr("calls.saved_finish_setting_up_the"); }, get skipped() { return tr("calls.no_notice_condition_not_met"); }, get notice() { return tr("calls.notice_sent"); } };
 function Result({ c }: { c: Call }) {
-  if (c.status < 400) return <span>{(c.via === "webhook" && KEPT[c.what]) || "Certo"}</span>;
+  useI18n();
+  if (c.status < 400) return <span>{(c.via === "webhook" && KEPT[c.what]) || tr("calls.ok")}</span>;
   return (
     <span>
       <span className="font-mono text-orange">{c.status}</span> {c.why}

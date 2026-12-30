@@ -1,9 +1,11 @@
+import { tr, useI18n } from "@/lib/i18n";
 // A command or an answer to copy.
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
 export function Code({ children, copy = true }: { children: string; copy?: boolean }) {
+  useI18n();
   const [copied, setCopied] = useState(false);
   return (
     <div className="notch-sm relative min-w-0 bg-raised">
@@ -13,7 +15,7 @@ export function Code({ children, copy = true }: { children: string; copy?: boole
           variant="ghost"
           size="icon"
           className="absolute top-1 right-1 size-9 bg-raised"
-          aria-label={copied ? "Copiado" : "Copiar"}
+          aria-label={copied ? tr("code.copied") : tr("code.copy")}
           onClick={async () => {
             await navigator.clipboard.writeText(children);
             setCopied(true);

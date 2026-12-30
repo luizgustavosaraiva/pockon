@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // The webhooks (docs/webhooks.md): an address for each system, which sends what it already sends today.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, SlidersHorizontal, Trash2, Webhook as Icon } from "lucide-react";
@@ -31,9 +32,10 @@ export type WebhookFull = Webhook & { url: string | null; title: string | null; 
 
 export const webhookPath = (id: string) => `/desenvolvedor/api/webhooks/${id}`;
 
-const how = (h: Webhook) => (!h.lastAt ? "esperando o primeiro envio" : !h.ready ? "falta montar o aviso" : h.noticeAt ? `último aviso: ${when(h.noticeAt)}` : "pronto, ainda sem avisos");
+const how = (h: Webhook) => (!h.lastAt ? tr("webhooks.waiting_for_the_first_request") : !h.ready ? tr("webhooks.finish_setting_up_the_notice") : h.noticeAt ? tr("webhooks.last_notice", { value: when(h.noticeAt) }) : tr("webhooks.ready_no_notices_yet"));
 
 export function Webhooks() {
+  useI18n();
   const client = useQueryClient();
   const hooks = useQuery(q.webhooks).data;
   const gadgets = useQuery(q.connections).data?.gadgets ?? [];
@@ -41,23 +43,23 @@ export function Webhooks() {
   const [removing, setRemoving] = useState<Webhook | null>(null);
   const remove = useMutation({
     mutationFn: (h: Webhook) => api(`/api/webhooks/${h.id}`, send("DELETE")),
-    onSuccess: (_, h) => void toast.success(`O endereço de "${h.name}" parou de funcionar.`),
+    onSuccess: (_, h) => void toast.success(tr("webhooks.the_address_for_stopped_working", { value: h.name })),
     onError: (e) => void toast.error(e.message),
     onSettled: () => client.invalidateQueries({ queryKey: ["webhooks"] }),
   });
   const add = (
     <Button onClick={() => setMaking(true)}>
-      <Plus /> Novo webhook
+      <Plus /> {tr("webhooks.new_webhook")}
     </Button>
   );
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-xl text-sm text-silver">Um endereço para cada sistema. Ele manda o que já manda hoje, e vira um aviso no seu gadget. Não precisa programar.</p>
+        <p className="max-w-xl text-sm text-silver">{tr("webhooks.give_each_system_an_address")}</p>
         {!!hooks?.length && add}
       </div>
       {hooks?.length === 0 && (
-        <Empty icon={Icon} title="Nenhum webhook ainda" text="Crie um e cole o endereço no sistema que vai avisar, onde ele pede uma URL de webhook.">
+        <Empty icon={Icon} title={tr("webhooks.no_webhooks_yet")} text={tr("webhooks.create_one_and_paste_its")}>
           {add}
         </Empty>
       )}
@@ -75,11 +77,11 @@ export function Webhooks() {
                 </div>
               </div>
               <Button asChild variant="ghost" size="icon">
-                <Link to={webhookPath(h.id)} aria-label={`Ajustar o webhook ${h.name}`}>
+                <Link to={webhookPath(h.id)} aria-label={tr("webhooks.edit_webhook", { value: h.name })}>
                   <SlidersHorizontal />
                 </Link>
               </Button>
-              <Button variant="ghost" size="icon" aria-label={`Apagar o webhook ${h.name}`} onClick={() => setRemoving(h)}>
+              <Button variant="ghost" size="icon" aria-label={tr("webhooks.delete_webhook", { value: h.name })} onClick={() => setRemoving(h)}>
                 <Trash2 />
               </Button>
             </li>
@@ -94,12 +96,12 @@ export function Webhooks() {
       <AlertDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Apagar o webhook "{removing?.name}"?</AlertDialogTitle>
-            <AlertDialogDescription>O sistema que usa esse endereço para de avisar na hora. Para voltar, crie outro e troque o endereço nele.</AlertDialogDescription>
+            <AlertDialogTitle>{tr("webhooks.delete_confirm", { name: removing?.name })}</AlertDialogTitle>
+            <AlertDialogDescription>{tr("webhooks.the_system_using_this_address")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={() => removing && remove.mutate(removing)}>Apagar</AlertDialogAction>
+            <AlertDialogCancel>{tr("ai.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => removing && remove.mutate(removing)}>{tr("ai.delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -109,6 +111,7 @@ export function Webhooks() {
 
 // Its own component inside the dialog: opened again, it starts empty.
 function Make({ gadgets }: { gadgets: Gadget[] }) {
+  useI18n();
   const client = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState("");
@@ -129,21 +132,21 @@ function Make({ gadgets }: { gadgets: Gadget[] }) {
       }}
     >
       <DialogHeader>
-        <DialogTitle>Novo webhook</DialogTitle>
-        <DialogDescription>O nome aparece no gadget acima de cada aviso, como "Loja" ou "Backup".</DialogDescription>
+        <DialogTitle>{tr("webhooks.new_webhook")}</DialogTitle>
+        <DialogDescription>{tr("webhooks.the_name_appears_above_each")}</DialogDescription>
       </DialogHeader>
       <div className="mt-4 grid gap-1">
-        <Label htmlFor="webhook-name">Nome</Label>
+        <Label htmlFor="webhook-name">{tr("keys.name")}</Label>
         <Input id="webhook-name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} autoFocus />
         {make.error && <p className="text-sm text-red">{make.error.message}</p>}
       </div>
       <div className="mt-4 grid gap-2">
-        <Label htmlFor="webhook-gadgets">Com quais gadgets?</Label>
+        <Label htmlFor="webhook-gadgets">{tr("keys.which_gadgets")}</Label>
         <GadgetPicker id="webhook-gadgets" gadgets={gadgets} value={choice} onChange={setChoice} />
       </div>
       <DialogFooter className="mt-6">
         <Button type="submit" disabled={make.isPending || !name.trim() || choice?.length === 0}>
-          Criar webhook
+          {tr("webhooks.create_webhook")}
         </Button>
       </DialogFooter>
     </form>

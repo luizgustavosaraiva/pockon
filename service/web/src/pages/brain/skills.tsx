@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // Habilidades: ways of doing something, learned from what worked or written by the person.
 import { useQuery } from "@tanstack/react-query";
 import { Lock, LockOpen, Pencil, Plus, RotateCcw, Trash2, Undo2, Wrench } from "lucide-react";
@@ -13,6 +14,7 @@ import * as q from "@/lib/queries";
 import { type Asked, Confirm, Tag } from "./parts";
 
 export function SkillsTab() {
+  useI18n();
   const { data } = useQuery(q.skills);
   const change = useChange();
   const [editing, setEditing] = useState<Skill | "new" | null>(null);
@@ -22,13 +24,13 @@ export function SkillsTab() {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-silver">Quando um jeito de fazer dá certo mais de uma vez, vira uma habilidade. As que ele aprendeu e ficam 30 dias sem uso são arquivadas.</p>
+        <p className="max-w-xl text-sm text-silver">{tr("brain.skills.when_an_approach_works_more")}</p>
         <Button className="w-full sm:w-auto" onClick={() => setEditing("new")}>
-          <Plus /> Escrever uma
+          <Plus /> {tr("brain.skills.write_a_skill")}
         </Button>
       </div>
       {!list.length ? (
-        <Empty icon={Wrench} title="Nenhuma habilidade ainda" text="Escreva a primeira, como “Fechar o caixa: some as vendas, confira o troco e anote”. Ou deixe que ele aprenda com o uso." />
+        <Empty icon={Wrench} title={tr("brain.skills.no_skills_yet")} text={tr("brain.skills.write_your_first_skill_like")} />
       ) : (
         <ul className="grid gap-2">
           {list.map((s) => {
@@ -37,39 +39,39 @@ export function SkillsTab() {
               <li key={s.id} className="notch-sm grid gap-2 bg-card px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-semibold">{s.name}</h2>
-                  <Tag>{s.learned ? "aprendida" : "sua"}</Tag>
-                  {s.state === "archived" && <Tag>arquivada</Tag>}
-                  {s.locked && <Lock className="size-3.5 text-yellow" aria-label="Travada" />}
+                  <Tag>{s.learned ? tr("brain.skills.learned") : tr("brain.skills.yours")}</Tag>
+                  {s.state === "archived" && <Tag>{tr("brain.skills.archived")}</Tag>}
+                  {s.locked && <Lock className="size-3.5 text-yellow" aria-label={tr("brain.skills.locked")} />}
                 </div>
                 <p className="text-sm text-silver">{s.description}</p>
                 <details className="text-sm">
-                  <summary className="cursor-pointer py-1 text-silver">Ver os passos</summary>
+                  <summary className="cursor-pointer py-1 text-silver">{tr("brain.skills.view_steps")}</summary>
                   <p className="mt-1 whitespace-pre-line">{s.body}</p>
                 </details>
                 <div className="flex flex-wrap items-center text-xs text-silver">
-                  {s.uses ? `usada ${s.uses} ${s.uses === 1 ? "vez" : "vezes"}` : "ainda sem uso"}
+                  {s.uses ? tr("brain.skills.used", { n: s.uses }) : tr("brain.skills.not_used_yet")}
                   <span className="ml-auto flex flex-wrap">
                     {s.state === "archived" && (
                       <Button variant="ghost" size="sm" onClick={() => set({ state: "active" })}>
-                        <RotateCcw /> Trazer de volta
+                        <RotateCcw /> {tr("brain.memory.restore")}
                       </Button>
                     )}
                     {s.canUndo && (
-                      <Button variant="ghost" size="icon" aria-label={`Desfazer a última mudança em ${s.name}`} onClick={() => set({ undo: true })}>
+                      <Button variant="ghost" size="icon" aria-label={tr("brain.skills.undo_the_last_change_to", { value: s.name })} onClick={() => set({ undo: true })}>
                         <Undo2 />
                       </Button>
                     )}
-                    <Button variant="ghost" size="icon" aria-label={s.locked ? `Destravar ${s.name}` : `Travar ${s.name}: ele não muda mais`} onClick={() => set({ locked: !s.locked })}>
+                    <Button variant="ghost" size="icon" aria-label={s.locked ? tr("brain.skills.unlock", { value: s.name }) : tr("brain.skills.lock_to_prevent_further_changes", { value: s.name })} onClick={() => set({ locked: !s.locked })}>
                       {s.locked ? <LockOpen /> : <Lock />}
                     </Button>
-                    <Button variant="ghost" size="icon" aria-label={`Editar ${s.name}`} onClick={() => setEditing(s)}>
+                    <Button variant="ghost" size="icon" aria-label={tr("brain.skills.edit", { value: s.name })} onClick={() => setEditing(s)}>
                       <Pencil />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={`Apagar ${s.name}`}
-                      onClick={() => setAsked({ title: `Apagar “${s.name}”?`, text: "Não tem volta.", button: "Apagar", run: () => void change(`/skills/${s.id}`, send("DELETE"), "Habilidade apagada.") })}
+                      aria-label={tr("brain.skills.delete", { value: s.name })}
+                      onClick={() => setAsked({ title: tr("brain.skills.delete_2", { value: s.name }), text: tr("brain.skills.this_cant_be_undone"), button: tr("ai.delete"), run: () => void change(`/skills/${s.id}`, send("DELETE"), tr("brain.skills.skill_deleted")) })}
                     >
                       <Trash2 />
                     </Button>
@@ -87,6 +89,7 @@ export function SkillsTab() {
 }
 
 function Edit({ editing, onClose }: { editing: Skill | "new" | null; onClose: () => void }) {
+  useI18n();
   const change = useChange();
   const s = editing === "new" ? null : editing;
   const [name, setName] = useState(s?.name ?? "");
@@ -96,7 +99,7 @@ function Edit({ editing, onClose }: { editing: Skill | "new" | null; onClose: ()
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const ok = await change(s ? `/skills/${s.id}` : "/skills", send(s ? "PATCH" : "POST", { name, description, body }), "Habilidade salva.");
+    const ok = await change(s ? `/skills/${s.id}` : "/skills", send(s ? "PATCH" : "POST", { name, description, body }), tr("brain.skills.skill_saved"));
     setBusy(false);
     if (ok) onClose();
   };
@@ -104,25 +107,25 @@ function Edit({ editing, onClose }: { editing: Skill | "new" | null; onClose: ()
     <Dialog open={!!editing} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-dvh overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{s ? "Editar a habilidade" : "Nova habilidade"}</DialogTitle>
-          <DialogDescription>Ele lê os passos quando o assunto aparece.</DialogDescription>
+          <DialogTitle>{s ? tr("brain.skills.edit_skill") : tr("brain.skills.new_skill")}</DialogTitle>
+          <DialogDescription>{tr("brain.skills.pockon_reads_the_steps_when")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
           <div className="grid gap-1">
-            <Label htmlFor="skill-name">Nome</Label>
-            <Input id="skill-name" placeholder="Fechar o caixa" maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
+            <Label htmlFor="skill-name">{tr("keys.name")}</Label>
+            <Input id="skill-name" placeholder={tr("brain.skills.close_the_register")} maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="skill-when">Quando usar</Label>
-            <Input id="skill-when" placeholder="Quando eu pedir para fechar o caixa do dia" maxLength={200} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <Label htmlFor="skill-when">{tr("brain.skills.when_to_use")}</Label>
+            <Input id="skill-when" placeholder={tr("brain.skills.when_i_ask_to_close")} maxLength={200} value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="skill-body">Passos</Label>
+            <Label htmlFor="skill-body">{tr("brain.skills.steps")}</Label>
             <Textarea id="skill-body" className="min-h-40" maxLength={8000} value={body} onChange={(e) => setBody(e.target.value)} />
           </div>
           <DialogFooter>
             <Button type="submit" disabled={busy || name.trim().length < 2 || description.trim().length < 5 || body.trim().length < 10}>
-              Salvar
+              {tr("ai.save")}
             </Button>
           </DialogFooter>
         </form>

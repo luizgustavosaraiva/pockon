@@ -1,3 +1,4 @@
+import { tr, number, dateTime, useI18n } from "@/lib/i18n";
 // Arquivos: what the agent made, downloaded or was given, in folders, with the older versions of each.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Download, File, FileSpreadsheet, FileText, Folder, FolderPlus, Image, type LucideIcon, Pencil, Presentation, Search, Trash2, Undo2, Upload } from "lucide-react";
@@ -16,20 +17,20 @@ import { send } from "@/lib/brain";
 import * as q from "@/lib/queries";
 
 const KINDS = {
-  sheet: { name: "Planilha", icon: FileSpreadsheet },
-  text: { name: "Texto", icon: FileText },
-  slides: { name: "Apresentação", icon: Presentation },
-  picture: { name: "Imagem", icon: Image },
-  other: { name: "Arquivo", icon: File },
+  sheet: { get name() { return tr("files.spreadsheet"); }, icon: FileSpreadsheet },
+  text: { get name() { return tr("files.text"); }, icon: FileText },
+  slides: { get name() { return tr("files.presentation"); }, icon: Presentation },
+  picture: { get name() { return tr("files.image"); }, icon: Image },
+  other: { get name() { return tr("files.file"); }, icon: File },
 } satisfies Record<string, { name: string; icon: LucideIcon }>;
 
 export type Item = { id: string; name: string; folder: string; kind: keyof typeof KINDS; size: number; at: string; by: "agent" | "person"; from: string | null };
 export type Files = { folders: string[]; files: Item[]; used: number; limit: number; trash: number };
 export type FileFull = Item & { text: string | null; rows: string[][] | null; versions: { id: number; at: string; by: "agent" | "person"; from: string | null; size: number }[] };
 
-const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-export const size = (n: number) => (n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${Math.round(n / 1024 ** 2)} MB` : `${(n / 1024 ** 3).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`);
-const who = (f: { by: "agent" | "person"; from?: string | null }) => (f.by === "person" ? "Você" : (f.from ?? "Pockon"));
+const when = (iso: string) => dateTime(new Date(iso), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const size = (n: number) => (n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${Math.round(n / 1024 ** 2)} MB` : `${number(n / 1024 ** 3, { maximumFractionDigits: 1 })} GB`);
+const who = (f: { by: "agent" | "person"; from?: string | null }) => (f.by === "person" ? tr("files.you") : (f.from ?? "Pockon"));
 
 const FILE_MAX = 100 * 1024 ** 2;
 
@@ -51,6 +52,7 @@ function useFiles() {
 }
 
 export function FilesPage() {
+  useI18n();
   const { data, error } = useQuery(q.files);
   const act = useFiles();
   const picker = useRef<HTMLInputElement>(null);
@@ -64,43 +66,43 @@ export function FilesPage() {
   const upload = async (list: globalThis.File[]) => {
     for (const f of list) {
       const path = folder ? `${folder}/${f.name}` : f.name;
-      if (f.size > FILE_MAX) toast.error(`${f.name} passa de 100 MB.`);
+      if (f.size > FILE_MAX) toast.error(tr("files.exceeds_100_mb", { value: f.name }));
       else {
         const old = data?.files.some((x) => x.folder === folder && x.name === f.name);
         setSending(f.name);
-        await act(`?path=${encodeURIComponent(path)}`, { method: "PUT", body: f }, old ? `${f.name} enviado. A versão de antes ficou guardada.` : `${f.name} enviado.`);
+        await act(`?path=${encodeURIComponent(path)}`, { method: "PUT", body: f }, old ? tr("files.uploaded_the_previous_version_was", { value: f.name }) : tr("files.uploaded", { value: f.name }));
       }
     }
     setSending("");
   };
   return (
     <Page
-      title="ARQUIVOS"
-      text="O que o seu agente criou, baixou ou recebeu de você. Peça por voz ou aqui: ele lê, muda e envia."
+      title={tr("files.files")}
+      text={tr("files.files_your_agent_created_downloaded")}
       action={
         data && (
           <span className="flex flex-wrap gap-2">
             <Ask
-              title="Nova pasta"
-              label="Nome da pasta"
+              title={tr("files.new_folder")}
+              label={tr("files.folder_name")}
               max={80}
-              go="Criar"
+              go={tr("files.create")}
               onGo={async (name) => !!(await act("/folder", send("POST", { path: folder ? `${folder}/${name}` : name })))}
               trigger={
                 <Button variant="secondary">
-                  <FolderPlus /> Nova pasta
+                  <FolderPlus /> {tr("files.new_folder")}
                 </Button>
               }
             />
             <Button disabled={!!sending} onClick={() => picker.current?.click()}>
-              <Upload /> {sending ? "Enviando…" : "Enviar arquivo"}
+              <Upload /> {sending ? tr("files.uploading") : tr("files.upload_file")}
             </Button>
             <input
               ref={picker}
               type="file"
               multiple
               hidden
-              aria-label="Escolher arquivos para enviar"
+              aria-label={tr("files.choose_files_to_upload")}
               onChange={(e) => {
                 const list = [...(e.target.files ?? [])];
                 e.target.value = "";
@@ -111,17 +113,17 @@ export function FilesPage() {
         )
       }
     >
-      {error && <Empty icon={Folder} title="Os arquivos não abriram" text={error.message} />}
+      {error && <Empty icon={Folder} title={tr("files.couldnt_open_files")} text={error.message} />}
       {data && (
         <>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <div className="relative min-w-0 flex-1 basis-64">
               <Search className="pointer-events-none absolute z-10 top-1/2 left-3 size-4 -translate-y-1/2 text-silver" aria-hidden />
-              <Input aria-label="Buscar nos arquivos" placeholder="Buscar" className="bg-card pl-9" value={find} onChange={(e) => setFind(e.target.value)} />
+              <Input aria-label={tr("files.search_files")} placeholder={tr("files.search")} className="bg-card pl-9" value={find} onChange={(e) => setFind(e.target.value)} />
             </div>
             <div className="grid w-full gap-1.5 text-sm text-silver sm:w-56">
               <span>
-                {size(data.used)} de {size(data.limit)}
+                {tr("files.usage", { used: size(data.used), limit: size(data.limit) })}
               </span>
               <span className="block h-1.5 bg-raised" aria-hidden>
                 <span className="block h-full bg-yellow" style={{ width: `${Math.max(1, (100 * data.used) / data.limit)}%` }} />
@@ -131,7 +133,7 @@ export function FilesPage() {
           {folder && !words && (
             <p className="mt-5 flex items-center gap-2 text-sm">
               <Link to="/arquivos" className="text-silver hover:text-paper">
-                Arquivos
+                {tr("shell.files")}
               </Link>
               <ChevronRight className="size-4 text-dim" aria-hidden />
               <span className="font-semibold">{folder}</span>
@@ -172,7 +174,7 @@ export function FilesPage() {
               })}
             </ul>
           ) : (
-            !folders.length && <Empty icon={Folder} title={words ? "Nada com esse nome" : "Nada aqui ainda"} text="Segure a tela do gadget e peça, por exemplo: faça uma planilha com os meus gastos do mês." />
+            !folders.length && <Empty icon={Folder} title={words ? tr("files.no_files_with_that_name") : tr("files.nothing_here_yet")} text={tr("files.press_and_hold_the_gadget")} />
           )}
           {!!data.trash && !folder && (
             <Trash count={data.trash} />
@@ -185,15 +187,16 @@ export function FilesPage() {
 
 /** /a/<code>, as a gadget shows it: the file's own page, for its owner. */
 export function FileLinkPage() {
+  useI18n();
   const { data, error } = useQuery(q.fileLink(useParams().code!));
   if (data) return <Navigate to={`/arquivos/${data.id}`} replace />;
   return (
-    <Page title="Arquivos">
+    <Page title={tr("shell.files")}>
       {error && (
         <div className="grid justify-items-start gap-4">
           <p className="text-orange">{error.message}</p>
           <Button asChild variant="secondary">
-            <Link to="/arquivos">Ver os meus arquivos</Link>
+            <Link to="/arquivos">{tr("files.view_my_files")}</Link>
           </Button>
         </div>
       )}
@@ -202,6 +205,7 @@ export function FileLinkPage() {
 }
 
 export function FilePage() {
+  useI18n();
   const id = useParams().id!;
   const { data: f, error } = useQuery(q.file(id));
   const act = useFiles();
@@ -211,7 +215,7 @@ export function FilePage() {
     <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-16 sm:px-8 sm:pt-8">
       <Button asChild variant="ghost" className="-ml-3">
         <Link to={up}>
-          <ArrowLeft /> {f?.folder || "Arquivos"}
+          <ArrowLeft /> {f?.folder || tr("shell.files")}
         </Link>
       </Button>
       {error && <p className="mt-4 text-orange">{error.message}</p>}
@@ -224,43 +228,43 @@ export function FilePage() {
           <div className="mt-5 flex flex-wrap gap-2">
             <Button asChild>
               <a href={`/api/files/${id}/content`} download={f.name}>
-                <Download /> Baixar
+                <Download /> {tr("files.download")}
               </a>
             </Button>
             <Ask
-              title="Pedir uma mudança"
-              text="Ele trabalha nisso em segundo plano e avisa no gadget quando terminar. A versão de agora fica guardada."
-              label="O que mudar"
+              title={tr("files.request_a_change")}
+              text={tr("files.your_agent_works_in_the")}
+              label={tr("files.what_to_change")}
               long
               max={1000}
-              go="Pedir"
-              onGo={async (text) => !!(await act(`/${id}/ask`, send("POST", { text }), "Pedido feito. Acompanhe em Cérebro, Trabalhos."))}
+              go={tr("files.request")}
+              onGo={async (text) => !!(await act(`/${id}/ask`, send("POST", { text }), tr("files.request_sent_follow_progress_in")))}
               trigger={
                 <Button variant="secondary">
-                  <Pencil /> Pedir uma mudança
+                  <Pencil /> {tr("files.request_a_change")}
                 </Button>
               }
             />
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="ghost" className="text-silver">
-                  <Trash2 /> Apagar
+                  <Trash2 /> {tr("ai.delete")}
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Apagar {f.name}?</AlertDialogTitle>
-                  <AlertDialogDescription>Fica 30 dias na lixeira. Depois some de vez.</AlertDialogDescription>
+                  <AlertDialogTitle>{tr("ai.delete")} {f.name}?</AlertDialogTitle>
+                  <AlertDialogDescription>{tr("files.this_stays_in_the_trash")}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                  <AlertDialogAction onClick={async () => (await act(`/${id}`, send("DELETE"), "Foi para a lixeira.")) && go(up)}>Apagar</AlertDialogAction>
+                  <AlertDialogCancel>{tr("ai.cancel")}</AlertDialogCancel>
+                  <AlertDialogAction onClick={async () => (await act(`/${id}`, send("DELETE"), tr("files.moved_to_trash"))) && go(up)}>{tr("ai.delete")}</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
           </div>
           <div className="mt-6 grid items-start gap-4 lg:grid-cols-[1fr_17rem]">
-            <section className="notch min-w-0 bg-card p-5" aria-label="Prévia">
+            <section className="notch min-w-0 bg-card p-5" aria-label={tr("files.preview")}>
               {f.rows && (
                 <Table>
                   <TableHeader>
@@ -283,20 +287,20 @@ export function FilePage() {
               )}
               {!!f.text && <p className="whitespace-pre-wrap break-words">{f.text}</p>}
               {f.kind === "picture" && <img src={`/api/files/${id}/content`} alt={f.name} className="max-h-[70vh] max-w-full" />}
-              {!f.rows && !f.text && f.kind !== "picture" && <p className="text-sm text-silver">{f.text === "" ? "O arquivo está vazio." : "Este tipo de arquivo não tem prévia. Baixe para abrir."}</p>}
+              {!f.rows && !f.text && f.kind !== "picture" && <p className="text-sm text-silver">{f.text === "" ? tr("files.the_file_is_empty") : tr("files.no_preview_for_this_file")}</p>}
             </section>
-            <section className="notch bg-card p-5" aria-label="Versões">
-              <h2 className="font-semibold">Versões</h2>
+            <section className="notch bg-card p-5" aria-label={tr("files.versions")}>
+              <h2 className="font-semibold">{tr("files.versions")}</h2>
               <ol className="mt-3 grid gap-3">
                 {f.versions.map((v, i) => (
                   <li key={v.id} className="flex items-center justify-between gap-3 text-sm">
                     <span className="grid gap-0.5">
-                      <span>{i ? when(v.at) : "Atual"}</span>
+                      <span>{i ? when(v.at) : tr("files.current")}</span>
                       <span className="text-silver">{who(v)}</span>
                     </span>
                     {!!i && (
-                      <Button size="sm" variant="secondary" onClick={() => void act(`/restore/${v.id}`, send("POST"), "Voltou à versão de antes.")}>
-                        Voltar a esta
+                      <Button size="sm" variant="secondary" onClick={() => void act(`/restore/${v.id}`, send("POST"), tr("files.previous_version_restored"))}>
+                        {tr("files.restore_this_version")}
                       </Button>
                     )}
                   </li>
@@ -312,6 +316,7 @@ export function FilePage() {
 
 /** One thing to write, in a dialog that closes when it worked. */
 function Ask({ title, text, label, long, max, go, onGo, trigger }: { title: string; text?: string; label: string; long?: boolean; max: number; go: string; onGo: (words: string) => Promise<boolean>; trigger: ReactNode }) {
+  useI18n();
   const [open, setOpen] = useState(false);
   const [words, setWords] = useState("");
   const [busy, setBusy] = useState(false);
@@ -344,6 +349,7 @@ function Ask({ title, text, label, long, max, go, onGo, trigger }: { title: stri
 }
 
 function Trash({ count }: { count: number }) {
+  useI18n();
   const [open, setOpen] = useState(false);
   const { data } = useQuery({ ...q.trash, enabled: open });
   const act = useFiles();
@@ -351,13 +357,13 @@ function Trash({ count }: { count: number }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="ghost" className="mt-4 -ml-3 text-silver">
-          <Trash2 /> Lixeira ({count})
+          <Trash2 /> {tr("files.trash")}{count})
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Lixeira</DialogTitle>
-          <DialogDescription>Cada arquivo fica aqui por 30 dias.</DialogDescription>
+          <DialogTitle>{tr("files.trash_2")}</DialogTitle>
+          <DialogDescription>{tr("files.files_stay_here_for_30")}</DialogDescription>
         </DialogHeader>
         <ul className="grid max-h-[60vh] gap-3 overflow-y-auto">
           {data?.files.map((f) => (
@@ -365,11 +371,11 @@ function Trash({ count }: { count: number }) {
               <span className="grid min-w-0 gap-0.5">
                 <span className="truncate font-semibold">{f.name}</span>
                 <span className="text-sm text-silver">
-                  {size(f.size)} · apagado {when(f.at)}
+                  {size(f.size)} {tr("files.deleted")} {when(f.at)}
                 </span>
               </span>
-              <Button size="sm" variant="secondary" onClick={() => void act(`/restore/${f.id}`, send("POST"), "Voltou para os arquivos.")}>
-                <Undo2 /> Restaurar
+              <Button size="sm" variant="secondary" onClick={() => void act(`/restore/${f.id}`, send("POST"), tr("files.restored_to_files"))}>
+                <Undo2 /> {tr("files.restore")}
               </Button>
             </li>
           ))}

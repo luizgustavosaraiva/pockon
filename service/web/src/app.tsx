@@ -1,4 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
+import { I18nProvider } from "@/lib/i18n";
 import { RouterProvider } from "react-router/dom";
 import { Toaster } from "@/components/ui/sonner";
 import { makeClient } from "@/lib/queries";
@@ -13,8 +14,10 @@ export function makeDashboard() {
 export function App({ client, router }: ReturnType<typeof makeDashboard>) {
   return (
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-      <Toaster />
+      <I18nProvider>
+        <RouterProvider router={router} />
+        <Toaster />
+      </I18nProvider>
     </QueryClientProvider>
   );
 }

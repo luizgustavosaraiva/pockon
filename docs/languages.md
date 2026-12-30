@@ -6,6 +6,12 @@ Pockon starts with two languages: English (`en`) and Brazilian Portuguese (`pt-B
 gadget shows, and everyone else follows it: the core's own screens, every plugin, and every client. Code, comments
 and logs are always in English, whatever language the gadget shows.
 
+## Dashboard
+
+Choose **Português** or **English** at sign-in, in the account menu, or under **My account**. Before sign-in the dashboard uses `pockon:language` in local storage, then the browser language (Portuguese for `pt`, US English otherwise). An explicit sign-in choice updates the account. Otherwise the account preference applies after sign-in. Switching keeps the current page, form values, and gadget language.
+
+Add matching keys to both JSON files in `service/web/src/translations/`. Use `tr` for text, `rich` for inline elements, and `_one` with a numeric `n` for singular forms. Run `bun test` from `service/web` to check both catalogs and their placeholders.
+
 ## Service requests
 
 The dashboard sends `Accept-Language`. The service chooses English or Brazilian Portuguese for the request, including errors, plugin descriptions, and written conversations. Clients without this header keep Portuguese. A gadget's reported or stored language takes precedence. Error codes and field names stay the same.

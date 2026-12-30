@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // What the QR code on a gadget's screen opens, /g/<the six numbers>: which gadget it is, and one tap to link it. Never
 // without the tap: an address that somebody sent must not link anything by itself.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +18,7 @@ const six = (typed = "") => typed.replace(/\D/g, "").slice(0, 6);
 const spaced = (code: string) => (code.length > 3 ? `${code.slice(0, 3)} ${code.slice(3)}` : code);
 
 export function LinkPage() {
+  useI18n();
   const client = useQueryClient();
   const navigate = useNavigate();
   const { data: ai } = useQuery(q.ai);
@@ -60,29 +62,29 @@ export function LinkPage() {
         <PixelText text="POCKON" dot={4} />
       </div>
       <section className="notch grid gap-5 bg-card p-6">
-        {step === "looking" && <p className="text-silver">Procurando o gadget…</p>}
+        {step === "looking" && <p className="text-silver">{tr("link.looking_for_the_gadget")}</p>}
 
         {step === "ask" && (
           <form onSubmit={link} className="grid gap-5">
             <div className="grid gap-2">
-              <h1 className="text-xl font-semibold">Ligar este gadget à sua conta?</h1>
-              <p className="text-sm text-silver">{seen.data?.board}, esperando agora.</p>
+              <h1 className="text-xl font-semibold">{tr("link.link_this_gadget_to_your")}</h1>
+              <p className="text-sm text-silver">{seen.data?.board}{tr("link.waiting_now")}</p>
             </div>
             <div className="notch-sm grid gap-1 bg-raised px-3 py-4 text-center">
               <span className="font-mono text-3xl font-semibold tracking-[0.2em] text-yellow">{spaced(code)}</span>
-              <span className="text-sm text-silver">Confira se é o mesmo da tela do gadget</span>
+              <span className="text-sm text-silver">{tr("link.make_sure_it_matches_the")}</span>
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="name">Nome (opcional)</Label>
-              <Input id="name" placeholder="Ex.: Mesa do escritório" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+              <Label htmlFor="name">{tr("devices.name_optional")}</Label>
+              <Input id="name" placeholder={tr("devices.example_office_desk")} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <Failed text={error} />
             <div className="grid gap-2">
               <Button type="submit" size="lg" className="w-full" disabled={busy}>
-                {busy ? "Ligando…" : "Ligar à minha conta"}
+                {busy ? tr("devices.linking") : tr("devices.link_to_my_account")}
               </Button>
               <Button type="button" size="lg" variant="secondary" className="w-full" disabled={busy} onClick={() => navigate("/")}>
-                Não é meu
+                {tr("link.its_not_mine")}
               </Button>
             </div>
           </form>
@@ -98,15 +100,15 @@ export function LinkPage() {
             }}
           >
             <div className="grid gap-2">
-              <h1 className="text-xl font-semibold">{expired ? "Este código venceu" : "Ligar um gadget"}</h1>
+              <h1 className="text-xl font-semibold">{expired ? tr("link.this_code_expired") : tr("link.link_a_gadget")}</h1>
               <p className="text-sm text-silver">
                 {expired
-                  ? "O gadget já mostra um novo. Aponte a câmera de novo ou digite os seis números."
-                  : "Digite os seis números que aparecem na tela dele."}
+                  ? tr("link.your_gadget_already_has_a")
+                  : tr("link.enter_the_six_digits_on")}
               </p>
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="code">Código</Label>
+              <Label htmlFor="code">{tr("plans.code")}</Label>
               <Input
                 id="code"
                 inputMode="numeric"
@@ -119,7 +121,7 @@ export function LinkPage() {
             </div>
             <Failed text={expired ? null : (seen.error?.message ?? null)} />
             <Button type="submit" size="lg" className="w-full" disabled={seen.isFetching || typing.length !== 6}>
-              Continuar
+              {tr("plugins.continue")}
             </Button>
           </form>
         )}
@@ -128,19 +130,19 @@ export function LinkPage() {
           <>
             <Check className="size-10 text-yellow" aria-hidden />
             <div className="grid gap-2">
-              <h1 className="text-xl font-semibold">Gadget ligado</h1>
+              <h1 className="text-xl font-semibold">{tr("link.gadget_linked")}</h1>
               <p className="text-sm text-silver">
-                Ele já está pronto para usar.{ai && !ai.ready && " Para conversar com o assistente, falta escolher a sua IA."}
+                {tr("link.its_ready_to_use")}{ai && !ai.ready && tr("link.to_talk_to_the_assistant")}
               </p>
             </div>
             <div className="grid gap-2">
               {ai && !ai.ready && (
                 <Button size="lg" className="w-full" onClick={() => navigate("/ia")}>
-                  Escolher a IA
+                  {tr("link.choose_ai")}
                 </Button>
               )}
               <Button size="lg" variant={ai && !ai.ready ? "secondary" : "default"} className="w-full" onClick={() => navigate("/")}>
-                Ver o gadget
+                {tr("link.view_gadget")}
               </Button>
             </div>
           </>
@@ -151,6 +153,7 @@ export function LinkPage() {
 }
 
 function Failed({ text }: { text: string | null }) {
+  useI18n();
   if (!text) return null;
   return (
     <p role="alert" className="notch-sm bg-raised px-3.5 py-3 text-sm">

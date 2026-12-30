@@ -5,6 +5,8 @@
 O serviço do Pockon é com quem o gadget fala pela internet, e o painel é onde o dono vê e cuida dele. Ele fica em
 [`service/`](../service/), neste mesmo repositório, e sobe como um container só.
 
+O painel troca entre inglês e português do Brasil no menu da conta, em **Minha conta** e na entrada. Veja [Idiomas](languages.pt-BR.md#painel).
+
 ## O que já faz
 
 - **Um menu lateral**, que recolhe (Ctrl+B): Dispositivos, Plugins, Agentes, [Cérebro](brain.pt-BR.md), [Gravações](recorder.pt-BR.md) e IA; para desenvolvedores, MCP, API e Registros.

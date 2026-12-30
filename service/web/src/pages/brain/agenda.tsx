@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // Agenda: what it will say or do at an hour, and the long works, going on or done.
 import { useQuery } from "@tanstack/react-query";
 import { BellRing, CalendarClock, Plus, Square, Trash2 } from "lucide-react";
@@ -10,6 +11,7 @@ import { Asking, Tag } from "./parts";
 import { ReminderForm, ReminderRow } from "./reminder";
 
 export function AgendaTab() {
+  useI18n();
   const { data: b } = useQuery(q.brain);
   const { data: reminders } = useQuery(q.reminders);
   const { data: works } = useQuery(q.works);
@@ -21,14 +23,14 @@ export function AgendaTab() {
       <section className="grid gap-3" aria-labelledby="agenda-reminders">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="agenda-reminders" className="text-lg font-semibold">
-            Rotinas e lembretes
+            {tr("brain.agenda.routines_and_reminders")}
           </h2>
           <Button onClick={() => setEditing("new")}>
-            <Plus /> Novo
+            <Plus /> {tr("brain.agenda.new")}
           </Button>
         </div>
         {!reminders.length ? (
-          <Empty icon={BellRing} title="Nada marcado" text="Peça no gadget: “me lembra de tomar o remédio às oito, todo dia”. Ou “de segunda a sexta às oito, as notícias, só se houver novidade”." />
+          <Empty icon={BellRing} title={tr("brain.agenda.nothing_scheduled")} text={tr("brain.agenda.ask_your_gadget_remind_me")} />
         ) : (
           <ul className="grid gap-2">
             {reminders.map((r) => (
@@ -40,14 +42,14 @@ export function AgendaTab() {
 
       <section className="grid gap-3" aria-labelledby="agenda-works">
         <h2 id="agenda-works" className="text-lg font-semibold">
-          Trabalhos
+          {tr("brain.agenda.tasks")}
         </h2>
         {!works.length ? (
-          <Empty icon={CalendarClock} title="Nenhum trabalho" text="O que demora é feito por trás, e o resultado chega em um cartão. Peça: “compare três celulares até dois mil reais”." />
+          <Empty icon={CalendarClock} title={tr("brain.agenda.no_tasks")} text={tr("brain.agenda.longer_tasks_run_in_the")} />
         ) : (
           <ul className="grid gap-2">
             {works.map((w) => (
-              <WorkRow key={w.id} w={w} onStop={() => void change(`/works/${w.id}/cancel`, send("POST"), "Trabalho parado.")} onErase={() => void change(`/works/${w.id}`, send("DELETE"), "Trabalho apagado.")} />
+              <WorkRow key={w.id} w={w} onStop={() => void change(`/works/${w.id}/cancel`, send("POST"), tr("brain.agenda.task_stopped"))} onErase={() => void change(`/works/${w.id}`, send("DELETE"), tr("brain.agenda.task_deleted"))} />
             ))}
           </ul>
         )}
@@ -57,9 +59,10 @@ export function AgendaTab() {
   );
 }
 
-const STATE = { waiting: "na fila", working: "em andamento", done: "pronto", failed: "não deu certo", cancelled: "parado" };
+const STATE = { get waiting() { return tr("brain.agenda.queued"); }, get working() { return tr("brain.agenda.in_progress"); }, get done() { return tr("brain.agenda.ready"); }, get failed() { return tr("brain.agenda.failed"); }, get cancelled() { return tr("brain.agenda.stopped"); } };
 
 function WorkRow({ w, onStop, onErase }: { w: Work; onStop: () => void; onErase: () => void }) {
+  useI18n();
   const on = w.state === "waiting" || w.state === "working";
   return (
     <li className="notch-sm grid gap-2 bg-card px-4 py-3">
@@ -70,15 +73,15 @@ function WorkRow({ w, onStop, onErase }: { w: Work; onStop: () => void; onErase:
             <Tag strong={on}>{STATE[w.state]}</Tag>
             {when(w.createdAt)}
             {w.gadget && ` · ${w.gadget}`}
-            {w.own && <Tag>ideia dele</Tag>}
+            {w.own && <Tag>{tr("brain.agenda.suggested_by_pockon")}</Tag>}
           </p>
         </div>
         {on ? (
           <Button variant="secondary" size="sm" className="h-10" onClick={onStop}>
-            <Square /> Parar
+            <Square /> {tr("brain.agenda.stop")}
           </Button>
         ) : (
-          <Button variant="ghost" size="icon" aria-label={`Apagar o trabalho ${w.title}`} onClick={onErase}>
+          <Button variant="ghost" size="icon" aria-label={tr("brain.agenda.delete_task", { value: w.title })} onClick={onErase}>
             <Trash2 />
           </Button>
         )}
@@ -88,19 +91,19 @@ function WorkRow({ w, onStop, onErase }: { w: Work; onStop: () => void; onErase:
       {w.why && <p className="text-sm text-orange">{w.why}</p>}
       {w.result && (
         <details className="text-sm">
-          <summary className="cursor-pointer py-1 text-silver">Ver o resultado</summary>
+          <summary className="cursor-pointer py-1 text-silver">{tr("brain.agenda.view_result")}</summary>
           <p className="mt-1 break-words whitespace-pre-line">{w.result}</p>
-          {w.source && <p className="mt-1 text-xs break-words text-silver">Fonte: {w.source}</p>}
+          {w.source && <p className="mt-1 text-xs break-words text-silver">{tr("brain.agenda.source")} {w.source}</p>}
         </details>
       )}
       {w.tools.length > 0 && (
         <details className="text-xs text-silver">
-          <summary className="cursor-pointer py-1">Passos ({w.tools.length})</summary>
+          <summary className="cursor-pointer py-1">{tr("brain.agenda.steps")}{w.tools.length})</summary>
           <ul className="mt-1 grid gap-1">
             {w.tools.map((t, i) => (
               <li key={i} className="break-words">
                 {toolWords(t)}
-                {!t.ok && <span className="text-orange"> (não funcionou)</span>}
+                {!t.ok && <span className="text-orange"> {tr("brain.agenda.failed_2")}</span>}
               </li>
             ))}
           </ul>

@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // "Permitir": an agent wants to reach the person's gadgets (docs/mcp.md). The name is what the agent says of itself, so
 // the screen also shows where the answer goes, which it cannot fake.
 import { useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import { authClient } from "@/lib/auth";
 type Asked = { name: string; local: boolean; destination: string; scopes: string[]; gadgets: Gadget[]; chosen?: Choice };
 
 export function PermitPage() {
+  useI18n();
   const [asked, setAsked] = useState<Asked | null>(null);
   const [asks, setAsks] = useState(true);
   const [choice, setChoice] = useState<Choice>([]);
@@ -48,7 +50,7 @@ export function PermitPage() {
     const res = await authClient.oauth2.consent(accept ? { accept, scope } : { accept });
     if (res.error) {
       setBusy(false);
-      setError("Este pedido venceu ou não é válido. Volte ao agente e conecte de novo.");
+      setError(tr("permit.this_request_is_invalid_or"));
     }
   };
 
@@ -59,22 +61,22 @@ export function PermitPage() {
         <PixelText text="POCKON" dot={4} />
       </div>
       <section className="notch flex flex-col gap-5 bg-card p-6">
-        <PixelText text="PERMITIR?" dot={3} className="text-paper" />
-        {!asked && !error && <p className="text-silver">Lendo o pedido…</p>}
+        <PixelText text={tr("permit.allow")} dot={3} className="text-paper" />
+        {!asked && !error && <p className="text-silver">{tr("permit.reading_request")}</p>}
         {asked && (
           <>
             <p className="text-lg">
-              <strong className="break-words">{asked.name}</strong> quer falar com os seus gadgets.
+              <strong className="break-words">{asked.name}</strong> {tr("permit.wants_to_contact_your_gadgets")}
             </p>
             <div className="grid gap-2">
-              <Label htmlFor="gadgets">Com quais gadgets?</Label>
+              <Label htmlFor="gadgets">{tr("keys.which_gadgets")}</Label>
               <GadgetPicker id="gadgets" gadgets={asked.gadgets} value={choice} onChange={setChoice} />
             </div>
             <ul className="grid gap-3 text-sm">
               {asked.scopes.includes("notify") && (
                 <li>
-                  Mandar avisos
-                  <span className="block text-silver">Aparecem na tela, com som.</span>
+                  {tr("permit.send_notices")}
+                  <span className="block text-silver">{tr("permit.they_appear_on_the_screen")}</span>
                 </li>
               )}
               {asked.scopes.includes("ask") && (
@@ -82,8 +84,8 @@ export function PermitPage() {
                   <label className="flex items-start gap-3">
                     <Checkbox className="mt-0.5 size-5" checked={asks} onCheckedChange={(v) => setAsks(v === true)} />
                     <span>
-                      Pedir aprovações
-                      <span className="block text-silver">Quem decide é você, tocando no gadget.</span>
+                      {tr("permit.request_approvals")}
+                      <span className="block text-silver">{tr("permit.you_decide_by_tapping_the")}</span>
                     </span>
                   </label>
                 </li>
@@ -91,11 +93,11 @@ export function PermitPage() {
             </ul>
             <p className="notch-sm bg-raised px-3.5 py-3 text-sm text-silver">
               {asked.local ? (
-                <>A resposta vai para um programa <strong className="text-paper">neste computador</strong>.</>
+                <>{tr("permit.the_answer_goes_to_a")} <strong className="text-paper">{tr("permit.on_this_computer")}</strong>.</>
               ) : (
-                <>A resposta vai para <strong className="break-all text-paper">{asked.destination}</strong>.</>
+                <>{tr("permit.the_answer_goes_to")} <strong className="break-all text-paper">{asked.destination}</strong>.</>
               )}{" "}
-              Só permita se foi você que começou agora.
+              {tr("permit.only_allow_this_if_you")}
             </p>
           </>
         )}
@@ -108,20 +110,20 @@ export function PermitPage() {
         {asked && (
           <div className="grid grid-cols-2 gap-3">
             <Button size="lg" variant="secondary" disabled={busy} onClick={() => decide(false)}>
-              Negar
+              {tr("permit.deny")}
             </Button>
             <Button size="lg" disabled={busy || choice?.length === 0} onClick={() => decide(true)}>
-              Permitir
+              {tr("permit.allow_2")}
             </Button>
           </div>
         )}
         {!asked && error && (
           <Button variant="secondary" onClick={() => window.location.assign("/")}>
-            Ir para o painel
+            {tr("permit.go_to_dashboard")}
           </Button>
         )}
       </section>
-      <p className="mt-4 text-center text-xs text-dim">No painel, em Agentes, você troca os gadgets ou desconecta quando quiser.</p>
+      <p className="mt-4 text-center text-xs text-dim">{tr("permit.you_can_change_gadgets_or")}</p>
     </main>
   );
 }

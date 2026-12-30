@@ -2,6 +2,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 GlobalRegistrator.register({ url: "http://localhost:3000/", width: 1280, height: 800 });
+localStorage.setItem("pockon:language", "pt-BR");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // As in Chromium since 2026: scrolling answers with a promise, which an effect must not hand to React as its clean-up.
@@ -17,7 +18,7 @@ globalThis.fetch = (async (to: string | URL | Request) => {
 }) as typeof fetch;
 
 const at = "2026-12-21T10:00:00Z";
-const user = { id: "u1", name: "Dona", email: "dona@example.com", emailVerified: true, createdAt: at, updatedAt: at };
+const user = { language: "pt-BR", id: "u1", name: "Dona", email: "dona@example.com", emailVerified: true, createdAt: at, updatedAt: at };
 /** What a Pockon with nothing in it answers to its owner. */
 export const ANSWERS: Record<string, unknown> = {
   "/api/auth/get-session": { user, session: { id: "s1", userId: "u1", token: "t", expiresAt: "2030-01-01T00:00:00Z", createdAt: at, updatedAt: at } },

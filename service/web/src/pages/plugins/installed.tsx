@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // What the person has: each plugin once, with its account and how it stands on each gadget. Their own files come in here.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileUp, Link2, X } from "lucide-react";
@@ -40,10 +41,10 @@ import * as q from "@/lib/queries";
 import { PluginsFrame } from "./frame";
 
 const STATE: Record<Installed["state"], string> = {
-  on: "Ligado",
-  off: "Desligado",
-  failed: "Falhou: veja a tela dele, em Ajustes › Plugins",
-  asks: "Esperando você permitir na tela do gadget",
+  get on() { return tr("plugins.installed.on"); },
+  get off() { return tr("ai.off"); },
+  get failed() { return tr("plugins.installed.failed_check_settings_plugins_on"); },
+  get asks() { return tr("plugins.installed.waiting_for_approval_on_the"); },
 };
 
 type Mine = { id: string; name: string; pkg?: Package; connection?: Connection };
@@ -68,6 +69,7 @@ function mineOf(state: State): Mine[] {
 }
 
 export function InstalledPage() {
+  useI18n();
   const { data: devices = [] } = useQuery(q.devices);
   const { data: state } = useQuery(q.plugins);
   const client = useQueryClient();
@@ -87,7 +89,7 @@ export function InstalledPage() {
   useEffect(() => {
     if (!(wrong || connectedName)) return;
     if (wrong) toast.error(wrong, { id: "platform" });
-    else toast.success(`${connectedName} está conectado.`, { id: "platform" });
+    else toast.success(tr("plugins.installed.is_connected", { value: connectedName }), { id: "platform" });
     setParams({}, { replace: true });
   }, [wrong, connectedName, setParams]);
 
@@ -107,9 +109,9 @@ export function InstalledPage() {
     <PluginsFrame on="instalados" state={state}>
       {!mine.length && (
         <div className="notch flex flex-wrap items-center gap-x-4 gap-y-3 bg-card p-5">
-          <p className="min-w-48 flex-1 text-sm text-silver">Nenhum plugin instalado ainda.</p>
+          <p className="min-w-48 flex-1 text-sm text-silver">{tr("plugins.installed.no_plugins_installed_yet")}</p>
           <Button asChild>
-            <Link to="/plugins">Ver a loja</Link>
+            <Link to="/plugins">{tr("plugins.installed.view_store")}</Link>
           </Button>
         </div>
       )}
@@ -127,7 +129,7 @@ export function InstalledPage() {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Tirar ${m.name} do painel`}
+                  aria-label={tr("plugins.installed.remove_from_dashboard", { value: m.name })}
                   onClick={() => change(`/api/plugins/${encodeURIComponent(m.pkg!.id)}`, { method: "DELETE" })}
                 >
                   <X />
@@ -151,18 +153,18 @@ export function InstalledPage() {
           </li>
         ))}
       </ul>
-      {room.length > 0 && <p className="mt-3 text-xs text-silver">Livre para plugins: {room.join(" · ")}</p>}
+      {room.length > 0 && <p className="mt-3 text-xs text-silver">{tr("plugins.installed.space_for_plugins")} {room.join(" · ")}</p>}
 
       <section aria-labelledby="yours" className="mt-8">
         <h2 id="yours" className="text-lg font-semibold">
-          Tem um plugin seu?
+          {tr("plugins.installed.have_your_own_plugin")}
         </h2>
         <div className="mt-3.5 flex flex-wrap gap-3">
           <Button variant="secondary" disabled={sending} onClick={() => file.current?.click()}>
-            <FileUp /> {sending ? "Enviando…" : "Enviar arquivo"}
+            <FileUp /> {sending ? tr("files.uploading") : tr("files.upload_file")}
           </Button>
           <Button variant="secondary" onClick={() => setLinking(true)}>
-            <Link2 /> Colar link do GitHub
+            <Link2 /> {tr("plugins.installed.paste_github_link")}
           </Button>
         </div>
         <input
@@ -170,7 +172,7 @@ export function InstalledPage() {
           type="file"
           accept=".pockon"
           className="hidden"
-          aria-label="Arquivo do plugin"
+          aria-label={tr("plugins.installed.plugin_file")}
           onChange={(e) => {
             void send(e.target.files?.[0]);
             e.target.value = "";
@@ -191,7 +193,7 @@ export function InstalledPage() {
           setLinking(false);
           const added = r.packages.find((p) => p.id === r.added);
           if (added) setPicked({ pkg: added });
-          else toast.success(`${r.count} plugins entraram na lista.`);
+          else toast.success(tr("plugins.installed.plugins_added_to_the_list", { value: r.count }));
         }}
       />
       <ConnectDialog of={connecting} state={state} onClose={() => setConnecting(null)} />
@@ -206,17 +208,17 @@ export function InstalledPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Remover {removing?.plugin.name} de {removing?.gadget.name}?
+              {tr("plugins.installed.remove_confirm", { plugin: removing?.plugin.name, gadget: removing?.gadget.name })}
             </AlertDialogTitle>
-            <AlertDialogDescription>O que ele guardou no gadget também sai.</AlertDialogDescription>
+            <AlertDialogDescription>{tr("plugins.installed.this_also_removes_the_data")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{tr("ai.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-paper hover:bg-destructive/90"
               onClick={() => removing && change(`/api/plugins/on/${removing.gadget.id}/${removing.plugin.id}`, { method: "DELETE" })}
             >
-              Remover
+              {tr("devices.remove")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -231,46 +233,48 @@ const toConnect = ({ pkg, connection: c, id }: Mine, state: State) =>
   !!pkg?.connect && (without(state, id).length > 0 || (!!c && (c.lost || (!c.gadget && c.server !== pkg.connect.server))));
 
 function Standing({ of, state }: { of: Mine; state: State }) {
+  useI18n();
   const { pkg, connection: c, id } = of;
   const versions = [...new Set(state.gadgets.flatMap((g) => g.plugins?.list.filter((x) => x.id === id).map((x) => x.version) ?? []))];
   const parts = [
-    c && !toConnect(of, state) && `Conectado a ${[...new Set(state.connections.filter((x) => x.plugin === id).map((x) => shown(x.server)))].join(" e ")}`,
-    versions.length ? `versão ${versions.join(" e ")}` : pkg && `versão ${pkg.version}`,
-    pkg && !pkg.signed && "não revisado",
+    c && !toConnect(of, state) && tr("plugins.connected_to", { value: [...new Set(state.connections.filter((x) => x.plugin === id).map((x) => shown(x.server)))].join(tr("plugins.installed.and")) }),
+    versions.length ? tr("plugins.installed.version", { value: versions.join(tr("plugins.installed.and")) }) : pkg && tr("plugins.installed.version", { value: pkg.version }),
+    pkg && !pkg.signed && tr("plugins.installed.unreviewed"),
     pkg?.source,
   ].filter(Boolean);
   return (
     <>
       {toConnect(of, state) && (
         <p className="text-sm break-words text-orange">
-          {!c ? "Falta conectar a sua conta" : without(state, id).length ? `Falta conectar ${without(state, id).map((g) => g.name).join(" e ")}` : c.lost ? `A conexão com ${shown(c.server)} terminou` : `Ainda conectado a ${shown(c.server)}`}
+          {!c ? tr("plugins.installed.connect_your_account") : without(state, id).length ? tr("plugins.installed.connect", { value: without(state, id).map((g) => g.name).join(tr("plugins.installed.and")) }) : c.lost ? tr("plugins.installed.connection_to_expired", { value: shown(c.server) }) : tr("plugins.installed.still_connected_to", { value: shown(c.server) })}
         </p>
       )}
       <p className="text-sm break-words text-silver first-letter:uppercase">{parts.join(" · ")}</p>
-      {!pkg && onAny(id, state) && <p className="text-xs text-silver">Veio pelo cabo. Envie o arquivo dele para ver os ajustes.</p>}
+      {!pkg && onAny(id, state) && <p className="text-xs text-silver">{tr("plugins.installed.installed_via_cable_upload_its")}</p>}
     </>
   );
 }
 
 function Account({ of, state, onConnect, onLeave }: { of: Mine; state: State; onConnect: (p: Package) => void; onLeave: (c: Connection) => void }) {
+  useI18n();
   const { pkg, connection: c } = of;
   return (
     <>
       {toConnect(of, state) && (
         <Button size="sm" onClick={() => onConnect(pkg!)}>
-          Conectar
+          {tr("plans.connect")}
         </Button>
       )}
       {pkg?.connect ? (
         <Button size="sm" variant="secondary" asChild>
-          <Link to={`/plugins/${of.id}/ajustes`} aria-label={`Ajustes de ${of.name}`}>
-            Ajustes
+          <Link to={`/plugins/${of.id}/ajustes`} aria-label={tr("plugins.installed.settings", { value: of.name })}>
+            {tr("brain.index.settings")}
           </Link>
         </Button>
       ) : (
         c && (
           <Button size="sm" variant="secondary" onClick={() => onLeave(c)}>
-            Desconectar
+            {tr("plugins.disconnect")}
           </Button>
         )
       )}
@@ -295,17 +299,18 @@ function OnGadget({
   onRemove: (p: Installed) => void;
   onDrop: () => void;
 }) {
+  useI18n();
   const job = g.jobs.find((j) => j.plugin === of.id && j.state !== "done");
   const has = g.plugins?.list.find((x) => x.id === of.id);
   const busy = job?.state === "asked";
   const other = !update && has && of.pkg?.mine && standsOn(g, of.pkg).to === "change";
   const words = !g.plugins
-    ? "Atualize o gadget para instalar por aqui"
+    ? tr("plugins.installed.update_the_gadget_to_install")
     : update
-      ? `Versão ${update.version} disponível`
+      ? tr("plugins.installed.version_available", { value: update.version })
       : has
         ? STATE[has.state]
-        : "Não instalado";
+        : tr("plugins.installed.not_installed");
   const tone = update ? "text-yellow" : has?.state === "failed" || has?.state === "asks" ? "text-orange" : "text-silver";
   return (
     <li aria-label={g.name} className="border-t border-raised py-3 last:pb-0">
@@ -315,17 +320,17 @@ function OnGadget({
           {!busy && <span className={tone}>{words}</span>}
           {!busy && update && (
             <Button size="sm" onClick={() => onPick(update)}>
-              Atualizar
+              {tr("plugins.update")}
             </Button>
           )}
           {!busy && g.plugins && of.pkg && (!has || other) && (
             <Button size="sm" variant={has ? "secondary" : "default"} onClick={() => onPick(of.pkg!)}>
-              {has ? `Instalar a ${of.pkg.version}` : "Instalar"}
+              {has ? tr("plugins.installed.install", { value: of.pkg.version }) : tr("plugins.install")}
             </Button>
           )}
           {!busy && has && (
-            <Button size="sm" variant="secondary" aria-label={`Remover ${of.name} de ${g.name}`} onClick={() => onRemove(has)}>
-              Remover
+            <Button size="sm" variant="secondary" aria-label={tr("plugins.installed.remove_from", { value: of.name, other: g.name })} onClick={() => onRemove(has)}>
+              {tr("devices.remove")}
             </Button>
           )}
         </div>

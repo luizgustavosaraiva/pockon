@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // What the brain's tabs share.
 import { useState, type ReactNode } from "react";
 import {
@@ -19,6 +20,7 @@ export const Tag = ({ children, strong }: { children: ReactNode; strong?: boolea
 
 /** The card that is on the gadget, whole: the first answer counts, here or there. */
 export function Asking({ w }: { w: Work }) {
+  useI18n();
   const change = useChange();
   const [busy, setBusy] = useState(false);
   if (!w.ask) return null;
@@ -37,7 +39,7 @@ export function Asking({ w }: { w: Work }) {
             {o}
           </Button>
         ))}
-        <span className="text-xs text-silver">Também está no gadget.</span>
+        <span className="text-xs text-silver">{tr("brain.parts.also_on_the_gadget")}</span>
       </div>
     </section>
   );
@@ -46,6 +48,7 @@ export function Asking({ w }: { w: Work }) {
 export type Asked = { title: string; text: string; button: string; run: () => void };
 /** Asks before what cannot be undone. */
 export function Confirm({ ask, onClose }: { ask: Asked | null; onClose: () => void }) {
+  useI18n();
   return (
     <AlertDialog open={!!ask} onOpenChange={(o) => !o && onClose()}>
       <AlertDialogContent>
@@ -54,7 +57,7 @@ export function Confirm({ ask, onClose }: { ask: Asked | null; onClose: () => vo
           <AlertDialogDescription>{ask?.text}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogCancel>{tr("ai.cancel")}</AlertDialogCancel>
           <AlertDialogAction onClick={ask?.run}>{ask?.button}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

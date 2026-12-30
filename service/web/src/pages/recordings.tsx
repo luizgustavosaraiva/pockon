@@ -1,3 +1,4 @@
+import { tr, date, dateTime, useI18n } from "@/lib/i18n";
 // Gravações: the minutes of what was recorded on a gadget, and whether its sound is kept.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Copy, Mic, Trash2 } from "lucide-react";
@@ -20,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api } from "@/lib/api";
 import * as q from "@/lib/queries";
 
-const KEEP = { ask: "Perguntar a cada gravação", never: "Ficar só com o texto", always: "Guardar sempre" };
+const KEEP = { get ask() { return tr("recordings.ask_after_each_recording"); }, get never() { return tr("recordings.keep_text_only"); }, get always() { return tr("recordings.always_keep"); } };
 type Keep = keyof typeof KEEP;
 type Head = {
   id: string;
@@ -42,19 +43,21 @@ export type Recording = Head & {
 };
 
 const send = (method: string, body?: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
-const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => dateTime(new Date(iso), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 const long = (s: number) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`);
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 function State({ r }: { r: Head }) {
-  if (r.state === "live") return <span className="text-red">Gravando</span>;
-  if (r.state === "writing") return <span className="text-silver">Fazendo a ata…</span>;
-  if (r.state === "failed") return <span className="text-orange">A ata não saiu</span>;
-  if (r.audio === "asked") return <span className="text-yellow">Guardar o áudio?</span>;
-  return <span className="text-silver">{r.audio === "kept" ? "Texto e áudio" : "Só o texto"}</span>;
+  useI18n();
+  if (r.state === "live") return <span className="text-red">{tr("recordings.recording")}</span>;
+  if (r.state === "writing") return <span className="text-silver">{tr("recordings.preparing_minutes")}</span>;
+  if (r.state === "failed") return <span className="text-orange">{tr("recordings.couldnt_prepare_minutes")}</span>;
+  if (r.audio === "asked") return <span className="text-yellow">{tr("recordings.keep_audio")}</span>;
+  return <span className="text-silver">{r.audio === "kept" ? tr("recordings.text_and_audio") : tr("recordings.text_only")}</span>;
 }
 
 export function RecordingsPage() {
+  useI18n();
   const client = useQueryClient();
   const { data } = useQuery(q.recordings);
   const { queryKey } = q.recordings;
@@ -65,15 +68,15 @@ export function RecordingsPage() {
     onSettled: () => client.invalidateQueries({ queryKey }),
   });
   return (
-    <Page title="GRAVAÇÕES" text="As conversas que você gravou em um gadget, com o resumo, as decisões e as tarefas de cada uma.">
+    <Page title={tr("recordings.recordings")} text={tr("recordings.conversations_recorded_on_a_gadget")}>
       {data && (
         <>
           <div className="notch flex flex-wrap items-center justify-between gap-3 bg-card p-5">
             <div className="min-w-0">
               <h2 id="keep" className="font-semibold">
-                O áudio, depois da ata
+                {tr("recordings.audio_after_minutes_are_ready")}
               </h2>
-              <p className="mt-1 text-sm text-silver">Sem resposta em 7 dias, ele é apagado. O texto sempre fica.</p>
+              <p className="mt-1 text-sm text-silver">{tr("recordings.if_you_dont_answer_within")}</p>
             </div>
             <Select value={data.keep} onValueChange={(v) => keep.mutate(v as Keep)}>
               <SelectTrigger aria-labelledby="keep" className="w-full sm:w-64">
@@ -89,7 +92,7 @@ export function RecordingsPage() {
             </Select>
           </div>
           {!data.recordings.length ? (
-            <Empty icon={Mic} title="Nenhuma gravação ainda" text="No gadget, abra o app Gravar e toque em Começar. A ata aparece aqui quando a gravação termina." />
+            <Empty icon={Mic} title={tr("recordings.no_recordings_yet")} text={tr("recordings.open_recorder_on_the_gadget")} />
           ) : (
             <ul className="mt-4 grid gap-2">
               {data.recordings.map((r) => (
@@ -124,13 +127,14 @@ const asText = (r: Recording) =>
     r.title,
     `${when(r.at)}, ${long(r.seconds)}`,
     r.summary,
-    r.decisions.length && `Decisões\n${r.decisions.map((d) => `- ${d}`).join("\n")}`,
-    r.tasks.length && `Tarefas\n${r.tasks.map((t) => `- ${t.who ? `${t.who}: ` : ""}${t.what}`).join("\n")}`,
+    r.decisions.length && tr("recordings.decisions", { value: r.decisions.map((d) => `- ${d}`).join("\n") }),
+    r.tasks.length && tr("recordings.tasks", { value: r.tasks.map((t) => `- ${t.who ? `${t.who}: ` : ""}${t.what}`).join("\n") }),
   ]
     .filter(Boolean)
     .join("\n\n");
 
 export function RecordingPage() {
+  useI18n();
   const id = useParams().id!;
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -149,7 +153,7 @@ export function RecordingPage() {
     <main className="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 sm:px-8 sm:pt-8">
       <Button asChild variant="ghost" className="-ml-3">
         <Link to="/gravacoes">
-          <ArrowLeft /> Gravações
+          <ArrowLeft /> {tr("shell.recordings")}
         </Link>
       </Button>
       {error && <p className="mt-4 text-orange">{error.message}</p>}
@@ -161,24 +165,24 @@ export function RecordingPage() {
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {r.state === "ready" && (
-              <Button variant="secondary" onClick={() => navigator.clipboard.writeText(asText(r)).then(() => toast.success("Ata copiada."), failed)}>
-                <Copy /> Copiar a ata
+              <Button variant="secondary" onClick={() => navigator.clipboard.writeText(asText(r)).then(() => toast.success(tr("recordings.minutes_copied")), failed)}>
+                <Copy /> {tr("recordings.copy_minutes")}
               </Button>
             )}
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="ghost">
-                  <Trash2 /> Apagar
+                  <Trash2 /> {tr("ai.delete")}
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Apagar esta gravação?</AlertDialogTitle>
-                  <AlertDialogDescription>A ata, a transcrição e o áudio saem daqui de vez.</AlertDialogDescription>
+                  <AlertDialogTitle>{tr("recordings.delete_this_recording")}</AlertDialogTitle>
+                  <AlertDialogDescription>{tr("recordings.this_permanently_removes_the_minutes")}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel>Voltar</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => erase.mutate()}>Apagar</AlertDialogAction>
+                  <AlertDialogCancel>{tr("plans.back")}</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => erase.mutate()}>{tr("ai.delete")}</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -187,34 +191,34 @@ export function RecordingPage() {
             <section className="notch mt-5 flex flex-wrap items-center justify-between gap-3 bg-card p-5">
               <p className="text-sm text-orange">{r.why}</p>
               <Button disabled={again.isPending} onClick={() => again.mutate()}>
-                Tentar de novo
+                {tr("failed.try_again")}
               </Button>
             </section>
           )}
-          {r.state === "writing" && <p className="notch mt-5 bg-card p-5 text-silver">Fazendo a ata…</p>}
+          {r.state === "writing" && <p className="notch mt-5 bg-card p-5 text-silver">{tr("recordings.preparing_minutes")}</p>}
           {r.state === "ready" && (
             <>
               {r.audio === "asked" && (
                 <section className="notch mt-5 flex flex-wrap items-center justify-between gap-3 bg-card p-5">
                   <div>
-                    <h2 className="font-semibold">Guardar o áudio?</h2>
-                    <p className="mt-1 text-sm text-silver">O texto já está guardado. {r.audioEnds && `Sem resposta, o áudio é apagado em ${new Date(r.audioEnds).toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}.`}</p>
+                    <h2 className="font-semibold">{tr("recordings.keep_audio")}</h2>
+                    <p className="mt-1 text-sm text-silver">{tr("recordings.the_text_is_already_saved")} {r.audioEnds && tr("recordings.without_a_response_the_audio", { value: date(new Date(r.audioEnds), { day: "numeric", month: "long" }) })}</p>
                   </div>
                   <div className="flex gap-2">
                     <Button variant="secondary" disabled={audio.isPending} onClick={() => audio.mutate(false)}>
-                      Só o texto
+                      {tr("recordings.text_only")}
                     </Button>
                     <Button disabled={audio.isPending} onClick={() => audio.mutate(true)}>
-                      Guardar
+                      {tr("recordings.keep")}
                     </Button>
                   </div>
                 </section>
               )}
-              <Part title="Resumo">
+              <Part title={tr("recordings.summary")}>
                 <p>{r.summary}</p>
               </Part>
               {r.decisions.length > 0 && (
-                <Part title="Decisões">
+                <Part title={tr("recordings.decisions_2")}>
                   <ul className="grid list-disc gap-1.5 pl-5 marker:text-yellow">
                     {r.decisions.map((d) => (
                       <li key={d}>{d}</li>
@@ -223,7 +227,7 @@ export function RecordingPage() {
                 </Part>
               )}
               {r.tasks.length > 0 && (
-                <Part title="Tarefas">
+                <Part title={tr("recordings.tasks_2")}>
                   <ul className="grid list-disc gap-1.5 pl-5 marker:text-yellow">
                     {r.tasks.map((t) => (
                       <li key={`${t.who} ${t.what}`}>
@@ -234,13 +238,13 @@ export function RecordingPage() {
                   </ul>
                 </Part>
               )}
-              <Part title="Transcrição">
+              <Part title={tr("recordings.transcript")}>
                 {r.audio !== "gone" && (
                   <div className="mb-4 flex flex-wrap items-center gap-2">
                     <audio controls preload="none" src={`/api/recordings/${id}/audio`} className="h-10 min-w-0 flex-1" />
                     {r.audio === "kept" && (
                       <Button variant="ghost" disabled={audio.isPending} onClick={() => audio.mutate(false)}>
-                        Apagar o áudio
+                        {tr("recordings.delete_audio")}
                       </Button>
                     )}
                   </div>
@@ -263,6 +267,7 @@ export function RecordingPage() {
 }
 
 function Part({ title, children }: { title: string; children: React.ReactNode }) {
+  useI18n();
   return (
     <section className="notch mt-3 bg-card p-5">
       <h2 className="mb-2 font-semibold text-yellow">{title}</h2>

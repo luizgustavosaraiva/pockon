@@ -1,5 +1,7 @@
 "use client"
 
+import { tr, useI18n } from "@/lib/i18n"
+
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { cn } from "cn"
@@ -30,8 +32,8 @@ function Command({
 }
 
 function CommandDialog({
-  title = "Command Palette",
-  description = "Search for a command to run...",
+  title = tr("ui.command.command_palette"),
+  description = tr("ui.command.search_for_a_command_to"),
   children,
   className,
   showCloseButton = true,

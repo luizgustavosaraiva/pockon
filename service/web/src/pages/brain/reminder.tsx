@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // A reminder, which says, or a routine, which does: its row in the agenda, and the form that makes or changes one.
 import { BellRing, CalendarClock, MoreVertical, Pause, Pencil, Play, Plus, RotateCw, Trash2, X } from "lucide-react";
 import { useState } from "react";
@@ -12,9 +13,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { REPEAT, type Reminder, type Repeat, send, useChange, when } from "@/lib/brain";
 import { Tag } from "./parts";
 
-const END = { told: "avisou", nothing: "sem novidade", failed: "não deu certo" };
+const END = { get told() { return tr("brain.reminder.notified"); }, get nothing() { return tr("brain.reminder.no_updates"); }, get failed() { return tr("brain.agenda.failed"); } };
 
 export function ReminderRow({ r, onEdit }: { r: Reminder; onEdit: () => void }) {
+  useI18n();
   const change = useChange();
   const name = r.title ?? r.text, Icon = r.paused ? Pause : r.act ? CalendarClock : BellRing;
   return (
@@ -27,44 +29,44 @@ export function ReminderRow({ r, onEdit }: { r: Reminder; onEdit: () => void }) 
           {r.gadget && ` · ${r.gadget}`}
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-silver empty:hidden">
-          {r.paused && <Tag>{r.fails >= 5 ? "pausada: falhou 5 vezes" : r.act ? "pausada" : "pausado"}</Tag>}
-          {r.newsOnly && <Tag>só se houver novidade</Tag>}
-          {r.own && <Tag>ideia dele</Tag>}
-          {r.last?.end && `Última: ${when(r.last.at)}, ${END[r.last.end]}`}
+          {r.paused && <Tag>{r.fails >= 5 ? tr("brain.reminder.paused_after_5_failures") : r.act ? tr("brain.reminder.paused") : tr("brain.reminder.paused_2")}</Tag>}
+          {r.newsOnly && <Tag>{tr("brain.reminder.only_if_theres_news")}</Tag>}
+          {r.own && <Tag>{tr("brain.agenda.suggested_by_pockon")}</Tag>}
+          {r.last?.end && tr("brain.reminder.last_run", { value: when(r.last.at), other: END[r.last.end] })}
         </p>
         {r.act && r.title && r.title !== r.text && (
           <details className="text-sm">
-            <summary className="cursor-pointer py-1 text-silver">O que ele faz</summary>
+            <summary className="cursor-pointer py-1 text-silver">{tr("brain.reminder.what_it_does")}</summary>
             <p className="mt-1 break-words whitespace-pre-line">{r.text}</p>
           </details>
         )}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={`Opções de ${name}`}>
+          <Button variant="ghost" size="icon" aria-label={tr("brain.reminder.options_for", { value: name })}>
             <MoreVertical />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {r.act && (
-            <DropdownMenuItem onSelect={() => void change(`/reminders/${r.id}/run`, send("POST"), "Rodando. O resultado chega no gadget.")}>
-              <Play /> Rodar já
+            <DropdownMenuItem onSelect={() => void change(`/reminders/${r.id}/run`, send("POST"), tr("brain.reminder.running_the_result_will_appear"))}>
+              <Play /> {tr("brain.reminder.run_now")}
             </DropdownMenuItem>
           )}
           {r.paused ? (
             <DropdownMenuItem onSelect={() => void change(`/reminders/${r.id}/resume`, send("POST"))}>
-              <RotateCw /> Continuar
+              <RotateCw /> {tr("plugins.continue")}
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onSelect={() => void change(`/reminders/${r.id}/pause`, send("POST"))}>
-              <Pause /> Pausar
+              <Pause /> {tr("brain.reminder.pause")}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={onEdit}>
-            <Pencil /> Editar
+            <Pencil /> {tr("brain.reminder.edit")}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void change(`/reminders/${r.id}`, send("DELETE"), r.act ? "Rotina apagada." : "Lembrete apagado.")}>
-            <Trash2 /> Apagar
+          <DropdownMenuItem onSelect={() => void change(`/reminders/${r.id}`, send("DELETE"), r.act ? tr("brain.reminder.routine_deleted") : tr("brain.reminder.reminder_deleted"))}>
+            <Trash2 /> {tr("ai.delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -72,9 +74,9 @@ export function ReminderRow({ r, onEdit }: { r: Reminder; onEdit: () => void }) 
   );
 }
 
-const WEEK = [["Seg", 1, "segunda"], ["Ter", 2, "terça"], ["Qua", 3, "quarta"], ["Qui", 4, "quinta"], ["Sex", 5, "sexta"], ["Sáb", 6, "sábado"], ["Dom", 0, "domingo"]] as const;
+const weekDays = () => [[tr("brain.reminder.mon"), 1, tr("brain.reminder.monday")], [tr("brain.reminder.tue"), 2, tr("brain.reminder.tuesday")], [tr("brain.reminder.wed"), 3, tr("brain.reminder.wednesday")], [tr("brain.reminder.thu"), 4, tr("brain.reminder.thursday")], [tr("brain.reminder.fri"), 5, tr("brain.reminder.friday")], [tr("brain.reminder.sat"), 6, tr("brain.reminder.saturday")], [tr("brain.reminder.sun"), 0, tr("brain.reminder.sunday")]] as const;
 const GAPS = [15, 30, 60, 120, 180, 240, 360, 480, 720];
-const gapWords = (m: number) => (m < 60 ? `${m} minutos` : m === 60 ? "1 hora" : `${m / 60} horas`);
+const gapWords = (m: number) => (m < 60 ? tr("brain.reminder.minutes", { value: m }) : m === 60 ? tr("brain.reminder.1_hour") : tr("brain.reminder.hours", { value: m / 60 }));
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 /** Three hours or more, all as far from one another, are "every so often" again. */
 function gapOf(times: string[]): number | null {
@@ -83,6 +85,7 @@ function gapOf(times: string[]): number | null {
 }
 
 export function ReminderForm({ r, zone, onClose }: { r: Reminder | null; zone: string; onClose: () => void }) {
+  useI18n();
   const change = useChange();
   // The next whole hour, in the person's time zone.
   const [soon] = useState(() => new Date(Date.now() + 3_600_000).toLocaleString("sv-SE", { timeZone: zone }).slice(0, 13).replace(" ", "T") + ":00");
@@ -109,7 +112,7 @@ export function ReminderForm({ r, zone, onClose }: { r: Reminder | null; zone: s
       ...(repeat === "days" ? { days } : {}),
       ...(again && gap ? { every_minutes: gap, until_time: until } : again && sorted.length > 1 ? { times: sorted } : {}),
     };
-    const ok = await change(r ? `/reminders/${r.id}` : "/reminders", send(r ? "PATCH" : "POST", body), r ? "Mudança salva." : act ? "Rotina marcada." : "Lembrete marcado.");
+    const ok = await change(r ? `/reminders/${r.id}` : "/reminders", send(r ? "PATCH" : "POST", body), r ? tr("brain.reminder.changes_saved") : act ? tr("brain.reminder.routine_scheduled") : tr("brain.reminder.reminder_set"));
     setBusy(false);
     if (ok) onClose();
   };
@@ -117,31 +120,31 @@ export function ReminderForm({ r, zone, onClose }: { r: Reminder | null; zone: s
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-dvh overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{r ? "Editar" : "Novo na agenda"}</DialogTitle>
-          <DialogDescription>Chega em todos os gadgets ligados, na hora de {zone.split("/").pop()!.replace(/_/g, " ")}.</DialogDescription>
+          <DialogTitle>{r ? tr("brain.reminder.edit") : tr("brain.reminder.new_agenda_item")}</DialogTitle>
+          <DialogDescription>{tr("brain.reminder.sent_to_all_linked_gadgets")} {zone.split("/").pop()!.replace(/_/g, " ")}.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
-          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo">
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label={tr("brain.memory.type")}>
             <Button type="button" variant={act ? "secondary" : "default"} aria-pressed={!act} onClick={() => setAct(false)}>
-              <BellRing /> Só lembrar
+              <BellRing /> {tr("brain.reminder.remind_me")}
             </Button>
             <Button type="button" variant={act ? "default" : "secondary"} aria-pressed={act} onClick={() => setAct(true)}>
-              <CalendarClock /> Fazer
+              <CalendarClock /> {tr("brain.reminder.run_a_task")}
             </Button>
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="reminder-text">{act ? "O que ele faz na hora" : "O que lembrar"}</Label>
-            <Textarea id="reminder-text" className="min-h-16" placeholder={act ? "Procure as principais notícias do dia e resuma em três frases" : "Tomar o remédio"} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
+            <Label htmlFor="reminder-text">{act ? tr("brain.reminder.what_to_do_at_that") : tr("brain.memory.what_to_remember")}</Label>
+            <Textarea id="reminder-text" className="min-h-16" placeholder={act ? tr("brain.reminder.find_todays_top_stories_and") : tr("brain.reminder.take_medicine")} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
           </div>
           {act && (
             <div className="grid gap-1">
-              <Label htmlFor="reminder-title">Nome curto, para o gadget</Label>
-              <Input id="reminder-title" placeholder="Notícias do dia" maxLength={40} value={title} onChange={(e) => setTitle(e.target.value)} />
+              <Label htmlFor="reminder-title">{tr("brain.reminder.short_name_for_the_gadget")}</Label>
+              <Input id="reminder-title" placeholder={tr("brain.reminder.daily_news")} maxLength={40} value={title} onChange={(e) => setTitle(e.target.value)} />
             </div>
           )}
           <div className={`grid gap-4 ${dated ? "sm:grid-cols-2" : ""}`}>
             <div className="grid gap-1">
-              <Label htmlFor="reminder-repeat">Repetir</Label>
+              <Label htmlFor="reminder-repeat">{tr("brain.reminder.repeat")}</Label>
               <Select value={repeat} onValueChange={(v) => setRepeat(v as Repeat)}>
                 <SelectTrigger id="reminder-repeat" className="w-full">
                   <SelectValue />
@@ -157,14 +160,14 @@ export function ReminderForm({ r, zone, onClose }: { r: Reminder | null; zone: s
             </div>
             {dated && (
               <div className="grid gap-1">
-                <Label htmlFor="reminder-date">{again ? "A partir de" : "Dia"}</Label>
+                <Label htmlFor="reminder-date">{again ? tr("brain.reminder.starting_on") : tr("brain.reminder.day")}</Label>
                 <Input id="reminder-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
               </div>
             )}
           </div>
           {repeat === "days" && (
-            <div className="grid grid-cols-7 gap-1" role="group" aria-label="Dias da semana">
-              {WEEK.map(([short, d, long]) => (
+            <div className="grid grid-cols-7 gap-1" role="group" aria-label={tr("brain.reminder.days_of_the_week")}>
+              {weekDays().map(([short, d, long]) => (
                 <Button key={d} type="button" variant={days.includes(d) ? "default" : "secondary"} className="px-0 text-xs sm:text-sm" aria-label={long} aria-pressed={days.includes(d)} onClick={() => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d])}>
                   {short}
                 </Button>
@@ -173,16 +176,16 @@ export function ReminderForm({ r, zone, onClose }: { r: Reminder | null; zone: s
           )}
           {again && (
             <div className="grid gap-1">
-              <Label htmlFor="reminder-gap">No dia</Label>
+              <Label htmlFor="reminder-gap">{tr("brain.reminder.on_day")}</Label>
               <Select value={String(gap)} onValueChange={(v) => (setGap(Number(v)), Number(v) && setTimes([times[0]!]))}>
                 <SelectTrigger id="reminder-gap" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="0">Em horários certos</SelectItem>
+                  <SelectItem value="0">{tr("brain.reminder.at_specific_times")}</SelectItem>
                   {GAPS.map((m) => (
                     <SelectItem key={m} value={String(m)}>
-                      A cada {gapWords(m)}
+                      {tr("brain.reminder.every")} {gapWords(m)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -192,23 +195,23 @@ export function ReminderForm({ r, zone, onClose }: { r: Reminder | null; zone: s
           {again && gap ? (
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-1">
-                <Label htmlFor="reminder-from">Das</Label>
+                <Label htmlFor="reminder-from">{tr("brain.reminder.from")}</Label>
                 <Input id="reminder-from" type="time" value={times[0]} onChange={(e) => setTimes([e.target.value])} />
               </div>
               <div className="grid gap-1">
-                <Label htmlFor="reminder-until">Até as</Label>
+                <Label htmlFor="reminder-until">{tr("brain.reminder.until")}</Label>
                 <Input id="reminder-until" type="time" value={until} onChange={(e) => setUntil(e.target.value)} />
               </div>
             </div>
           ) : (
-            <div className="grid gap-1" role="group" aria-label="Horários">
-              <Label htmlFor="reminder-time-0">{times.length > 1 ? "Horários" : "Hora"}</Label>
+            <div className="grid gap-1" role="group" aria-label={tr("brain.reminder.times")}>
+              <Label htmlFor="reminder-time-0">{times.length > 1 ? tr("brain.reminder.times") : tr("brain.reminder.time")}</Label>
               <div className="flex flex-wrap items-center gap-2">
                 {(again ? times : times.slice(0, 1)).map((t, i) => (
                   <span key={i} className="flex items-center">
-                    <Input id={`reminder-time-${i}`} aria-label={i ? `Horário ${i + 1}` : undefined} type="time" className="w-28" value={t} onChange={(e) => setTimes(times.map((x, k) => (k === i ? e.target.value : x)))} />
+                    <Input id={`reminder-time-${i}`} aria-label={i ? tr("brain.reminder.time_2", { value: i + 1 }) : undefined} type="time" className="w-28" value={t} onChange={(e) => setTimes(times.map((x, k) => (k === i ? e.target.value : x)))} />
                     {again && times.length > 1 && (
-                      <Button type="button" variant="ghost" size="icon" aria-label={`Tirar ${t}`} onClick={() => setTimes(times.filter((_, k) => k !== i))}>
+                      <Button type="button" variant="ghost" size="icon" aria-label={tr("brain.notes.remove", { value: t })} onClick={() => setTimes(times.filter((_, k) => k !== i))}>
                         <X />
                       </Button>
                     )}
@@ -216,7 +219,7 @@ export function ReminderForm({ r, zone, onClose }: { r: Reminder | null; zone: s
                 ))}
                 {again && times.length < 24 && (
                   <Button type="button" variant="secondary" onClick={() => setTimes([...times, ""])}>
-                    <Plus /> Horário
+                    <Plus /> {tr("brain.reminder.time_3")}
                   </Button>
                 )}
               </div>
@@ -225,15 +228,15 @@ export function ReminderForm({ r, zone, onClose }: { r: Reminder | null; zone: s
           {act && again && (
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="reminder-news" className="grid gap-0.5 font-normal">
-                Só avisar se houver novidade
-                <span className="text-xs text-silver">Ele compara com o que disse da última vez.</span>
+                {tr("brain.reminder.notify_me_only_if_theres")}
+                <span className="text-xs text-silver">{tr("brain.reminder.pockon_compares_the_result_with")}</span>
               </Label>
               <Switch id="reminder-news" checked={newsOnly} onCheckedChange={setNewsOnly} />
             </div>
           )}
           <DialogFooter>
             <Button type="submit" disabled={busy || !ready}>
-              {r ? "Salvar" : "Marcar"}
+              {r ? tr("ai.save") : tr("brain.reminder.schedule")}
             </Button>
           </DialogFooter>
         </form>

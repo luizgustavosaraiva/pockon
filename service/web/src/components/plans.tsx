@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // The AI plans a person already pays (docs/ai-plans.md): picking one and signing in to it. The maker's page checks who the
 // person is. For Claude they bring back the code it shows; for ChatGPT they type there the code shown here.
 import { useQuery } from "@tanstack/react-query";
@@ -13,17 +14,18 @@ import { api } from "@/lib/api";
 type SignIn = { id: string; state: "waiting" | "checking" | "done" | "failed"; url: string; code?: string; error?: string };
 
 export const PLANS: Record<string, { name: string; maker: string; program: string; text: string }> = {
-  claudecode: { name: "Claude", maker: "Anthropic", program: "Claude Code", text: "Pro, Max ou Team, pelo Claude Code" },
-  codex: { name: "ChatGPT", maker: "OpenAI", program: "Codex", text: "Plus, Pro ou Business, pelo Codex" },
+  claudecode: { name: "Claude", maker: "Anthropic", program: "Claude Code", get text() { return tr("plans.pro_max_or_team_through"); } },
+  codex: { name: "ChatGPT", maker: "OpenAI", program: "Codex", get text() { return tr("plans.plus_pro_or_business_through"); } },
 };
 
 function Way({ icon: Icon, name, text, off, onClick }: { icon: typeof KeyRound; name: string; text: string; off?: boolean; onClick: () => void }) {
+  useI18n();
   return (
     <button type="button" disabled={off} onClick={onClick} className="notch-sm flex w-full items-center gap-3 bg-raised px-4 py-3 text-left outline-none hover:bg-line focus-visible:bg-line disabled:opacity-60 disabled:hover:bg-raised">
       <Icon className="size-5 shrink-0 text-yellow" aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">{name}</span>
-        <span className="block text-sm text-silver">{off ? "O programa dele não está neste servidor. Atualize o Pockon." : text}</span>
+        <span className="block text-sm text-silver">{off ? tr("plans.its_app_isnt_on_this") : text}</span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-dim" aria-hidden />
     </button>
@@ -31,22 +33,23 @@ function Way({ icon: Icon, name, text, off, onClick }: { icon: typeof KeyRound; 
 }
 
 export function Ways({ here, onPlan, onKey }: { here: (id: string) => boolean; onPlan: (id: string) => void; onKey: () => void }) {
+  useI18n();
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Conta de modelo</DialogTitle>
-        <DialogDescription>Com o que o seu Pockon vai pensar?</DialogDescription>
+        <DialogTitle>{tr("ai.model_account")}</DialogTitle>
+        <DialogDescription>{tr("plans.how_should_your_pockon_think")}</DialogDescription>
       </DialogHeader>
       <section className="grid gap-2">
-        <h3 className="text-sm font-semibold">Um plano que você já paga</h3>
+        <h3 className="text-sm font-semibold">{tr("plans.an_existing_plan")}</h3>
         {Object.entries(PLANS).map(([id, p]) => (
           <Way key={id} icon={CreditCard} name={p.name} text={p.text} off={!here(id)} onClick={() => onPlan(id)} />
         ))}
-        <Way icon={CreditCard} name="OpenCode Go" text="Com a chave da assinatura" onClick={() => onPlan("opencodego")} />
+        <Way icon={CreditCard} name="OpenCode Go" text={tr("plans.with_a_subscription_key")} onClick={() => onPlan("opencodego")} />
       </section>
       <section className="grid gap-2">
-        <h3 className="text-sm font-semibold">Pagar pelo uso</h3>
-        <Way icon={KeyRound} name="Chave de API" text="Anthropic, OpenAI, Gemini, DeepSeek e outros" onClick={onKey} />
+        <h3 className="text-sm font-semibold">{tr("plans.pay_as_you_go")}</h3>
+        <Way icon={KeyRound} name={tr("plans.api_key")} text={tr("plans.anthropic_openai_gemini_deepseek_and")} onClick={onKey} />
       </section>
     </>
   );
@@ -62,6 +65,7 @@ const Step = ({ n, children }: { n: number; children: ReactNode }) => (
 );
 
 export function PlanSignIn({ id, onBack, onDone }: { id: string; onBack: () => void; onDone: () => Promise<void> }) {
+  useI18n();
   const p = PLANS[id]!, path = `/api/ai/plans/${id}`;
   const [start, setStart] = useState<SignIn | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +93,7 @@ export function PlanSignIn({ id, onBack, onDone }: { id: string; onBack: () => v
     refetchIntervalInBackground: true, // the person is on the other page
     gcTime: 0,
   });
-  const failed = error ?? (now?.state === "failed" ? (now.error ?? "Não deu certo. Comece de novo.") : null);
+  const failed = error ?? (now?.state === "failed" ? (now.error ?? tr("plans.something_went_wrong_start_over")) : null);
   const done = now?.state === "done";
   useEffect(() => {
     if (!done || finished.current) return;
@@ -111,7 +115,7 @@ export function PlanSignIn({ id, onBack, onDone }: { id: string; onBack: () => v
   const open = (
     <Button asChild className="justify-self-start">
       <a href={start?.url} target="_blank" rel="noreferrer">
-        <ExternalLink /> Abrir a página da {p.maker}
+        <ExternalLink /> {tr("plans.open_the_page_for")} {p.maker}
       </a>
     </Button>
   );
@@ -119,8 +123,8 @@ export function PlanSignIn({ id, onBack, onDone }: { id: string; onBack: () => v
   return (
     <form onSubmit={send} className="grid gap-5">
       <DialogHeader>
-        <DialogTitle>Entrar com o plano do {p.name}</DialogTitle>
-        <DialogDescription>Quem confere a sua conta é a {p.maker}. O Pockon não vê a sua senha.</DialogDescription>
+        <DialogTitle>{tr("plans.sign_in_with_your_plan")} {p.name}</DialogTitle>
+        <DialogDescription>{tr("plans.verify", { company: p.maker })}</DialogDescription>
       </DialogHeader>
       {failed ? (
         <p role="alert" className="text-sm text-red">
@@ -128,57 +132,57 @@ export function PlanSignIn({ id, onBack, onDone }: { id: string; onBack: () => v
         </p>
       ) : !start ? (
         <p role="status" className="flex items-center gap-2 text-sm text-silver">
-          <Hourglass className="size-4" aria-hidden /> Pedindo a entrada ao {p.program}…
+          <Hourglass className="size-4" aria-hidden /> {tr("plans.requesting_sign_in_from")} {p.program}…
         </p>
       ) : start.code ? (
         <>
           <ol className="grid gap-5">
             <Step n={1}>
-              <p>Copie este código. Ele vale por 15 minutos.</p>
+              <p>{tr("plans.copy_this_code_its_valid")}</p>
               <div className="notch-sm flex items-center justify-between gap-3 bg-raised py-2 pr-2 pl-4">
                 <span className="font-mono text-lg font-semibold whitespace-nowrap sm:text-2xl sm:tracking-widest">{start.code}</span>
-                <Button type="button" variant="secondary" onClick={() => navigator.clipboard.writeText(start.code!).then(() => toast.success("Código copiado."), () => toast.error("Não consegui copiar. Selecione o código."))}>
-                  <Copy /> Copiar
+                <Button type="button" variant="secondary" onClick={() => navigator.clipboard.writeText(start.code!).then(() => toast.success(tr("plans.code_copied")), () => toast.error(tr("plans.couldnt_copy_select_the_code")))}>
+                  <Copy /> {tr("code.copy")}
                 </Button>
               </div>
             </Step>
             <Step n={2}>
-              <p>Abra a página da {p.maker}, entre na sua conta e coloque o código.</p>
+              <p>{tr("plans.enter_code", { company: p.maker })}</p>
               {open}
             </Step>
           </ol>
           <p role="status" className="flex items-center gap-2 text-sm text-yellow">
-            <Hourglass className="size-4" aria-hidden /> {now?.state === "checking" || done ? "Conferindo…" : "Esperando você confirmar lá…"}
+            <Hourglass className="size-4" aria-hidden /> {now?.state === "checking" || done ? tr("ai.checking") : tr("plans.waiting_for_confirmation")}
           </p>
-          <p className="text-sm text-silver">Se ela não aceitar o código, ligue a entrada por código em ChatGPT › Configurações › Segurança.</p>
+          <p className="text-sm text-silver">{tr("plans.if_the_code_is_rejected")}</p>
         </>
       ) : (
         <>
           <ol className="grid gap-5">
             <Step n={1}>
-              <p>Abra a página da {p.maker} e entre na sua conta.</p>
+              <p>{tr("plans.open_sign_in", { company: p.maker })}</p>
               {open}
             </Step>
             <Step n={2}>
-              <Label htmlFor="plan-code">Cole aqui o código que ela mostrar no fim</Label>
-              <Input id="plan-code" autoComplete="off" spellCheck={false} maxLength={2000} placeholder="Código" value={text} disabled={sent} onChange={(e) => setText(e.target.value)} />
+              <Label htmlFor="plan-code">{tr("plans.paste_the_code_you_get")}</Label>
+              <Input id="plan-code" autoComplete="off" spellCheck={false} maxLength={2000} placeholder={tr("plans.code")} value={text} disabled={sent} onChange={(e) => setText(e.target.value)} />
             </Step>
           </ol>
-          <p className="text-sm text-silver">O acesso fica só neste servidor, guardado pelo próprio {p.program}. O uso conta no seu plano.</p>
+          <p className="text-sm text-silver">{tr("plans.stored", { program: p.program })}</p>
         </>
       )}
       <DialogFooter>
         <Button type="button" variant="secondary" onClick={onBack}>
-          Voltar
+          {tr("plans.back")}
         </Button>
         {failed ? (
           <Button type="button" onClick={again}>
-            Começar de novo
+            {tr("plans.start_over")}
           </Button>
         ) : (
           start && !start.code && (
             <Button type="submit" disabled={sent || !text.trim()}>
-              {sent ? "Conectando…" : "Conectar"}
+              {sent ? tr("plans.connecting") : tr("plans.connect")}
             </Button>
           )
         )}

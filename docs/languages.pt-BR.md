@@ -6,6 +6,12 @@ O Pockon começa com dois idiomas: inglês (`en`) e português do Brasil (`pt-BR
 e todos os outros seguem: as telas do próprio core, todos os plugins e todos os clients. Código, comentários e
 registros são sempre em inglês, seja qual for o idioma que o gadget mostra.
 
+## Painel
+
+Escolha **Português** ou **English** na entrada, no menu da conta ou em **Minha conta**. Antes de entrar, vale `pockon:language` no armazenamento local, depois o idioma do navegador (português para `pt`, inglês dos Estados Unidos nos demais casos). Uma escolha explícita na entrada atualiza a conta. Caso contrário, vale a preferência da conta após entrar. A troca mantém a página, os campos preenchidos e o idioma do gadget.
+
+Acrescente as mesmas chaves aos dois arquivos JSON de `service/web/src/translations/`. Use `tr` para texto, `rich` para elementos no meio da frase e `_one` com `n` numérico para o singular. Rode `bun test` em `service/web` para conferir os dois catálogos e seus marcadores.
+
 ## Pedidos ao serviço
 
 O painel manda `Accept-Language`. O serviço escolhe inglês ou português do Brasil para o pedido, inclusive erros, descrições dos plugins e conversas escritas. Clientes sem esse cabeçalho continuam em português. O idioma informado ou guardado pelo gadget tem prioridade. Os códigos de erro e nomes de campos continuam iguais.

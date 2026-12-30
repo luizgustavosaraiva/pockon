@@ -1,58 +1,60 @@
+import { tr, useI18n } from "@/lib/i18n";
 // MCP: how each agent is connected, and what it can do then (docs/mcp.md).
 import { Code } from "@/components/code";
 import { Page } from "@/components/page";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-const TOOLS = [
-  ["pockon_notify", "Manda um aviso, com som."],
-  ["pockon_ask", "Pede uma aprovação e espera o seu toque."],
-  ["pockon_question", "Faz uma pergunta com até 8 respostas em lista. Você toca em uma, marca várias ou responde falando."],
-  ["pockon_ask_result", "Continua esperando uma aprovação ou uma resposta."],
-  ["pockon_cancel", "Tira do gadget o que não precisa mais."],
-  ["pockon_gadgets", "Lista os gadgets que você liberou para ele."],
+const tools = () => [
+  ["pockon_notify", tr("mcp.sends_a_notice_with_sound")],
+  ["pockon_ask", tr("mcp.requests_approval_and_waits_for")],
+  ["pockon_question", tr("mcp.asks_a_question_with_up")],
+  ["pockon_ask_result", tr("mcp.keeps_waiting_for_approval_or")],
+  ["pockon_cancel", tr("mcp.removes_an_item_from_the")],
+  ["pockon_gadgets", tr("mcp.lists_the_gadgets_youve_granted")],
 ];
 
 // Codex, Antigravity and OpenCode have questions of their own that only show at the computer: this tells them to use ours.
-const ASK_HERE =
-  "Quando precisar de uma decisão ou resposta minha, use a ferramenta pockon_question do servidor pockon, com as opções em lista. Se voltar pending, continue esperando com pockon_ask_result. Se ninguém responder, pergunte aqui.";
+const askHere = () =>
+  tr("mcp.when_you_need_my_decision");
 
 type Use = { name: string; steps: string[]; code: string; rules?: string };
 
 export function McpPage() {
+  useI18n();
   const url = `${window.location.origin}/mcp`;
   const uses: Use[] = [
     {
       name: "Claude Code",
-      steps: ["Rode no terminal. O navegador abre para você permitir."],
+      steps: [tr("mcp.run_this_in_a_terminal")],
       code: `claude mcp add --scope user --transport http pockon ${url}\nclaude mcp login pockon`,
     },
     {
       name: "Claude",
-      steps: ["No site ou no aplicativo, abra Configurações › Conectores › Adicionar conector personalizado.", "Cole este endereço e toque em Conectar."],
+      steps: [tr("mcp.on_the_website_or_in"), tr("mcp.paste_this_address_and_select")],
       code: url,
     },
-    { name: "Codex", steps: ["Rode no terminal. O navegador abre sozinho."], code: `codex mcp add pockon --url ${url}`, rules: "~/.codex/AGENTS.md" },
+    { name: "Codex", steps: [tr("mcp.run_this_in_a_terminal_2")], code: `codex mcp add pockon --url ${url}`, rules: "~/.codex/AGENTS.md" },
     {
       name: "Antigravity",
-      steps: ["Rode no terminal.", "Depois, dentro do Antigravity, digite /mcp, escolha pockon e toque em Authenticate."],
+      steps: [tr("keys.run_this_in_a_terminal_2"), tr("mcp.then_type_mcp_in_antigravity")],
       code: `agy mcp add pockon ${url}`,
       rules: "~/.gemini/GEMINI.md",
     },
     {
       name: "OpenCode",
-      steps: ["Rode no terminal. O navegador abre para você permitir."],
+      steps: [tr("mcp.run_this_in_a_terminal")],
       code: `opencode mcp add pockon --global --url ${url}\nopencode mcp auth pockon`,
       rules: "~/.config/opencode/AGENTS.md",
     },
     {
       name: "Gemini CLI",
-      steps: ["Rode no terminal. Depois, dentro do Gemini, digite /mcp auth pockon."],
+      steps: [tr("mcp.run_this_in_a_terminal_3")],
       code: `gemini mcp add --scope user --transport http pockon ${url}`,
     },
-    { name: "Outro", steps: ["Em qualquer agente com MCP por HTTP e login pelo navegador (OAuth), use este endereço."], code: url },
+    { name: tr("mcp.other"), steps: [tr("mcp.use_this_address_in_any")], code: url },
   ];
   return (
-    <Page title="MCP" text="O jeito de um agente falar com os seus gadgets. Você permite pelo navegador e escolhe quais gadgets ele alcança.">
+    <Page title="MCP" text={tr("mcp.let_an_agent_contact_your")}>
       <Tabs defaultValue={uses[0]!.name}>
         <TabsList>
           {uses.map((u) => (
@@ -74,25 +76,25 @@ export function McpPage() {
             <Code>{u.code}</Code>
             {u.name === "Claude Code" && (
               <p className="text-sm text-silver">
-                Para responder pelo gadget as perguntas e permissões que ele mostra no terminal, crie uma chave em API e use “Permissões do Claude Code”.
+                {tr("mcp.to_answer_terminal_questions_and")}
               </p>
             )}
             {u.rules && (
               <>
                 <p className="text-sm">
-                  Para ele perguntar no gadget, junte isto ao arquivo <code className="text-yellow">{u.rules}</code>:
+                  {tr("mcp.to_receive_questions_on_your")} <code className="text-yellow">{u.rules}</code>:
                 </p>
-                <Code>{ASK_HERE}</Code>
+                <Code>{askHere()}</Code>
               </>
             )}
-            <p className="text-sm text-silver">Para testar, peça a ele: “me avise no Pockon quando terminar”.</p>
+            <p className="text-sm text-silver">{tr("mcp.to_test_it_ask_notify")}</p>
           </TabsContent>
         ))}
       </Tabs>
 
-      <h2 className="mt-10 font-semibold">O que o agente passa a poder fazer</h2>
+      <h2 className="mt-10 font-semibold">{tr("mcp.what_the_agent_can_do")}</h2>
       <ul className="mt-3 grid gap-2">
-        {TOOLS.map(([name, what]) => (
+        {tools().map(([name, what]) => (
           <li key={name} className="notch-sm grid gap-x-6 gap-y-1 bg-card px-4 py-3 text-sm sm:grid-cols-[12rem_1fr]">
             <code className="text-yellow">{name}</code>
             <span>{what}</span>

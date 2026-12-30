@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 // Who is in, and asking it again after a login, a logout or a change to the account: the router brings the answer to
 // the screens.
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,6 @@ export function useSessionChanged() {
 /** Who is in, for the screens inside. */
 export function useUser() {
   const s = useRouteLoaderData<Session>("session");
-  if (s?.kind !== "in") throw new Error("Você saiu da conta. Recarregue a página para entrar.");
+  if (s?.kind !== "in") throw new Error(tr("session.youve_been_signed_out_reload"));
   return s.user;
 }

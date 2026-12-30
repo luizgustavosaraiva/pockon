@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // A plugin where more than one speaks (docs/plugins.md): a voice for each, among those of the owner's voice account.
 // Nothing here knows who they are: the plugin's platform tells their names.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,25 +18,26 @@ const USUAL = "usual";
 const send = (method: string, body: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 export function Speakers({ plugin }: { plugin: string }) {
+  useI18n();
   const { data, error } = useQuery(q.speakers(plugin));
   if (!data?.speakers.length && !error) return null;
   return (
     <section aria-labelledby="voices" className="notch mt-4 bg-card p-5">
       <h3 id="voices" className="font-semibold">
-        Vozes
+        {tr("speakers.voices")}
       </h3>
       {error ? (
         <p className="mt-1 text-sm text-orange">{error.message}</p>
       ) : data?.usual ? (
         <>
-          <p className="mt-1 text-sm text-silver">Quem fala no gadget, e com qual voz. Sem escolha, usa a voz de costume, a de IA › Voz.</p>
+          <p className="mt-1 text-sm text-silver">{tr("speakers.who_speaks_on_the_gadget")}</p>
           <List plugin={plugin} speakers={data.speakers} usual={data.usual} />
         </>
       ) : (
         <p className="mt-1 text-sm text-silver">
-          Falta escolher quem fala.{" "}
+          {tr("speakers.choose_who_speaks_first")}{" "}
           <Link to="/ia" className="text-yellow underline-offset-4 hover:underline">
-            Abrir IA › Voz
+            {tr("speakers.open_ai_voice")}
           </Link>
         </p>
       )}
@@ -44,6 +46,7 @@ export function Speakers({ plugin }: { plugin: string }) {
 }
 
 function List({ plugin, speakers, usual }: { plugin: string; speakers: Speaker[]; usual: NonNullable<SpeakersState["usual"]> }) {
+  useI18n();
   const client = useQueryClient();
   const { data: voices = [], isPending } = useQuery(q.voices(usual.provider));
   const sound = useRef<HTMLAudioElement | null>(null);
@@ -65,7 +68,7 @@ function List({ plugin, speakers, usual }: { plugin: string; speakers: Speaker[]
     onSuccess: async ({ audio }) => {
       sound.current?.pause();
       sound.current = new Audio(`data:audio/wav;base64,${audio}`);
-      await sound.current.play().catch(() => toast.error("O navegador não deixou tocar. Toque em ouvir de novo."));
+      await sound.current.play().catch(() => toast.error(tr("speakers.your_browser_blocked_playback_press")));
     },
     onError: say,
   });
@@ -78,14 +81,14 @@ function List({ plugin, speakers, usual }: { plugin: string; speakers: Speaker[]
           <span className="col-span-2 truncate sm:col-span-1">{s.name}</span>
           {!isPending && !voices.length ? (
             // Who speaks does not tell its voices: the name is typed, and none is the usual one.
-            <Text key={s.voice} label={`Voz de ${s.name}`} hint={`De costume (${usual.voice})`} value={s.voice ?? ""} onDone={(v) => pick.mutate({ id: s.id, voice: v || null })} />
+            <Text key={s.voice} label={tr("speakers.voice_for", { value: s.name })} hint={tr("speakers.default", { value: usual.voice })} value={s.voice ?? ""} onDone={(v) => pick.mutate({ id: s.id, voice: v || null })} />
           ) : (
             <Select value={s.voice ?? USUAL} onValueChange={(v) => pick.mutate({ id: s.id, voice: v === USUAL ? null : v })}>
-              <SelectTrigger aria-label={`Voz de ${s.name}`}>
+              <SelectTrigger aria-label={tr("speakers.voice_for", { value: s.name })}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper" className="max-h-72">
-                <SelectItem value={USUAL}>De costume ({nameOf(usual.voice)})</SelectItem>
+                <SelectItem value={USUAL}>{tr("speakers.default_2")}{nameOf(usual.voice)})</SelectItem>
                 <SelectSeparator />
                 {s.voice && !voices.some((v) => v.id === s.voice) && <SelectItem value={s.voice}>{s.voice}</SelectItem>}
                 {voices.map((v) => (
@@ -96,7 +99,7 @@ function List({ plugin, speakers, usual }: { plugin: string; speakers: Speaker[]
               </SelectContent>
             </Select>
           )}
-          <Button variant="secondary" size="icon" aria-label={`Ouvir ${s.name}`} disabled={listen.isPending || pick.isPending} onClick={() => listen.mutate(s)}>
+          <Button variant="secondary" size="icon" aria-label={tr("speakers.play", { value: s.name })} disabled={listen.isPending || pick.isPending} onClick={() => listen.mutate(s)}>
             {listen.isPending && listen.variables.id === s.id ? <Loader2 className="animate-spin" /> : <Play />}
           </Button>
         </li>

@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // The settings of one plugin (docs/plugins.md): what only the person can say, such as which server of its platform is theirs.
 // Nothing here knows a platform: the package says what there is to set.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,7 @@ import { api } from "@/lib/api";
 import * as q from "@/lib/queries";
 
 export function PluginSettingsPage() {
+  useI18n();
   const { plugin } = useParams();
   const { data: state } = useQuery(q.plugins);
   const client = useQueryClient();
@@ -33,11 +35,11 @@ export function PluginSettingsPage() {
   const many = there.length > 1 || accounts.length > 1, right = accounts.filter((c) => !wrong(c));
   return (
     <Page
-      title="CONFIGURAÇÕES"
+      title={tr("plugins.settings.settings")}
       action={
         <Button variant="secondary" asChild>
           <Link to="/plugins/instalados">
-            <ArrowLeft /> Instalados
+            <ArrowLeft /> {tr("plugins.frame.installed")}
           </Link>
         </Button>
       }
@@ -58,7 +60,7 @@ export function PluginSettingsPage() {
           <ServerForm key={p.connect.server} plugin={p} place={p.connect} onSaved={setState} />
           <section aria-labelledby="account" className="notch mt-4 bg-card p-5">
             <h3 id="account" className="font-semibold">
-              {accounts.length > 1 ? "Contas" : "Conta"}
+              {accounts.length > 1 ? tr("plugins.settings.accounts") : tr("plugins.settings.account")}
             </h3>
             {!accounts.length && <p className="mt-1 text-sm break-words text-silver">{standing(p.connect.server)}</p>}
             <ul>
@@ -70,18 +72,18 @@ export function PluginSettingsPage() {
                   </div>
                   {wrong(c) && (
                     <Button size="sm" onClick={() => setConnecting({ pkg: p, gadget: c.gadget })}>
-                      Conectar
+                      {tr("plans.connect")}
                     </Button>
                   )}
-                  <Button size="sm" variant="secondary" aria-label={many ? `Desconectar ${whose(state, c)}` : undefined} onClick={() => setLeaving(c)}>
-                    Desconectar
+                  <Button size="sm" variant="secondary" aria-label={many ? tr("agents.disconnect", { value: whose(state, c) }) : undefined} onClick={() => setLeaving(c)}>
+                    {tr("plugins.disconnect")}
                   </Button>
                 </li>
               ))}
             </ul>
             {(!accounts.length || next) && (
               <Button className="mt-3" variant={without(state, p.plugin).length || !accounts.length ? "default" : "secondary"} onClick={() => setConnecting({ pkg: p, gadget: next?.id })}>
-                {!accounts.length ? "Conectar" : `Conectar ${next!.name} a outra conta`}
+                {!accounts.length ? tr("plans.connect") : tr("plugins.settings.connect_to_another_account", { value: next!.name })}
               </Button>
             )}
           </section>
@@ -93,7 +95,7 @@ export function PluginSettingsPage() {
 
       <section aria-labelledby="may" className="notch mt-4 bg-card p-5">
         <h3 id="may" className="font-semibold">
-          O que ele pode usar
+          {tr("plugins.settings.what_it_can_use")}
         </h3>
         {p.permissions.length ? (
           <ul className="mt-2 grid gap-1 text-sm text-silver">
@@ -102,7 +104,7 @@ export function PluginSettingsPage() {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-silver">Nada além da tela dele.</p>
+          <p className="mt-2 text-sm text-silver">{tr("plugins.settings.only_its_own_screen")}</p>
         )}
       </section>
 
@@ -124,6 +126,7 @@ export function PluginSettingsPage() {
 }
 
 function ServerForm({ plugin, place, onSaved }: { plugin: Package; place: NonNullable<Package["connect"]>; onSaved: (s: State) => void }) {
+  useI18n();
   const [address, setAddress] = useState(shown(place.server));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -136,7 +139,7 @@ function ServerForm({ plugin, place, onSaved }: { plugin: Package; place: NonNul
         body: JSON.stringify({ server }),
       });
       onSaved(s);
-      toast.success("Servidor salvo.");
+      toast.success(tr("plugins.settings.server_saved"));
     } catch (e) {
       setError((e as Error).message);
     }
@@ -151,10 +154,10 @@ function ServerForm({ plugin, place, onSaved }: { plugin: Package; place: NonNul
       }}
     >
       <Label htmlFor="server" className="text-base font-semibold">
-        Servidor
+        {tr("plugins.settings.server")}
       </Label>
       <p id="server-help" className="text-sm text-silver">
-        {place.own ? `Onde fica o seu ${plugin.name}. O padrão é ${shown(place.standard)}.` : "Este plugin só funciona com este servidor."}
+        {place.own ? tr("plugins.settings.where_your_is_hosted_the", { value: plugin.name, other: shown(place.standard) }) : tr("plugins.settings.this_plugin_only_works_with")}
       </p>
       <Input
         id="server"
@@ -175,10 +178,10 @@ function ServerForm({ plugin, place, onSaved }: { plugin: Package; place: NonNul
       </p>
       {place.own && (
         <div className="flex flex-wrap gap-2">
-          <Button disabled={busy || address.trim() === shown(place.server)}>{busy ? "Salvando…" : "Salvar"}</Button>
+          <Button disabled={busy || address.trim() === shown(place.server)}>{busy ? tr("plugins.settings.saving") : tr("ai.save")}</Button>
           {place.server !== place.standard && (
             <Button type="button" variant="secondary" disabled={busy} onClick={() => void save("")}>
-              Usar o padrão
+              {tr("plugins.settings.use_default")}
             </Button>
           )}
         </div>

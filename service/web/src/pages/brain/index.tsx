@@ -1,3 +1,4 @@
+import { tr, useI18n } from "@/lib/i18n";
 // Cérebro: everything Pockon knows, does and did, to see, correct and erase (docs/brain.md). Each tab has its address.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
@@ -15,17 +16,18 @@ import { SkillsTab } from "./skills";
 import { TalkTab } from "./talk";
 
 const TABS = [
-  { id: "conversa", name: "Conversa", Tab: TalkTab },
-  { id: "memoria", name: "Memória", Tab: MemoryTab },
-  { id: "habilidades", name: "Habilidades", Tab: SkillsTab },
-  { id: "servicos", name: "Serviços", Tab: ServicesTab },
-  { id: "agenda", name: "Agenda", Tab: AgendaTab },
-  { id: "notas", name: "Listas e notas", Tab: NotesTab },
-  { id: "placar", name: "Placar", Tab: ScoreTab },
-  { id: "ajustes", name: "Ajustes", Tab: SettingsTab },
+  { id: "conversa", get name() { return tr("brain.index.conversation"); }, Tab: TalkTab },
+  { id: "memoria", get name() { return tr("brain.index.memory"); }, Tab: MemoryTab },
+  { id: "habilidades", get name() { return tr("brain.index.skills"); }, Tab: SkillsTab },
+  { id: "servicos", get name() { return tr("brain.index.services"); }, Tab: ServicesTab },
+  { id: "agenda", get name() { return tr("brain.index.agenda"); }, Tab: AgendaTab },
+  { id: "notas", get name() { return tr("brain.index.lists_and_notes"); }, Tab: NotesTab },
+  { id: "placar", get name() { return tr("brain.index.score"); }, Tab: ScoreTab },
+  { id: "ajustes", get name() { return tr("brain.index.settings"); }, Tab: SettingsTab },
 ];
 
 export function BrainPage() {
+  useI18n();
   const { tab } = useParams();
   const navigate = useNavigate();
   const { data: b } = useQuery(q.brain);
@@ -38,12 +40,12 @@ export function BrainPage() {
   }, [now]);
   const waiting: Record<string, number> = { memoria: (b?.waiting.offers ?? 0) + (b?.waiting.disputed ?? 0), agenda: b?.waiting.working ?? 0, conversa: b?.waiting.asking ?? 0, servicos: b?.waiting.lost ?? 0 };
   return (
-    <Page title="CÉREBRO" text="Um só Pockon em todos os seus gadgets: a mesma conversa e a mesma memória. Aqui você vê, corrige e apaga tudo o que ele sabe.">
+    <Page title={tr("brain.index.brain")} text={tr("brain.index.one_pockon_across_all_your")}>
       {ai && !ai.think && (
         <p className="notch-sm mb-4 bg-raised px-4 py-3 text-sm">
-          Falta escolher quem pensa.{" "}
+          {tr("brain.index.choose_a_model_first")}{" "}
           <Link to="/ia" className="text-yellow underline-offset-4 hover:underline">
-            Adicionar uma conta de modelo
+            {tr("brain.index.add_a_model_account")}
           </Link>
         </p>
       )}
