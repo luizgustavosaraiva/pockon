@@ -166,7 +166,7 @@ class Running {
         const c = this.calls.get(said.id);
         if (!c) return;
         this.calls.delete(said.id), clearTimeout(c.timer);
-        return said.error === undefined ? c.yes(said.value) : c.no(new Error(said.error));
+        return said.error === undefined ? c.yes(said.value) : c.no(Object.assign(new Error(said.error), { say: said.say, needs: said.needs }));
       }
       case "http":
         if (this.busy >= HTTP_AT_ONCE) return void back({ error: "too many requests at once" });
@@ -363,7 +363,7 @@ export async function pair(work: Omit<Work, "kept" | "login" | "send" | "gadgets
   const r = new Running(id, mine, true);
   running.set(id, r);
   try {
-    const secret = await r.call("pair", [code, name], PAIR_MS);
+    const secret = await r.call("pair", [code, name, work.server], PAIR_MS);
     if (secret === null || secret === undefined || JSON.stringify(secret).length > SECRET_MAX) throw new Error("pair() gave nothing to keep, or too much");
     return { secret, server: mine.server };
   } finally {

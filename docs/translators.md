@@ -85,9 +85,16 @@ For a platform that encrypts end to end, whose code carries keys: only the trans
 "connect": { "server": "https://relay.example.com", "pair": { "hosts": ["https://*.relay.example.com"] } }
 ```
 
-`hosts` are the platform's other addresses, at most 4; `*.` stands for any name under one. The service calls `pair(code, name)`
+`hosts` are the platform's other addresses, at most 4; `*.` stands for any name under one. The service calls `pair(code, name, server)`
 with what the person pasted, up to 4096 letters, and it has 45 seconds. What it returns, up to 8 KB, is kept encrypted, goes to
-`start(kept, secret)` and nowhere else. With `own_server`, `pockon.server(address)` inside `pair` says which server the code named.
+`start(kept, secret)` and nowhere else. With `own_server`, `pockon.server(address)` inside `pair` says which server the code named; `server` is the one the person wrote, or the package's.
+What `pair` throws goes to the log. For the person to read why, the error carries `say`, by language, up to 300 letters; with
+`needs: "address"` the dashboard also opens the address field:
+
+```js
+throw Object.assign(new Error("no address"), { say: { en: "Write the address too.", "pt-BR": "Escreva também o endereço." }, needs: "address" });
+```
+
 When the platform no longer takes it, `pockon.over()` ends the connection and the person is asked to connect again.
 
 ## What the service must reach

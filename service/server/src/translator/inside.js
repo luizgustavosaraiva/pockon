@@ -32,7 +32,7 @@
   };
   const base64 = use("base64"), unbase64 = use("unbase64");
   const pockon = {
-    /** The plugin's side: { start(kept, secret), ask(data, gadget), speakers(), told(data), pair(code, name) }. */
+    /** The plugin's side: { start(kept, secret), ask(data, gadget), speakers(), told(data), pair(code, name, server) }. */
     plugin: (p) => void (plugin = p),
     /** A request to the platform the person connected. Gives { status, body }; the login is added outside, unless `headers` brings one. */
     http: (path, { method = "GET", json, form, headers } = {}) => call("http", { path, method, json, form, headers }),
@@ -78,7 +78,7 @@
       try {
         tell({ what: "answer", id, value: plugin[name] ? await plugin[name](...args) : null });
       } catch (e) {
-        tell({ what: "answer", id, error: String((e && e.message) || e) });
+        tell({ what: "answer", id, error: String((e && e.message) || e), say: e && e.say, needs: e && e.needs });
       }
     },
     back({ id, value, error }) {

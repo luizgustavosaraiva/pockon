@@ -339,6 +339,23 @@ test("a code alone asks for the address, and nothing goes without it", async () 
   await waitFor(() => expect(sent.map((x) => x.body)).toEqual([{ server: "ana.pro.example" }, { code: "ABC", gadget: "g" }]));
 });
 
+test("a pairing goes whole, with no address, and asks for one only when its plugin does", async () => {
+  state.packages = [{ ...coded(), connect: { ...coded().connect, pair: true } }];
+  const go = globalThis.fetch;
+  globalThis.fetch = (async (to: string, init?: RequestInit) => {
+    const r = await go(to, init);
+    return init?.method === "POST" ? Response.json({ error: "Escreva também o endereço.", code: "NEEDS_ADDRESS" }, { status: 424 }) : r;
+  }) as typeof fetch;
+  const d = await connecting(), field = d.getByLabelText("Link ou código");
+  await typeIn(field, "talker://pair?code=ABC");
+  await click(d.getByRole("button", { name: "Conectar" }));
+  await waitFor(() => expect(d.getByRole("alert").textContent).toBe("Escreva também o endereço."));
+  expect(sent.map((x) => x.body)).toEqual([{ code: "talker://pair?code=ABC", gadget: "g" }]);
+  await typeIn(d.getByLabelText("Endereço"), "ana.pro.example");
+  await click(d.getByRole("button", { name: "Conectar" }));
+  await waitFor(() => expect(sent.slice(1).map((x) => x.body)).toEqual([{ server: "ana.pro.example" }, { code: "talker://pair?code=ABC", gadget: "g" }]));
+});
+
 test("a platform with one address never asks for it", async () => {
   state.packages = [coded(false)];
   const d = await connecting();

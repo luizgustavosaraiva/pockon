@@ -176,7 +176,11 @@ async function byPairing(userId: string, about: Package, t: Translator, server: 
     made = await pair({ name: `${about.id} ${t.version}`, server, code: t.code, hosts: about.connect!.pair!.hosts, own: about.connect!.own_server }, code, called(gadget));
   } catch (e) {
     console.error(`platform: ${about.id}: pairing: ${(e as Error).message}`);
-    throw new Error("Não deu para conectar com esse código. Ele vale por pouco tempo: gere outro, cole inteiro e deixe o programa aberto.");
+    const { say, needs } = e as { say?: Record<string, unknown>; needs?: unknown }, why = say?.["pt-BR"] ?? say?.en;
+    throw Object.assign(
+      new Error(typeof why === "string" && why ? why.slice(0, 300) : "Não deu para conectar com esse código. Ele vale por pouco tempo: gere outro, cole inteiro e deixe o programa aberto."),
+      needs === "address" ? { code: "NEEDS_ADDRESS" } : {},
+    );
   }
   const at = bound(userId, about.id);
   await translated(
@@ -622,7 +626,7 @@ export async function connect(c: Context<Vars>, about: Package, file: () => Prom
     await (about.connect.pair ? byPairing : byCode)(userId, about, t!, server, typed.data.code, gadget);
     return c.json({ url: `/plugins/instalados?conectado=${about.id}` });
   } catch (e) {
-    return c.json(words((e as Error).message, "NOT_CONNECTED"), 424);
+    return c.json(words((e as Error).message, (e as { code?: string }).code === "NEEDS_ADDRESS" ? "NEEDS_ADDRESS" : "NOT_CONNECTED"), 424);
   }
 }
 

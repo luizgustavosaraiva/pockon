@@ -9,7 +9,7 @@ const BOX = process.env.ORCA_CONTAINER ?? "pockon-orca-1", AT = process.env.ORCA
 const orca = (...args: string[]) => JSON.parse(Bun.spawnSync(["docker", "exec", BOX, "orca-ide", ...args, "--json"]).stdout.toString()).result;
 const inBox = (sh: string) => Bun.spawnSync(["docker", "exec", BOX, "sh", "-c", sh]).stdout.toString().trim();
 const work: Work = {
-  name: "orca", server: "https://relay.onorca.dev", own: true, hosts: ["https://relay.onorca.dev", "https://*.onorca.dev"], 
+  name: "orca", server: "https://relay.onorca.dev", own: true, hosts: (await Bun.file(`${import.meta.dir}/../manifest.json`).json()).connect.pair.hosts, 
   code: `${await Bun.file(`${import.meta.dir}/../translator.js`).text()}
     ops["test-bot"] = async ({ name }) => (await (await open()).ask("bots.create", { name, agent: "claude", permissionMode: "ask", avatar: "mascot:H1" })).bot; // as the person makes one in Orca`,
   login: async () => ({}), kept: null, keep: async (s) => void (work.kept = s), gadgets: async () => [], siblings: async () => [], over: async () => void (ended = true),
@@ -36,7 +36,12 @@ beforeAll(async () => {
 afterAll(() => stop("orca"));
 
 test("a wrong code is refused", async () => {
-  expect(pair({ ...work }, "x".repeat(40), "g")).rejects.toThrow();
+  const no = (o: any) => pair({ ...work }, typeof o === "string" ? o : `orca://pair?code=${Buffer.from(JSON.stringify(o)).toString("base64url")}`, "g").then(() => "", (e: any) => e.say?.["pt-BR"] ?? e.message);
+  const o = { v: 2, deviceToken: "t", publicKeyB64: Buffer.alloc(32, 9).toString("base64"), scope: "mobile" };
+  const relay = { directorUrl: "https://relay.onorca.dev", cellUrl: "https://edge.relay.orca.dev", relayHostId: "a".repeat(16), inviteToken: "I".repeat(43) };
+  expect(await no("x".repeat(40))).toContain("não é o código de pareamento do Orca");
+  expect(await no({ ...o, endpoint: "ws://100.64.0.9:6770" })).toContain("escolha Orca Relay"); // only an address of the computer's network
+  expect(await no({ ...o, endpoint: "ws://100.64.0.9:6770", relay: { ...relay, inviteExpiresAt: 1 } })).toContain("não vale mais");
 });
 
 let made = "";
@@ -123,3 +128,12 @@ test("the person takes the gadget away in Orca: it has to be connected again", a
   for (let i = 0; i < 100 && !ended; i++) await Bun.sleep(100);
   expect(ended).toBe(true);
 }, 30_000);
+
+// Goes out to Orca's real relay, with an invite that nobody has: what it says has to be the relay's refusal, not our own list of addresses.
+test.skipIf(!process.env.REAL_RELAY)("the package names the address where Orca's relay really is", async () => {
+  const o = { v: 2, deviceToken: "t", publicKeyB64: Buffer.alloc(32, 9).toString("base64"), scope: "mobile", endpoint: "ws://100.64.0.9:6770",
+    relay: { directorUrl: "https://relay.onorca.dev", cellUrl: "https://edge.relay.orca.dev", relayHostId: "a".repeat(16), inviteToken: "I".repeat(43), inviteExpiresAt: Date.now() + 60_000 } };
+  const e = await pair({ ...work }, `orca://pair?code=${Buffer.from(JSON.stringify(o)).toString("base64url")}`, "g").then(() => null, (e: any) => e);
+  console.log(e.message);
+  expect(e.message).not.toContain("does not name");
+}, 60_000);

@@ -86,9 +86,16 @@ Para uma plataforma que cifra de ponta a ponta, em que o código carrega chaves:
 ```
 
 `hosts` são os outros endereços da plataforma, no máximo 4; `*.` vale por qualquer nome abaixo de um. O serviço chama
-`pair(code, name)` com o que a pessoa colou, até 4096 letras, e ele tem 45 segundos. O que ele devolve, até 8 KB, fica guardado
+`pair(code, name, server)` com o que a pessoa colou, até 4096 letras, e ele tem 45 segundos. O que ele devolve, até 8 KB, fica guardado
 cifrado, vai para `start(kept, secret)` e para mais nenhum lugar. Com `own_server`, `pockon.server(address)` dentro de `pair` diz
-qual servidor o código indicou. Quando a plataforma não aceita mais, `pockon.over()` encerra a conexão e a pessoa é chamada a conectar de novo.
+qual servidor o código indicou; `server` é o que a pessoa escreveu, ou o do pacote. O que `pair` lança vai para o log. Para a
+pessoa ler o motivo, o erro leva `say`, por idioma, até 300 letras; com `needs: "address"` o painel também abre o campo do endereço:
+
+```js
+throw Object.assign(new Error("no address"), { say: { en: "Write the address too.", "pt-BR": "Escreva também o endereço." }, needs: "address" });
+```
+
+Quando a plataforma não aceita mais, `pockon.over()` encerra a conexão e a pessoa é chamada a conectar de novo.
 
 ## O que o serviço precisa alcançar
 

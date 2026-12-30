@@ -20,16 +20,16 @@
   "pitch": "Approve, answer and follow your threads without sitting at the computer. Unofficial plugin.",
   "steps": [
     {
-      "do": "In T3 Code, open Settings.",
-      "more": "In Sharing & access, with T3 Connect on."
+      "do": "In T3 Code, open Settings, Sharing & access.",
+      "more": "Turn T3 Connect on and wait until it says it is connected."
     },
     {
-      "do": "Tap Create link.",
-      "more": "If it shows more than one address, choose T3 Connect."
+      "do": "Tap Create link and copy it.",
+      "more": "It works once and only for a few minutes."
     },
     {
-      "do": "Copy the link",
-      "more": "and paste it here right away: it works once and only for a few minutes."
+      "do": "Paste it here.",
+      "more": "If it gave only a code, copy that screen's MCP URL too: it is the address."
     }
   ]
 }

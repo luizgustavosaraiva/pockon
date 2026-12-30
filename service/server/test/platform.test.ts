@@ -346,7 +346,7 @@ describe("a connection for each gadget", () => {
 
 describe("pairing by a code that carries keys", () => {
   const js = `let mine; pockon.plugin({
-    pair(code, name) { if (code !== "k".repeat(900)) throw new Error("bad code"); return { token: "never-shown", name } },
+    pair(code, name, server) { if (code === "alone") throw Object.assign(new Error("no address"), { say: { en: "Write it", "pt-BR": "Falta o endereço de " + server }, needs: "address" }); if (code !== "k".repeat(900)) throw new Error("bad code"); return { token: "never-shown", name } },
     start(kept, secret) { mine = secret }, ask: (d) => (d === "over" ? pockon.over() : mine) })`;
   test("the translator makes it, what it gave is kept encrypted, and only it gets it", async () => {
     await report(["talker", "pairs"]);
@@ -354,6 +354,8 @@ describe("pairing by a code that carries keys", () => {
     const go = (code: string) => api(`/api/plugins/${id}/connect`, { method: "POST", body: { code } });
     const no = await go("wrong");
     expect([no.status, ((await no.json()) as any).error]).toEqual([424, "Não deu para conectar com esse código. Ele vale por pouco tempo: gere outro, cole inteiro e deixe o programa aberto."]);
+    // Its own words, when it has them, and what the dashboard has to ask for.
+    expect(await (await go("alone")).json()).toEqual({ error: `Falta o endereço de ${HOST}`, code: "NEEDS_ADDRESS" });
     expect((await go("k".repeat(900))).status).toBe(200);
     expect(await (await ask("x", "pairs")).json()).toEqual({ token: "never-shown", name: "Pockon" });
     const [row] = await db.select().from(platformLink).where(eq(platformLink.pluginId, "pairs"));

@@ -20,16 +20,16 @@
   "pitch": "Aprove, responda e acompanhe suas threads sem sentar no computador. Plugin não oficial.",
   "steps": [
     {
-      "do": "No T3 Code, abra Configurações.",
-      "more": "Em Compartilhamento e acesso, com o T3 Connect ligado."
+      "do": "No T3 Code, abra Settings, Sharing & access.",
+      "more": "Ligue o T3 Connect e espere aparecer que está conectado."
     },
     {
-      "do": "Aperte Criar link.",
-      "more": "Se ele mostrar mais de um endereço, escolha o T3 Connect."
+      "do": "Aperte Create link e copie.",
+      "more": "Ele vale uma vez e só por alguns minutos."
     },
     {
-      "do": "Copie o link",
-      "more": "e cole aqui logo: ele vale uma vez e só por alguns minutos."
+      "do": "Cole aqui.",
+      "more": "Se ele deu só um código, copie também o MCP URL dessa tela: é o endereço."
     }
   ]
 }

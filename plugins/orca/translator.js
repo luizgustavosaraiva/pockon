@@ -44,14 +44,19 @@ const operation = () => `${Date.now()}-${hex(c.random(16))}`;
 
 // ------------------------------------------------------------------ the code
 
+/** An error with the words that the person reads. */
+const sorry = (en, pt) => Object.assign(new Error(en), { say: { en, "pt-BR": pt } });
+const late = () => sorry("This code is no longer valid. Generate another in Orca and paste it right away.", "Esse código não vale mais. Gere outro no Orca e cole logo aqui.");
+
 /** What Orca's pairing code has inside. */
 function offer(code) {
   let o;
   try {
     o = JSON.parse(text(unbase64(/[?&]code=([^&\s]+)/.exec(code)?.[1] ?? code.trim())));
   } catch {}
-  if (o?.v !== 2 || !o.deviceToken || unbase64(o.publicKeyB64 ?? "").length !== 32) throw new Error("not an Orca pairing code");
-  if (o.scope && o.scope !== "mobile") throw new Error("this code is for another computer, not for a phone");
+  if (o?.v !== 2 || !o.deviceToken || unbase64(o.publicKeyB64 ?? "").length !== 32) throw sorry("This is not Orca's pairing code. In Orca, open Settings, Mobile, and copy the pairing code.", "Esse não é o código de pareamento do Orca. No Orca, abra Configurações, Celular, e copie o código de pareamento.");
+  if (o.scope && o.scope !== "mobile") throw sorry("This code is for another computer. Generate the one in Settings, Mobile.", "Esse código é para outro computador. Gere o de Configurações, Celular.");
+  if (o.relay?.inviteExpiresAt < Date.now()) throw late();
   return o;
 }
 
@@ -215,17 +220,27 @@ const byRelay = (relay, secret, credential, more) =>
 
 async function pair(code) {
   const o = offer(code), secret = { token: o.deviceToken, key: o.publicKeyB64 };
+  // Without the relay it is only an address in the person's own network, that the service may not reach.
+  const near = () => sorry("This code only works on the computer's own network. In Orca, choose Orca Relay, sign in and generate another.", "Esse código só funciona na rede do computador. No Orca, escolha Orca Relay, entre na conta e gere outro.");
   let l;
   if (o.relay) l = byRelay({ cell: o.relay.cellUrl, host: o.relay.relayHostId }, secret, o.relay.inviteToken);
   else {
     const at = /^(wss?):\/\/([^/?#]+)(\/[^?#]*)?/.exec(o.endpoint ?? "");
-    if (!at) throw new Error("the code has no address");
-    await pockon.server(`${at[1] === "wss" ? "https" : "http"}://${at[2]}`);
+    if (!at) throw near();
+    await pockon.server(`${at[1] === "wss" ? "https" : "http"}://${at[2]}`).catch((e) => {
+      pockon.log(e.message);
+      throw near();
+    });
     secret.path = at[3] ?? "/";
     l = line({ secret, at: secret.path });
   }
   try {
-    await l.opened;
+    await l.opened.catch((e) => {
+      pockon.log(`pairing: ${e.message}`);
+      if (e.refused || Number(e.relay) === 4401) throw late();
+      if (Number(e.relay) === 4404) throw sorry("Orca did not answer. Leave it open on the computer, generate another code and try again.", "O Orca não respondeu. Deixe ele aberto no computador, gere outro código e tente de novo.");
+      throw o.relay ? e : near();
+    });
     await l.ask("runtime.clientCapabilities.update", { clientCapabilities: CAN });
     if (o.relay) {
       const token = base64url(c.random(32)), reqId = `install-${base64url(c.random(16))}`;

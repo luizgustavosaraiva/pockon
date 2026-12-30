@@ -1,5 +1,5 @@
 // Between T3 Code (https://github.com/pingdotgg/t3code) and the plugin on the gadget: Pockon enters as one more paired
-// device, by the link that T3 Code makes, and may only see the threads and work in them. Nothing changes in T3 Code.
+// device, by the link or the code that T3 Code makes, and may only see the threads and work in them. Nothing changes in T3 Code.
 const { crypto: c, bytes, text, base64 } = pockon;
 const EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange", ACCESS = "urn:ietf:params:oauth:token-type:access_token", LINK = "urn:t3:params:oauth:token-type:environment-bootstrap";
 const SCOPE = "orchestration:read orchestration:operate", PROTOCOL = 2;
@@ -31,27 +31,44 @@ async function call(secret, path, { form, token } = {}) {
   if (r.status === 200) return body;
   const e = new Error(`${path} answered ${r.status}${body.reason ? `: ${body.credentialFailureReason ?? body.dpopFailureReason ?? body.reason}` : ""}`);
   // Taken away in T3 Code, or unused for 30 days. A clock that is wrong is another thing, and passes.
+  e.status = r.status;
   e.refused = r.status === 401 && !body.dpopFailureReason && (!!body.credentialFailureReason || body.reason === "invalid_credential");
   throw e;
 }
 const exchange = (secret, subject, kind, more = {}) => call(secret, "/oauth/token", { form: { grant_type: EXCHANGE, subject_token: subject, subject_token_type: kind, requested_token_type: ACCESS, ...more } });
 
-/** The three shapes of the link: the server's own page, the app's, and the one of T3 Code's site with the server inside. */
-function offer(code) {
+/** An error with the words that the person reads; `needs: "address"` has the dashboard ask for it. */
+const sorry = (en, pt, needs) => Object.assign(new Error(en), { say: { en, "pt-BR": pt }, needs });
+const SITE = "https://app.t3.codes"; // T3 Code's page, the same for all: no computer answers there
+
+/** The three shapes of the link: the server's own page, the app's, and the one of T3 Code's site with the server inside.
+ *  With no address to show, T3 Code gives only the code: then `server` is the address that the person wrote. */
+function offer(code, server) {
   let s = String(code).trim();
+  if (/^[A-Za-z0-9_-]{8,128}$/.test(s)) {
+    if (server && server !== SITE) return { at: server, token: s };
+    throw sorry("The code came alone. Write your T3 Code's address too: it is the MCP URL, in Sharing & access, with T3 Connect on.", "O código veio sozinho. Escreva também o endereço do seu T3 Code: é o MCP URL, em Sharing & access, com o T3 Connect ligado.", "address");
+  }
   const inApp = /[?&]pairingUrl=([^&#]+)/.exec(s);
   if (inApp) s = decodeURIComponent(inApp[1]);
   const m = /^(https?):\/\/([^/?#]+)[^?#]*(\?[^#]*)?(#.*)?$/.exec(s);
   const of = (name) => decodeURIComponent(new RegExp(`[?&#]${name}=([^&#]+)`).exec(`${m?.[3] ?? ""}&${(m?.[4] ?? "").slice(1)}`)?.[1] ?? "");
   const token = of("token"), host = of("host");
-  if (!m || !token) throw new Error("this is not T3 Code's pairing link");
+  if (!m || !token) throw sorry("This is not T3 Code's pairing link or code. In Sharing & access, tap Create link and copy it.", "Esse não é o link nem o código de pareamento do T3 Code. Em Sharing & access, aperte Create link e copie.");
   return { at: host ? (/^https?:\/\//.test(host) ? host : `https://${host}`).replace(/\/+$/, "") : `${m[1]}://${m[2]}`, token };
 }
 
-async function pair(code, name) {
-  const o = offer(code), at = await pockon.server(o.at), secret = { key: base64(c.signer()), at };
-  const r = await exchange(secret, o.token, LINK, { scope: SCOPE, client_label: String(name || "Pockon").slice(0, 60), client_device_type: "bot" });
-  if (r.token_type !== "DPoP") throw new Error("this T3 Code is too old: update it");
+async function pair(code, name, server) {
+  const o = offer(code, server), away = () => sorry(`T3 Code did not answer at ${o.at.replace(/^https?:\/\//, "")}. Leave it open with T3 Connect on, and check the address.`, `O T3 Code não respondeu em ${o.at.replace(/^https?:\/\//, "")}. Deixe ele aberto com o T3 Connect ligado e confira o endereço.`, "address");
+  const at = await pockon.server(o.at).catch(() => {
+    throw away();
+  });
+  const secret = { key: base64(c.signer()), at };
+  const r = await exchange(secret, o.token, LINK, { scope: SCOPE, client_label: String(name || "Pockon").slice(0, 60), client_device_type: "bot" }).catch((e) => {
+    pockon.log(`pairing: ${e.message}`);
+    throw e.refused ? sorry("This code is no longer valid. Create another in T3 Code and paste it right away.", "Esse código não vale mais. Crie outro no T3 Code e cole logo aqui.") : e.status === 400 || e.status === 401 ? e : away();
+  });
+  if (r.token_type !== "DPoP") throw sorry("This T3 Code is too old. Update it and try again.", "Esse T3 Code é antigo demais. Atualize e tente de novo.");
   return { ...secret, token: r.access_token };
 }
 

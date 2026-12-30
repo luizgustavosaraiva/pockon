@@ -36,8 +36,14 @@ afterAll(() => stop("t3"));
 test("the link in its other shapes, and what is not one", async () => {
   expect((await pair({ ...work, secret: undefined }, `t3code://pair?pairingUrl=${encodeURIComponent(`${AT}/pair#token=${code()}`)}`, "g")).server).toBe(AT);
   expect((await pair({ ...work, secret: undefined }, `https://app.t3.codes/pair?host=${encodeURIComponent(AT)}#token=${code()}`, "g")).server).toBe(AT);
-  expect(pair({ ...work, secret: undefined }, "ABCDEF123456", "g")).rejects.toThrow("not T3 Code's pairing link");
-  expect(pair({ ...work, secret: undefined }, `${AT}/pair#token=WRONGWRONG12`, "g")).rejects.toThrow();
+  const no = (typed: string, server = "https://app.t3.codes") => pair({ ...work, secret: undefined, server }, typed, "g").then(() => null, (e: any) => e);
+  expect((await no("https://app.t3.codes/settings")).message).toContain("not T3 Code's pairing link");
+  expect((await no(`${AT}/pair#token=WRONGWRONG12`)).say["pt-BR"]).toContain("não vale mais");
+  // T3 Code gives only the code when it has no address to show: the person writes it, or the dashboard asks for it.
+  const alone = await no(code());
+  expect(alone.needs).toBe("address"), expect(alone.say["pt-BR"]).toContain("MCP URL");
+  expect((await pair({ ...work, secret: undefined, server: AT }, code(), "g")).server).toBe(AT);
+  expect(await no(code(), "http://127.0.0.1:9")).toMatchObject({ needs: "address", say: { en: expect.stringContaining("did not answer at 127.0.0.1:9") } });
 });
 
 test("T3 Code lists the gadget by its name, with two permissions and no more", async () => {

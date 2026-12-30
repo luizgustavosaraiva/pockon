@@ -38,7 +38,7 @@ export type Package = {
   signed: boolean;
   permissions: { id: string; words: string }[];
   // standard: the package's own server; hosted: where the platform keeps one for each person, at {name}; code: a code of the platform in place of its login page; help: where it shows it.
-  connect: { server: string; standard: string; own: boolean; hosted?: string; code: boolean; help?: string } | null;
+  connect: { server: string; standard: string; own: boolean; hosted?: string; code: boolean; pair?: boolean; help?: string } | null;
   shop?: Shop; // what the store shows of it, from its package
 };
 type Step = { do: string; more?: string };
@@ -230,7 +230,7 @@ function CodeDialog({ state, pkg, gadget, onClose }: Dialogs) {
   const [writes, setWrites] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const link = inLink(typed), found = place.own ? link?.server : null;
+  const link = place.pair ? null : inLink(typed), found = place.own ? link?.server : null; // a pairing goes whole: only its translator reads it
   const json = { "content-type": "application/json" };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -240,10 +240,10 @@ function CodeDialog({ state, pkg, gadget, onClose }: Dialogs) {
           onSubmit={async (e) => {
             e.preventDefault();
             const server = found ? shown(found) : address.trim();
-            if (place.own && !server) return setWrites(true), setError(`Escreva o endereço do seu ${pkg.name}, ou cole o link inteiro.`);
+            if (place.own && !place.pair && !server) return setWrites(true), setError(`Escreva o endereço do seu ${pkg.name}, ou cole o link inteiro.`);
             setBusy(true), setError("");
             try {
-              if (place.own) await api(`/api/plugins/settings/${pkg.plugin}`, { method: "PUT", headers: json, body: JSON.stringify({ server }) });
+              if (place.own && server) await api(`/api/plugins/settings/${pkg.plugin}`, { method: "PUT", headers: json, body: JSON.stringify({ server }) });
               const { url } = await api<{ url: string }>(`/api/plugins/${encodeURIComponent(pkg.id)}/connect`, {
                 method: "POST",
                 headers: json,
@@ -252,6 +252,7 @@ function CodeDialog({ state, pkg, gadget, onClose }: Dialogs) {
               window.location.assign(url);
             } catch (x) {
               setError((x as Error).message), setBusy(false);
+              if ((x as { code?: string }).code === "NEEDS_ADDRESS") setWrites(true);
             }
           }}
         >
@@ -264,13 +265,13 @@ function CodeDialog({ state, pkg, gadget, onClose }: Dialogs) {
           </DialogHeader>
           {steps && <Steps steps={steps} name={pkg.name} hosted={place.hosted} />}
           <div className="grid gap-2">
-            <Label htmlFor="code">Link do app</Label>
+            <Label htmlFor="code">{place.pair ? "Link ou código" : "Link do app"}</Label>
             <Input
               id="code"
               value={typed}
               required
               maxLength={4096}
-              placeholder="Cole aqui o link que você copiou"
+              placeholder={place.pair ? "Cole aqui o que você copiou" : "Cole aqui o link que você copiou"}
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -284,6 +285,7 @@ function CodeDialog({ state, pkg, gadget, onClose }: Dialogs) {
                 </span>
               ) : (
                 place.own &&
+                !place.pair &&
                 !writes && (
                   <>
                     O endereço vem no link. Só tem o código?{" "}
@@ -301,7 +303,7 @@ function CodeDialog({ state, pkg, gadget, onClose }: Dialogs) {
               <Input
                 id="address"
                 value={address}
-                required
+                required={!place.pair}
                 autoFocus
                 maxLength={200}
                 placeholder={place.hosted ? shown(place.hosted.replace("{name}", "seunome")) : shown(place.standard)}

@@ -221,6 +221,7 @@ async function state(c: Context<Vars>) {
           own: about.connect.own_server,
           ...(about.connect.hosted ? { hosted: about.connect.hosted } : {}),
           code: !!(about.connect.code || about.connect.pair), // the person types a code of the platform, in place of its login page
+          ...(about.connect.pair ? { pair: true } : {}), // the code says where the platform is, and what it leaves out the translator asks for
           ...(about.help ? { help: about.help["pt-BR"] ?? about.help.en } : {}),
         },
       })),
