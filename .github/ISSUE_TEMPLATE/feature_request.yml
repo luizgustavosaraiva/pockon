@@ -1,0 +1,48 @@
+name: Improvement
+description: Something Pockon should do, or do better.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One improvement per issue. Something only one platform needs is a [plugin proposal](https://github.com/luizgustavosaraiva/pockon/issues/new?template=plugin_proposal.yml). An open question goes to [Discussions](https://github.com/luizgustavosaraiva/pockon/discussions).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - gadget
+        - service
+        - dashboard
+        - docs or website
+        - not sure
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve
+      description: The situation where you needed it, not only the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should happen
+      description: What the person sees, touches or hears. A drawing helps.
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help
+      options:
+        - label: I would like to write the code, after we agree on it here.
+        - label: I have a board and can test it.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I looked for an open issue about this.
+          required: true

@@ -6,18 +6,17 @@ body:
     attributes:
       value: |
         Thanks for the report. Security problems go to the [security policy](https://github.com/luizgustavosaraiva/pockon/security/policy), not here.
-        Remove tokens, passwords, Wi-Fi names and local IP addresses from anything you paste.
   - type: dropdown
     id: area
     attributes:
       label: Area
       options:
-        - core
-        - board
+        - gadget
         - plugin
         - service
-        - docs
-        - bench
+        - dashboard
+        - installing Pockon at home
+        - docs or website
         - not sure
     validations:
       required: true
@@ -25,7 +24,7 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What did you see? What did the screen say?
+      description: What did you see? What did the screen say? A photo helps.
     validations:
       required: true
   - type: textarea
@@ -43,19 +42,47 @@ body:
         2. ...
     validations:
       required: true
-  - type: input
+  - type: dropdown
     id: board
     attributes:
       label: Board
-      placeholder: Waveshare ESP32-S3-LCD-1.54
+      options:
+        - Waveshare ESP32-S3-LCD-1.54
+        - Waveshare ESP32-S3-Touch-AMOLED-1.75C
+        - Spotpear ESP32-S3-AI-1.54-MUMA
+        - Another board (say which above)
+        - No board, only the service or the dashboard
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
-      label: Version or commit
-      description: Core version, plugin and version, service version, or the commit you built.
+      label: Version
+      description: "Gadget: Settings › About. A plugin: its version in the store. Service: the image tag, or the day you last updated it. Write \"unknown\" if you can't find it."
+    validations:
+      required: true
+  - type: dropdown
+    id: hosting
+    attributes:
+      label: Where the service runs
+      options:
+        - My own computer or server
+        - Someone else's server
+        - Not applicable
+    validations:
+      required: true
   - type: textarea
     id: logs
     attributes:
       label: Logs
-      description: Serial output or service logs around the problem.
+      description: Serial output, or `docker compose logs pockon`, around the problem.
       render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I looked for an open issue about this problem.
+          required: true
+        - label: I removed tokens, passwords, e-mails, Wi-Fi names and local IP addresses from what I pasted.
+          required: true

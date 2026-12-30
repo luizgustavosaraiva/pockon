@@ -17,7 +17,8 @@ privately, as described in [SECURITY.md](SECURITY.md), never in a public issue.
 | Connect your platform to the gadget | [Integrating a client](docs/integrating-a-client.md) and [Creating a plugin](docs/creating-a-plugin.md) |
 | Add a feature for every platform | an extension ([Creating a plugin](docs/creating-a-plugin.md)); a core change only when an extension can't do it |
 | Improve the documentation | edit both the English file and its `.pt-BR.md` twin in the same pull request |
-| Translate | today the core supports English and Portuguese; open an issue before starting a new language |
+| Translate | today the core supports English and Portuguese; open an issue with the "New language" form and wait for the answer before starting |
+| Suggest an improvement | open an issue with the "Improvement" form, or a discussion when it is still an open idea |
 
 For anything bigger than a bug fix, open an issue first and describe what you want to do. It saves you from
 writing code that can't be merged.
@@ -126,7 +127,10 @@ After the merge, the branch is deleted automatically.
 
 ### Labels and lifecycle
 
-- New issues are triaged by a maintainer and labeled (`bug`, `board`, `plugin`, `documentation`, `good first issue`).
+- Every issue starts from one of the [forms](https://github.com/luizgustavosaraiva/pockon/issues/new/choose), which
+  gives it its label (`bug`, `translation`, `enhancement`, `board`, `plugin`). An automatic check answers what is right and
+  what is missing. Edit the issue and the answer updates; it carries `needs info` until everything is there. Then a
+  maintainer reads it.
 - An issue labeled `good first issue` is a good place to start. Comment on it before you begin, so two people don't
   do the same work.
 - A pull request with no activity from its author for 30 days after a review request may be closed. It can be

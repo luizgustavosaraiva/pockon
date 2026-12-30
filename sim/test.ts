@@ -9,7 +9,7 @@
 // Needs sim/build.sh first, and a Postgres: TEST_DATABASE_URL names the server (the database in it is replaced, as in
 // the service's tests); the default is the local one in service/README.md.
 import { SQL } from "bun";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Step } from "../service/server/test/fake-brain";
@@ -51,12 +51,24 @@ const out = resolve(arg("out", join(here, "out", board, only)));
 rmSync(out, { recursive: true, force: true });  // only this run's screenshots
 mkdirSync(out, { recursive: true });
 
-// Free ports picked by the system.
+// Free ports picked by the system. Whoever asked binds them only later, and CI runs two of these tests at once: a file
+// that only one process can make keeps the other from taking the same number.
+const claims: string[] = [];
 const freePort = () => {
-  const s = Bun.serve({ port: 0, fetch: () => new Response() });
-  const p = s.port;
-  s.stop(true);
-  return p;
+  for (;;) {
+    const s = Bun.serve({ port: 0, fetch: () => new Response() });
+    const p = s.port;
+    s.stop(true);
+    const claim = join(tmpdir(), `pockon-sim-port-${p}`);
+    try {
+      closeSync(openSync(claim, "wx"));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw e;
+    }
+    claims.push(claim);
+    return p;
+  }
 };
 
 // ---------------------------------------------------------------- the service, on a fresh database
@@ -82,6 +94,7 @@ const stateDir = mkdtempSync(join(tmpdir(), "pockon-sim-"));
 const cleanup = () => {
   for (const c of children) c.kill();
   rmSync(stateDir, { recursive: true, force: true });
+  for (const c of claims) rmSync(c, { force: true });
 };
 process.on("exit", cleanup);
 

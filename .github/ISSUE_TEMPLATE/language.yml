@@ -1,0 +1,75 @@
+name: New language
+description: Offer to translate Pockon into another language.
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Please wait for an answer here before you start: a language touches the gadget, the service and the dashboard, and we agree on the steps first.
+        How the texts work: [Languages](https://github.com/luizgustavosaraiva/pockon/blob/main/docs/languages.md).
+  - type: input
+    id: language
+    attributes:
+      label: Language and code
+      placeholder: French (fr)
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: How well do you know it
+      description: AI may help with the translation, but a person who speaks the language reads every text before it is merged.
+      options:
+        - It is my native language
+        - I am fluent
+        - Someone else will review it (say who below)
+    validations:
+      required: true
+  - type: checkboxes
+    id: parts
+    attributes:
+      label: What you want to translate
+      options:
+        - label: Gadget
+        - label: Service (messages and notices)
+        - label: Dashboard
+        - label: Official plugins
+        - label: Website
+  - type: input
+    id: letters
+    attributes:
+      label: Letters and direction
+      description: Letters outside English and Portuguese, and whether it is written from right to left. The gadget's fonts are ours, so new letters have to be drawn.
+      placeholder: è ë î ï ù û œ, left to right
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board you can test on
+      placeholder: Waveshare ESP32-S3-Touch-AMOLED-1.75C, or none
+    validations:
+      required: true
+  - type: dropdown
+    id: upkeep
+    attributes:
+      label: Can you translate new texts later?
+      description: Every version brings new texts.
+      options:
+        - Yes, when you mention me
+        - Only this first translation
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I looked for an open issue about this language.
+          required: true
+        - label: I read [CONTRIBUTING](https://github.com/luizgustavosaraiva/pockon/blob/main/CONTRIBUTING.md).
+          required: true
