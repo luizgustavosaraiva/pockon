@@ -1,0 +1,30 @@
+# The first answer to a new issue, by the form it came from (tools/issue_reply.py). No AI, and no text of the issue is
+# used: only its number and its labels, both set by GitHub.
+name: Issue reply
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  reply:
+    name: Answer
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A maintainer's own issue needs no answer.
+    if: github.event.issue.author_association != 'OWNER' && github.event.issue.author_association != 'MEMBER' && github.event.issue.author_association != 'COLLABORATOR'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Answer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+        run: |
+          python3 tools/issue_reply.py "$LABELS" > answer.md
+          gh issue comment "$NUMBER" --body-file answer.md

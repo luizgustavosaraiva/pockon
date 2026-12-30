@@ -18,7 +18,8 @@ informados em particular, como descrito no [SECURITY.md](SECURITY.md), nunca num
 | Ligar a sua plataforma ao gadget | [Integrar um client](docs/integrating-a-client.pt-BR.md) e [Criar um plugin](docs/creating-a-plugin.pt-BR.md) |
 | Acrescentar uma função para todas as plataformas | uma extension ([Criar um plugin](docs/creating-a-plugin.pt-BR.md)); mudança no core só quando uma extension não resolve |
 | Melhorar a documentação | edite o arquivo em inglês e o `.pt-BR.md` dele no mesmo pull request |
-| Traduzir | hoje o core suporta inglês e português; abra uma issue antes de começar um idioma novo |
+| Traduzir | hoje o core suporta inglês e português; abra uma issue com o formulário "New language" e espere a resposta antes de começar |
+| Sugerir uma melhoria | abra uma issue com o formulário "Improvement", ou uma discussão quando ainda for só uma ideia |
 
 Para qualquer coisa maior que uma correção de bug, abra uma issue antes e descreva o que quer fazer. Isso evita
 escrever código que não pode entrar.
@@ -127,8 +128,9 @@ Depois do merge, o branch é apagado sozinho.
 
 ### Etiquetas e ciclo de vida
 
-- Issues novas são triadas por um mantenedor e recebem etiquetas (`bug`, `board`, `plugin`, `documentation`,
-  `good first issue`).
+- Toda issue começa por um dos [formulários](https://github.com/luizgustavosaraiva/pockon/issues/new/choose), que já dá
+  a etiqueta (`bug`, `translation`, `enhancement`, `board`, `plugin`). Uma resposta automática diz o próximo passo, ou
+  lista os formulários quando a issue veio sem nenhum. Depois um mantenedor lê.
 - Uma issue com `good first issue` é um bom lugar para começar. Comente nela antes de começar, para duas pessoas não
   fazerem o mesmo trabalho.
 - Um pull request sem atividade do autor por 30 dias depois de um pedido de revisão pode ser fechado. Ele pode ser
