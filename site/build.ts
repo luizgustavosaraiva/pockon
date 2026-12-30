@@ -65,7 +65,7 @@ function page(name: Name, t: Texts) {
       <button class="btn" role="tab" aria-selected="false" aria-controls="how-server" id="tab-server" type="button">${t.server}</button></div>
     <div class="how" role="tabpanel" id="how-home" aria-labelledby="tab-home"><p>${t.home_for}</p>
       <ol><li><div>${t.home_1} <a href="https://docs.docker.com/get-started/get-docker/" target="_blank" rel="noopener">${t.docker_go}</a></div></li>
-      <li><div>${t.home_2}${code(get, "sh install.sh")}${t.home_win}${code(...windows)}</div></li><li><div>${t.home_3}</div></li></ol><p class="soft small">${t.home_note}</p></div>
+      <li><div>${t.home_2}${code(get, "sh install.sh")}<div class="code-for">${t.home_win}</div>${code(...windows)}</div></li><li><div>${t.home_3}</div></li></ol><p class="soft small">${t.home_note}</p></div>
     <div class="how" role="tabpanel" id="how-server" aria-labelledby="tab-server" hidden><p>${t.server_for}</p>
       <ol><li><div>${t.server_1}</div></li><li><div>${t.server_2}${code(get, `sh install.sh <mark>${t.address_ex}</mark>`)}</div></li>
       <li><div>${t.server_3}</div></li></ol><p class="soft small">${t.server_note} <a href="${REPO}/blob/main/docs/self-hosting${docs}.md">${t.server_note_go}</a></p></div>`;
