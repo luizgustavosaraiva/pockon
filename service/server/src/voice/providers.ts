@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // The voice accounts: who hears and who speaks. Gemini, OpenAI, ElevenLabs, Groq (hears only), or any server that follows OpenAI's format
 // (one of your own too). Each call uses the owner's own key.
 import { type Access, ask, type Choice, events, geminiParts, json, type Part, trim, VoiceError } from "./ask";
@@ -14,7 +15,7 @@ export const NAMES: Record<Provider, string> = {
   openai: "OpenAI",
   elevenlabs: "ElevenLabs",
   groq: "Groq",
-  custom: "Servidor próprio",
+  get custom() { return tr("error.voice.models.custom_server"); },
 };
 
 // What each does, with the model used until the owner picks another. The empty ones have no usual name: the owner's

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Webhooks (docs/webhooks.md): an address for each system, which posts there whatever JSON it already sends. The person
 // picks in the dashboard which fields go on the notice, and may have it tell only when one of them has a value. Nothing
 // here knows any platform: a body is only a list of fields.
@@ -62,7 +63,7 @@ const senderOf = (h: Row): Sender => ({ userId: h.userId, name: h.name, keyId: h
 
 async function tell(h: Row, notice: { title: string; text: string }) {
   if (!(await gadgetsFor(senderOf(h))).length)
-    throw new SendError("Nenhum gadget escolhido para este webhook: escolha no painel, em API › Webhooks.", "NO_GADGET", 409);
+    throw new SendError(tr("error.webhooks.choose"), "NO_GADGET", 409);
   await sendNotice(senderOf(h), notice);
 }
 
@@ -108,7 +109,7 @@ webhooksIn.post(
     const log = (what: string, status: number, why?: string) => logged({ userId: h.userId, name: h.name }, { via: "webhook", what, status, why, t0 });
     const fields = fieldsOf(await read(c.req.raw));
     if (!fields.length) {
-      log("empty", 400, "Chegou sem nenhum campo.");
+      log("empty", 400, tr("error.webhooks.no_fields_received"));
       return c.json(words("The body has no fields.", "EMPTY"), 400);
     }
     const now = new Date();
@@ -136,7 +137,7 @@ webhooksIn.all("/*", (c) => c.json(words("This address takes POST requests.", "P
 export const webhooksApi = new Hono<{ Variables: { user: { id: string } | null } }>();
 
 webhooksApi.use("*", async (c, next) => {
-  if (!c.get("user")) return c.json(words("Entre para continuar."), 401);
+  if (!c.get("user")) return c.json(words(tr("error.app.sign_in_to_continue")), 401);
   await next();
 });
 
@@ -174,7 +175,7 @@ const Change = z
   .partial();
 
 const mine = async (userId: string, id: string) => (await db.select().from(webhook).where(and(eq(webhook.id, id), eq(webhook.userId, userId))))[0];
-const missing = () => words("Webhook não encontrado na sua conta.");
+const missing = () => words(tr("error.webhooks.webhook_not_found_in_your"));
 
 webhooksApi.get("/", async (c) => {
   const rows = await db.select().from(webhook).where(eq(webhook.userId, c.get("user")!.id)).orderBy(asc(webhook.createdAt));
@@ -183,9 +184,9 @@ webhooksApi.get("/", async (c) => {
 
 webhooksApi.post("/", async (c) => {
   const body = z.object({ name: Name, gadgets: GadgetChoice.optional() }).safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Dê um nome de 1 a 24 letras: ele aparece no gadget acima de cada aviso."), 400);
+  if (!body.success) return c.json(words(tr("error.webhooks.enter_a_name_of_1")), 400);
   const userId = c.get("user")!.id;
-  if ((await db.$count(webhook, eq(webhook.userId, userId))) >= WEBHOOKS_MAX) return c.json(words(`Uma conta tem até ${WEBHOOKS_MAX} webhooks. Apague um que não usa.`), 409);
+  if ((await db.$count(webhook, eq(webhook.userId, userId))) >= WEBHOOKS_MAX) return c.json(words(tr("error.webhooks.each_account_allows_up_to", { value: WEBHOOKS_MAX })), 409);
   try {
     const gadgets = await checkChoice(userId, body.data.gadgets ?? null);
     const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(30))).toString("base64url");
@@ -210,7 +211,7 @@ webhooksApi.patch("/:id", async (c) => {
   const body = Change.safeParse(await c.req.json().catch(() => null));
   if (!body.success) {
     const at = body.error.issues[0]?.path[0];
-    return c.json(words(at === "title" ? "O aviso precisa de um título." : at === "only" ? "Escreva o valor que faz avisar." : at === "gadgets" ? "Escolha pelo menos um gadget." : "Confira os campos do aviso."), 400);
+    return c.json(words(at === "title" ? tr("error.webhooks.enter_a_notice_title") : at === "only" ? tr("error.webhooks.enter_the_value_that_triggers") : at === "gadgets" ? tr("error.messages.choose_at_least_one_gadget") : tr("error.webhooks.check_the_notice_fields")), 400);
   }
   const userId = c.get("user")!.id, { only, gadgets, ...rest } = body.data;
   try {
@@ -219,7 +220,7 @@ webhooksApi.patch("/:id", async (c) => {
       ...(gadgets !== undefined ? { gadgets: await checkChoice(userId, gadgets) } : {}),
       ...(only !== undefined ? { onlyPath: only?.path ?? null, onlyValue: only?.value ?? null } : {}),
     };
-    if (!Object.keys(set).length) return c.json(words("Nada para mudar."), 400);
+    if (!Object.keys(set).length) return c.json(words(tr("error.webhooks.nothing_to_change")), 400);
     const [h] = await db.update(webhook).set(set).where(and(eq(webhook.id, c.req.param("id")), eq(webhook.userId, userId))).returning();
     return h ? c.json(whole(h)) : c.json(missing(), 404);
   } catch (e) {
@@ -229,7 +230,7 @@ webhooksApi.patch("/:id", async (c) => {
 });
 
 // An example in the place of the first request, for who wants to see how it works before touching the other system.
-export const SAMPLE = { service: "online-store", error: { title: "Pagamento recusado", level: "critical", count: 128, url: "https://example.com/errors/8841" } };
+export const SAMPLE = { service: "online-store", error: { get title() { return tr("error.webhooks.sample"); }, level: "critical", count: 128, url: "https://example.com/errors/8841" } };
 webhooksApi.post("/:id/sample", async (c) => {
   const [h] = await db
     .update(webhook)
@@ -242,7 +243,7 @@ webhooksApi.post("/:id/sample", async (c) => {
 // The notice as it is on the screen, saved or not, with what came last.
 webhooksApi.post("/:id/test", async (c) => {
   const body = z.object(Notice).safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("O aviso precisa de um título."), 400);
+  if (!body.success) return c.json(words(tr("error.webhooks.enter_a_notice_title")), 400);
   const h = await mine(c.get("user")!.id, c.req.param("id"));
   if (!h) return c.json(missing(), 404);
   try {

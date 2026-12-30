@@ -1,3 +1,4 @@
+import { tr, requestLanguage } from "./i18n";
 // The dashboard's Arquivos (docs/computer.md): what is in the person's folder on the agent's computer.
 import { Hono } from "hono";
 import { z } from "zod";
@@ -13,14 +14,14 @@ import { work } from "./db/schema";
 export const filesApi = new Hono<{ Variables: { user: Session["user"] | null } }>();
 const FILE_MAX = 100 * 1024 ** 2;
 const SAY: Record<string, [string, 400 | 404 | 409 | 413 | 503]> = {
-  gone: ["Esse arquivo não existe mais.", 404],
-  outside: ["Esse nome não serve para um arquivo.", 400],
-  room: ["O espaço acabou. Apague alguma coisa antes.", 409],
-  big: ["O arquivo passa de 100 MB.", 413],
-  many: ["Há arquivos demais. Apague alguns antes.", 409],
-  taken: ["Já existe algo com esse nome.", 409],
-  silent: ["O computador do agente não respondeu. Tente de novo daqui a pouco.", 503],
-  odd: ["Não deu certo no computador do agente. Tente de novo.", 503],
+  get gone(): [string, 400 | 404 | 409 | 413 | 503] { return [tr("error.files.this_file_no_longer_exists"), 404]; },
+  get outside(): [string, 400 | 404 | 409 | 413 | 503] { return [tr("error.files.invalid_file_name"), 400]; },
+  get room(): [string, 400 | 404 | 409 | 413 | 503] { return [tr("error.files.out_of_space_delete_something"), 409]; },
+  get big(): [string, 400 | 404 | 409 | 413 | 503] { return [tr("error.files.the_file_exceeds_100_mb"), 413]; },
+  get many(): [string, 400 | 404 | 409 | 413 | 503] { return [tr("error.files.too_many_files_delete_some"), 409]; },
+  get taken(): [string, 400 | 404 | 409 | 413 | 503] { return [tr("error.files.that_name_is_already_taken"), 409]; },
+  get silent(): [string, 400 | 404 | 409 | 413 | 503] { return [tr("error.files.the_agents_computer_didnt_respond"), 503]; },
+  get odd(): [string, 400 | 404 | 409 | 413 | 503] { return [tr("error.files.something_went_wrong_on_the"), 503]; },
 };
 const words = (error: string) => ({ error });
 
@@ -39,8 +40,8 @@ const item = (f: pc.Kept) => {
 };
 
 filesApi.use(async (c, next) => {
-  if (!c.get("user")) return c.json(words("Entre para continuar."), 401);
-  if (!pc.hasComputer()) return c.json({ error: "Este servidor ainda não tem o computador do agente.", code: "NO_COMPUTER" }, 404);
+  if (!c.get("user")) return c.json(words(tr("error.app.sign_in_to_continue")), 401);
+  if (!pc.hasComputer()) return c.json({ error: tr("error.files.this_server_doesnt_have_an"), code: "NO_COMPUTER" }, 404);
   await next();
 });
 filesApi.onError((e, c) => {
@@ -51,7 +52,7 @@ filesApi.onError((e, c) => {
 
 filesApi.get("/", async (c) => {
   const { files, folders, used, limit, trash } = await pc.list(c.get("user")!.id);
-  return c.json({ files: files.map(item).sort((a, b) => (a.at < b.at ? 1 : -1)), folders: folders.sort((a, b) => a.localeCompare(b, "pt-BR")), used, limit, trash });
+  return c.json({ files: files.map(item).sort((a, b) => (a.at < b.at ? 1 : -1)), folders: folders.sort((a, b) => a.localeCompare(b, requestLanguage())), used, limit, trash });
 });
 filesApi.put("/", async (c) => {
   const path = PATH.safeParse(c.req.query("path"));
@@ -62,7 +63,7 @@ filesApi.put("/", async (c) => {
 });
 filesApi.post("/folder", async (c) => {
   const b = z.object({ path: PATH }).safeParse(await c.req.json().catch(() => null));
-  if (!b.success) return c.json(words("Esse nome não serve para uma pasta."), 400);
+  if (!b.success) return c.json(words(tr("error.files.invalid_folder_name")), 400);
   await pc.folder(c.get("user")!.id, b.data.path);
   return c.json({ ok: true });
 });
@@ -104,7 +105,7 @@ async function rowsOf(user: string, path: string): Promise<string[][] | null> {
 // The short link of the gadget's card. Of another account, or made up, it is the same answer.
 filesApi.get("/link/:code", async (c) => {
   const path = await pathOfLink(c.get("user")!.id, c.req.param("code"));
-  if (!path) return c.json(words("Esse link não existe, ou é de outra conta."), 404);
+  if (!path) return c.json(words(tr("error.files.this_link_doesnt_exist_or")), 404);
   return c.json({ id: idOf(path) });
 });
 filesApi.get("/:id", async (c) => {
@@ -137,8 +138,8 @@ filesApi.delete("/:id", async (c) => {
 /** Something to do with a file, asked in words: a work like any other. */
 filesApi.post("/:id/ask", async (c) => {
   const path = pathOf(c.req.param("id")), b = z.object({ text: z.string().trim().min(1).max(1000) }).safeParse(await c.req.json().catch(() => null));
-  if (!b.success) return c.json(words("Escreva o que mudar, em até 1000 letras."), 400);
-  await db.insert(work).values({ userId: c.get("user")!.id, title: cut(b.data.text, 50), request: `No arquivo "${path}": ${b.data.text}` });
+  if (!b.success) return c.json(words(tr("error.files.describe_the_change_in_up")), 400);
+  await db.insert(work).values({ userId: c.get("user")!.id, title: cut(b.data.text, 50), request: tr("error.files.in_file", { value: path, other: b.data.text }) });
   wakeWork();
   return c.json({ ok: true });
 });

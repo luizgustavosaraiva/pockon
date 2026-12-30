@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // The MCP server (docs/mcp.md): Claude Code, Gemini CLI, Codex or any MCP client sends notices and asks for approvals
 // with the same rules and messages as the API (messages.ts), let in by the browser login (oauth.ts) or by an API key.
 // Each request stands alone: no session is kept.
@@ -36,7 +37,7 @@ async function attempt(by: Sender, what: string, run: () => Promise<object>): Pr
     log(200);
     return r;
   } catch (e) {
-    log(e instanceof SendError ? e.status : 500, e instanceof SendError ? e.message : "Erro no servidor.");
+    log(e instanceof SendError ? e.status : 500, e instanceof SendError ? e.message : tr("error.mcp.server_error"));
     if (e instanceof SendError) return { isError: true, content: [{ type: "text", text: e.message }] };
     throw e;
   }
@@ -98,7 +99,7 @@ function serverFor(by: Sender): McpServer {
             .min(1)
             .max(2)
             .optional()
-            .describe('One or two buttons, up to 12 characters each. The refusal first: ["Negar", "Aprovar"] by default.'),
+            .describe("One or two buttons, up to 12 characters each. The refusal comes first. Defaults to Deny and Approve in the gadget's language."),
           timeoutSec: z.number().int().min(10).max(ASK_MAX_S).optional().describe("How long it stays on the gadget. 120 by default."),
           gadget: Gadget,
         }),
@@ -160,9 +161,9 @@ function serverFor(by: Sender): McpServer {
 // Text as the gadget draws it (messages.ts does it for the API through its schemas).
 function clean<T extends { title: string; text?: string; options?: string[] }>(input: T): T {
   const title = forGadget(input.title);
-  if (!title) throw new SendError("O título ficou vazio: o gadget não desenha esses caracteres.", "BAD_REQUEST", 400);
+  if (!title) throw new SendError(tr("error.mcp.the_title_is_empty_because"), "BAD_REQUEST", 400);
   const options = input.options?.map((o) => forGadget(o));
-  if (options?.some((o) => !o)) throw new SendError("Uma opção ficou vazia: o gadget não desenha esses caracteres.", "BAD_REQUEST", 400);
+  if (options?.some((o) => !o)) throw new SendError(tr("error.mcp.an_option_is_empty_because"), "BAD_REQUEST", 400);
   return { ...input, title, ...(input.text ? { text: forGadget(input.text) } : {}), ...(options ? { options } : {}) };
 }
 
@@ -171,7 +172,7 @@ const handler = createMcpHandler(({ authInfo }) => serverFor(authInfo!.extra!.se
 export async function mcp(request: Request): Promise<Response> {
   // A page in a browser has no business here: an agent sends no Origin, or the service's own.
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(env.publicUrl).origin) return Response.json({ error: "Origem não permitida." }, { status: 403 });
+  if (origin && origin !== new URL(env.publicUrl).origin) return Response.json({ error: tr("error.mcp.origin_not_allowed") }, { status: 403 });
   const key = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const sender = !key || key.startsWith("pk_") || !oauthOn ? await keyOwner(key) : await oauthSender(request);
   if (!sender) return challenge();

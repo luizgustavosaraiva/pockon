@@ -1,3 +1,4 @@
+import { tr, requestLanguage } from "../i18n";
 // A plugin and its platform (docs/connecting-a-platform.md). The package says only where the platform is; the person
 // presses "Conectar", the platform opens and they permit there (OAuth, by oauth4webapi). From then on the service passes
 // messages on, both ways, and never knows what they mean: what the plugin asks goes to the platform with the person's
@@ -59,7 +60,7 @@ type Translator = { code: string; version: string; signed: boolean };
 type Login = { userId: string; gadget: string | null; about: Package; translator: Translator | null; connect: Connect; server: string; as: oauth.AuthorizationServer; client: oauth.Client; verifier: string; at: number };
 const logins = new Map<string, Login>(); // by `state`; one that is not finished in time, or across a restart, starts again
 
-const speak = (host: string) => `${host} não aceitou a conexão. Confira se é o endereço certo e se ele já tem o Pockon.`;
+const speak = (host: string) => tr("error.plugins.platform.rejected_the_connection_check_the", { value: host });
 
 /** Where to send the person's browser. Throws words to show. */
 async function begin(userId: string, about: Package, translator: Translator | null, server: string, gadget: string | null): Promise<string> {
@@ -154,14 +155,14 @@ async function byCode(userId: string, about: Package, t: Translator, server: str
     key = r.ok ? (asJson((await readUpTo(r.body, BODY_MAX))?.toString("utf8") ?? "") as Record<string, unknown> | null)?.[how.key] : null;
   } catch (e) {
     console.error(`platform: ${host}: ${(e as Error).message}`);
-    throw new Error(`${host} não respondeu. Confira o endereço e se ele está ligado.`);
+    throw new Error(tr("error.plugins.platform.didnt_respond_check_the_address", { value: host }));
   }
-  if (!r.ok && r.status < 500) throw new Error("O código não foi aceito. Ele vale uma vez e por pouco tempo: gere outro e tente de novo.");
+  if (!r.ok && r.status < 500) throw new Error(tr("error.plugins.platform.code_rejected_codes_expire_quickly"));
   if (typeof key !== "string" || !/^[\x21-\x7e]{1,2000}$/.test(key)) throw new Error(speak(host));
   const at = bound(userId, about.id);
   await translated(
     {
-      id: crypto.randomUUID(), userId, pluginId: about.id, deviceId: gadget?.id ?? null, server, path: about.connect!.path, name: about.names["pt-BR"] ?? about.names.en!,
+      id: crypto.randomUUID(), userId, pluginId: about.id, deviceId: gadget?.id ?? null, server, path: about.connect!.path, name: about.names[requestLanguage()] ?? about.names.en!,
       clientId: "", // no OAuth here
       tokens: seal(JSON.stringify({ access: how.value.replace("{key}", () => key as string), header: how.header } satisfies Tokens), at), secret: seal("", at),
     },
@@ -176,16 +177,16 @@ async function byPairing(userId: string, about: Package, t: Translator, server: 
     made = await pair({ name: `${about.id} ${t.version}`, server, code: t.code, hosts: about.connect!.pair!.hosts, own: about.connect!.own_server }, code, called(gadget));
   } catch (e) {
     console.error(`platform: ${about.id}: pairing: ${(e as Error).message}`);
-    const { say, needs } = e as { say?: Record<string, unknown>; needs?: unknown }, why = say?.["pt-BR"] ?? say?.en;
+    const { say, needs } = e as { say?: Record<string, unknown>; needs?: unknown }, why = say?.[requestLanguage()] ?? say?.en;
     throw Object.assign(
-      new Error(typeof why === "string" && why ? why.slice(0, 300) : "Não deu para conectar com esse código. Ele vale por pouco tempo: gere outro, cole inteiro e deixe o programa aberto."),
+      new Error(typeof why === "string" && why ? why.slice(0, 300) : tr("error.plugins.platform.couldnt_connect_with_that_code")),
       needs === "address" ? { code: "NEEDS_ADDRESS" } : {},
     );
   }
   const at = bound(userId, about.id);
   await translated(
     {
-      id: crypto.randomUUID(), userId, pluginId: about.id, deviceId: gadget?.id ?? null, server: made.server, path: about.connect!.path, name: about.names["pt-BR"] ?? about.names.en!,
+      id: crypto.randomUUID(), userId, pluginId: about.id, deviceId: gadget?.id ?? null, server: made.server, path: about.connect!.path, name: about.names[requestLanguage()] ?? about.names.en!,
       clientId: "", hosts: about.connect!.pair!.hosts,
       tokens: seal(JSON.stringify({ access: "", secret: made.secret } satisfies Tokens), at), secret: seal("", at),
     },
@@ -196,7 +197,7 @@ async function byPairing(userId: string, about: Package, t: Translator, server: 
 /** The person came back from the platform. */
 async function finish(userId: string, url: URL): Promise<string> {
   const state = url.searchParams.get("state") ?? "", l = logins.get(state);
-  if (!l || l.userId !== userId || Date.now() - l.at > LOGIN_FOR_MS) throw new Error("A conexão demorou demais. Tente de novo.");
+  if (!l || l.userId !== userId || Date.now() - l.at > LOGIN_FOR_MS) throw new Error(tr("error.plugins.platform.connection_timed_out_try_again"));
   logins.delete(state);
   const host = new URL(l.server).host;
   let tokens: Tokens;
@@ -206,7 +207,7 @@ async function finish(userId: string, url: URL): Promise<string> {
       await oauth.processAuthorizationCodeResponse(l.as, l.client, await oauth.authorizationCodeGrantRequest(l.as, l.client, oauth.None(), params, redirectUri(), l.verifier, http())),
     );
   } catch (e) {
-    if (e instanceof oauth.AuthorizationResponseError && e.error === "access_denied") throw new Error(`Você não permitiu em ${host}. Nada mudou.`);
+    if (e instanceof oauth.AuthorizationResponseError && e.error === "access_denied") throw new Error(tr("error.brain.services_api.you_denied_access_to_nothing", { value: host }));
     console.error(`platform: ${host}: ${(e as Error).message}`);
     throw new Error(speak(host));
   }
@@ -214,7 +215,7 @@ async function finish(userId: string, url: URL): Promise<string> {
   const receives = l.about.permissions.includes("messages:receive");
   const at = bound(userId, l.about.id);
   const row = {
-    id, userId, pluginId: l.about.id, deviceId: l.gadget, server: l.server, path: l.connect.path, name: l.about.names["pt-BR"] ?? l.about.names.en!,
+    id, userId, pluginId: l.about.id, deviceId: l.gadget, server: l.server, path: l.connect.path, name: l.about.names[requestLanguage()] ?? l.about.names.en!,
     clientId: l.client.client_id, tokens: seal(JSON.stringify(tokens), at), secret: seal(secret, at),
   };
   // Kept before the platform hears the address: its first event may come before its answer. What waited came from the
@@ -414,11 +415,11 @@ export const gadgetPlatform = new Hono();
 // The answer goes as it came. What went wrong goes as words, in the gadget's language, for the plugin to show.
 gadgetPlatform.post("/plugin/:id", async (c) => {
   const d = await gadgetOf(c);
-  if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
-  if (!d.ownerId) return c.json(words("Esse gadget não tem dono."), 409);
+  if (!d) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
+  if (!d.ownerId) return c.json(words(tr("error.plugins.platform.this_gadget_has_no_owner")), 409);
   const say = SAY[d.language === "pt-BR" ? "pt-BR" : "en"];
   const data = await readUpTo(c.req.raw.body, ASK_MAX);
-  if (!data?.length) return c.json(words("Pedido vazio ou grande demais."), 400);
+  if (!data?.length) return c.json(words(tr("error.plugins.platform.empty_or_oversized_request")), 400);
   const l = await linkOf(d, c.req.param("id"));
   if (!l) return c.text(say.connect, 424);
   if (l.lost) return c.text(say.again, 424);
@@ -551,7 +552,7 @@ export async function askPlatform(userId: string, plugin: string): Promise<unkno
 
 async function askOne(l: Link): Promise<unknown> {
   const host = new URL(l.server).host;
-  const away = () => new Error(`${host} não respondeu. Tente de novo.`);
+  const away = () => new Error(tr("error.plugins.away", { host }));
   if (isRunning(l.id))
     return callIt(l.id, "speakers").then((speakers) => ({ speakers }), () => {
       throw away();
@@ -590,10 +591,10 @@ const Settings = z.object({ server: z.string().max(200) });
 /** The settings of a plugin. An empty address, or the package's own, goes back to the package's. Null when it is kept. */
 export async function setPlugin(c: Context<Vars>, about: Package) {
   const body = Settings.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Confira o endereço."), 400);
-  if (!about.connect?.own_server) return c.json(words("Esse plugin não deixa trocar de servidor."), 400);
+  if (!body.success) return c.json(words(tr("error.plugins.platform.check_the_address")), 400);
+  if (!about.connect?.own_server) return c.json(words(tr("error.plugins.platform.this_plugin_doesnt_allow_changing")), 400);
   const typed = body.data.server.trim(), server = typed ? serverOf(typed) : new URL(about.connect.server).origin;
-  if (!server) return c.json(words("Confira o endereço. Fora da sua rede, ele precisa ser https."), 400);
+  if (!server) return c.json(words(tr("error.plugins.platform.check_the_address_outside_your")), 400);
   const userId = c.get("user")!.id;
   if (server === new URL(about.connect.server).origin)
     await db.delete(pluginSetting).where(and(eq(pluginSetting.userId, userId), eq(pluginSetting.pluginId, about.id)));
@@ -608,21 +609,21 @@ const For = z.object({ gadget: z.string().max(64).optional() });
 
 /** Starts it: `about` is the package whose platform it is. */
 export async function connect(c: Context<Vars>, about: Package, file: () => Promise<Uint8Array | undefined>) {
-  if (!about.connect) return c.json(words("Esse plugin não se conecta a uma plataforma."), 404);
+  if (!about.connect) return c.json(words(tr("error.plugins.platform.this_plugin_doesnt_connect_to")), 404);
   const server = placeOf(about.connect, about.id, await serversOf(c.get("user")!.id));
   const userId = c.get("user")!.id;
   // The body is only read here: a login by its page has none, or only the gadget.
   const body: unknown = await c.req.json().catch(() => ({}));
   const id = For.safeParse(body).data?.gadget;
   const [gadget = null] = id ? await db.select().from(device).where(and(eq(device.id, id), eq(device.ownerId, userId))) : [];
-  if (id && !gadget) return c.json(words("Esse gadget não está mais na sua conta."), 404);
+  if (id && !gadget) return c.json(words(tr("error.plugins.platform.this_gadget_is_no_longer")), 404);
   try {
     const bytes = about.translates ? await file() : undefined, js = bytes && translatorOf(bytes);
-    if (about.translates && !js) throw new Error("Esse plugin não está mais no painel.");
+    if (about.translates && !js) throw new Error(tr("error.plugins.index.this_plugin_is_no_longer"));
     const t = js ? { code: js, version: about.version, signed: about.signed } : null;
     if (!about.connect.code && !about.connect.pair) return c.json({ url: await begin(userId, about, t, server, gadget?.id ?? null) });
     const typed = Typed.safeParse(body);
-    if (!typed.success) return c.json(words("Digite o código que aparece na plataforma.", "NEEDS_CODE"), 400);
+    if (!typed.success) return c.json(words(tr("error.plugins.platform.enter_the_code_shown_on"), "NEEDS_CODE"), 400);
     await (about.connect.pair ? byPairing : byCode)(userId, about, t!, server, typed.data.code, gadget);
     return c.json({ url: `/plugins/instalados?conectado=${about.id}` });
   } catch (e) {

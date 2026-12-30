@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { tr } from "./i18n";
 // Login: e-mail and password. The first account made is the owner's; after it, the dashboard makes no more accounts
 // by itself (a self-hosted Pockon belongs to one person; inviting others comes later).
 import { APIError, betterAuth } from "better-auth";
@@ -47,7 +49,9 @@ export const auth = betterAuth({
   plugins: oauthOn ? agentLogin() : [],
   emailAndPassword: { enabled: true, minPasswordLength: 10 },
   // No mail server is needed to run a Pockon, so a new e-mail counts at once: it is only the owner's login name.
-  user: { changeEmail: { enabled: true, updateEmailWithoutVerification: true } },
+  user: {
+    additionalFields: { language: { type: "string", required: false, validator: { input: z.enum(["en", "pt-BR"]) } } },
+    changeEmail: { enabled: true, updateEmailWithoutVerification: true } },
   session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
   trustedOrigins: env.dev ? [env.publicUrl, "http://localhost:5173"] : [env.publicUrl],
   // The service runs behind a proxy (Traefik on Dokploy), which says who the visitor is in X-Forwarded-For: the
@@ -58,7 +62,7 @@ export const auth = betterAuth({
       create: {
         before: async () => {
           if (await hasOwner())
-            throw new APIError("FORBIDDEN", { message: "Este Pockon já tem dono. Entre com a sua conta." });
+            throw new APIError("FORBIDDEN", { message: tr("error.auth.this_pockon_already_has_an") });
         },
       },
     },

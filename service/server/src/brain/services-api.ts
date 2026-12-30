@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // Connecting services in the dashboard, /api/brain/services (docs/brain.md, "Services"). The key and the login never
 // come back from here.
 import { eq } from "drizzle-orm";
@@ -12,17 +13,17 @@ import { addressOf, awaitLogin, findServices, finish, hangUp, meet, refresh, rev
 type Vars = { Variables: { user: Session["user"] | null } };
 export const servicesApi = new Hono<Vars>();
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
-const GONE = "Não encontrei esse serviço na sua conta. Atualize a página.";
+const goneMessage = () => tr("error.brain.services_api.couldnt_find_that_service_in");
 const SERVICES_MAX = 20;
 
 const WHY: Record<ServiceError["why"], (host: string) => string> = {
-  login: (h) => `A entrada em ${h} não deu certo. Tente de novo.`,
-  client: (h) => `${h} não deixa o Pockon entrar sozinho. Crie uma chave lá e cole aqui, ou use um cliente OAuth seu.`,
-  key: (h) => `${h} não aceitou a chave.`,
-  silent: (h) => `${h} não respondeu. Confira o endereço.`,
-  odd: (h) => `${h} respondeu, mas não como um servidor MCP. Confira o endereço: muitos terminam em /mcp.`,
-  gone: (h) => `${h} não está mais lá.`,
-  slow: (h) => `${h} demorou demais. Tente de novo.`,
+  login: (h) => tr("error.brain.services_api.couldnt_sign_in_to_try", { value: h }),
+  client: (h) => tr("error.brain.services_api.requires_setup_create_a_key", { value: h }),
+  key: (h) => tr("error.brain.services_api.rejected_the_key", { value: h }),
+  silent: (h) => tr("error.brain.services_api.didnt_respond_check_the_address", { value: h }),
+  odd: (h) => tr("error.brain.services_api.didnt_respond_as_an_mcp", { value: h }),
+  gone: (h) => tr("error.brain.services_api.is_no_longer_there", { value: h }),
+  slow: (h) => tr("error.brain.services_api.took_too_long_try_again", { value: h }),
 };
 const failure = (e: unknown, host: string) => {
   if (!(e instanceof ServiceError)) throw e;
@@ -44,7 +45,7 @@ servicesApi.get("/find", async (c) => {
   try {
     return c.json({ found: await findServices(q, c.req.raw.signal) });
   } catch (e) {
-    return c.json(failure(e, "A lista pública de serviços"), 424);
+    return c.json(failure(e, tr("error.brain.services_api.the_public_service_directory")), 424);
   }
 });
 
@@ -80,10 +81,10 @@ async function connect(userId: string, id: string | null, s: { title: string; ur
 servicesApi.post("/", async (c) => {
   const userId = c.get("user")!.id, b = Input.safeParse(await c.req.json().catch(() => null));
   const url = b.success ? addressOf(b.data.url) : null;
-  if (!b.success || !url) return c.json(words("Esse endereço não serve. Ele começa com https://; http, só dentro de casa."), 400);
+  if (!b.success || !url) return c.json(words(tr("error.brain.services_api.use_an_https_address_plain")), 400);
   const all = await servicesOf(userId);
-  if (all.length >= SERVICES_MAX) return c.json(words(`São no máximo ${SERVICES_MAX} serviços. Desligue um antes.`), 409);
-  if (all.some((s) => s.url === url)) return c.json(words("Esse serviço já está na lista."), 409);
+  if (all.length >= SERVICES_MAX) return c.json(words(tr("error.brain.services_api.you_can_have_up_to", { value: SERVICES_MAX })), 409);
+  if (all.some((s) => s.url === url)) return c.json(words(tr("error.brain.services_api.this_service_is_already_listed")), 409);
   const { key, header, clientId, clientSecret, title } = b.data;
   const secret: Secret = key ? { key } : clientId ? { own: { id: clientId, ...(clientSecret ? { secret: clientSecret } : {}) } } : {};
   try {
@@ -96,11 +97,11 @@ servicesApi.post("/", async (c) => {
 // The browser comes back here from the service's own page.
 servicesApi.get("/connected", async (c) => {
   const to = (q: Record<string, string>) => c.redirect(`${env.publicUrl}/cerebro/servicos?${new URLSearchParams(q)}`);
-  let host = "O serviço";
+  let host = tr("error.brain.services_api.the_service");
   try {
     const l = await finish(c.get("user")!.id, new URL(c.req.url));
     host = hostOf(l.url);
-    if (l.denied) return to({ erro: `Você não permitiu em ${host}. Nada mudou.` });
+    if (l.denied) return to({ erro: tr("error.brain.services_api.you_denied_access_to_nothing", { value: host }) });
     const has: Secret = l.login.has, m = await meet({ url: l.url }, has, c.req.raw.signal);
     if ("login" in m) throw new ServiceError("login");
     if (l.id && !(await serviceBy(l.userId, l.id))) throw new ServiceError("login"); // erased meanwhile
@@ -119,12 +120,12 @@ const Change = z.object({
 
 servicesApi.patch("/:id", async (c) => {
   const s = await serviceBy(c.get("user")!.id, c.req.param("id")), b = Change.safeParse(await c.req.json().catch(() => null));
-  if (!s) return c.json(words(GONE), 404);
-  if (!b.success) return c.json(words("Não entendi o que mudar."), 400);
+  if (!s) return c.json(words(goneMessage()), 404);
+  if (!b.success) return c.json(words(tr("error.brain.services_api.couldnt_tell_what_to_change")), 400);
   const rules = { ...s.rules };
   for (const [name, rule] of Object.entries(b.data.rules ?? {})) {
     const t = s.tools.find((x) => x.name === name);
-    if (!t) return c.json(words("Esse serviço não tem mais essa ação. Atualize a página."), 409);
+    if (!t) return c.json(words(tr("error.brain.services_api.this_action_is_no_longer")), 409);
     if (rule === "own") delete rules[name];
     else rules[name] = { rule, mark: t.mark };
   }
@@ -134,7 +135,7 @@ servicesApi.patch("/:id", async (c) => {
 
 servicesApi.post("/:id/refresh", async (c) => {
   const s = await serviceBy(c.get("user")!.id, c.req.param("id"));
-  if (!s) return c.json(words(GONE), 404);
+  if (!s) return c.json(words(goneMessage()), 404);
   try {
     await refresh(s);
   } catch (e) {
@@ -146,9 +147,9 @@ servicesApi.post("/:id/refresh", async (c) => {
 // Again, with the same address and the same rules: a new login, or a new key.
 servicesApi.post("/:id/connect", async (c) => {
   const s = await serviceBy(c.get("user")!.id, c.req.param("id")), b = z.object({ key: z.string().trim().max(4000).default("") }).safeParse(await c.req.json().catch(() => ({})));
-  if (!s) return c.json(words(GONE), 404);
+  if (!s) return c.json(words(goneMessage()), 404);
   const had = secretOf(s), key = b.success ? b.data.key : "";
-  if (s.how === "key" && !key) return c.json(words("Cole a chave nova."), 400);
+  if (s.how === "key" && !key) return c.json(words(tr("error.brain.services_api.paste_the_new_key")), 400);
   try {
     return c.json(await connect(s.userId, s.id, s, key ? { key } : had?.own ? { own: had.own } : {}, c.req.raw.signal));
   } catch (e) {
@@ -158,7 +159,7 @@ servicesApi.post("/:id/connect", async (c) => {
 
 servicesApi.delete("/:id", async (c) => {
   const s = await serviceBy(c.get("user")!.id, c.req.param("id"));
-  if (!s) return c.json(words(GONE), 404);
+  if (!s) return c.json(words(goneMessage()), 404);
   await db.delete(service).where(eq(service.id, s.id));
   hangUp(s.id);
   void revoke(s).catch(() => {});

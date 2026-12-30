@@ -1,7 +1,7 @@
 // The owner's brain: how they set it (docs/brain.md), and how it reaches them.
 import { and, countDistinct, eq, gte, inArray } from "drizzle-orm";
 import { db } from "../db";
-import { brain, device, type Look, message } from "../db/schema";
+import { brain, device, user, type Look, message } from "../db/schema";
 import { type About, cancelAsk, forGadget, gadgetsOf, sendAsk, type AskResult, sendNotice, type Sender } from "../messages";
 import { newer } from "../releases";
 import { dayOf, HERE, hourOf, midnight, quietNow } from "./clock";
@@ -18,8 +18,15 @@ export async function brainOf(userId: string): Promise<Brain> {
 }
 
 export const languageOf = async (deviceId: string | null, userId: string) => {
-  const [d] = await db.select({ language: device.language }).from(device).where(deviceId ? eq(device.id, deviceId) : eq(device.ownerId, userId)).limit(1);
-  return d?.language === "en" ? "en" : "pt-BR";
+  if (deviceId) {
+    const [d] = await db.select({ language: device.language }).from(device).where(eq(device.id, deviceId));
+    if (d) return d.language === "en" ? "en" : "pt-BR";
+  }
+  // A broadcast has a single body. Use the recipients' language when they agree.
+  const targets = await db.selectDistinct({ language: device.language }).from(device).where(eq(device.ownerId, userId)).limit(2);
+  if (targets.length === 1) return targets[0]!.language === "en" ? "en" : "pt-BR";
+  const [owner] = await db.select({ language: user.language }).from(user).where(eq(user.id, userId));
+  return owner?.language === "pt-BR" ? "pt-BR" : "en";
 };
 
 const OWN = "brain:own"; // its own idea: these are counted

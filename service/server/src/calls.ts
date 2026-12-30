@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Registros: every call that came with a key or an agent's login, for the owner to follow what goes on. Kept 30 days, and
 // at most the last 5,000 of each account.
 import { and, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
@@ -43,9 +44,9 @@ export const callsApi = new Hono<{ Variables: { user: { id: string } | null } }>
 
 callsApi.get("/", async (c) => {
   const me = c.get("user");
-  if (!me) return c.json({ error: "Entre para continuar." }, 401);
+  if (!me) return c.json({ error: tr("error.app.sign_in_to_continue") }, 401);
   const q = Query.safeParse(c.req.query());
-  if (!q.success) return c.json({ error: "Filtro inválido." }, 400);
+  if (!q.success) return c.json({ error: tr("error.calls.invalid_filter") }, 400);
   const { before, via, failed } = q.data;
   const mine = eq(callLog.userId, me.id);
   const shown = {

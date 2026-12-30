@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // The model accounts: who thinks the answer. Most follow OpenAI's format, so another one is one line here. Anthropic
 // goes through its own SDK, Gemini through its own format. Checked on the providers' own pages on 2026-12-23.
 import Anthropic, { APIConnectionError, APIError } from "@anthropic-ai/sdk";
@@ -31,8 +32,8 @@ const empty = { path: "/chat/completions", init: () => json({}) };
 const switched = (e: Effort) => (e === "none" ? { thinking: { type: "disabled" } } : { thinking: { type: "enabled" }, reasoning_effort: e });
 
 export const MODELS = {
-  claudecode: { name: "Plano do Claude", base: "", model: "sonnet", quick: "haiku", plan: { start: claudeCode, models: claudeModels } },
-  codex: { name: "Plano do ChatGPT", base: "", model: "gpt-6-luna", plan: { start: codex, models: codexModels } },
+  claudecode: { get name() { return tr("error.voice.models.claude_plan"); }, base: "", model: "sonnet", quick: "haiku", plan: { start: claudeCode, models: claudeModels } },
+  codex: { get name() { return tr("error.voice.models.chatgpt_plan"); }, base: "", model: "gpt-6-luna", plan: { start: codex, models: codexModels } },
   anthropic: { name: "Anthropic", base: "https://api.anthropic.com", where: "https://platform.claude.com/settings/keys", model: "claude-haiku-5-5", format: "anthropic" },
   openai: { name: "OpenAI", base: "https://api.openai.com/v1", where: "https://platform.openai.com/api-keys", model: "gpt-6-luna" },
   gemini: { name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta", where: "https://aistudio.google.com/apikey", model: "gemini-3.5-flash-lite", format: "gemini" },
@@ -50,7 +51,7 @@ export const MODELS = {
   xai: { name: "xAI", base: "https://api.x.ai/v1", where: "https://console.x.ai" },
   kimi: { name: "Kimi", base: "https://api.moonshot.ai/v1", where: "https://platform.kimi.ai/console/api-keys", effort: (e) => (e === "none" ? { thinking: { type: "disabled" } } : { reasoning_effort: e }) },
   zai: { name: "Z.ai", base: "https://api.z.ai/api/paas/v4", where: "https://z.ai/manage-apikey/apikey-list", effort: switched },
-  custom: { name: "Servidor próprio", base: "" },
+  custom: { get name() { return tr("error.voice.models.custom_server"); }, base: "" },
 } satisfies Record<string, Model>;
 export type ModelProvider = keyof typeof MODELS;
 export const MODEL_PROVIDERS = Object.keys(MODELS) as [ModelProvider, ...ModelProvider[]];

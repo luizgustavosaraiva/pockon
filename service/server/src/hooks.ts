@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Claude Code's HTTP hooks (docs/mcp.md): it posts its events here with an API key, with nothing to install. A
 // permission it is about to ask for shows on the gadget; the tap decides. No tap, or anything the gadget cannot show
 // whole, decides nothing: Claude Code goes on and asks on the computer, as it would without Pockon.
@@ -10,7 +11,6 @@ import { z } from "zod";
 import { type ApiVars, ANSWERS_MAX, cancelAsk, forGadget, SendError, sendAsk, sendNotice, sendQuestion } from "./messages";
 
 const WAIT_S = 120;
-const DENY = "Negar", ALLOW = "Permitir";
 const TEXT_MAX = 280; // what a message holds (messages.ts)
 
 const Event = z.object({
@@ -62,7 +62,7 @@ async function answersTo(by: Parameters<typeof sendQuestion>[0], questions: z.in
     // A question that does not fit, or an option that the fonts cannot draw, is for the computer.
     if (!question || question.length > TEXT_MAX || options.length > ANSWERS_MAX || options.some((o) => !o.label) || left < 10) return null;
     const timeoutSec = Math.min(240, left);
-    const r = await sendQuestion(by, { question, options, many: !!q.multiSelect, say: true, ...(questions.length > 1 ? { part: `${i + 1} de ${questions.length}` } : {}), timeoutSec }, timeoutSec, signal);
+    const r = await sendQuestion(by, { question, options, many: !!q.multiSelect, say: true, ...(questions.length > 1 ? { part: tr("error.hooks.of", { value: i + 1, other: questions.length }) } : {}), timeoutSec }, timeoutSec, signal);
     if (signal.aborted) await cancelAsk(by.userId, r.id);
     if (r.status !== "answered") return null;
     answers[q.question] = r.said ?? r.picks.map((n) => q.options[n]!.label).join(", ");
@@ -77,12 +77,12 @@ export function describe(tool: string, input: Record<string, unknown>): { title:
   const path = input.file_path ?? input.notebook_path;
   const [title, raw] =
     tool === "Bash" && typeof input.command === "string"
-      ? ["Rodar este comando?", input.command]
+      ? [tr("hooks.run"), input.command]
       : (tool === "Edit" || tool === "Write" || tool === "NotebookEdit") && typeof path === "string"
-        ? [tool === "Write" ? "Gravar este arquivo?" : "Editar este arquivo?", path]
+        ? [tool === "Write" ? tr("hooks.write") : tr("hooks.edit"), path]
         : tool === "WebFetch" && typeof input.url === "string"
-          ? ["Abrir esta página?", input.url]
-          : [`Usar ${tool}?`, JSON.stringify(input)];
+          ? [tr("error.hooks.open_this_page"), input.url]
+          : [tr("hooks.use", { tool }), JSON.stringify(input)];
   const text = raw.replace(/\s*\n\s*/g, "\n").replace(/[ \t]+/g, " ").trim();
   const shown = forGadget(text);
   return { title: forGadget(title).slice(0, 60), text: shown === text && shown.length <= TEXT_MAX ? shown : null };
@@ -99,7 +99,8 @@ hooks.post("/claude-code", async (c) => {
   try {
     if (e.hook_event_name === "Notification" && e.notification_type !== "permission_prompt") {
       await sendNotice(by, {
-        title: "Claude Code espera você",
+        title: tr("error.hooks.claude_code_is_waiting"),
+        labels: () => ({ title: tr("error.hooks.claude_code_is_waiting") }),
         text: forGadget([project, e.message].filter(Boolean).join(": ")).slice(0, TEXT_MAX),
       });
       return c.json({});
@@ -121,12 +122,12 @@ hooks.post("/claude-code", async (c) => {
     }
     const what = describe(e.tool_name ?? "", e.tool_input ?? {});
     if (what.text === null) {
-      await sendNotice(by, { title: what.title, text: "Não cabe inteiro nesta tela. Decida no computador." });
+      await sendNotice(by, { title: what.title, labels: () => ({ title: describe(e.tool_name ?? "", e.tool_input ?? {}).title, text: tr("error.hooks.too_long_for_this_screen") }) });
       return c.json({});
     }
     const text = what.text;
     const r = await whileOpen(keyOf(by.keyId, e), c.req.raw.signal, async (signal) => {
-      const got = await sendAsk(by, { title: what.title, text, options: [DENY, ALLOW], timeoutSec: WAIT_S }, WAIT_S, signal);
+      const got = await sendAsk(by, { title: what.title, text, labels: () => ({ title: describe(e.tool_name ?? "", e.tool_input ?? {}).title, options: [tr("messages.deny"), tr("messages.allow")] }), timeoutSec: WAIT_S }, WAIT_S, signal);
       if (signal.aborted) await cancelAsk(by.userId, got.id); // decided on the computer: it leaves the gadget
       return got;
     });
@@ -134,7 +135,7 @@ hooks.post("/claude-code", async (c) => {
     return c.json({
       hookSpecificOutput: {
         hookEventName: "PermissionRequest",
-        decision: r.choice === ALLOW ? { behavior: "allow" } : { behavior: "deny", message: "O usuário negou no Pockon." },
+        decision: r.index === 1 ? { behavior: "allow" } : { behavior: "deny", message: tr("error.hooks.the_user_denied_the_request") },
       },
     });
   } catch (err) {

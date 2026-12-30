@@ -6,6 +6,12 @@ Pockon starts with two languages: English (`en`) and Brazilian Portuguese (`pt-B
 gadget shows, and everyone else follows it: the core's own screens, every plugin, and every client. Code, comments
 and logs are always in English, whatever language the gadget shows.
 
+## Service requests
+
+The dashboard sends `Accept-Language`. The service chooses English or Brazilian Portuguese for the request, including errors, plugin descriptions, and written conversations. Clients without this header keep Portuguese. A gadget's reported or stored language takes precedence. Error codes and field names stay the same.
+
+For background tasks a specific gadget takes precedence. A shared card uses the common language of the gadgets, or the account preference when they differ or there is no gadget. Accounts without a preference fall back to English. Migration 0033 gives existing accounts `pt-BR`. The service catalogs live in `service/server/src/translations/`.
+
 ## Who decides
 
 - The person picks the language on the gadget, in **Settings › Language**: one row a language, each in its own words.

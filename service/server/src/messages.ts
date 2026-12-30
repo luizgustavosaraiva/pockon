@@ -1,3 +1,4 @@
+import { tr, withLanguage } from "./i18n";
 // Notices and approvals (docs/api.md): anyone with an API key, or an agent through MCP, sends them; the gadget shows
 // them at once, lit and with a sound, and an approval comes back with the button tapped.
 //
@@ -209,8 +210,8 @@ async function allow(by: Sender, scope: Scope) {
   if (!by.scopes.includes(scope))
     throw new SendError(
       scope === "ask"
-        ? "Esta chave só manda avisos. Para pedir aprovações, crie outra no painel, em API."
-        : "Esta chave não manda avisos. Crie outra no painel, em API.",
+        ? tr("error.messages.this_key_only_sends_notices")
+        : tr("error.messages.this_key_cant_send_notices"),
       "NOT_ALLOWED",
       403,
     );
@@ -218,7 +219,7 @@ async function allow(by: Sender, scope: Scope) {
   const recent = (sentAt.get(by.keyId) ?? []).filter((t) => now - t < 60_000);
   sentAt.set(by.keyId, recent);
   if (recent.length >= PER_MINUTE)
-    throw new SendError(`Muitos envios: até ${PER_MINUTE} por minuto por chave. Tente de novo em um minuto.`, "TOO_MANY", 429);
+    throw new SendError(tr("error.messages.too_many_requests_each_key", { value: PER_MINUTE }), "TOO_MANY", 429);
   if (scope === "ask") {
     const open = await db
       .selectDistinct({ id: message.groupId })
@@ -227,7 +228,7 @@ async function allow(by: Sender, scope: Scope) {
         and(eq(message.keyId, by.keyId), eq(message.kind, "ask"), eq(message.state, "open"), gt(message.expiresAt, new Date())),
       );
     if (open.length >= OPEN_ASKS_MAX)
-      throw new SendError(`Já há ${OPEN_ASKS_MAX} aprovações desta chave esperando resposta. Espere uma terminar.`, "TOO_MANY", 429);
+      throw new SendError(tr("error.messages.this_key_already_has_pending", { value: OPEN_ASKS_MAX }), "TOO_MANY", 429);
   }
   recent.push(now);
 }
@@ -258,12 +259,13 @@ export const QuestionInput = z
     gadget: Common.gadget,
     timeoutSec: z.number().int().min(10).max(ASK_MAX_S).optional(),
   })
-  .refine((q) => q.say || q.options.length > 0, "sem opções e sem fala, não há como responder");
+  .refine((q) => q.say || q.options.length > 0, { error: () => tr("error.messages.provide_options_or_enable_voice") });
 export type QuestionAsked = z.infer<typeof QuestionInput>;
 // Pockon's own: `quiet` makes no sound, and it may tell in short of a work's result or of a recording's minutes.
 export type About = { workId?: number; recordingId?: string; look?: Look };
-export type Notice = z.infer<typeof NoticeInput> & { quiet?: boolean } & About;
-export type Ask = z.infer<typeof AskInput>;
+type Labels = { labels?: () => { title: string; text?: string; options?: string[] } };
+export type Notice = Labels & z.infer<typeof NoticeInput> & { quiet?: boolean } & About;
+export type Ask = Labels & z.infer<typeof AskInput>;
 
 export class SendError extends Error {
   constructor(
@@ -299,7 +301,7 @@ export const GadgetChoice = z.array(z.string().max(64)).min(1).max(500).nullable
 export async function checkChoice(userId: string, choice: string[] | null) {
   if (!choice) return null;
   const mine = new Set((await gadgetsOf(userId)).map((g) => g.id));
-  if (choice.some((id) => !mine.has(id))) throw new SendError("Um dos gadgets escolhidos não está mais na sua conta.", "UNKNOWN_GADGET", 400);
+  if (choice.some((id) => !mine.has(id))) throw new SendError(tr("error.messages.a_selected_gadget_is_no"), "UNKNOWN_GADGET", 400);
   return [...new Set(choice)];
 }
 
@@ -320,13 +322,13 @@ async function targets(by: Sender, gadget?: string) {
   const chosen = gadget ? all.filter((g) => g.id === gadget || g.name.toLowerCase() === gadget.toLowerCase()) : all;
   if (!all.length && by.gadgets)
     throw new SendError(
-      "Nenhum gadget liberado para este agente: escolha quais no painel, em Agentes.",
+      tr("error.messages.this_agent_has_no_gadgets"),
       "NO_GADGET",
       409,
     );
   if (!all.length)
-    throw new SendError("Nenhum gadget na sua conta: ligue um no painel, em Adicionar gadget.", "NO_GADGET", 409);
-  if (!chosen.length) throw new SendError(`Nenhum gadget "${gadget}" ${by.gadgets ? "liberado para este agente" : "na sua conta"}.`, "UNKNOWN_GADGET", 404);
+    throw new SendError(tr("error.messages.no_gadgets_in_your_account"), "NO_GADGET", 409);
+  if (!chosen.length) throw new SendError(tr("error.messages.no_matching_gadget", { gadget, scope: by.gadgets ? tr("error.messages.allowed_for_this_agent") : tr("error.messages.in_your_account") }), "UNKNOWN_GADGET", 404);
   return chosen;
 }
 
@@ -335,30 +337,33 @@ async function create(by: Sender, kind: "notice" | "ask", input: Notice & Partia
   if (input.question) {
     const able = new Set((await db.select({ id: device.id }).from(device).where(and(inArray(device.id, gadgets.map((g) => g.id)), device.picks))).map((d) => d.id));
     gadgets = gadgets.filter((g) => able.has(g.id));
-    if (!gadgets.length) throw new SendError("O firmware do gadget ainda não mostra perguntas com lista: atualize em Ajustes › Atualização.", "OLD_GADGET", 409);
+    if (!gadgets.length) throw new SendError(tr("error.messages.update_the_gadget_firmware_under"), "OLD_GADGET", 409);
   }
   await allow(by, kind === "ask" ? "ask" : "notify");
   const groupId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ms);
   await db.insert(message).values(
-    gadgets.map((g) => ({
-      id: crypto.randomUUID(),
-      groupId,
-      userId: by.userId,
-      keyId: by.keyId,
-      deviceId: g.id,
-      kind,
-      source: input.from || forGadget(by.name).slice(0, 24) || "API",
-      title: input.title,
-      body: input.text ?? "",
-      options: kind === "ask" ? (input.options ?? ["Negar", "Aprovar"]) : null,
-      question: input.question ?? null,
-      look: input.look ?? null,
-      urgent: !!input.urgent,
-      quiet: !!input.quiet,
-      workId: input.workId ?? null,
-      recordingId: input.recordingId ?? null,
-      expiresAt,
+    gadgets.map((g) => withLanguage(g.language === "en" ? "en" : "pt-BR", () => {
+      const labels = input.labels?.();
+      return {
+        id: crypto.randomUUID(),
+        groupId,
+        userId: by.userId,
+        keyId: by.keyId,
+        deviceId: g.id,
+        kind,
+        source: input.from || forGadget(by.name).slice(0, 24) || "API",
+        title: labels?.title ?? input.title,
+        body: labels?.text ?? input.text ?? "",
+        options: kind === "ask" ? (labels?.options ?? input.options ?? [tr("messages.deny"), tr("messages.approve")]) : null,
+        question: input.question ?? null,
+        look: input.look ?? null,
+        urgent: !!input.urgent,
+        quiet: !!input.quiet,
+        workId: input.workId ?? null,
+        recordingId: input.recordingId ?? null,
+        expiresAt,
+      };
     })),
   );
   for (const g of gadgets) wakeGadget(g.id);
@@ -419,7 +424,7 @@ export async function resultOf(userId: string, groupId: string, waitS: number, s
       .select()
       .from(message)
       .where(and(eq(message.groupId, groupId), eq(message.userId, userId)));
-    if (!rows.length) throw new SendError("Essa aprovação não existe na sua conta.", "UNKNOWN_ASK", 404);
+    if (!rows.length) throw new SendError(tr("error.messages.this_approval_doesnt_exist_in"), "UNKNOWN_ASK", 404);
     const done = rows.find((m) => m.state === "answered");
     if (done) {
       const [d] = await db.select({ name: device.name }).from(device).where(eq(device.id, done.deviceId));
@@ -483,7 +488,7 @@ publicApi.use("*", async (c, next) => {
   const sender = key ? await keyOwner(key) : null;
   if (!sender)
     return c.json(
-      words("Chave da API ausente ou inválida. Crie uma no painel, em API, e envie em Authorization: Bearer.", "BAD_KEY"),
+      words(tr("error.messages.missing_or_invalid_api_key"), "BAD_KEY"),
       401,
     );
   c.set("sender", sender);
@@ -504,7 +509,7 @@ const fail = (e: unknown) => {
 function invalid(error: z.ZodError) {
   const first = error.issues[0];
   const where = first?.path.join(".") || "corpo";
-  return words(`Pedido inválido em "${where}": ${first?.message ?? "confira o formato"}. Veja docs/api.md.`, "BAD_REQUEST");
+  return words(tr("error.messages.invalid_request_in_see_docs", { value: where, other: first?.message ?? tr("error.messages.check_the_format") }), "BAD_REQUEST");
 }
 
 publicApi.get("/gadgets", async (c) => c.json({ gadgets: await gadgetsFor(c.get("sender")) }));
@@ -566,7 +571,7 @@ type DashVars = { Variables: { user: { id: string } | null } };
 export const keysApi = new Hono<DashVars>();
 
 keysApi.use("*", async (c, next) => {
-  if (!c.get("user")) return c.json(words("Entre para continuar."), 401);
+  if (!c.get("user")) return c.json(words(tr("error.app.sign_in_to_continue")), 401);
   await next();
 });
 
@@ -598,7 +603,7 @@ const KeyName = z.object({
 keysApi.post("/", async (c) => {
   const body = KeyName.safeParse(await c.req.json().catch(() => null));
   if (!body.success)
-    return c.json(words("Dê um nome de 1 a 24 letras à chave: ele aparece no gadget acima de cada aviso."), 400);
+    return c.json(words(tr("error.messages.name_the_key_using_1")), 400);
   const userId = c.get("user")!.id;
   try {
     const gadgets = await checkChoice(userId, body.data.gadgets ?? null);
@@ -612,7 +617,7 @@ keysApi.post("/", async (c) => {
 // Which gadgets the key reaches, from now on.
 keysApi.patch("/:id", async (c) => {
   const body = z.object({ gadgets: GadgetChoice }).safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Escolha pelo menos um gadget."), 400);
+  if (!body.success) return c.json(words(tr("error.messages.choose_at_least_one_gadget")), 400);
   const userId = c.get("user")!.id;
   try {
     const gadgets = await checkChoice(userId, body.data.gadgets);
@@ -621,7 +626,7 @@ keysApi.patch("/:id", async (c) => {
       .set({ gadgets })
       .where(and(eq(apiToken.id, c.req.param("id")), eq(apiToken.userId, userId)))
       .returning({ id: apiToken.id });
-    return row ? c.json({ ok: true, gadgets }) : c.json(words("Chave não encontrada na sua conta."), 404);
+    return row ? c.json({ ok: true, gadgets }) : c.json(words(tr("error.messages.key_not_found_in_your")), 404);
   } catch (e) {
     const f = fail(e);
     return c.json(f.body, f.status);
@@ -633,6 +638,6 @@ keysApi.delete("/:id", async (c) => {
     .delete(apiToken)
     .where(and(eq(apiToken.id, c.req.param("id")), eq(apiToken.userId, c.get("user")!.id)))
     .returning({ id: apiToken.id });
-  if (!gone.length) return c.json(words("Chave não encontrada na sua conta."), 404);
+  if (!gone.length) return c.json(words(tr("error.messages.key_not_found_in_your")), 404);
   return c.json({ ok: true });
 });

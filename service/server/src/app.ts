@@ -1,3 +1,4 @@
+import { tr, preferred, withLanguage } from "./i18n";
 // The HTTP routes: the login's, the dashboard's API and the built dashboard itself.
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
@@ -24,6 +25,7 @@ import { webhooksApi, webhooksIn } from "./webhooks";
 type Vars = { Variables: { user: Session["user"] | null; session: Session["session"] | null } };
 
 export const app = new Hono<Vars>();
+app.use("*", (c, next) => withLanguage(preferred(c.req.header("Accept-Language")), next));
 
 // The gadget's API comes first and has no login session: a gadget sends its own token.
 app.route("/api/device", gadgetApi);
@@ -44,7 +46,7 @@ app.all("/mcp", (c) => mcp(c.req.raw));
 // there is a 404: never the dashboard's page.
 app.get("/.well-known/*", async (c) => {
   const res = await auth.handler(c.req.raw);
-  if (!res.ok) return c.json({ error: "Esse caminho não existe." }, 404);
+  if (!res.ok) return c.json({ error: tr("error.app.this_path_doesnt_exist") }, 404);
   const headers = new Headers(res.headers);
   headers.set("Access-Control-Allow-Origin", "*");
   return new Response(res.body, { status: res.status, headers });
@@ -66,7 +68,7 @@ app.post("/api/auth/sign-up/email", async (c, next) => {
     .catch(() => ({}))) as { setupCode?: unknown };
   if (!sameText(String(body.setupCode ?? ""), env.setupCode))
     return c.json(
-      { code: "BAD_SETUP_CODE", message: "Código de instalação errado. Ele está na configuração do servidor (SETUP_CODE)." },
+      { code: "BAD_SETUP_CODE", message: tr("error.app.incorrect_setup_code_check_setup") },
       403,
     );
   return next();
@@ -78,7 +80,7 @@ app.post("/api/auth/change-email", async (c, next) => {
   const right = await auth.api
     .verifyPassword({ body: { password: String(body.password ?? "") }, headers: c.req.raw.headers })
     .then((r) => r.status, () => false);
-  if (!right) return c.json({ code: "INVALID_PASSWORD", message: "Senha errada." }, 400);
+  if (!right) return c.json({ code: "INVALID_PASSWORD", message: tr("error.app.incorrect_password") }, 400);
   return next();
 });
 
@@ -99,7 +101,7 @@ app.get("/api/state", async (c) => {
 
 app.get("/api/me", (c) => {
   const user = c.get("user");
-  if (!user) return c.json({ error: "Entre para continuar." }, 401);
+  if (!user) return c.json({ error: tr("error.app.sign_in_to_continue") }, 401);
   return c.json({ id: user.id, name: user.name, email: user.email });
 });
 
@@ -117,7 +119,7 @@ app.route("/api/webhooks", webhooksApi);
 // Who Pockon is, for a service that asks for this in the place of a registration (docs/brain.md, "Services").
 app.get(CLIENT_PATH, (c) => c.json({ client_id: env.publicUrl + CLIENT_PATH, ...clientMetadata() }));
 
-app.all("/api/*", (c) => c.json({ error: "Esse caminho não existe." }, 404));
+app.all("/api/*", (c) => c.json({ error: tr("error.app.this_path_doesnt_exist") }, 404));
 
 // The dashboard: files from web/dist, and index.html for any other path, so its own routes open on reload.
 app.get("*", async (c) => {
@@ -130,7 +132,7 @@ app.get("*", async (c) => {
     }
   }
   const index = Bun.file(`${env.webDir}/index.html`);
-  if (!(await index.exists())) return c.text("O painel ainda não foi construído: rode `bun run build` em service/.", 503);
+  if (!(await index.exists())) return c.text(tr("error.app.the_dashboard_hasnt_been_built"), 503);
   return new Response(index, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",

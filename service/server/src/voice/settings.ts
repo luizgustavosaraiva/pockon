@@ -1,3 +1,4 @@
+import { tr, requestLanguage } from "../i18n";
 // The owner's AI accounts (docs/voice.md, docs/brain.md): a key for each provider, and who does each part. An account is
 // of one kind: a model, which thinks; a voice, which hears and speaks; a decision model, which judges; or a search, which
 // finds things on the web. The same provider may be more than one, each with its own key. Served to the dashboard at /api/ai. A key goes in and never comes out: only its last four characters do.
@@ -34,12 +35,12 @@ const OFFERS: Record<AccountKind, { id: string; name: string; where?: string; do
   model: MODEL_PROVIDERS.map((id) => {
     const m: { name: string; where?: string; model?: string; plan?: object } = MODELS[id];
     const usual = { model: m.model ?? "" };
-    return { id, name: m.name, where: m.where, does: { think: usual, small: usual, work: usual, spare: usual }, plan: !!m.plan };
+    return { id, get name() { return m.name; }, where: m.where, does: { think: usual, small: usual, work: usual, spare: usual }, plan: !!m.plan };
   }),
-  voice: PROVIDERS.map((id) => ({ id, name: NAMES[id], where: WHERE[id], does: DEFAULTS[id] })),
+  voice: PROVIDERS.map((id) => ({ id, get name() { return NAMES[id]; }, where: WHERE[id], does: DEFAULTS[id] })),
   decide: DECIDE_PROVIDERS.map((id) => {
     const d: { name: string; where?: string; model: string; account?: boolean } = DECIDE[id];
-    return { id, name: d.name, where: d.where, does: { decide: { model: d.model } }, account: d.account };
+    return { id, get name() { return d.name; }, where: d.where, does: { decide: { model: d.model } }, account: d.account };
   }),
   search: SEARCH_PROVIDERS.map((id) => {
     const p: { name: string; where?: string } = SEARCH[id];
@@ -130,7 +131,7 @@ type Vars = { Variables: { user: Session["user"] | null } };
 export const aiApi = new Hono<Vars>();
 
 aiApi.use("*", async (c, next) => {
-  if (!c.get("user")) return c.json(words("Entre para continuar."), 401);
+  if (!c.get("user")) return c.json(words(tr("error.app.sign_in_to_continue")), 401);
   await next();
 });
 
@@ -145,14 +146,14 @@ const Key = z.object({
 aiApi.put("/accounts/:kind/:provider", async (c) => {
   const userId = c.get("user")!.id, provider = c.req.param("provider"), kind = c.req.param("kind") as AccountKind;
   const o = offer(kind, provider);
-  if (!o || o.plan) return c.json(words("Esse provedor não existe."), 404);
+  if (!o || o.plan) return c.json(words(tr("error.voice.settings.this_provider_doesnt_exist")), 404);
   const body = Key.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Confira a chave e o endereço: o endereço começa com http:// ou https://."), 400);
+  if (!body.success) return c.json(words(tr("error.voice.settings.check_the_key_and_address")), 400);
   const { key } = body.data, baseUrl = provider === "custom" ? (body.data.baseUrl ?? null) : null;
   if (provider === "custom" ? !baseUrl : !key)
-    return c.json(words(provider === "custom" ? "Falta o endereço do servidor." : "Falta a chave."), 400);
+    return c.json(words(provider === "custom" ? tr("error.voice.settings.enter_the_server_address") : tr("error.voice.settings.enter_the_key")), 400);
   const account = o.account ? (body.data.account ?? null) : null;
-  if (o.account && !account) return c.json(words("Falta o número da conta. Ele aparece no painel do provedor."), 400);
+  if (o.account && !account) return c.json(words(tr("error.voice.settings.enter_the_account_id_from")), 400);
   // It is tried before it is kept: a wrong key is told here, not at the first talk. A new address always comes with its
   // key: the one kept is never sent to another address.
   const a: Access = { provider, key: key || null, baseUrl, account };
@@ -160,11 +161,11 @@ aiApi.put("/accounts/:kind/:provider", async (c) => {
     await { model: prove, voice: voices, decide: proveDecide, search: proveSearch }[kind](a, c.req.raw.signal);
   } catch (e) {
     // The person is right there with the key in hand: no need to say where to change it.
-    if (e instanceof VoiceError && e.reason === "key") return c.json(words(provider === "custom" ? "Seu servidor recusou a chave." : `${o.name} recusou a chave. Confira se ela foi copiada inteira.`), 400);
+    if (e instanceof VoiceError && e.reason === "key") return c.json(words(provider === "custom" ? tr("error.voice.settings.your_server_rejected_the_key") : tr("error.voice.settings.rejected_the_key_make_sure", { value: o.name })), 400);
     // SearXNG answers people only, until its owner turns on the format for programs.
     if (kind === "search" && provider === "custom" && e instanceof VoiceError && e.reason === "permission")
-      return c.json(words("Seu SearXNG não aceita pedidos de programas. Acrescente json em search.formats, no settings.yml dele."), 400);
-    return c.json(words(whyWords("pt-BR", e)), 400);
+      return c.json(words(tr("error.voice.settings.your_searxng_blocks_requests_from")), 400);
+    return c.json(words(whyWords(requestLanguage(), e)), 400);
   }
   await keep(userId, kind, provider, { keyEncrypted: key ? seal(key, `${userId}:${provider}`) : null, hint: key.length >= 12 ? key.slice(-4) : null, baseUrl, account });
   return c.json(await view(userId));
@@ -198,8 +199,8 @@ const accountOf = async (userId: string, id: PlanId) =>
 
 aiApi.post("/plans/:plan", async (c) => {
   const userId = c.get("user")!.id, id = planOf(c.req.param("plan"));
-  if (!id) return c.json(words("Esse plano não existe."), 404);
-  if (!installed(id)) return c.json(words("Este servidor ainda não tem o programa desse plano. Atualize o Pockon."), 409);
+  if (!id) return c.json(words(tr("error.voice.settings.this_plan_doesnt_exist")), 404);
+  if (!installed(id)) return c.json(words(tr("error.voice.settings.this_server_doesnt_have_the")), 409);
   const s = await begin(userId, id, async (account, plan) => {
     const old = await accountOf(userId, id);
     await keep(userId, "model", id, { keyEncrypted: null, hint: plan || null, baseUrl: null, account });
@@ -209,13 +210,13 @@ aiApi.post("/plans/:plan", async (c) => {
 });
 aiApi.get("/plans/:plan", (c) => {
   const id = planOf(c.req.param("plan")), s = id && look(c.get("user")!.id, id);
-  return s ? c.json(s) : c.json(words("Essa entrada já terminou. Comece de novo."), 404);
+  return s ? c.json(s) : c.json(words(tr("error.voice.settings.this_sign_in_session_ended")), 404);
 });
 aiApi.put("/plans/:plan/code", async (c) => {
   const id = planOf(c.req.param("plan")), body = z.object({ code: z.string().trim().regex(/^[\x21-\x7e]{4,2000}$/) }).safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Cole o código inteiro que a página mostrou."), 400);
+  if (!body.success) return c.json(words(tr("error.voice.settings.paste_the_full_code_from")), 400);
   const s = id && code(c.get("user")!.id, id, body.data.code);
-  return s ? c.json(s) : c.json(words("Essa entrada já terminou. Comece de novo."), 404);
+  return s ? c.json(s) : c.json(words(tr("error.voice.settings.this_sign_in_session_ended")), 404);
 });
 aiApi.delete("/plans/:plan", (c) => {
   const id = planOf(c.req.param("plan"));
@@ -225,7 +226,7 @@ aiApi.delete("/plans/:plan", (c) => {
 
 aiApi.delete("/accounts/:kind/:provider", async (c) => {
   const userId = c.get("user")!.id, provider = c.req.param("provider"), kind = z.enum(KINDS).safeParse(c.req.param("kind")).data;
-  if (!kind) return c.json(words("Essa conta não existe."), 404);
+  if (!kind) return c.json(words(tr("error.voice.settings.this_account_doesnt_exist")), 404);
   const plan = kind === "model" ? planOf(provider) : null, account = plan && (await accountOf(userId, plan));
   await db.delete(voiceKey).where(and(eq(voiceKey.userId, userId), eq(voiceKey.kind, kind), eq(voiceKey.provider, provider)));
   const [s] = await db.select().from(voiceSettings).where(eq(voiceSettings.userId, userId));
@@ -254,8 +255,8 @@ const Choose = z
 aiApi.patch("/", async (c) => {
   const userId = c.get("user")!.id;
   const body = Choose.safeParse(await c.req.json().catch(() => null));
-  if (!body.success || !Object.keys(body.data).length) return c.json(words("Escolha o provedor e o modelo."), 400);
-  if (body.data.speak && !body.data.speak.voice) return c.json(words("Escolha a voz."), 400);
+  if (!body.success || !Object.keys(body.data).length) return c.json(words(tr("error.voice.settings.choose_a_provider_and_model")), 400);
+  if (body.data.speak && !body.data.speak.voice) return c.json(words(tr("error.plugins.speakers.choose_a_voice")), 400);
   await db.insert(voiceSettings).values({ userId, ...body.data }).onConflictDoUpdate({ target: voiceSettings.userId, set: { ...body.data, updatedAt: new Date() } });
   changed(userId);
   return c.json(await view(userId));
@@ -266,11 +267,11 @@ for (const [path, kind, read] of [["models", "model", models], ["voices", "voice
   aiApi.get(`/${path}/:provider`, async (c) => {
     const [k] = await db.select().from(voiceKey)
       .where(and(eq(voiceKey.userId, c.get("user")!.id), eq(voiceKey.kind, kind), eq(voiceKey.provider, c.req.param("provider"))));
-    if (!k) return c.json(words("Falta a chave desse provedor."), 404);
+    if (!k) return c.json(words(tr("error.voice.settings.enter_a_key_for_this")), 404);
     try {
       return c.json({ [path]: await read(access(k), c.req.raw.signal) });
     } catch (e) {
-      return c.json(words(whyWords("pt-BR", e)), 400);
+      return c.json(words(whyWords(requestLanguage(), e)), 400);
     }
   });
 
@@ -281,18 +282,18 @@ aiApi.post("/test", async (c) => {
   try {
     if (v.think) {
       out.text = "";
-      for await (const p of think(v.think.access, v.think.model, "Responda em uma frase curta, em português do Brasil.", [{ from: "person", text: "Diga que a voz do Pockon está funcionando." }], crypto.randomUUID(), signal, { effort: v.think.effort })) out.text += p;
+      for await (const p of think(v.think.access, v.think.model, tr("error.voice.settings.respond_in_one_short_sentence"), [{ from: "person", text: tr("error.voice.settings.say_that_pockons_voice_is") }], crypto.randomUUID(), signal, { effort: v.think.effort })) out.text += p;
     }
     if (v.speak) {
       const parts: Uint8Array[] = [];
       let rate = 0;
-      for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, out.text || "A voz do Pockon está funcionando.", signal)) parts.push(s.pcm), (rate = s.rate);
+      for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, out.text || tr("error.voice.settings.pockons_voice_is_working"), signal)) parts.push(s.pcm), (rate = s.rate);
       const pcm = Buffer.concat(parts), file = wav(new Int16Array(new Uint8Array(pcm.subarray(0, pcm.length & ~1)).buffer), rate);
       out.audio = Buffer.from(file).toString("base64");
-      if (v.hear) out.heard = await hear(v.hear.access, v.hear.model, file, "pt-BR", signal);
+      if (v.hear) out.heard = await hear(v.hear.access, v.hear.model, file, requestLanguage(), signal);
     }
   } catch (e) {
-    out.failed = whyWords("pt-BR", e);
+    out.failed = whyWords(requestLanguage(), e);
   }
   return c.json(out);
 });

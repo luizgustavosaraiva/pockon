@@ -2,10 +2,11 @@
 
 **English** · [Português](status.pt-BR.md)
 
-Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-29.
+Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-30.
 
 ## Now
 
+- **Service languages (decision 156).** The API uses the request or gadget language and stores a dashboard preference. Checked with PostgreSQL 18, including concurrent requests in both languages. No physical boards or live provider accounts tested.
 - **One file to paste in Dokploy, Coolify or Portainer (decision 154, [Self-hosting](self-hosting.md)):** it asks only for the address. Run from zero with Docker on a computer, with images built from this code: the account made with the code from the log, everything recreated and kept, and the agent's commands cannot read the key. On Dokploy, with a domain and HTTPS, it went up by itself on 2026-12-29 and showed a fault: in the network that Dokploy shares between apps, the service found the agent's computer of another Pockon, which refused its key. Now the names inside end in the project's; the same copy was updated with that and worked, with its account kept and its own computer, and then was removed. **Not tested:** Coolify, Portainer and arm64.
 - **Services ready to connect (decision 153, [Services](brain.md#services)):** 18 services with one button, a window that says what to ask for after, and a search that goes on in the public list. Pockon's own service reached the login of all 18 on 2026-12-29; Airtable, Atlassian and others then showed their check against robots, and only Linear's page was opened in a real browser. **Not tested:** permitting to the end in any of them, and a real action.
 - **Webhooks (decision 152, [Webhooks](webhooks.md)):** an address for each system, which posts what it already sends; the person picks the fields of the notice in the dashboard, and may have it tell only for one value. Only in the service. Tested with the service's suite and in a real Chromium on the real service, with requests made by hand. On 2026-12-29 the owner tried it and it worked. **Not tested:** Safari and Firefox.

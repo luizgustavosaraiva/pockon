@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // The decision accounts: models that answer typed questions with a probability, fast and cheap (docs/brain.md). Most
 // follow TypeSafe's System One format; Gemini and OpenAI are brought to it. Without one, `judge` asks the owner's small
 // model what does not need a real probability. No answer here ever gives permission for anything.
@@ -28,7 +29,7 @@ export const DECIDE = {
   },
   gemini: { name: "Gemini", url: () => `${BASES.gemini}/decisions`, where: "https://aistudio.google.com/apikey", model: "gemini-decision-2", list: ["gemini-decision-2", "gemini-decision-1"] },
   openai: { name: "OpenAI", url: () => `${BASES.openai}/decisions`, where: "https://platform.openai.com/api-keys", model: "gpt-6-luna", list: ["gpt-6-luna"] },
-  custom: { name: "Servidor próprio", url: (a) => trim(a.baseUrl ?? ""), model: "" },
+  custom: { get name() { return tr("error.voice.models.custom_server"); }, url: (a) => trim(a.baseUrl ?? ""), model: "" },
 } satisfies Record<string, Decider>;
 export type DecideProvider = keyof typeof DECIDE;
 export const DECIDE_PROVIDERS = Object.keys(DECIDE) as [DecideProvider, ...DecideProvider[]];

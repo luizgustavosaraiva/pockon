@@ -1,3 +1,4 @@
+import { tr, requestLanguage } from "../i18n";
 // Plugins from the dashboard to the gadgets (docs/plugins.md). The person picks one that comes with the service or sends
 // a file, sees what it asks for, and accepts. The gadget hears of it in its next status answer, downloads the package from
 // here, checks its SHA-256 and says how it went. What a plugin does is never known here: a package is only read.
@@ -90,9 +91,9 @@ export const gadgetPlugins = new Hono();
 
 gadgetPlugins.post("/plugins", async (c) => {
   const d = await gadgetOf(c);
-  if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+  if (!d) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
   const body = Report.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Lista de plugins inválida."), 400);
+  if (!body.success) return c.json(words(tr("error.plugins.index.invalid_plugin_list")), 400);
   const { done, ...plugins } = body.data;
   await db.update(device).set({ plugins }).where(eq(device.id, d.id));
   if (done)
@@ -106,7 +107,7 @@ gadgetPlugins.post("/plugins", async (c) => {
 // The package of something this gadget was asked to install, and nothing else.
 gadgetPlugins.get("/plugins/:job", async (c) => {
   const d = await gadgetOf(c);
-  if (!d?.ownerId) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+  if (!d?.ownerId) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
   const [job] = await db
     .select()
     .from(pluginJob)
@@ -116,9 +117,9 @@ gadgetPlugins.get("/plugins/:job", async (c) => {
     file = job?.packageId ? await fileOf(job.packageId, d.ownerId) : undefined;
   } catch (e) {
     console.error(`store: ${(e as Error).message}`);
-    return c.json(words("A loja não respondeu. Tente de novo daqui a pouco.", "STORE_AWAY"), 424);
+    return c.json(words(tr("error.plugins.index.the_store_didnt_respond_try"), "STORE_AWAY"), 424);
   }
-  if (!file) return c.json(words("Esse plugin não está mais no painel."), 404);
+  if (!file) return c.json(words(tr("error.plugins.index.this_plugin_is_no_longer")), 404);
   file = gadgetPart(file); // what the store shows stays here
   return new Response(file as Uint8Array<ArrayBuffer>, { headers: { "Content-Type": "application/octet-stream", "Content-Length": String(file.length) } });
 });
@@ -170,7 +171,7 @@ type Vars = { Variables: { user: Session["user"] | null } };
 export const pluginsApi = new Hono<Vars>();
 
 pluginsApi.use("*", async (c, next) => {
-  if (!c.get("user")) return c.json(words("Entre para continuar."), 401);
+  if (!c.get("user")) return c.json(words(tr("error.app.sign_in_to_continue")), 401);
   await next();
 });
 
@@ -183,7 +184,7 @@ function shown(id: string, { shop, whole }: Package) {
   const one = (name: string) => (pictures.includes(name) ? at(name) : null);
   return {
     category,
-    ...(words["pt-BR"] ?? words.en!),
+    ...(words[requestLanguage()] ?? words.en!),
     banner: one("banner"),
     hero: one("hero"),
     screens: pictures.filter((n) => /-/.test(n)).map((n) => ({ url: at(n), round: n.startsWith("round") })),
@@ -198,6 +199,7 @@ async function state(c: Context<Vars>) {
     : [];
   const chips = new Set(gadgets.map((d) => d.plugins?.chip));
   const packages = await packagesOf(me), servers = await serversOf(me);
+  const names = new Map(packages.map(({ about }) => [about.id, about.names[requestLanguage()] ?? about.names.en]));
   return {
     packages: packages
       // The simulator's packages only show next to a simulator.
@@ -207,7 +209,7 @@ async function state(c: Context<Vars>) {
         mine,
         source: source ?? null,
         plugin: about.id,
-        name: about.names["pt-BR"] ?? about.names.en!,
+        name: about.names[requestLanguage()] ?? about.names.en!,
         version: about.version,
         author: about.author,
         icon: about.icon,
@@ -222,10 +224,10 @@ async function state(c: Context<Vars>) {
           ...(about.connect.hosted ? { hosted: about.connect.hosted } : {}),
           code: !!(about.connect.code || about.connect.pair), // the person types a code of the platform, in place of its login page
           ...(about.connect.pair ? { pair: true } : {}), // the code says where the platform is, and what it leaves out the translator asks for
-          ...(about.help ? { help: about.help["pt-BR"] ?? about.help.en } : {}),
+          ...(about.help ? { help: about.help[requestLanguage()] ?? about.help.en } : {}),
         },
       })),
-    connections: await connectionsOf(me),
+    connections: (await connectionsOf(me)).map(link => ({ ...link, name: names.get(link.plugin) ?? link.name })),
     gadgets: gadgets.map((d) => ({
       id: d.id,
       name: d.name ?? `Pockon ${d.id.slice(0, 4).toUpperCase()}`,
@@ -237,7 +239,7 @@ async function state(c: Context<Vars>) {
       })) },
       jobs: jobs
         .filter((j) => j.deviceId === d.id && (j.state === "asked" || Date.now() - j.at.getTime() < JOB_SHOWN_MS))
-        .map((j) => ({ plugin: j.pluginId, name: j.name, what: j.what, state: j.state, why: j.why })),
+        .map((j) => ({ plugin: j.pluginId, name: names.get(j.pluginId) ?? j.name, what: j.what, state: j.state, why: j.why })),
     })),
   };
 }
@@ -247,16 +249,16 @@ pluginsApi.get("/", async (c) => c.json(await state(c)));
 // A file from the person's computer.
 pluginsApi.post("/", async (c) => {
   if (Number(c.req.header("content-length") ?? 0) > FILE_MAX)
-    return c.json(words("Esse arquivo é maior do que o espaço de plugins de um gadget.", "TOO_BIG"), 413);
+    return c.json(words(tr("error.plugins.index.this_file_exceeds_the_gadgets"), "TOO_BIG"), 413);
   const file = new Uint8Array(await c.req.arrayBuffer());
   if (file.length > FILE_MAX)
-    return c.json(words("Esse arquivo é maior do que o espaço de plugins de um gadget.", "TOO_BIG"), 413);
+    return c.json(words(tr("error.plugins.index.this_file_exceeds_the_gadgets"), "TOO_BIG"), 413);
   let about: Package;
   try {
     about = readPackage(file);
   } catch (e) {
     if (!(e instanceof NotAPackage) && !(e instanceof RangeError)) throw e;
-    return c.json(words("Esse arquivo não é um plugin do Pockon (.pockon), ou veio com defeito.", "NOT_A_PACKAGE"), 400);
+    return c.json(words(tr("error.plugins.index.this_file_is_damaged_or"), "NOT_A_PACKAGE"), 400);
   }
   return c.json({ added: await keep(c.get("user")!.id, about, file, null), ...(await state(c)) }, 201);
 });
@@ -278,7 +280,7 @@ async function keep(userId: string, about: Package, file: Uint8Array, source: st
 const LinkBody = z.object({ link: z.string().max(300) });
 pluginsApi.post("/link", async (c) => {
   const body = LinkBody.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Cole o endereço de um repositório do GitHub."), 400);
+  if (!body.success) return c.json(words(tr("error.plugins.index.paste_a_github_repository_url")), 400);
   try {
     const link = readLink(body.data.link);
     const all = (await fromLink(link)).map((file) => ({ file, about: readPackage(file) }));
@@ -289,7 +291,7 @@ pluginsApi.post("/link", async (c) => {
   } catch (e) {
     if (e instanceof BadLink) return c.json(words(e.message, "BAD_LINK"), 400);
     if (e instanceof NotAPackage || e instanceof RangeError)
-      return c.json(words("O arquivo dessa release não é um plugin do Pockon, ou veio com defeito.", "NOT_A_PACKAGE"), 400);
+      return c.json(words(tr("error.plugins.index.the_release_file_is_damaged"), "NOT_A_PACKAGE"), 400);
     throw e;
   }
 });
@@ -304,7 +306,7 @@ pluginsApi.get("/:id/pictures/:name", async (c) => {
     from = file && picturesOf(file);
   }
   const png = from?.get(name);
-  if (!png) return c.json(words("Essa imagem não está mais aqui."), 404);
+  if (!png) return c.json(words(tr("error.plugins.index.this_image_is_no_longer")), 404);
   return new Response(png as Uint8Array<ArrayBuffer>, {
     headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable" },
   });
@@ -315,13 +317,13 @@ pluginsApi.get("/connected", connected);
 
 pluginsApi.post("/:id/connect", async (c) => {
   const p = (await packagesOf(c.get("user")!.id)).find((p) => p.id === c.req.param("id"));
-  if (!p) return c.json(words("Esse plugin não está mais no painel."), 404);
+  if (!p) return c.json(words(tr("error.plugins.index.this_plugin_is_no_longer")), 404);
   return connect(c, p.about, () => fileOf(p.id, c.get("user")!.id));
 });
 
 pluginsApi.put("/settings/:plugin", async (c) => {
   const p = (await packagesOf(c.get("user")!.id)).find((p) => p.about.id === c.req.param("plugin"));
-  if (!p) return c.json(words("Esse plugin não está mais no painel."), 404);
+  if (!p) return c.json(words(tr("error.plugins.index.this_plugin_is_no_longer")), 404);
   return (await setPlugin(c, p.about)) ?? c.json(await state(c));
 });
 
@@ -375,13 +377,13 @@ const taken = (size: number) => Math.ceil(size / STEP) * STEP;
 // Why this package can't go to this gadget, or nothing. The gadget checks it all again.
 function refusal(p: Package, d: typeof device.$inferSelect): string | undefined {
   const g: GadgetPlugins | null = d.plugins;
-  if (!g) return "atualize o Pockon dele primeiro: esta versão só instala plugins pelo cabo.";
-  if (p.chip !== g.chip) return "o plugin foi feito para outro tipo de gadget.";
-  if (p.api[0] !== g.api[0] || p.api[1] > g.api[1]) return "o plugin precisa de outra versão do Pockon.";
+  if (!g) return tr("error.plugins.index.update_pockon_first_this_version");
+  if (p.chip !== g.chip) return tr("error.plugins.index.this_plugin_is_for_another");
+  if (p.api[0] !== g.api[0] || p.api[1] > g.api[1]) return tr("error.plugins.index.this_plugin_requires_a_different");
   const before = g.list.find((x) => x.id === p.id);
   // At best it takes the place of the version before too; the gadget knows whether that is next to the free room.
   const missing = taken(p.size) - g.largest - (before ? taken(before.size) : 0);
-  if (missing > 0) return `não cabe: faltam ${Math.ceil(missing / 1024)} KB. Remova outro plugin dele.`;
+  if (missing > 0) return tr("error.plugins.index.not_enough_space_free_kb", { value: Math.ceil(missing / 1024) });
 }
 
 async function ask(d: string, pluginId: string, job: Pick<typeof pluginJob.$inferInsert, "what" | "name" | "about" | "packageId">) {
@@ -398,16 +400,16 @@ const Install = z.object({ gadgets: z.array(z.string()).min(1).max(64) });
 pluginsApi.post("/:id/install", async (c) => {
   const me = c.get("user")!.id;
   const body = Install.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Escolha em qual gadget instalar."), 400);
+  if (!body.success) return c.json(words(tr("error.plugins.index.choose_a_gadget_to_install")), 400);
   const p = (await packagesOf(me)).find((p) => p.id === c.req.param("id"));
-  if (!p) return c.json(words("Esse plugin não está mais no painel."), 404);
+  if (!p) return c.json(words(tr("error.plugins.index.this_plugin_is_no_longer")), 404);
   const to = await db.select().from(device).where(and(eq(device.ownerId, me), inArray(device.id, body.data.gadgets)));
-  if (to.length !== new Set(body.data.gadgets).size) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  if (to.length !== new Set(body.data.gadgets).size) return c.json(words(tr("error.devices.gadget_not_found_in_your")), 404);
   for (const d of to) {
     const why = refusal(p.about, d);
     if (why) return c.json(words(`${d.name ?? "Gadget"}: ${why}`, "DOES_NOT_FIT"), 409);
   }
-  const name = p.about.names["pt-BR"] ?? p.about.names.en!;
+  const name = p.about.names[requestLanguage()] ?? p.about.names.en!;
   for (const d of to) await ask(d.id, p.about.id, { what: "install", name, about: p.about, packageId: p.id });
   return c.json(await state(c));
 });
@@ -418,7 +420,7 @@ pluginsApi.delete("/on/:device/:plugin", async (c) => {
     .from(device)
     .where(and(eq(device.id, c.req.param("device")), eq(device.ownerId, c.get("user")!.id)));
   const there = d?.plugins?.list.find((p) => p.id === c.req.param("plugin"));
-  if (!d || !there) return c.json(words("Esse plugin não está mais nesse gadget."), 404);
+  if (!d || !there) return c.json(words(tr("error.plugins.index.this_plugin_is_no_longer_2")), 404);
   await ask(d.id, there.id, { what: "remove", name: there.name });
   return c.json(await state(c));
 });

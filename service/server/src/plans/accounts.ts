@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // Signing in to a plan from the dashboard. The maker's own program makes the link, checks the person on the maker's own
 // page and keeps the sign-in in the account's folder. Pockon passes on the code that Claude's page shows, and keeps none.
 import { mkdirSync } from "node:fs";
@@ -53,7 +54,7 @@ export async function begin(userId: string, id: PlanId, keep: (account: string, 
     s.stop();
     void rm(folder(account), { recursive: true, force: true });
   };
-  const timer = setTimeout(() => fail("O tempo para entrar acabou. Comece de novo."), LASTS_MS);
+  const timer = setTimeout(() => fail(tr("error.plans.accounts.sign_in_timed_out_start")), LASTS_MS);
   timer.unref?.();
   const finish = async (plan: string) => {
     if (s.state === "failed" || live.get(who) !== s) return;
@@ -63,7 +64,7 @@ export async function begin(userId: string, id: PlanId, keep: (account: string, 
       s.stop();
     } catch (e) {
       console.warn(`${id}: ${(e as Error).message}`);
-      fail("A conta entrou, mas não consegui guardá-la. Tente de novo.");
+      fail(tr("error.plans.accounts.signed_in_but_couldnt_save"));
     }
   };
 
@@ -72,11 +73,11 @@ export async function begin(userId: string, id: PlanId, keep: (account: string, 
     stopProgram = () => c.end();
     c.onAccount = async (method, p) => {
       if (method !== "account/login/completed") return;
-      if (!p.success) return fail("A OpenAI não confirmou a entrada. Comece de novo.");
+      if (!p.success) return fail(tr("error.plans.accounts.openai_didnt_confirm_sign_in"));
       s.state = "checking";
       const a = await c.ask("account/read", {}).catch(() => null);
       if (a?.account?.type === "chatgpt") await finish(planName(a.account.planType));
-      else fail("A OpenAI não confirmou a entrada. Comece de novo.");
+      else fail(tr("error.plans.accounts.openai_didnt_confirm_sign_in"));
     };
     try {
       await c.ready;
@@ -84,7 +85,7 @@ export async function begin(userId: string, id: PlanId, keep: (account: string, 
       (s.url = l.verificationUrl), (s.code = l.userCode);
     } catch (e) {
       console.warn(`codex: ${(e as Error).message}`);
-      fail("A OpenAI não deu o código. Ligue a entrada por código em ChatGPT › Configurações › Segurança e tente de novo.");
+      fail(tr("error.plans.accounts.openai_didnt_provide_a_code"));
     }
   } else {
     const p = Bun.spawn([...PROGRAMS.claudecode, "auth", "login", "--claudeai"], { cwd: empty(), env: envOf(account), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
@@ -103,13 +104,13 @@ export async function begin(userId: string, id: PlanId, keep: (account: string, 
         j = JSON.parse(await run(id, account, ["auth", "status", "--json"]));
       } catch {}
       if (j?.loggedIn) await finish(planName(j.subscriptionType));
-      else fail("A Anthropic não aceitou o código. Comece de novo e copie o código inteiro.");
+      else fail(tr("error.plans.accounts.anthropic_rejected_the_code_start"));
     });
     // The link comes inside a terminal's own marks.
     await until(() => !!(s.url = said.match(/https:\/\/[^\s\x07\x1b]+\/oauth\/authorize[^\s\x07\x1b]*/)?.[0] ?? "") || s.state !== "waiting", 15_000);
-    if (!s.url) fail("O Claude Code não deu o link. Tente de novo.");
+    if (!s.url) fail(tr("error.plans.accounts.claude_code_didnt_provide_a"));
   }
-  if (s.url && !/^https:\/\/([\w-]+\.)*(claude\.ai|claude\.com|anthropic\.com|openai\.com|chatgpt\.com)\//.test(s.url)) fail("O link para entrar não é da empresa certa.");
+  if (s.url && !/^https:\/\/([\w-]+\.)*(claude\.ai|claude\.com|anthropic\.com|openai\.com|chatgpt\.com)\//.test(s.url)) fail(tr("error.plans.accounts.the_sign_in_link_is"));
   return show(s);
 }
 
@@ -133,7 +134,7 @@ export function cancel(userId: string, id: PlanId, only?: string) {
   live.delete(`${userId}:${id}`);
   if (!s || s.state === "done" || s.state === "failed") return;
   s.state = "failed";
-  s.error = "Essa entrada foi cancelada. Comece de novo.";
+  s.error = tr("error.plans.accounts.sign_in_canceled_start_over");
   s.stop();
   void rm(folder(s.account), { recursive: true, force: true });
 }

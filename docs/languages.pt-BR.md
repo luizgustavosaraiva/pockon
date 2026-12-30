@@ -6,6 +6,12 @@ O Pockon começa com dois idiomas: inglês (`en`) e português do Brasil (`pt-BR
 e todos os outros seguem: as telas do próprio core, todos os plugins e todos os clients. Código, comentários e
 registros são sempre em inglês, seja qual for o idioma que o gadget mostra.
 
+## Pedidos ao serviço
+
+O painel manda `Accept-Language`. O serviço escolhe inglês ou português do Brasil para o pedido, inclusive erros, descrições dos plugins e conversas escritas. Clientes sem esse cabeçalho continuam em português. O idioma informado ou guardado pelo gadget tem prioridade. Os códigos de erro e nomes de campos continuam iguais.
+
+Para trabalhos em segundo plano, o gadget de destino tem prioridade. Um cartão compartilhado usa o idioma comum dos gadgets ou a preferência da conta se os idiomas diferirem ou não houver gadget. Sem preferência, vale o inglês. A migração 0033 define `pt-BR` nas contas existentes. Os catálogos do serviço ficam em `service/server/src/translations/`.
+
 ## Quem decide
 
 - A pessoa escolhe o idioma no gadget, em **Ajustes › Idioma**: uma linha por idioma, cada um com as próprias palavras.

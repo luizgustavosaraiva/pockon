@@ -1,3 +1,4 @@
+import { tr, requestLanguage } from "../i18n";
 // The brain in the dashboard, /api/brain (docs/brain.md): everything it knows, does and did can be seen, corrected and
 // erased here, and everything it may do is set here.
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
@@ -26,10 +27,10 @@ import { converse, turnsOf } from "./think";
 const words = (message: string) => ({ error: message });
 type Vars = { Variables: { user: Session["user"] | null } };
 export const brainApi = new Hono<Vars>();
-const GONE = "Não encontrei isso na sua conta. Atualize a página.";
+const goneMessage = () => tr("error.brain.api.couldnt_find_that_in_your");
 
 brainApi.use("*", async (c, next) => {
-  if (!c.get("user")) return c.json(words("Entre para continuar."), 401);
+  if (!c.get("user")) return c.json(words(tr("error.app.sign_in_to_continue")), 401);
   await next();
 });
 
@@ -72,7 +73,7 @@ brainApi.route("/services", servicesApi);
 brainApi.get("/", async (c) => c.json(await view(c.get("user")!.id)));
 brainApi.patch("/", async (c) => {
   const userId = c.get("user")!.id, b = await body(c, Settings);
-  if (!b.success || !Object.keys(b.data).length) return c.json(words("Confira os valores: as horas vão de 0 a 23, e as instruções têm até 4000 letras."), 400);
+  if (!b.success || !Object.keys(b.data).length) return c.json(words(tr("error.brain.api.check_the_values_hours_must")), 400);
   await brainOf(userId);
   await db.update(brain).set(b.data).where(eq(brain.userId, userId));
   return c.json(await view(userId));
@@ -94,19 +95,19 @@ brainApi.get("/memories", async (c) => {
 });
 
 const Written = z.object({ kind: z.enum(MEMORY_KINDS), subject: z.string().trim().min(2).max(60), text: z.string().trim().min(3).max(600) });
-const WRITTEN = "Escreva o assunto (2 a 60 letras) e a memória (3 a 600 letras).";
+const writtenMessage = () => tr("error.brain.api.enter_a_topic_2_to");
 brainApi.post("/memories", async (c) => {
   const b = await body(c, Written);
-  if (!b.success) return c.json(words(WRITTEN), 400);
+  if (!b.success) return c.json(words(writtenMessage()), 400);
   return c.json({ id: await write(c.get("user")!.id, b.data) }, 201);
 });
 
 const Change = Written.partial().extend({ pinned: z.boolean().optional(), confirmed: z.literal(true).optional(), state: z.enum(["active", "archived"]).optional() });
 brainApi.patch("/memories/:id", async (c) => {
   const userId = c.get("user")!.id, b = await body(c, Change);
-  if (!b.success) return c.json(words(WRITTEN), 400);
+  if (!b.success) return c.json(words(writtenMessage()), 400);
   let m = await one(userId, idOf(c));
-  if (!m) return c.json(words(GONE), 404);
+  if (!m) return c.json(words(goneMessage()), 404);
   const { kind = m.kind, subject = m.subject, text = m.text, pinned, confirmed, state } = b.data;
   if (kind !== m.kind || subject !== m.subject || text !== m.text) m = (await one(userId, await write(userId, { kind, subject, text }, m)))!;
   const set = { ...(pinned === undefined ? {} : { pinned }), ...(confirmed ? { confirmed, trusted: true } : {}), ...(state ? { state, ...(state === "active" ? { relevance: Math.max(m.relevance, 0.6), usedAt: new Date() } : {}) } : {}) };
@@ -122,7 +123,7 @@ brainApi.get("/memories/:id/history", async (c) => {
 
 brainApi.post("/memories/:id/settle", async (c) => {
   const b = await body(c, z.object({ holds: z.enum(["this", "other", "both"]) }));
-  if (!b.success || !(await settle(c.get("user")!.id, idOf(c), b.data.holds))) return c.json(words(GONE), 404);
+  if (!b.success || !(await settle(c.get("user")!.id, idOf(c), b.data.holds))) return c.json(words(goneMessage()), 404);
   return c.json({ ok: true });
 });
 
@@ -130,17 +131,17 @@ brainApi.post("/memories/:id/settle", async (c) => {
 brainApi.post("/memories/:id/offer", async (c) => {
   const userId = c.get("user")!.id, b = await body(c, z.object({ accept: z.boolean() }));
   const m = await one(userId, idOf(c));
-  if (!b.success || m?.offer !== "open") return c.json(words(GONE), 404);
+  if (!b.success || m?.offer !== "open") return c.json(words(goneMessage()), 404);
   if (b.data.accept) {
     const s = await brainOf(userId), instructions = `${s.instructions}\n${m.text}`.trim();
-    if (instructions.length > 4000) return c.json(words("As instruções já têm 4000 letras. Tire alguma antes."), 400);
+    if (instructions.length > 4000) return c.json(words(tr("error.brain.api.instructions_already_have_4_000")), 400);
     await db.update(brain).set({ instructions }).where(eq(brain.userId, userId));
   }
   await db.update(memory).set({ offer: "refused", ...(b.data.accept ? { state: "archived" as const } : {}) }).where(eq(memory.id, m.id));
   return c.json({ ok: true });
 });
 
-brainApi.delete("/memories/:id", async (c) => ((await erase(c.get("user")!.id, idOf(c))) ? c.json({ ok: true }) : c.json(words(GONE), 404)));
+brainApi.delete("/memories/:id", async (c) => ((await erase(c.get("user")!.id, idOf(c))) ? c.json({ ok: true }) : c.json(words(goneMessage()), 404)));
 brainApi.delete("/memories", async (c) => {
   await db.delete(memory).where(eq(memory.userId, c.get("user")!.id));
   return c.json({ ok: true });
@@ -149,7 +150,7 @@ brainApi.delete("/memories", async (c) => {
 // ---------------------------------------------------------------- skills
 
 const SkillIn = z.object({ name: z.string().trim().min(2).max(50), description: z.string().trim().min(5).max(200), body: z.string().trim().min(10).max(8000) });
-const SKILL = "Escreva o nome (2 a 50 letras), quando usar (5 a 200) e os passos (10 a 8000).";
+const skillMessage = () => tr("error.brain.api.enter_a_name_2_to");
 const taken = async (userId: string, name: string, id = "") => (await db.select({ id: skill.id }).from(skill).where(and(eq(skill.userId, userId), eq(skill.name, name)))).some((s) => s.id !== id);
 
 brainApi.get("/skills", async (c) => {
@@ -158,18 +159,18 @@ brainApi.get("/skills", async (c) => {
 });
 brainApi.post("/skills", async (c) => {
   const userId = c.get("user")!.id, b = await body(c, SkillIn);
-  if (!b.success) return c.json(words(SKILL), 400);
-  if (await taken(userId, b.data.name)) return c.json(words("Já existe uma habilidade com esse nome."), 409);
+  if (!b.success) return c.json(words(skillMessage()), 400);
+  if (await taken(userId, b.data.name)) return c.json(words(tr("error.brain.api.a_skill_with_this_name")), 409);
   await db.insert(skill).values({ id: crypto.randomUUID(), userId, ...b.data, learned: false });
   return c.json({ ok: true }, 201);
 });
 brainApi.patch("/skills/:id", async (c) => {
   const userId = c.get("user")!.id, b = await body(c, SkillIn.partial().extend({ locked: z.boolean().optional(), state: z.enum(["active", "archived"]).optional(), undo: z.literal(true).optional() }));
-  if (!b.success) return c.json(words(SKILL), 400);
+  if (!b.success) return c.json(words(skillMessage()), 400);
   const [s] = await db.select().from(skill).where(and(eq(skill.userId, userId), eq(skill.id, c.req.param("id"))));
-  if (!s) return c.json(words(GONE), 404);
+  if (!s) return c.json(words(goneMessage()), 404);
   const { undo, ...set } = b.data;
-  if (set.name && (await taken(userId, set.name, s.id))) return c.json(words("Já existe uma habilidade com esse nome."), 409);
+  if (set.name && (await taken(userId, set.name, s.id))) return c.json(words(tr("error.brain.api.a_skill_with_this_name")), 409);
   const now = { description: s.description, body: s.body };
   const texts = undo && s.before ? { ...s.before, before: now } : (set.body ?? s.body) !== s.body || (set.description ?? s.description) !== s.description ? { before: now } : {};
   await db.update(skill).set({ ...set, ...texts, ...(set.state === "active" ? { usedAt: new Date() } : {}), updatedAt: new Date() }).where(eq(skill.id, s.id));
@@ -183,7 +184,7 @@ brainApi.delete("/skills/:id", async (c) => {
 // ---------------------------------------------------------------- reminders and routines
 
 const PLAN: Record<routines.Wrong, string> = {
-  unclear: "Escolha o dia e a hora.", past: "Essa hora já passou.", days: "Escolha pelo menos um dia da semana.", close: `Deixe pelo menos ${routines.EVERY_MIN} minutos entre um horário e outro.`,
+  get unclear() { return tr("error.brain.api.choose_the_date_and_time"); }, get past() { return tr("error.brain.api.that_time_has_passed"); }, get days() { return tr("error.brain.api.choose_at_least_one_day"); }, get close() { return tr("error.brain.api.leave_at_least_minutes_between", { value: routines.EVERY_MIN }); },
 };
 const What = z.object({ title: z.string().trim().max(40).nullish(), text: z.string().trim().min(2).max(500), act: z.boolean(), newsOnly: z.boolean(), once: z.boolean() });
 const NewReminder = What.partial({ act: true, newsOnly: true, once: true }).extend(routines.When.shape);
@@ -194,37 +195,37 @@ brainApi.get("/reminders", async (c) => {
   return c.json({
     reminders: rows.map(({ r, gadget }) => ({
       id: r.id, title: r.title, text: r.text, act: r.act, own: r.own, repeat: r.repeat, days: r.days, times: r.times, startsAt: plainTime(r.startsAt, b.timeZone), nextAt: r.nextAt,
-      paused: r.paused, newsOnly: r.newsOnly, once: r.once, words: ruleWords(r, b.timeZone, "pt-BR"), last: r.lastAt && { at: r.lastAt, end: r.lastEnd, told: r.lastTold }, fails: r.fails, gadget,
+      paused: r.paused, newsOnly: r.newsOnly, once: r.once, words: ruleWords(r, b.timeZone, requestLanguage()), last: r.lastAt && { at: r.lastAt, end: r.lastEnd, told: r.lastTold }, fails: r.fails, gadget,
     })),
   });
 });
 brainApi.post("/reminders", async (c) => {
   const b = await brainOf(c.get("user")!.id), i = await body(c, NewReminder);
-  if (!i.success) return c.json(words("Escreva o lembrete, o dia e a hora."), 400);
+  if (!i.success) return c.json(words(tr("error.brain.api.enter_a_reminder_date_and")), 400);
   const p = routines.plan(i.data, b.timeZone);
   if (typeof p === "string") return c.json(words(PLAN[p]), 400);
   const m = await routines.add(b, null, { ...i.data, act: !!i.data.act }, p);
-  return m ? c.json({ ok: true, id: m.id }, 201) : c.json(words(`Cabem até ${routines.REMINDERS_MAX} lembretes, e ${routines.ROUTINES_MAX} rotinas que se repetem. Apague algum antes.`), 409);
+  return m ? c.json({ ok: true, id: m.id }, 201) : c.json(words(tr("error.brain.api.you_can_have_up_to", { value: routines.REMINDERS_MAX, other: routines.ROUTINES_MAX })), 409);
 });
 brainApi.patch("/reminders/:id", async (c) => {
   const b = await brainOf(c.get("user")!.id), i = await body(c, What.partial().extend(routines.Change.shape));
-  if (!i.success) return c.json(words("Escreva o lembrete, o dia e a hora."), 400);
+  if (!i.success) return c.json(words(tr("error.brain.api.enter_a_reminder_date_and")), 400);
   const p = i.data.at ? routines.plan(routines.When.parse(i.data), b.timeZone) : undefined;
   if (typeof p === "string") return c.json(words(PLAN[p]), 400);
-  return (await routines.change(b, idOf(c), i.data, p)) ? c.json({ ok: true }) : c.json(words(GONE), 404);
+  return (await routines.change(b, idOf(c), i.data, p)) ? c.json({ ok: true }) : c.json(words(goneMessage()), 404);
 });
 brainApi.post("/reminders/:id/:what{pause|resume|run}", async (c) => {
   const b = await brainOf(c.get("user")!.id), id = Number(c.req.param("id")) || 0, what = c.req.param("what");
   const m = what === "pause" ? await routines.pause(b.userId, id) : what === "resume" ? await routines.resume(b, id) : await routines.runNow(b, id);
-  if (m === "past") return c.json(words("A hora dele passou enquanto estava pausado. Escolha outra."), 409);
-  if (m === "going") return c.json(words("Já está rodando agora."), 409);
-  return m ? c.json({ ok: true }) : c.json(words(GONE), 404);
+  if (m === "past") return c.json(words(tr("error.brain.api.the_scheduled_time_passed_while")), 409);
+  if (m === "going") return c.json(words(tr("error.brain.api.already_running")), 409);
+  return m ? c.json({ ok: true }) : c.json(words(goneMessage()), 404);
 });
 brainApi.delete("/reminders/:id", async (c) => {
   const userId = c.get("user")!.id;
   const gone = await db.delete(reminder).where(and(eq(reminder.userId, userId), eq(reminder.id, idOf(c)))).returning({ id: reminder.id });
   if (gone.length) await accountChanged(userId);
-  return gone.length ? c.json({ ok: true }) : c.json(words(GONE), 404);
+  return gone.length ? c.json({ ok: true }) : c.json(words(goneMessage()), 404);
 });
 
 // ---------------------------------------------------------------- notes and lists
@@ -233,43 +234,43 @@ const NoteText = z.object({ text: z.string().trim().min(1).max(notes.NOTE_LEN) }
 brainApi.get("/notes", async (c) => c.json({ notes: (await notes.notesOf(c.get("user")!.id)).map(({ id, text, outside, createdAt, updatedAt }) => ({ id, text, outside, createdAt, updatedAt })) }));
 brainApi.post("/notes", async (c) => {
   const i = await body(c, NoteText);
-  if (!i.success) return c.json(words(`Escreva a nota, com até ${notes.NOTE_LEN} letras.`), 400);
-  return (await notes.addNote(c.get("user")!.id, i.data.text)) ? c.json({ ok: true }, 201) : c.json(words(`Cabem até ${notes.NOTES_MAX} notas. Apague alguma antes.`), 409);
+  if (!i.success) return c.json(words(tr("error.brain.api.enter_a_note_of_up", { value: notes.NOTE_LEN })), 400);
+  return (await notes.addNote(c.get("user")!.id, i.data.text)) ? c.json({ ok: true }, 201) : c.json(words(tr("error.brain.api.you_can_have_up_to_2", { value: notes.NOTES_MAX })), 409);
 });
 brainApi.patch("/notes/:id", async (c) => {
   const i = await body(c, z.union([NoteText, z.object({ gone: z.literal(false) })]));
-  if (!i.success) return c.json(words(`Escreva a nota, com até ${notes.NOTE_LEN} letras.`), 400);
-  return (await notes.changeNote(c.get("user")!.id, idOf(c), i.data)) ? c.json({ ok: true }) : c.json(words(GONE), 404);
+  if (!i.success) return c.json(words(tr("error.brain.api.enter_a_note_of_up", { value: notes.NOTE_LEN })), 400);
+  return (await notes.changeNote(c.get("user")!.id, idOf(c), i.data)) ? c.json({ ok: true }) : c.json(words(goneMessage()), 404);
 });
-brainApi.delete("/notes/:id", async (c) => ((await notes.changeNote(c.get("user")!.id, idOf(c), { gone: true })) ? c.json({ ok: true }) : c.json(words(GONE), 404)));
+brainApi.delete("/notes/:id", async (c) => ((await notes.changeNote(c.get("user")!.id, idOf(c), { gone: true })) ? c.json({ ok: true }) : c.json(words(goneMessage()), 404)));
 
 const ListName = z.object({ name: z.string().trim().min(1).max(notes.NAME_LEN) });
 brainApi.get("/lists", async (c) => c.json({ lists: (await notes.listsOf(c.get("user")!.id)).map((l) => ({ id: l.id, name: l.name, updatedAt: l.updatedAt, items: l.items.map(({ id, text, done }) => ({ id, text, done })) })) }));
 brainApi.post("/lists", async (c) => {
   const i = await body(c, ListName);
-  if (!i.success) return c.json(words(`Dê um nome à lista, com até ${notes.NAME_LEN} letras.`), 400);
+  if (!i.success) return c.json(words(tr("error.brain.api.enter_a_list_name_of", { value: notes.NAME_LEN })), 400);
   const l = await notes.makeList(c.get("user")!.id, i.data.name);
-  return l ? c.json({ ok: true, id: l.id }, 201) : c.json(words(`Cabem até ${notes.LISTS_MAX} listas. Apague alguma antes.`), 409);
+  return l ? c.json({ ok: true, id: l.id }, 201) : c.json(words(tr("error.brain.api.you_can_have_up_to_3", { value: notes.LISTS_MAX })), 409);
 });
 brainApi.patch("/lists/:id", async (c) => {
   const i = await body(c, z.union([ListName, z.object({ gone: z.literal(false) })]));
-  if (!i.success) return c.json(words(`Dê um nome à lista, com até ${notes.NAME_LEN} letras.`), 400);
-  return (await notes.changeList(c.get("user")!.id, idOf(c), i.data)) ? c.json({ ok: true }) : c.json(words(GONE), 404);
+  if (!i.success) return c.json(words(tr("error.brain.api.enter_a_list_name_of", { value: notes.NAME_LEN })), 400);
+  return (await notes.changeList(c.get("user")!.id, idOf(c), i.data)) ? c.json({ ok: true }) : c.json(words(goneMessage()), 404);
 });
-brainApi.delete("/lists/:id", async (c) => ((await notes.changeList(c.get("user")!.id, idOf(c), { gone: true })) ? c.json({ ok: true }) : c.json(words(GONE), 404)));
+brainApi.delete("/lists/:id", async (c) => ((await notes.changeList(c.get("user")!.id, idOf(c), { gone: true })) ? c.json({ ok: true }) : c.json(words(goneMessage()), 404)));
 brainApi.post("/lists/:id/items", async (c) => {
   const userId = c.get("user")!.id, i = await body(c, z.object({ items: z.array(z.string().trim().min(1).max(notes.ITEM_LEN)).min(1).max(30) }));
-  if (!i.success) return c.json(words(`Escreva o item, com até ${notes.ITEM_LEN} letras.`), 400);
+  if (!i.success) return c.json(words(tr("error.brain.api.enter_an_item_of_up", { value: notes.ITEM_LEN })), 400);
   const l = (await notes.listsOf(userId)).find((x) => x.id === idOf(c));
-  if (!l) return c.json(words(GONE), 404);
+  if (!l) return c.json(words(goneMessage()), 404);
   const { full } = await notes.addItems(userId, l, i.data.items);
-  return full ? c.json(words(`Uma lista tem até ${notes.ITEMS_MAX} itens.`), 409) : c.json({ ok: true }, 201);
+  return full ? c.json(words(tr("error.brain.api.a_list_can_have_up", { value: notes.ITEMS_MAX })), 409) : c.json({ ok: true }, 201);
 });
 brainApi.patch("/items/:id", async (c) => {
   const i = await body(c, z.object({ done: z.boolean() }));
-  return i.success && (await notes.tick(c.get("user")!.id, [idOf(c)], i.data.done)) ? c.json({ ok: true }) : c.json(words(GONE), 404);
+  return i.success && (await notes.tick(c.get("user")!.id, [idOf(c)], i.data.done)) ? c.json({ ok: true }) : c.json(words(goneMessage()), 404);
 });
-brainApi.delete("/items/:id", async (c) => ((await notes.dropItems(c.get("user")!.id, [idOf(c)])) ? c.json({ ok: true }) : c.json(words(GONE), 404)));
+brainApi.delete("/items/:id", async (c) => ((await notes.dropItems(c.get("user")!.id, [idOf(c)])) ? c.json({ ok: true }) : c.json(words(goneMessage()), 404)));
 
 // ---------------------------------------------------------------- works
 
@@ -277,20 +278,20 @@ brainApi.get("/works", async (c) => {
   const rows = await db.select({ w: work, gadget: device.name }).from(work).leftJoin(device, eq(device.id, work.deviceId)).where(and(eq(work.userId, c.get("user")!.id), eq(work.hidden, false), or(eq(work.offered, false), notInArray(work.state, ["offered", "cancelled"])))).orderBy(desc(work.id)).limit(50);
   return c.json({ works: rows.map(({ w, gadget }) => ({ id: w.id, title: w.title, request: w.request, own: w.own, state: w.state, doing: w.doing, tools: w.tools, ask: w.ask, result: w.result, source: w.source, why: w.why, createdAt: w.createdAt, endedAt: w.endedAt, gadget })) });
 });
-brainApi.post("/works/:id/cancel", async (c) => ((await cancelWork(c.get("user")!.id, idOf(c))) ? c.json({ ok: true }) : c.json(words("Esse trabalho já terminou."), 409)));
+brainApi.post("/works/:id/cancel", async (c) => ((await cancelWork(c.get("user")!.id, idOf(c))) ? c.json({ ok: true }) : c.json(words(tr("error.brain.api.this_task_has_already_ended")), 409)));
 // The same card as on the gadgets, with the whole text: the first answer counts.
 brainApi.post("/works/:id/answer", async (c) => {
   const b = await body(c, z.object({ choice: z.number().int().min(0).max(1) }));
   const [w] = await db.select({ ask: work.ask }).from(work).where(and(eq(work.userId, c.get("user")!.id), eq(work.id, idOf(c))));
-  if (!b.success || !w) return c.json(words(GONE), 404);
-  return w.ask && (await answerHere(c.get("user")!.id, w.ask.id, b.data.choice)) ? c.json({ ok: true }) : c.json(words("Esse pedido já foi respondido, ou o tempo dele acabou."), 409);
+  if (!b.success || !w) return c.json(words(goneMessage()), 404);
+  return w.ask && (await answerHere(c.get("user")!.id, w.ask.id, b.data.choice)) ? c.json({ ok: true }) : c.json(words(tr("error.brain.api.this_request_was_already_answered")), 409);
 });
 brainApi.delete("/works/:id", async (c) => {
   const userId = c.get("user")!.id, id = idOf(c);
   await cancelWork(userId, id);
   const gone = await db.delete(work).where(and(eq(work.userId, userId), eq(work.id, id))).returning({ id: work.id });
   await db.delete(brainTurn).where(and(eq(brainTurn.userId, userId), eq(brainTurn.talk, `work-${id}`)));
-  return gone.length ? c.json({ ok: true }) : c.json(words(GONE), 404);
+  return gone.length ? c.json({ ok: true }) : c.json(words(goneMessage()), 404);
 });
 
 // ---------------------------------------------------------------- the conversation
@@ -317,7 +318,7 @@ brainApi.get("/turns", async (c) => {
 brainApi.patch("/turns/:id", async (c) => {
   const b = await body(c, z.object({ good: z.boolean().nullable() }));
   const [t] = await db.select().from(brainTurn).where(and(eq(brainTurn.userId, c.get("user")!.id), eq(brainTurn.id, idOf(c)), eq(brainTurn.from, "assistant")));
-  if (!b.success || !t) return c.json(words(GONE), 404);
+  if (!b.success || !t) return c.json(words(goneMessage()), 404);
   await db.update(brainTurn).set({ good: b.data.good }).where(eq(brainTurn.id, t.id));
   // What the thumb before had weighed is taken back.
   const worth = (g: boolean | null) => (g === null ? 0 : g ? 0.1 : -0.15);
@@ -339,18 +340,18 @@ brainApi.delete("/turns", async (c) => {
 // Writing to it, for who has no gadget at hand: the same conversation. The answer comes as it is written.
 brainApi.post("/say", async (c) => {
   const userId = c.get("user")!.id, b = await body(c, z.object({ text: z.string().trim().min(1).max(4000) }));
-  if (!b.success) return c.json(words("Escreva a mensagem, com até 4000 letras."), 400);
+  if (!b.success) return c.json(words(tr("error.brain.api.enter_a_message_of_up")), 400);
   const v = await voiceOf(userId);
-  if (!v.think) return c.json(words("Falta escolher quem responde. Abra IA, no menu."), 409);
-  const answer = converse({ userId, deviceId: null, language: "pt-BR", text: b.data.text, via: "write" }, v, c.req.raw.signal);
+  if (!v.think) return c.json(words(tr("error.brain.api.choose_who_answers_under_ai")), 409);
+  const answer = converse({ userId, deviceId: null, language: requestLanguage(), text: b.data.text, via: "write" }, v, c.req.raw.signal);
   // The first piece is waited for: a key that was refused is told as an error, not as an answer.
   let first: IteratorResult<string, void>;
   try {
     first = await answer.next();
   } catch (e) {
-    return c.json(words(whyWords("pt-BR", e, (await brainOf(userId)).timeZone)), 424);
+    return c.json(words(whyWords(requestLanguage(), e, (await brainOf(userId)).timeZone)), 424);
   }
-  if (first.done) return c.json(words(say("pt-BR", "empty")), 424);
+  if (first.done) return c.json(words(say(requestLanguage(), "empty")), 424);
   const encode = new TextEncoder();
   return new Response(
     new ReadableStream<Uint8Array>({
@@ -361,7 +362,7 @@ brainApi.post("/say", async (c) => {
           if (done) s.close();
           else s.enqueue(encode.encode(value));
         } catch (e) {
-          s.enqueue(encode.encode(`\n${whyWords("pt-BR", e, (await brainOf(userId)).timeZone)}`)), s.close();
+          s.enqueue(encode.encode(`\n${whyWords(requestLanguage(), e, (await brainOf(userId)).timeZone)}`)), s.close();
         }
       },
       cancel: () => void answer.return().catch(() => {}),

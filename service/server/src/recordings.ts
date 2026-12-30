@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Recordings with minutes (docs/recorder.md). A gadget sends a conversation in parts of up to half a minute as it goes,
 // or later when it was offline; the parts are heard as they come, and once the gadget says it is over a model writes the
 // minutes. All of it is in the database, so a restart loses nothing. The sound stays only if the owner wants it to.
@@ -43,16 +44,16 @@ const Part = z.object({ id: Id, seq: Num(PARTS_MAX).refine((n) => n > 0), at: Nu
 const End = z.object({ id: Id });
 
 // 409 and 410 end it on the gadget: it stops and forgets the rest. Anything else is tried again.
-const GONE = words("Esta gravação foi apagada.", "GONE");
-const UNPAIRED = words("Este gadget não está ligado a uma conta.", "UNPAIRED");
+const goneMessage = () => words(tr("error.recordings.recording_deleted"), "GONE");
+const unpairedMessage = () => words(tr("error.recordings.this_gadget_isnt_linked_to"), "UNPAIRED");
 
 /** One part: Opus packets, each with its length before it. The same one again changes nothing. */
 gadgetRecordings.post("/rec", async (c) => {
   const d = await gadgetOf(c);
-  if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
-  if (!d.ownerId) return c.json(UNPAIRED, 409);
+  if (!d) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
+  if (!d.ownerId) return c.json(unpairedMessage(), 409);
   const q = Part.safeParse(c.req.query());
-  if (!q.success || Number(c.req.header("content-length") ?? 0) > PART_BYTES) return c.json(words("Pedaço inválido."), 400);
+  if (!q.success || Number(c.req.header("content-length") ?? 0) > PART_BYTES) return c.json(words(tr("error.recordings.invalid_chunk")), 400);
   const { id, seq, at } = q.data;
   const chunks: Uint8Array[] = [];
   let size = 0, ms = 0;
@@ -64,9 +65,9 @@ gadgetRecordings.post("/rec", async (c) => {
       for (const p of read(b)) ms += packetMs(p);
     }
   } catch {
-    return c.json(words("Pedaço inválido."), 400);
+    return c.json(words(tr("error.recordings.invalid_chunk")), 400);
   }
-  if (!ms || ms > PART_MS) return c.json(words("Pedaço inválido."), 400);
+  if (!ms || ms > PART_MS) return c.json(words(tr("error.recordings.invalid_chunk")), 400);
   const now = Date.now(), claimed = (q.data.started ?? 0) * 1000;
   // It is made by its first part only: one that the owner erased does not come back with the next.
   if (seq === 1)
@@ -76,7 +77,7 @@ gadgetRecordings.post("/rec", async (c) => {
     }).onConflictDoNothing();
   const [r] = await db.update(recording).set({ heardAt: new Date() })
     .where(and(eq(recording.id, id), eq(recording.deviceId, d.id), eq(recording.userId, d.ownerId))).returning();
-  if (!r) return c.json(GONE, 410);
+  if (!r) return c.json(goneMessage(), 410);
   if (r.state === "live") {
     await db.insert(recordingPart).values({ recordingId: id, seq, at, ms: Math.round(ms), audio: Buffer.concat(chunks) }).onConflictDoNothing();
     await db.update(recording).set({ ms: sql`greatest(${recording.ms}, ${at + Math.round(ms)})` }).where(eq(recording.id, id));
@@ -88,13 +89,13 @@ gadgetRecordings.post("/rec", async (c) => {
 /** It is over, and every part that the gadget had was sent. */
 gadgetRecordings.post("/rec/end", async (c) => {
   const d = await gadgetOf(c);
-  if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
-  if (!d.ownerId) return c.json(UNPAIRED, 409);
+  if (!d) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
+  if (!d.ownerId) return c.json(unpairedMessage(), 409);
   const q = End.safeParse(c.req.query());
-  if (!q.success) return c.json(words("Pedido inválido."), 400);
+  if (!q.success) return c.json(words(tr("error.recordings.invalid_request")), 400);
   const mine = and(eq(recording.id, q.data.id), eq(recording.deviceId, d.id), eq(recording.userId, d.ownerId));
   await db.update(recording).set({ state: "writing", tries: 0, nextAt: new Date() }).where(and(mine, eq(recording.state, "live")));
-  if (!(await db.select({ id: recording.id }).from(recording).where(mine)).length) return c.json(GONE, 410);
+  if (!(await db.select({ id: recording.id }).from(recording).where(mine)).length) return c.json(goneMessage(), 410);
   void work(q.data.id);
   return c.json({ ok: true });
 });
@@ -296,14 +297,14 @@ export function startRecordings() {
 type Vars = { Variables: { user: Session["user"] | null } };
 export const recordingsApi = new Hono<Vars>();
 recordingsApi.use("*", async (c, next) => {
-  if (!c.get("user")) return c.json(words("Entre para continuar."), 401);
+  if (!c.get("user")) return c.json(words(tr("error.app.sign_in_to_continue")), 401);
   await next();
 });
 
-const NOT_HERE = words("Não encontrei essa gravação na sua conta.");
+const notHereMessage = () => words(tr("error.recordings.couldnt_find_that_recording_in"));
 const mine = async (userId: string, id: string) => (await db.select().from(recording).where(and(eq(recording.id, id), eq(recording.userId, userId))))[0];
 const view = (r: Recording) => ({
-  id: r.id, title: r.title || "Gravação", at: r.startedAt.toISOString(), seconds: Math.floor(r.ms / 1000), gadget: r.gadget, state: r.state, why: r.why, audio: r.audio,
+  id: r.id, title: r.title || tr("error.recordings.recording"), at: r.startedAt.toISOString(), seconds: Math.floor(r.ms / 1000), gadget: r.gadget, state: r.state, why: r.why, audio: r.audio,
 });
 
 recordingsApi.get("/", async (c) => {
@@ -315,14 +316,14 @@ recordingsApi.get("/", async (c) => {
 const KeepBody = z.object({ keep: z.enum(["ask", "never", "always"]) });
 recordingsApi.put("/keep", async (c) => {
   const body = KeepBody.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Escolha uma das três opções."), 400);
+  if (!body.success) return c.json(words(tr("error.recordings.choose_one_of_the_three")), 400);
   await db.insert(recorder).values({ userId: c.get("user")!.id, ...body.data }).onConflictDoUpdate({ target: recorder.userId, set: body.data });
   return c.json(body.data);
 });
 
 recordingsApi.get("/:id", async (c) => {
   const r = await mine(c.get("user")!.id, c.req.param("id"));
-  if (!r) return c.json(NOT_HERE, 404);
+  if (!r) return c.json(notHereMessage(), 404);
   const said = r.state === "ready" ? await transcript(r.id) : [];
   return c.json({ ...view(r), audioEnds: r.audioEndsAt?.toISOString() ?? null, summary: r.summary, decisions: r.decisions, tasks: r.tasks, words: said.map((w) => ({ at: Math.floor(w.at / 1000), text: w.text })) });
 });
@@ -330,7 +331,7 @@ recordingsApi.get("/:id", async (c) => {
 recordingsApi.get("/:id/audio", async (c) => {
   const r = await mine(c.get("user")!.id, c.req.param("id"));
   const parts = r && r.audio !== "gone" ? await db.select({ audio: recordingPart.audio }).from(recordingPart).where(and(eq(recordingPart.recordingId, r.id), isNotNull(recordingPart.audio))).orderBy(asc(recordingPart.seq)) : [];
-  if (!parts.length) return c.json(words("O áudio desta gravação não está mais aqui."), 404);
+  if (!parts.length) return c.json(words(tr("error.recordings.audio_no_longer_available_for")), 404);
   const file = ogg(parts.flatMap((p) => packetReader()(p.audio!)), 24_000);
   const headers: Record<string, string> = { "Content-Type": "audio/ogg", "Accept-Ranges": "bytes", "Cache-Control": "private, no-store" };
   // A player asks for the piece it jumps to; Safari asks for one from the start.
@@ -343,23 +344,23 @@ recordingsApi.get("/:id/audio", async (c) => {
 
 recordingsApi.put("/:id/audio", async (c) => {
   const body = z.object({ keep: z.boolean() }).safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Pedido inválido."), 400);
+  if (!body.success) return c.json(words(tr("error.recordings.invalid_request")), 400);
   const r = await mine(c.get("user")!.id, c.req.param("id"));
-  if (!r) return c.json(NOT_HERE, 404);
-  if (!(await keepAudio(r, body.data.keep))) return c.json(words("O áudio desta gravação não está mais aqui."), 409);
+  if (!r) return c.json(notHereMessage(), 404);
+  if (!(await keepAudio(r, body.data.keep))) return c.json(words(tr("error.recordings.audio_no_longer_available_for")), 409);
   return c.json({ ok: true });
 });
 
 recordingsApi.post("/:id/minutes", async (c) => {
   const r = await mine(c.get("user")!.id, c.req.param("id"));
-  if (!r) return c.json(NOT_HERE, 404);
-  if (!(await again(r))) return c.json(words("Esta ata já está pronta ou sendo feita."), 409);
+  if (!r) return c.json(notHereMessage(), 404);
+  if (!(await again(r))) return c.json(words(tr("error.recordings.these_minutes_are_ready_or")), 409);
   return c.json({ ok: true });
 });
 
 recordingsApi.delete("/:id", async (c) => {
   const [r] = await db.delete(recording).where(and(eq(recording.id, c.req.param("id")), eq(recording.userId, c.get("user")!.id))).returning({ deviceId: recording.deviceId });
-  if (!r) return c.json(NOT_HERE, 404);
+  if (!r) return c.json(notHereMessage(), 404);
   news(r);
   return c.json({ ok: true });
 });

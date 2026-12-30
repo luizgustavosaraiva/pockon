@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // The MCP login (docs/mcp.md): an agent opens the browser, the person taps "Permitir", and no key is copied. The
 // protocol (registration, codes, tokens) is @better-auth/mcp's, set up in auth.ts. Here is what is Pockon's: what the
 // consent screen shows, who a token speaks for, and the list of connected agents, any of which can be cut at once.
@@ -35,7 +36,7 @@ export async function oauthSender(request: Request): Promise<Sender | Response> 
 
 export const challenge = (error?: string) =>
   Response.json(
-    { error: "Acesso ausente ou encerrado. Entre de novo pelo agente, ou crie uma chave no painel, em API." },
+    { error: tr("error.oauth.access_missing_or_expired_sign") },
     {
       status: 401,
       headers: {
@@ -98,11 +99,11 @@ type DashVars = { Variables: { user: Session["user"] | null; session: Session["s
 export const connectionsApi = new Hono<DashVars>();
 
 connectionsApi.use("*", async (c, next) => {
-  if (!c.get("user")) return c.json({ error: "Entre para continuar." }, 401);
+  if (!c.get("user")) return c.json({ error: tr("error.app.sign_in_to_continue") }, 401);
   await next();
 });
 
-const OLD_REQUEST = "Este pedido venceu ou não é válido. Volte ao agente e conecte de novo.";
+const old_requestMessage = () => tr("error.oauth.this_request_is_invalid_or");
 
 // The agent's request, signed in the consent screen's address: a changed or old one gives nothing.
 async function requestOf(url: string) {
@@ -118,7 +119,7 @@ async function requestOf(url: string) {
 
 const chosenFrom = async (c: { req: { json(): Promise<unknown> } }, userId: string) => {
   const body = z.object({ gadgets: GadgetChoice }).safeParse(await c.req.json().catch(() => null));
-  if (!body.success) throw new SendError("Escolha pelo menos um gadget.", "BAD_REQUEST", 400);
+  if (!body.success) throw new SendError(tr("error.messages.choose_at_least_one_gadget"), "BAD_REQUEST", 400);
   return checkChoice(userId, body.data.gadgets);
 };
 
@@ -130,7 +131,7 @@ connectionsApi.onError((e, c) => {
 // What the consent screen shows.
 connectionsApi.get("/request", async (c) => {
   const request = await requestOf(c.req.url);
-  if (!request) return c.json({ error: OLD_REQUEST }, 400);
+  if (!request) return c.json({ error: old_requestMessage() }, 400);
   const { client, query } = request;
   const to = new URL(query.get("redirect_uri") ?? "invalid:");
   const userId = c.get("user")!.id;
@@ -154,7 +155,7 @@ connectionsApi.get("/request", async (c) => {
 connectionsApi.put("/request", async (c) => {
   const userId = c.get("user")!.id;
   const request = await requestOf(c.req.url);
-  if (!request) return c.json({ error: OLD_REQUEST }, 400);
+  if (!request) return c.json({ error: old_requestMessage() }, 400);
   await choose(userId, request.client.clientId, await chosenFrom(c, userId));
   return c.json({ ok: true });
 });
@@ -187,7 +188,7 @@ connectionsApi.patch("/:id", async (c) => {
     .select({ clientId: oauthConsent.clientId })
     .from(oauthConsent)
     .where(and(eq(oauthConsent.id, c.req.param("id")), eq(oauthConsent.userId, userId)));
-  if (!row) return c.json({ error: "Esse agente não está conectado à sua conta." }, 404);
+  if (!row) return c.json({ error: tr("error.oauth.this_agent_isnt_connected_to") }, 404);
   await choose(userId, row.clientId, await chosenFrom(c, userId));
   return c.json({ ok: true });
 });
@@ -205,5 +206,5 @@ connectionsApi.delete("/:id", async (c) => {
     await tx.delete(oauthRefreshToken).where(and(eq(oauthRefreshToken.clientId, row.clientId), eq(oauthRefreshToken.userId, userId)));
     return true;
   });
-  return gone ? c.json({ ok: true }) : c.json({ error: "Esse agente não está conectado à sua conta." }, 404);
+  return gone ? c.json({ ok: true }) : c.json({ error: tr("error.oauth.this_agent_isnt_connected_to") }, 404);
 });

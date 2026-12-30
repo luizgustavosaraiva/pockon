@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // A talk (docs/voice.md): POST /api/device/talk. The person's speech comes up as they speak, in Opus packets; what was
 // heard, the answer and its voice go down in the same request, each as soon as it exists:
 //
@@ -164,7 +165,7 @@ async function listening(d: Gadget, v: Voice, packets: Uint8Array[] | "long", si
   return words ? { words } : { why: say(d.language, "nothing") };
 }
 
-const unknown = (c: Context) => c.json({ error: "Gadget desconhecido: registre de novo.", code: "UNKNOWN_DEVICE" }, 401);
+const unknown = (c: Context) => c.json({ error: tr("error.devices.unknown_gadget_register_again"), code: "UNKNOWN_DEVICE" }, 401);
 
 export async function talk(c: Context): Promise<Response> {
   const d = await gadgetOf(c);
@@ -174,7 +175,7 @@ export async function talk(c: Context): Promise<Response> {
   try {
     packets = await speech(c.req.raw.body);
   } catch {
-    return c.json({ error: "Fala inválida." }, 400); // cut off by the gadget (cancelled), or not the format above
+    return c.json({ error: tr("error.voice.talk.invalid_speech") }, 400); // cut off by the gadget (cancelled), or not the format above
   }
   return answering(d, async (send, signal) => {
     const failed = (why: string) => send("f", forGadget(why));
@@ -201,7 +202,7 @@ export async function heard(c: Context): Promise<Response> {
   try {
     packets = await speech(c.req.raw.body);
   } catch {
-    return c.json({ error: "Fala inválida." }, 400);
+    return c.json({ error: tr("error.voice.talk.invalid_speech") }, 400);
   }
   return answering(d, async (send, signal) => {
     if (!d.ownerId) return send("f", forGadget(say(d.language, "unpaired")));
@@ -217,7 +218,7 @@ export async function said(c: Context): Promise<Response> {
   const d = await gadgetOf(c);
   if (!d) return unknown(c);
   const text = (await c.req.text()).trim();
-  if (!text || text.length > SAY_MAX) return c.json({ error: "Nada para falar, ou é demais." }, 400);
+  if (!text || text.length > SAY_MAX) return c.json({ error: tr("error.voice.talk.nothing_to_say_or_too") }, 400);
   return answering(d, async (send, signal) => {
     if (!d.ownerId) return send("f", forGadget(say(d.language, "unpaired")));
     const v = await speakingAs(d.ownerId, await voiceOf(d.ownerId), c.req.query("as"));

@@ -2,10 +2,11 @@
 
 [English](status.md) · **Português**
 
-Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 29/12/2026.
+Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 30/12/2026.
 
 ## Agora
 
+- **Idiomas do serviço (decisão 156).** A API respeita o idioma do pedido ou do gadget e guarda a preferência do painel. Testado com PostgreSQL 18, inclusive pedidos simultâneos nos dois idiomas. Sem teste em placas físicas ou contas reais de provedores.
 - **Um arquivo para colar no Dokploy, Coolify ou Portainer (decisão 154, [Auto-hospedagem](self-hosting.pt-BR.md)):** ele só pede o endereço. Rodado do zero com Docker num computador, com imagens feitas deste código: a conta criada com o código do registro, tudo recriado e mantido, e os comandos do agente não conseguem ler a chave. No Dokploy, com domínio e HTTPS, ele subiu sozinho em 29/12/2026 e mostrou um defeito: na rede que o Dokploy divide entre os aplicativos, o serviço achou o computador do agente de outro Pockon, que recusou a chave dele. Agora os nomes internos terminam no do projeto; a mesma cópia foi atualizada com isso e funcionou, com a conta mantida e o computador dela, e depois foi apagada. **Não testado:** Coolify, Portainer e arm64.
 - **Serviços prontos para conectar (decisão 153, [Serviços](brain.pt-BR.md#serviços)):** 18 serviços com um botão, uma janela que diz o que pedir depois, e uma busca que continua na lista pública. O serviço do Pockon chegou ao login dos 18 em 29/12/2026; Airtable, Atlassian e outros mostraram então a verificação contra robôs, e só a página do Linear foi aberta num navegador de verdade. **Não testado:** permitir até o fim em algum deles, e uma ação de verdade.
 - **Webhooks (decisão 152, [Webhooks](webhooks.pt-BR.md)):** um endereço para cada sistema, que manda o que já manda hoje; a pessoa escolhe no painel os campos do aviso, e pode pedir para avisar só com um valor. Só no serviço. Testado com os testes do serviço e num Chromium de verdade com o serviço de verdade, com envios feitos à mão. Em 29/12/2026 o dono testou e funcionou. **Não testado:** Safari e Firefox.

@@ -1,3 +1,4 @@
+import { tr, gadgetLanguage } from "./i18n";
 // Gadgets: the gadget's own API (it registers, then sends its status every minute and, while it has no owner, gets
 // the pairing code it shows) and the dashboard's (pairing with that code, the list, renaming, removing, finding).
 //
@@ -164,8 +165,10 @@ const Status = z.object({
 export const gadgetApi = new Hono();
 
 gadgetApi.post("/register", async (c) => {
-  const body = Register.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Pedido inválido: falta a placa ou a versão."), 400);
+  const raw = await c.req.json().catch(() => null);
+  gadgetLanguage((raw as { language?: unknown } | null)?.language);
+  const body = Register.safeParse(raw);
+  if (!body.success) return c.json(words(tr("error.devices.invalid_request_board_or_version")), 400);
   const token = randomToken();
   const id = crypto.randomUUID();
   await db.insert(device).values({ id, tokenHash: sha256(token), ...body.data });
@@ -174,10 +177,12 @@ gadgetApi.post("/register", async (c) => {
 
 gadgetApi.post("/status", async (c) => {
   const d = await gadgetOf(c);
-  if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+  const raw = await c.req.json().catch(() => null);
+  gadgetLanguage((raw as { language?: unknown } | null)?.language);
+  if (!d) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
   const woken = wakes.get(d.id);
-  const body = Status.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("Estado inválido."), 400);
+  const body = Status.safeParse(raw);
+  if (!body.success) return c.json(words(tr("error.devices.invalid_status")), 400);
   const s = body.data;
   const now = new Date();
   const update: Partial<typeof device.$inferInsert> = {
@@ -248,7 +253,7 @@ gadgetApi.post("/status", async (c) => {
   if (fresh.ownerId && s.wait && !code && told && !job && !event && !news(fresh) && !changed(messages) && !moved()) {
     if (wakes.get(d.id) === woken) await waitForNews(d.id, (await answering(fresh)) ? Math.min(s.wait, 2) : s.wait, c.req.raw.signal);
     const [again] = await db.select().from(device).where(eq(device.id, d.id));
-    if (!again) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+    if (!again) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
     fresh = again;
     messages = fresh.ownerId ? await openFor(d.id) : [];
     job = await nextJob(fresh);
@@ -282,7 +287,7 @@ gadgetApi.post("/status", async (c) => {
 // Its agenda, lists and notes: asked for when the status brings another tag.
 gadgetApi.post("/day", async (c) => {
   const d = await gadgetOf(c);
-  if (!d) return c.json(words("Gadget desconhecido: registre de novo.", "UNKNOWN_DEVICE"), 401);
+  if (!d) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
   const said = ((await c.req.json().catch(() => null)) as { said?: unknown } | null)?.said === true;
   return c.text(d.ownerId ? wire(await dayFor(d.ownerId, d.language, said)) : ".");
 });
@@ -305,7 +310,7 @@ type Vars = { Variables: { user: Session["user"] | null } };
 export const dashboardApi = new Hono<Vars>();
 
 dashboardApi.use("*", async (c, next) => {
-  if (!c.get("user")) return c.json(words("Entre para continuar."), 401);
+  if (!c.get("user")) return c.json(words(tr("error.app.sign_in_to_continue")), 401);
   await next();
 });
 
@@ -349,9 +354,9 @@ async function withCode(me: string, given: string | undefined) {
   const now = Date.now();
   const tries = wrongTries.get(me);
   if (tries && tries.until > now && tries.n >= PAIR_TRIES)
-    return { status: 429, why: words("Muitos códigos errados. Espere alguns minutos e tente de novo.", "TOO_MANY_TRIES") } as const;
+    return { status: 429, why: words(tr("error.devices.too_many_incorrect_codes_wait"), "TOO_MANY_TRIES") } as const;
   const code = (given ?? "").replace(/\D/g, "");
-  if (code.length !== 6) return { status: 400, why: words("O código tem 6 números. Confira na tela do gadget.", "BAD_CODE") } as const;
+  if (code.length !== 6) return { status: 400, why: words(tr("error.devices.the_code_has_6_digits"), "BAD_CODE") } as const;
   const [d] = await db
     .select()
     .from(device)
@@ -360,7 +365,7 @@ async function withCode(me: string, given: string | undefined) {
     const t = tries && tries.until > now ? tries : { n: 0, until: now + PAIR_WINDOW_MS };
     t.n++;
     wrongTries.set(me, t);
-    return { status: 404, why: words("Esse código não vale. Confira na tela do gadget: ele muda a cada 10 minutos.", "WRONG_CODE") } as const;
+    return { status: 404, why: words(tr("error.devices.invalid_code_check_the_gadget"), "WRONG_CODE") } as const;
   }
   wrongTries.delete(me);
   return { d };
@@ -385,7 +390,7 @@ dashboardApi.post("/pair", async (c) => {
     .set({ ownerId: me.id, name: body.data?.name || null, pairedAt: new Date(now), pairCodeHash: null, pairCodeExpiresAt: null })
     .where(and(eq(device.id, d.id), isNull(device.ownerId)))
     .returning();
-  if (!paired) return c.json(words("Esse gadget acabou de ser ligado a outra conta."), 409);
+  if (!paired) return c.json(words(tr("error.devices.this_gadget_was_just_linked")), 409);
   return c.json({ device: view(paired) });
 });
 
@@ -393,13 +398,13 @@ const Rename = z.object({ name: z.string().trim().min(1).max(40) });
 
 dashboardApi.patch("/:id", async (c) => {
   const body = Rename.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json(words("O nome precisa ter de 1 a 40 letras."), 400);
+  if (!body.success) return c.json(words(tr("error.devices.the_name_must_be_1")), 400);
   const [d] = await db
     .update(device)
     .set({ name: body.data.name })
     .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, c.get("user")!.id)))
     .returning();
-  if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  if (!d) return c.json(words(tr("error.devices.gadget_not_found_in_your")), 404);
   return c.json({ device: view(d) });
 });
 
@@ -411,10 +416,10 @@ dashboardApi.post("/:id/find", async (c) => {
     .select()
     .from(device)
     .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, me.id)));
-  if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  if (!d) return c.json(words(tr("error.devices.gadget_not_found_in_your")), 404);
   if (!view(d).online)
     return c.json(
-      words("O gadget está offline: ele só toca quando estiver ligado e com internet.", "OFFLINE"),
+      words(tr("error.devices.this_gadget_is_offline_it"), "OFFLINE"),
       409,
     );
   const [ringing] = await db
@@ -432,11 +437,11 @@ dashboardApi.post("/:id/update", async (c) => {
     .select()
     .from(device)
     .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, c.get("user")!.id)));
-  if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  if (!d) return c.json(words(tr("error.devices.gadget_not_found_in_your")), 404);
   const fw = updateFor(d.model, d.version);
-  if (!fw) return c.json(words("Este gadget já está na versão mais nova.", "UP_TO_DATE"), 409);
+  if (!fw) return c.json(words(tr("error.devices.this_gadget_already_has_the"), "UP_TO_DATE"), 409);
   if (!view(d).online)
-    return c.json(words("O gadget está offline: ele atualiza quando estiver ligado e com internet.", "OFFLINE"), 409);
+    return c.json(words(tr("error.devices.the_gadget_is_offline_it"), "OFFLINE"), 409);
   const [asked] = await db
     .update(device)
     .set({ updateTo: fw.version, updateState: "requested", updateWhy: null, updateAt: new Date() })
@@ -452,7 +457,7 @@ dashboardApi.delete("/:id/find", async (c) => {
     .set({ findId: null, findEndedHow: "dashboard", findEndedAt: new Date() })
     .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, c.get("user")!.id)))
     .returning();
-  if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  if (!d) return c.json(words(tr("error.devices.gadget_not_found_in_your")), 404);
   wake(d.id);
   return c.json({ device: view(d) });
 });
@@ -464,7 +469,7 @@ dashboardApi.delete("/:id", async (c) => {
     .set({ ownerId: null, name: null, pairedAt: null, findId: null, findEndedHow: null, findEndedAt: null })
     .where(and(eq(device.id, c.req.param("id")), eq(device.ownerId, c.get("user")!.id)))
     .returning({ id: device.id });
-  if (!d) return c.json(words("Gadget não encontrado na sua conta."), 404);
+  if (!d) return c.json(words(tr("error.devices.gadget_not_found_in_your")), 404);
   await Promise.all([forgetGadgetInKeys(c.get("user")!.id, d.id), forgetGadgetInAgents(c.get("user")!.id, d.id), forgetGadgetInPlugins(d.id)]);
   wake(d.id);  // a waiting request answers at once: the gadget learns it has no owner
   return c.json({ ok: true });

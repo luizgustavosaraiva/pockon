@@ -1,3 +1,4 @@
+import { tr, requestLanguage } from "../i18n";
 // Who speaks in a plugin (docs/connecting-a-platform.md, Who speaks): its platform tells their ids and names, and the
 // person picks a voice for each, of the account that speaks. The gadget sends only the id with the words. Nobody here
 // knows who they are.
@@ -60,14 +61,14 @@ speakersApi.get("/:plugin", async (c) => {
 const Pick = z.object({ speaker: Id, voice: z.string().trim().min(1).max(100).nullable() });
 speakersApi.put("/:plugin", async (c) => {
   const body = Pick.safeParse(await c.req.json().catch(() => null)), pluginId = plugin(c), userId = c.get("user")!.id;
-  if (!body.success || !pluginId) return c.json(words("Escolha a voz."), 400);
+  if (!body.success || !pluginId) return c.json(words(tr("error.plugins.speakers.choose_a_voice")), 400);
   const { speaker, voice } = body.data;
   if (!voice) {
     await db.delete(pluginVoice).where(and(eq(pluginVoice.userId, userId), eq(pluginVoice.pluginId, pluginId), eq(pluginVoice.speaker, speaker)));
     return c.body(null, 204);
   }
   const v = await voiceOf(userId);
-  if (!v.speak) return c.json(words("Falta escolher quem fala, em IA › Voz."), 409);
+  if (!v.speak) return c.json(words(tr("error.plugins.speakers.choose_who_speaks_under_ai")), 409);
   const provider = v.speak.access.provider;
   await db.insert(pluginVoice).values({ userId, pluginId, speaker, provider, voice })
     .onConflictDoUpdate({ target: [pluginVoice.userId, pluginVoice.pluginId, pluginVoice.speaker], set: { provider, voice } });
@@ -78,17 +79,17 @@ speakersApi.put("/:plugin", async (c) => {
 const Try = z.object({ speaker: Id, name: z.string().trim().min(1).max(80) });
 speakersApi.post("/:plugin/try", async (c) => {
   const body = Try.safeParse(await c.req.json().catch(() => null)), userId = c.get("user")!.id;
-  if (!body.success) return c.json(words("Escolha quem ouvir."), 400);
+  if (!body.success) return c.json(words(tr("error.plugins.speakers.choose_who_to_listen_to")), 400);
   const v = await speakingAs(userId, await voiceOf(userId), `${plugin(c)}/${body.data.speaker}`);
-  if (!v.speak) return c.json(words("Falta escolher quem fala, em IA › Voz."), 409);
+  if (!v.speak) return c.json(words(tr("error.plugins.speakers.choose_who_speaks_under_ai")), 409);
   const parts: Uint8Array[] = [];
   let rate = 0;
   try {
     for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, `Oi! Eu sou ${body.data.name}.`, c.req.raw.signal)) parts.push(s.pcm), (rate = s.rate);
   } catch (e) {
-    return c.json(words(whyWords("pt-BR", e)), 424);
+    return c.json(words(whyWords(requestLanguage(), e)), 424);
   }
   const pcm = Buffer.concat(parts);
-  if (pcm.length < 2) return c.json(words("A voz veio vazia. Tente de novo."), 424);
+  if (pcm.length < 2) return c.json(words(tr("error.plugins.speakers.no_audio_received_try_again")), 424);
   return c.json({ audio: Buffer.from(wav(new Int16Array(new Uint8Array(pcm.subarray(0, pcm.length & ~1)).buffer), rate)).toString("base64") });
 });
