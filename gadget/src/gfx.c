@@ -233,8 +233,17 @@ int pk_ptext(pk_fb_t *fb, const char *s, int x, int y, int dot, uint16_t color, 
   return w;
 }
 
+#ifdef PK_COUNT
+unsigned pk_letters;
+#endif
 static const pk_glyph_t *find_glyph(const pk_font_t *f, uint32_t cp) {
-  int lo = 0, hi = f->count - 1;  // the table is sorted by code point
+#ifdef PK_COUNT
+  pk_letters++;
+#endif
+  // Sorted by code point, and the plain letters come one after the other: they are where they should be.
+  uint32_t at = cp - f->glyphs[0].cp;
+  if (at < (uint32_t)f->count && f->glyphs[at].cp == cp) return &f->glyphs[at];
+  int lo = 0, hi = f->count - 1;
   while (lo <= hi) {
     int mid = (lo + hi) / 2;
     if (f->glyphs[mid].cp == cp) return &f->glyphs[mid];
@@ -262,6 +271,20 @@ int pk_text_width(const char *s, const pk_font_t *f) {
   }
   return (adv16 + 8) / 16;
 }
+
+size_t pk_text_fits(const char *s, const pk_font_t *f, int width) {
+  const char *at = s;
+  int adv16 = 0;
+  uint32_t cp;
+  for (const char *next = s; (cp = pk_utf8_next(&next)) && cp != '\n'; at = next) {
+    const pk_glyph_t *g = font_glyph(f, cp);
+    if (g) adv16 += g->adv16;
+    if ((adv16 + 8) / 16 > width) break;
+  }
+  return (size_t)(at - s);
+}
+
+bool pk_shows(const pk_fb_t *fb, int y, int h) { return at_y(fb, y) < fb->cy1 && at_y(fb, y + h) + 1 > fb->cy0; }
 
 static inline uint16_t blend(uint16_t bg, uint16_t fg, int a15) {
   if (a15 >= 15) return fg;

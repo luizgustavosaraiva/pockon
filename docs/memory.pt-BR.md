@@ -23,6 +23,11 @@ Tudo o que é novo no núcleo segue estas regras. Um plugin já segue: o código
    com a pilha lá travaria. Uma tarefa pequena, com pilha interna, grava por todas.
 4. **O que só é preciso às vezes só é ocupado nessa hora**: o pequeno servidor de nomes da configuração do Wi-Fi, por exemplo.
 
+5. **O que não muda é calculado uma vez**, e não a cada quadro. Uma tela é desenhada uma vez por faixa, até dez vezes por quadro:
+   o que vem do aparelho fica guardado até o número dele mudar, onde cada linha de um texto começa também (`lay`), e uma linha fora da
+   faixa é pulada (`pk_shows`). As dez últimas conversas do Assistente não faziam nada disso até a 0.3.27 e consultavam 285 mil letras
+   por quadro; agora são 3 mil, com a mesma imagem. O `gadget/tests/render_ui.c` reprova uma tela que passe de 9 mil.
+
 Duas verificações rodam em todo pull request: `tools/test_memory.py` acha uma pilha no lugar errado ou uma gravação fora do
 `flash_do()`, e `tools/memory_budget.py` reprova quando o firmware ocupa mais de 107 KiB de RAM interna antes de começar
 (eram 104,4 quando isto foi escrito). O que é ocupado durante o uso só aparece numa placa, com a ferramenta abaixo.

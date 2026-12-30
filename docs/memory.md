@@ -23,6 +23,11 @@ Everything new in the core follows them. A plugin already does: its code, data a
    moment, and a task whose stack is there would crash. One small task with an internal stack does it for all.
 4. **What is only needed at times is only taken then**: the small name server of the Wi-Fi setup, for example.
 
+5. **What does not change is worked out once**, not in each picture. A screen is drawn once for each strip, up to ten times a picture:
+   what is read from the host is kept until its number changes, where the lines of a text start is kept (`lay`), and a row outside the
+   strip is skipped (`pk_shows`). The Assistant's last ten talks did none of it until 0.3.27 and looked up 285 thousand letters for each
+   picture; now 3 thousand, for the same picture. `gadget/tests/render_ui.c` fails a screen that needs more than 9 thousand.
+
 Two checks run on every pull request: `tools/test_memory.py` finds a stack in the wrong place or a write outside
 `flash_do()`, and `tools/memory_budget.py` fails when the firmware takes more than 107 KiB of internal RAM before it starts
 (104.4 when this was written). What is taken while running only shows on a board, with the tool below.

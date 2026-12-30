@@ -2,6 +2,7 @@
 // Pockon Pixel text and Inter text. The same primitives as design/draw.py, so screens match the previews.
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "pockon/ui_assets.h"
@@ -61,6 +62,13 @@ extern uint32_t pk_missing_glyph;
 // Inter text; y is the baseline. Returns the width drawn.
 int pk_text(pk_fb_t *fb, const char *utf8, int x, int y, const pk_font_t *font, uint16_t color, pk_anchor_t anchor);
 int pk_text_width(const char *utf8, const pk_font_t *font);
+// How many bytes of its first line, whole characters, fit in `width`. Measured in one pass, and no further than that.
+size_t pk_text_fits(const char *utf8, const pk_font_t *font, int width);
+#ifdef PK_COUNT
+extern unsigned pk_letters;  // how many letters were looked up, to measure or to draw: the tests limit it for a picture
+#endif
+// Whether anything from y to y + h falls on the part being drawn. A strip skips the rows that are not on it.
+bool pk_shows(const pk_fb_t *fb, int y, int h);
 bool pk_has_glyph(const pk_font_t *font, uint32_t cp);  // whether it can write this character
 
 uint32_t pk_utf8_next(const char **s);  // the next code point, 0 at the end

@@ -219,7 +219,8 @@ static pk_memo_t memos[2];
 static struct { int n, id; pk_day_do_t what; char msg[40]; bool full; } dayed;
 static int read_memo, read_turn;
 static pk_said_t before_[PK_SAID_MAX];
-static bool said_n(int i, pk_said_t *out) { return i < cloud.said && (*out = before_[i], true); }
+static int copies;
+static bool said_n(int i, pk_said_t *out) { return copies++, i < cloud.said && (*out = before_[i], true); }
 static bool plan_n(int i, pk_plan_t *out) { return i < cloud.day_n[PK_DAY_AGENDA] && (*out = plans[i], true); }
 static bool list_n(int i, pk_list_t *out) { return i < cloud.day_n[PK_DAY_LISTS] && (*out = lists[i], true); }
 static bool memo_n(int i, pk_memo_t *out) { return i < cloud.day_n[PK_DAY_NOTES] && (*out = memos[i], true); }
@@ -313,14 +314,20 @@ static void save(pk_fb_t *fb, const char *dir, const char *name) {
   fclose(f);
 }
 
-// Draws a screen whole, and again in strips of 70 rows as a board with a big panel does: both must be the same.
+// Draws a screen whole, and again in strips of 48 rows as a board does: both must be the same. On the board every letter
+// looked up costs time, for each strip of each picture: a list that measured ten answers whole took 285 thousand of them,
+// and the finger felt it. A screen of words needs less than 9 thousand.
+#define LETTERS_MOST 9000
 static void draw(pk_fb_t *fb, uint32_t now) {
-  static uint16_t strip[466 * 70];
+  static uint16_t strip[466 * 48];
   pk_ui_draw(fb, now);
   pk_fb_t part;
   pk_fb_init(&part, strip, fb->w, fb->h);
-  for (int y = 0; y < fb->h; y += 70) {
-    int rows = y + 70 < fb->h ? 70 : fb->h - y;
+#ifdef PK_COUNT
+  pk_letters = 0;
+#endif
+  for (int y = 0; y < fb->h; y += 48) {
+    int rows = y + 48 < fb->h ? 48 : fb->h - y;
     pk_fb_strip(&part, strip, y, rows);
     pk_ui_draw(&part, now);
     if (memcmp(strip, fb->px + y * fb->w, (size_t)rows * fb->w * sizeof *strip)) {
@@ -328,6 +335,11 @@ static void draw(pk_fb_t *fb, uint32_t now) {
       exit(1);
     }
   }
+#ifdef PK_COUNT
+  static unsigned most;
+  if (pk_letters > most) most = pk_letters, printf("letters: %u on %s\n", pk_letters, pk_ui_screen_name());
+  if (pk_letters > LETTERS_MOST) fprintf(stderr, "%s: %u letters looked up for a picture\n", pk_ui_screen_name(), pk_letters), exit(1);
+#endif
 }
 
 static void tap(spot_t s, uint32_t t) {
@@ -1774,6 +1786,16 @@ int main(int argc, char **argv) {
     LEFT();
     ON("talks");
     SHOW("talks");
+    // The finger only draws what is already there: nothing is copied again, neither opening it nor in the list.
+    copies = 0;
+    pk_ui_button(PK_BTN_BACK, g += 500), pk_ui_tick(g += 500), draw(&fb, g);
+    ON("assistant");
+    for (int x = 200; x >= 40; x -= 8) pk_ui_touch(true, x * panel->w / 240, panel->h / 2, g += 16), pk_ui_tick(g), draw(&fb, g);
+    pk_ui_touch(false, 0, 0, g += 16);
+    for (int i = 0; i < 25; i++) pk_ui_tick(g += 16), draw(&fb, g);
+    ON("talks");
+    EXPECT(!copies, "the talks were copied %d times under the finger", copies);
+    EXPECT(!pk_ui_tick(g += 16), "the list is drawn again at rest");
     drag(120, 200, 150, g += 100), pk_ui_tick(g += 400), draw(&fb, g), save(&fb, dir, "talks-down");
     drag(120, 100, 200, g += 400), pk_ui_tick(g += 400), draw(&fb, g);
     pk_ui_touch(true, panel->w / 2, panel->round ? 150 : 80, g += 500), pk_ui_touch(false, 0, 0, g += 50), SHOW("talk-one");

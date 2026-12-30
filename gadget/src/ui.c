@@ -633,16 +633,24 @@ static void one(pk_fb_t *fb, const char *label, bkind_t kind, action_t act, int 
 
 // The text cut to `width`, ending in "…" when it does not fit whole.
 static const char *fit(char *out, size_t n, const char *s, const pk_font_t *f, int width) {
-  if (pk_text_width(s, f) <= width) return s;
-  for (size_t len = strlen(s); len > 0;) {
-    len--;
+  if (!s[pk_text_fits(s, f, width)]) return s;
+  size_t len = pk_text_fits(s, f, width - pk_text_width("…", f) + 1);  // a pixel more, for the rounding: seen below
+  if (len + 4 > n) len = n - 4;
+  for (;; len--) {
     while (len > 0 && ((unsigned char)s[len] & 0xC0) == 0x80) len--;  // a whole UTF-8 character
-    if (len + 4 > n) continue;
+    if (!len) return "…";
     memcpy(out, s, len);
     memcpy(out + len, "…", 4);
     if (pk_text_width(out, f) <= width) return out;
   }
-  return "…";
+}
+
+// The start of a text, whole characters only.
+static void start_of(char *out, size_t n, const char *s) {
+  size_t len = strnlen(s, n);
+  if (len == n)
+    for (len--; len > 0 && ((unsigned char)s[len] & 0xC0) == 0x80;) len--;
+  memcpy(out, s, len), out[len] = 0;
 }
 
 static void toggle(pk_fb_t *fb, int x, int y, bool on) {
@@ -782,14 +790,12 @@ static void big_time(pk_fb_t *fb, const char *text, int y, int dot, uint16_t col
 // How many bytes of s go on one line `width` wide: whole words; a word longer than the line breaks after its last hyphen
 // that fits, else between characters.
 static int line_len(const char *s, int width, const pk_font_t *f) {
-  char line[96];
+  const int fits = (int)pk_text_fits(s, f, width), room = 95;  // a line's buffer
   int fitlen = 0;
   for (int n = 0;;) {
     while (s[n] == ' ') n++;
     while (s[n] && s[n] != ' ' && s[n] != '\n') n++;
-    if (n >= (int)sizeof line) break;
-    memcpy(line, s, n), line[n] = 0;
-    if (pk_text_width(line, f) > width) break;
+    if (n > room || n > fits) break;
     fitlen = n;
     if (!s[n] || s[n] == '\n') break;
   }
@@ -798,9 +804,7 @@ static int line_len(const char *s, int width, const pk_font_t *f) {
   for (;;) {
     int next = n + 1;
     while (s[next] && ((unsigned char)s[next] & 0xC0) == 0x80) next++;
-    if (!s[n] || s[n] == ' ' || next >= (int)sizeof line) break;
-    memcpy(line, s, next), line[next] = 0;
-    if (n && pk_text_width(line, f) > width) break;
+    if (!s[n] || s[n] == ' ' || next > room || (n && next > fits)) break;
     n = next;
   }
   for (int h = n - 1; h > 0; h--)  // better after a hyphen, when one fits: ESP32-S3-Touch- / AMOLED-1.75C
@@ -826,13 +830,32 @@ static int wrap_in(pk_fb_t *fb, const char *s, int x, int y, int width, const pk
     int fitlen = line_len(s, width, f);
     memcpy(line, s, fitlen), line[fitlen] = 0;
     int base = y + lines * step;
-    if (fb && base - step + P(4) >= top && base + P(5) <= bottom)
+    if (fb && base - step + P(4) >= top && base + P(5) <= bottom && pk_shows(fb, base - 2 * f->size, 3 * f->size))
       pk_text(fb, line, anchor == PK_CENTER ? x + width / 2 : x, base, f, color, anchor);
     lines++;
     s += fitlen;
     while (*s == ' ' || *s == '\n') s++;
   }
   return lines;
+}
+
+// Where each line of a long text starts, worked out once for a text and not for every strip of every frame.
+#define LINES_MAX 96
+typedef struct { uint32_t key; int w, n; uint16_t from[LINES_MAX], len[LINES_MAX]; } lines_t;
+static bool lay(lines_t *l, uint32_t key, const char *text, int w, const pk_font_t *f) {
+  if (l->n && l->key == key && l->w == w) return false;
+  l->key = key, l->w = w, l->n = 0;
+  for (const char *s = text; *s && l->n < LINES_MAX; l->n++) {
+    l->from[l->n] = s - text, l->len[l->n] = line_len(s, w, f);
+    for (s += l->len[l->n]; *s == ' ' || *s == '\n'; s++) {}
+  }
+  return true;
+}
+static void line_of(pk_fb_t *fb, const lines_t *l, int i, const char *text, int x, int y, const pk_font_t *f, uint16_t color, pk_anchor_t at) {
+  char line[96];
+  if (!pk_shows(fb, y - 2 * f->size, 3 * f->size)) return;
+  snprintf(line, sizeof line, "%.*s", l->len[i], text + l->from[i]);
+  pk_text(fb, line, at == PK_CENTER ? x + l->w / 2 : x, y, f, color, at);
 }
 
 // Text in at most `most` lines, centered or from the left: the last one ends in "…" when more follows. Returns the lines drawn.
@@ -1756,8 +1779,10 @@ static void scr_keys(pk_fb_t *fb) {
     for (int i = 0; i < dots; i++) pk_rect(fb, at + i * step, y + (h - dot) / 2, dot, dot, C(PAPER));
     pk_text(fb, s + n - 1, at + dots * step, base, f, C(PAPER), PK_LEFT), at += dots * step + last;
   } else {
-    if (pk_text_width(s, f) > room) {
+    int over = pk_text_width(s, f) - room;
+    if (over > 0) {
       int dots = pk_text_width("…", f);
+      s += pk_text_fits(s, f, over + dots - 2);  // all of this has to go, and then letter by letter
       while (pk_text_width(s, f) > room - dots) s++;
       pk_text(fb, "…", at, base, f, C(DIM), PK_LEFT), at += dots;
     }
@@ -2542,6 +2567,7 @@ static void row_two(pk_fb_t *fb, int y, const char *icon, uint16_t ic, const cha
                     const char *end, action_t act, int arg) {
   int x0, w;
   if (y > H || y + ROW_H < LIST_Y || !row_place(y, &x0, &w)) return;
+  if (!pk_shows(fb, y, ROW_H)) return target(x0, y, w, ROW_H, act, arg);
   int x = row_plate(fb, x0, y, w, icon, ic), right = x0 + w - P(14);
   char b[128];
   if (end) {
@@ -2819,28 +2845,20 @@ static void talk_waiting(pk_fb_t *fb, uint32_t now, const char *title) {
   if (talk.since && s >= 2) snprintf(b, sizeof b, "%d s", s), pk_text(fb, b, W / 2, ALT(P(218), P(272)), FONT(14_500), C(DIM), PK_CENTER);
 }
 
-// The answer, going up as it is said; below, how far its voice is. Where each line starts is worked out once for a
-// text, not for every strip of every frame.
-#define TALK_LINES 96
+// The answer, going up as it is said; below, how far its voice is.
 static void talk_reply(pk_fb_t *fb) {
-  static PK_SLOW_RAM struct { uint32_t rev; int n, why; uint16_t from[TALK_LINES], len[TALK_LINES]; } l;
+  static PK_SLOW_RAM lines_t l;
+  static int why;
   const pk_font_t *f = FONT(17_500);
   const int top = ALT(P(64), P(100)), bottom = ALT(P(200), P(258)), step = ALT(P(23), P(25)), base = ALT(P(18), P(20));
   const pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
-  char buf[96], line[96];
+  char buf[96];
   int x, w;
   const int ring_in = P(6) + 3 * D(3) + P(4);  // the voice's ring, and a little air
   pk_span_in(&L, top, bottom, ring_in, &x, &w);
   if (!L.round) w -= P(6);  // the scroll bar's
-  if (l.rev != tk.rev) {
-    l.rev = tk.rev, l.n = 0;
-    for (const char *s = tk.reply; *s && l.n < TALK_LINES; l.n++) {
-      l.from[l.n] = s - tk.reply, l.len[l.n] = line_len(s, w, f);
-      for (s += l.len[l.n]; *s == ' ' || *s == '\n'; s++) {}
-    }
-    l.why = tk.why[0] ? wrap_in(NULL, tk.why, x, 0, w, FONT(15_500), 0, P(20), at, 0, 0) : 0;
-  }
-  int view = bottom - top, words = l.n * step, content = words + (l.why ? P(12) + l.why * P(20) : 0) + P(6);
+  if (lay(&l, tk.rev, tk.reply, w, f)) why = tk.why[0] ? wrap_in(NULL, tk.why, x, 0, w, FONT(15_500), 0, P(20), at, 0, 0) : 0;
+  int view = bottom - top, words = l.n * step, content = words + (why ? P(12) + why * P(20) : 0) + P(6);
   scroll_max = content > view ? content - view : 0;
   if (scroll > scroll_max) scroll = scroll_max;
   if (scroll < 0) scroll = 0;
@@ -2852,10 +2870,9 @@ static void talk_reply(pk_fb_t *fb) {
   for (int i = 0; i < l.n; i++) {
     int y = top - scroll + base + i * step;
     if (y - base < top - P(4) || y + P(5) > bottom) continue;
-    snprintf(line, sizeof line, "%.*s", l.len[i], tk.reply + l.from[i]);
-    pk_text(fb, line, at == PK_CENTER ? x + w / 2 : x, y, f, C(PAPER), at);
+    line_of(fb, &l, i, tk.reply, x, y, f, C(PAPER), at);
   }
-  if (l.why) wrap_in(fb, tk.why, x, top - scroll + words + P(12) + P(14), w, FONT(15_500), C(SILVER), P(20), at, top, bottom);
+  if (why) wrap_in(fb, tk.why, x, top - scroll + words + P(12) + P(14), w, FONT(15_500), C(SILVER), P(20), at, top, bottom);
   bool ringed = L.round && tk.voice && tk.state == PK_TALK_REPLY;  // the edge is the voice's until it ends
   if (!ringed) scrollbar(fb, top, view, scroll, content);
   title_bar(fb, T(ASSISTANT_TITLE), true, NULL);
@@ -3054,34 +3071,56 @@ static void scr_talk(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
 // ---------------------------------------------------------------- what was said to the Assistant before
 
 static int said_id;
-static PK_SLOW_RAM pk_said_t said;  // the one being drawn; the next one takes its place
 static bool said_of(int id, pk_said_t *out) {
   for (int i = 0; host && host->said && host->said(i, out); i++)
     if (out->id == id) return true;
   return false;
 }
 
+// The rows, copied from the host once, when what was said changes: a finger dragging the list only draws them.
+static PK_SLOW_RAM struct { uint32_t rev; int n; struct { int id; char when[48], asked[160], answer[160]; } row[PK_SAID_MAX]; } olds;
+static PK_SLOW_RAM pk_said_t said;  // the one open, or the one being copied
+static struct { uint32_t rev; int id; } said_is;  // which one is in it
+static void olds_read(const pk_cloud_t *cl) {
+  if (olds.rev == cl->day_rev && olds.n == cl->said) return;
+  olds.rev = cl->day_rev, olds.n = 0, said_is.id = 0;
+  while (olds.n < cl->said && olds.n < PK_SAID_MAX && host->said(olds.n, &said)) {
+    typeof(olds.row[0]) *r = &olds.row[olds.n++];
+    r->id = said.id, start_of(r->when, sizeof r->when, said.when);
+    start_of(r->asked, sizeof r->asked, said.asked), start_of(r->answer, sizeof r->answer, said.answer);
+  }
+}
+
 static void scr_said(pk_fb_t *fb, const pk_ui_status_t *st) {
-  const int h = P(66), step = P(71), n = st->cloud.said;
-  int content = n * step - (step - h) + LIST_END;
-  char b[220], start[204];
+  olds_read(&st->cloud);
+  const int h = P(66), step = P(71), content = olds.n * step - (step - h) + LIST_END;
+  char b[170];
   list_begin(fb, content);
-  for (int i = 0; i < n && host->said(i, &said); i++) {
+  for (int i = 0; i < olds.n; i++) {
     int y = LIST_Y + i * step - scroll, x, w;
     if (y > H || y + h < LIST_Y || !row_fits(y, h, &x, &w)) continue;
-    pk_notched(fb, x, y, w, h, is_pressed(x, y) ? C(RAISED) : C(GRAPHITE), 6);
-    pk_text(fb, fit(b, sizeof b, said.asked, FONT(15_600), w - P(26)), x + P(13), y + P(23), FONT(15_600), C(YELLOW), PK_LEFT);
-    snprintf(start, sizeof start, "%.200s", said.answer);  // more than a row has
-    for (size_t len = strlen(start); len && ((unsigned char)said.answer[len] & 0xC0) == 0x80;) start[--len] = 0;
-    pk_text(fb, fit(b, sizeof b, start, FONT(14_500), w - P(26)), x + P(13), y + P(41), FONT(14_500), C(PAPER), PK_LEFT);
-    pk_text(fb, said.when, x + P(13), y + P(58), FONT(14_500), C(DIM), PK_LEFT);
-    target(x, y, w, h, A_SAID, said.id);
+    bool down = is_pressed(x, y);
+    target(x, y, w, h, A_SAID, olds.row[i].id);
+    if (!pk_shows(fb, y, h)) continue;
+    pk_notched(fb, x, y, w, h, down ? C(RAISED) : C(GRAPHITE), 6);
+    pk_text(fb, fit(b, sizeof b, olds.row[i].asked, FONT(15_600), w - P(26)), x + P(13), y + P(23), FONT(15_600), C(YELLOW), PK_LEFT);
+    pk_text(fb, fit(b, sizeof b, olds.row[i].answer, FONT(14_500), w - P(26)), x + P(13), y + P(41), FONT(14_500), C(PAPER), PK_LEFT);
+    pk_text(fb, olds.row[i].when, x + P(13), y + P(58), FONT(14_500), C(DIM), PK_LEFT);
   }
   list_end(fb, content, T(SAID_TITLE));
 }
 
+// The one open, copied once too. False when it is no longer there.
+static bool said_open(void) {
+  uint32_t rev = status_now()->cloud.day_rev;
+  if (said_is.id == said_id && said_is.rev == rev) return true;
+  if (!said_of(said_id, &said)) return said_is.id = 0, false;
+  return said_is.id = said_id, said_is.rev = rev, true;
+}
+
 static void scr_said_one(pk_fb_t *fb) {
-  if (!said_of(said_id, &said)) return title_bar(fb, T(SAID_TITLE), true, NULL);
+  static PK_SLOW_RAM lines_t l;
+  if (!said_open()) return title_bar(fb, T(SAID_TITLE), true, NULL);
   const pk_font_t *f = FONT(16_500);
   const pk_anchor_t at = ALT(PK_LEFT, PK_CENTER);
   int step = P(22), y = ALT(P(56), P(94)), x, w;
@@ -3090,12 +3129,13 @@ static void scr_said_one(pk_fb_t *fb) {
   int top = y + asked * P(19) - P(10), bottom = ALT(P(164), P(238));
   pk_span(&L, top, bottom, P(6), &x, &w);
   if (!L.round) w -= P(6);  // the scroll bar's
-  int content = wrap_in(NULL, said.answer, 0, 0, w, f, 0, step, PK_LEFT, 0, 0) * step + P(6), view = bottom - top;
+  lay(&l, (uint32_t)said_id, said.answer, w, f);
+  int content = l.n * step + P(6), view = bottom - top;
   scroll_max = content > view ? content - view : 0;
   if (scroll > scroll_max) scroll = scroll_max;
   if (scroll < 0) scroll = 0;
   pk_clip(fb, 0, top, W, view);
-  wrap_in(fb, said.answer, x, top + P(17) - scroll, w, f, C(PAPER), step, at, -32768, 32767);
+  for (int i = 0; i < l.n; i++) line_of(fb, &l, i, said.answer, x, top + P(17) - scroll + i * step, f, C(PAPER), at);
   pk_unclip(fb);
   scrollbar(fb, top, view, scroll, content);
   title_bar(fb, said.when, true, NULL);
@@ -4908,7 +4948,7 @@ bool pk_ui_tick(uint32_t now) {
   if (work_at >= st->cloud.works) work_at = 0;
   if (screen == S_WORK && !st->cloud.works) back();  // it ended: its result comes on a card
   // What it shows is no longer there: done here, or erased on the dashboard or by voice.
-  if ((screen == S_ROUTINE && !plan_of(plan_id, &plan)) || (screen == S_LIST && !list_of(list_id, &list_)) || (screen == S_MEMO && !memo_of(memo_id, &memo)) || (screen == S_SAID_ONE && !said_of(said_id, &said))) back();
+  if ((screen == S_ROUTINE && !plan_of(plan_id, &plan)) || (screen == S_LIST && !list_of(list_id, &list_)) || (screen == S_MEMO && !memo_of(memo_id, &memo)) || (screen == S_SAID_ONE && !said_open())) back();
   if (screen == S_SAID && !st->cloud.said) back();  // the last one was erased
   if (screen == S_NO_NET && !no_net(st)) {
     bool reached = st->cloud.state != PK_CLOUD_OFFLINE && st->cloud.state != PK_CLOUD_FAILED;
