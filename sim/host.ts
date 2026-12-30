@@ -223,6 +223,7 @@ const json = (data: unknown, status = 200) => Response.json(data, { status });
 const http = Bun.serve<undefined>({
   port,
   hostname: "127.0.0.1",
+  idleTimeout: 255,  // Bun's most: a test may spend more than the default 10 s with the service between two calls here
   async fetch(req, srv) {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/api/mic") {
