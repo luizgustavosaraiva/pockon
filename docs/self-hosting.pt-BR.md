@@ -2,14 +2,46 @@
 
 [English](self-hosting.md) · **Português**
 
-O painel, o banco de dados e o computador do agente, em contêineres. São dois jeitos, com o mesmo resultado:
+O painel, o banco de dados e o computador do agente, em contêineres. São três jeitos, com o mesmo resultado:
 
 | Você tem | Use |
 |---|---|
 | Um terminal num servidor, ou um computador em casa | [O instalador](getting-started.pt-BR.md): um comando, com HTTPS junto |
-| Dokploy, Coolify, Portainer ou outra plataforma que aceite um arquivo compose | O arquivo abaixo |
+| Só o Docker, em qualquer sistema, Windows também | [Os comandos do Docker Compose](#só-com-o-docker-compose) |
+| Dokploy, Coolify, Portainer ou outra plataforma que aceite um arquivo compose | [Um arquivo para colar](#colar-numa-plataforma) |
 
 Precisa de uma máquina amd64 ou arm64 com uns 2 GB de memória livres: o computador do agente pode usar 1 GB deles.
+
+Não instale nenhum banco: o PostgreSQL 18 já está no arquivo compose, num contêiner só dele, com o disco num volume. Ele não abre porta para fora,
+e a senha é criada sozinha.
+
+## Só com o Docker Compose
+
+No Linux ou no Mac, troque `192.168.0.10` pelo endereço do seu computador na rede (no Linux, `hostname -I`; no Mac, `ipconfig getifaddr en0`):
+
+```sh
+mkdir pockon && cd pockon
+curl -fsSL https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main/service/selfhost/platform.yml -o compose.yml
+printf 'PUBLIC_URL=http://192.168.0.10:8080\nLISTEN=8080\n' > .env
+docker compose up -d --wait
+docker compose logs pockon
+```
+
+No Windows, no PowerShell, com o Docker Desktop aberto (o endereço é achado sozinho):
+
+```powershell
+mkdir pockon; cd pockon
+curl.exe -fsSL https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main/service/selfhost/platform.yml -o compose.yml
+$ip = (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).IPv4Address.IPAddress
+"PUBLIC_URL=http://${ip}:8080", "LISTEN=8080" | Set-Content -Encoding ascii .env
+docker compose up -d --wait
+docker compose logs pockon
+```
+
+A última linha mostra o endereço e **o código** da primeira conta. No gadget, o endereço do **Painel** é esse mesmo. Se o Windows perguntar, deixe o
+Docker usar a rede privada.
+
+Escolha um jeito só para cada pasta: o instalador guarda as senhas no `.env`, e este arquivo as guarda em volumes.
 
 ## Colar numa plataforma
 
@@ -34,9 +66,27 @@ instalador, que já traz um.
 
 ## Atualizar, e guardar uma cópia
 
-- **Para atualizar,** publique de novo: ele busca as imagens mais novas. O banco se ajusta sozinho, e nada se perde.
+- **Para atualizar** numa plataforma, publique de novo; com os comandos, `docker compose pull` e `docker compose up -d` na pasta `pockon`: ele busca as imagens mais novas. O banco se ajusta sozinho, e nada se perde.
 - **Copie os volumes `db`, `keys`, `data`, `computer` e `computer-key` juntos.** O `keys` abre o que está cifrado no `db`: um sem o outro não
   vale nada. Apagar os volumes apaga a conta, a memória e os arquivos.
+
+No seu computador, dentro da pasta `pockon` (no Windows, no PowerShell, são as mesmas linhas):
+
+```sh
+docker compose stop
+docker run --rm -v pockon_db:/v/db -v pockon_data:/v/data -v pockon_computer:/v/computer -v pockon_keys:/v/keys -v pockon_computer-key:/v/computer-key -v "$PWD":/out busybox tar czf /out/pockon-backup.tgz -C /v .
+docker compose start
+```
+
+Guarde o `pockon-backup.tgz` e o `.env` num lugar seguro: juntos, abrem tudo. Para voltar, aqui ou em outra máquina, com o `compose.yml`, o `.env`
+e a cópia na pasta `pockon`. Isso troca o que estiver lá pelo que está na cópia:
+
+```sh
+docker compose create
+docker compose stop
+docker run --rm -v pockon_db:/v/db -v pockon_data:/v/data -v pockon_computer:/v/computer -v pockon_keys:/v/keys -v pockon_computer-key:/v/computer-key -v "$PWD":/in busybox sh -c 'rm -rf /v/*/* && tar xzf /in/pockon-backup.tgz -C /v'
+docker compose up -d --wait
+```
 
 ## Está tudo ligado?
 

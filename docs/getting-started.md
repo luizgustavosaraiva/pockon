@@ -30,12 +30,29 @@ Only the first time goes by cable. After it, the gadget tells you of a new versi
 
 ## 2. Start your dashboard
 
-**At home**, for gadgets on the same Wi-Fi:
+Docker first: on Windows and on a Mac, install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and keep it open. On
+Linux, the installer below offers to install it. **The database comes along**, in a container of its own: there is nothing to install or set up.
+
+**At home, on Linux or a Mac**, for gadgets on the same Wi-Fi:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main/service/selfhost/install.sh
 sh install.sh
 ```
+
+**At home, on Windows**, in PowerShell:
+
+```powershell
+mkdir pockon; cd pockon
+curl.exe -fsSL https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main/service/selfhost/platform.yml -o compose.yml
+$ip = (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).IPv4Address.IPAddress
+"PUBLIC_URL=http://${ip}:8080", "LISTEN=8080" | Set-Content -Encoding ascii .env
+docker compose up -d --wait
+docker compose logs pockon
+```
+
+The code for the first account shows at the end, in the log. Would you rather use only Docker Compose on Linux or a Mac too?
+[It is five lines](self-hosting.md#with-docker-compose-alone).
 
 **On a server**, to use it anywhere. Point a domain at it first, and keep ports 80 and 443 free; HTTPS is set up by itself:
 
@@ -47,8 +64,9 @@ sh install.sh pockon.yourdomain.com
 At the end it shows **the address** and **a code**. Open the address, create your account with the code, and the dashboard is
 yours: nobody else can make an account on it.
 
-- **To update:** run the same command again, in the same folder. Everything is kept.
-- **Keep the `pockon` folder:** its `.env` file opens your keys. Without it they have to be typed again.
+- **To update:** with the installer, run the same command again, in the same place. On Windows, inside the `pockon` folder,
+  `docker compose pull` and then `docker compose up -d`. Everything is kept.
+- **Keep the `pockon` folder:** the installer's `.env` file opens your keys. [How to copy everything](self-hosting.md#updating-and-keeping-a-copy).
 - At home, the address is the computer's on the network. If the router gives it another one, the gadgets lose the dashboard:
   reserve the address on the router. The browser login of agents such as Claude Code, and agentes.chat's, need HTTPS.
 - On Dokploy, Coolify or Portainer? [Paste one file](self-hosting.md).
@@ -123,6 +141,8 @@ Under **Plugins › agentes.chat**, in the gear, press **Conectar** and sign in 
 | The gadget does not find your network | It has to be a 2.4 GHz one. Move closer to the router |
 | The gadget says the dashboard did not answer | Check the address in **Settings › Dashboard**. At home, the computer has to be on, and its firewall has to let port 8080 in |
 | The installer says it is unhealthy | `cd pockon && docker compose logs pockon` shows the reason |
+| `port is already allocated` | Another program uses port 8080. Delete the `pockon` folder and run `POCKON_PORT=8090 sh install.sh`; on Windows, change 8080 to 8090 on both lines of `.env` and repeat `docker compose up -d --wait` |
+| The computer's address changed | In the `pockon` folder, correct `PUBLIC_URL` in `.env`, run `docker compose up -d`, and change the address on the gadget, under **Settings › Dashboard** |
 | Tucano does not take the code | It lasts a short time: make another. The link is the one in the **Workspace** tab |
 
 Not here? [Open an issue](https://github.com/luizgustavosaraiva/pockon/issues), without pasting keys or connection links.

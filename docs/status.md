@@ -6,6 +6,7 @@ Read this first when coming back to the project, and update it in the same commi
 
 ## Now
 
+- **Easier to run at home (decision 157, [Self-hosting](self-hosting.md)):** the commands of Docker Compose alone, PowerShell included; the installer offers to install Docker on Linux, says how to fix a Docker that is off or closed to the user, takes another port, and inside WSL gives the address of Windows, where before it gave one that no gadget reached. Run from zero on Linux on 2026-12-30, by both ways, with the published images: account, login, a copy of everything, all of it erased and brought back. **Not tested:** a real Windows, a real Mac, arm64, and the installer putting Docker on a clean machine.
 - **English site.** The English pages use their own stills, dashboard capture, share image and manifest. Checked the static build and the local sharing image. No deployment or live social preview tested.
 - **Dashboard languages (decision 156).** Switch at sign-in, from the user menu or in My account. Checked in local Chromium on desktop and phone layouts with a disposable account. No physical phone tested.
 - **Service languages (decision 156).** The API uses the request or gadget language and stores a dashboard preference. Checked with PostgreSQL 18, including concurrent requests in both languages. No physical boards or live provider accounts tested.

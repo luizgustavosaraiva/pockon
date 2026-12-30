@@ -28,12 +28,29 @@ Só a primeira vez é pelo cabo. Depois, o gadget avisa quando há versão nova 
 
 ## 2. Suba o seu painel
 
-**Em casa**, para gadgets no mesmo Wi-Fi:
+Primeiro o Docker: no Windows e no Mac, instale o [Docker Desktop](https://docs.docker.com/get-started/get-docker/) e deixe aberto. No
+Linux, o instalador abaixo oferece instalar. **O banco de dados vem junto**, em outro contêiner: não há nada para instalar nem configurar.
+
+**Em casa, no Linux ou no Mac**, para gadgets no mesmo Wi-Fi:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main/service/selfhost/install.sh
 sh install.sh
 ```
+
+**Em casa, no Windows**, no PowerShell:
+
+```powershell
+mkdir pockon; cd pockon
+curl.exe -fsSL https://raw.githubusercontent.com/luizgustavosaraiva/pockon/main/service/selfhost/platform.yml -o compose.yml
+$ip = (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).IPv4Address.IPAddress
+"PUBLIC_URL=http://${ip}:8080", "LISTEN=8080" | Set-Content -Encoding ascii .env
+docker compose up -d --wait
+docker compose logs pockon
+```
+
+O código da primeira conta aparece no fim, no registro. Prefere só o Docker Compose também no Linux ou no Mac?
+[São cinco linhas](self-hosting.pt-BR.md#só-com-o-docker-compose).
 
 **Num servidor**, para usar em qualquer lugar. Aponte um domínio para ele antes, e deixe as portas 80 e 443 livres; o HTTPS é
 feito sozinho:
@@ -46,8 +63,9 @@ sh install.sh pockon.seudominio.com
 No fim ele mostra **o endereço** e **um código**. Abra o endereço, crie a sua conta com o código, e o painel é seu: ninguém
 mais cria conta nele.
 
-- **Atualizar:** rode o mesmo comando de novo, na mesma pasta. Tudo é mantido.
-- **Guarde a pasta `pockon`:** o arquivo `.env` dela abre as suas chaves. Sem ele, elas precisam ser digitadas de novo.
+- **Atualizar:** com o instalador, rode o mesmo comando de novo, no mesmo lugar. No Windows, dentro da pasta `pockon`,
+  `docker compose pull` e depois `docker compose up -d`. Tudo é mantido.
+- **Guarde a pasta `pockon`:** o arquivo `.env` do instalador abre as suas chaves. [Como fazer uma cópia de tudo](self-hosting.pt-BR.md#atualizar-e-guardar-uma-cópia).
 - Em casa, o endereço é o do computador na rede. Se o roteador der outro a ele, os gadgets perdem o painel: reserve o endereço
   no roteador. O login pelo navegador de agentes como o Claude Code, e o do agentes.chat, pedem HTTPS.
 - No Dokploy, Coolify ou Portainer? [Cole um arquivo](self-hosting.pt-BR.md).
@@ -121,6 +139,8 @@ Em **Plugins › agentes.chat**, na engrenagem, aperte **Conectar** e entre com 
 | O gadget não acha a sua rede | Ela precisa ser de 2,4 GHz. Chegue mais perto do roteador |
 | O gadget diz que o painel não respondeu | Confira o endereço em **Ajustes › Painel**. Em casa, o computador precisa estar ligado, e o firewall dele deixar a porta 8080 |
 | O instalador diz que não ficou saudável | `cd pockon && docker compose logs pockon` mostra o motivo |
+| `port is already allocated` | Outro programa usa a porta 8080. Apague a pasta `pockon` e rode `POCKON_PORT=8090 sh install.sh`; no Windows, troque 8080 por 8090 nas duas linhas do `.env` e repita `docker compose up -d --wait` |
+| O endereço do computador mudou | Na pasta `pockon`, corrija `PUBLIC_URL` no `.env`, rode `docker compose up -d` e troque o endereço no gadget, em **Ajustes › Painel** |
 | O Tucano não aceita o código | Ele vale por pouco tempo: gere outro. O link é o da aba **Workspace** |
 
 Não achou? [Abra uma issue](https://github.com/luizgustavosaraiva/pockon/issues), sem colar chaves nem links de conexão.
