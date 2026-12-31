@@ -5,7 +5,7 @@
 <p align="center"><img src="assets/brand/png/banner.png" width="800" alt="Pockon: an open pocket gadget for AI agents"></p>
 
 [![CI](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml/badge.svg)](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSING.md)
 [![GitHub stars](https://img.shields.io/github/stars/luizgustavosaraiva/pockon?style=flat&logo=github)](https://github.com/luizgustavosaraiva/pockon/stargazers)
 [![ESP-IDF v6.1.1](https://img.shields.io/badge/ESP--IDF-v6.1.1-e7352c.svg)](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/)
 [![Chip: ESP32-S3](https://img.shields.io/badge/chip-ESP32--S3-informational.svg)](boards/README.md)
@@ -164,5 +164,6 @@ Everyone who helps is listed here: code, docs, boards, tests, design, ideas. A m
 
 ## License
 
-[Apache License 2.0](LICENSE). Like ESP-IDF, it lets anyone use, change and ship Pockon, including in products, and
-protects contributors and users with an explicit patent grant.
+[GNU AGPL-3.0](LICENSE): use it, host it and sell it, and who gives or hosts a changed version for others offers them its
+source. The plugin kit is under the [Apache License 2.0](LICENSES/Apache-2.0.txt), and a plugin may have any license.
+[Licensing](LICENSING.md) says it all in a table. The name and the logo have [rules of their own](TRADEMARKS.md).

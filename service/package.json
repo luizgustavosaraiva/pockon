@@ -1,6 +1,7 @@
 {
   "name": "pockon-service",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "workspaces": ["server", "web"],
   "scripts": {

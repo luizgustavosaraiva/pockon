@@ -100,7 +100,7 @@
   "a3": "Dá, se você guardar uma cópia antes: instalar o Pockon apaga o que estava na placa. A página de cada placa mostra como.",
   "q4": "Como ele se atualiza?",
   "a4": "Pelo Wi-Fi. O gadget avisa quando há versão nova, e você decide quando instalar.",
-  "foot": "Código aberto, licença Apache 2.0. Projeto independente, sem ligação com a Waveshare.",
+  "foot": "Código aberto, licença AGPL-3.0. Projeto independente, sem ligação com a Waveshare.",
   "i_title": "Instalar o Pockon",
   "i_description": "Instale o Pockon na sua placa pelo navegador: firmware, Wi-Fi e painel de uma vez só.",
   "i_h": "Vamos ligar o seu Pockon",

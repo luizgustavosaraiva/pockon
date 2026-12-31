@@ -5,7 +5,7 @@
 <p align="center"><img src="assets/brand/png/banner.png" width="800" alt="Pockon: an open pocket gadget for AI agents"></p>
 
 [![CI](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml/badge.svg)](https://github.com/luizgustavosaraiva/pockon/actions/workflows/ci.yml)
-[![Licença: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
+[![Licença: AGPL-3.0](https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-blue.svg)](LICENSING.pt-BR.md)
 [![Estrelas no GitHub](https://img.shields.io/github/stars/luizgustavosaraiva/pockon?style=flat&logo=github)](https://github.com/luizgustavosaraiva/pockon/stargazers)
 [![ESP-IDF v6.1.1](https://img.shields.io/badge/ESP--IDF-v6.1.1-e7352c.svg)](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32s3/)
 [![Chip: ESP32-S3](https://img.shields.io/badge/chip-ESP32--S3-informational.svg)](boards/README.pt-BR.md)
@@ -166,5 +166,6 @@ está em [MAINTAINERS.pt-BR.md](MAINTAINERS.pt-BR.md).
 
 ## Licença
 
-[Apache License 2.0](LICENSE). Como o ESP-IDF, ela deixa qualquer pessoa usar, mudar e distribuir o Pockon, inclusive
-em produtos, e protege quem contribui e quem usa com uma concessão explícita de patentes.
+[GNU AGPL-3.0](LICENSE): use, hospede e venda, e quem entrega ou hospeda uma versão mudada para outros oferece a eles o
+código. O kit de plugins usa a [Apache License 2.0](LICENSES/Apache-2.0.txt), e um plugin pode ter qualquer licença.
+[Licenças](LICENSING.pt-BR.md) mostra tudo numa tabela. O nome e o logo têm [regras próprias](TRADEMARKS.pt-BR.md).

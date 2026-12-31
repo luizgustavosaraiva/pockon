@@ -161,5 +161,10 @@ O README de cada pasta diz como compilar e testar o que está nela.
 
 ## Licença
 
-O Pockon usa a [Apache License 2.0](LICENSE). Ao contribuir, você concorda que a sua contribuição fica sob os mesmos
-termos, e a sua assinatura (`git commit -s`) certifica que você tem o direito de enviá-la.
+O Pockon usa a [GNU AGPL-3.0](LICENSE), e o kit de plugins a [Apache License 2.0](LICENSES/Apache-2.0.txt):
+[Licenças](LICENSING.pt-BR.md) diz qual parte usa qual. A sua contribuição é publicada sob a licença da parte que ela muda.
+
+Você também aceita, uma vez, o [Contrato de Licença de Contribuição](CLA.pt-BR.md). O direito autoral do seu trabalho
+continua seu, e você deixa o mantenedor licenciar também em outros termos, inclusive comerciais. No seu primeiro pull
+request um comentário pede o aceite: você responde com uma frase, e a verificação `CLA` fica verde. A sua assinatura
+(`git commit -s`) certifica que você tem o direito de enviar cada commit.

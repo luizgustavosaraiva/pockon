@@ -100,7 +100,7 @@
   "a3": "Yes, if you back it up first. Installing Pockon erases the board. Check the board's page for instructions.",
   "q4": "How does it update?",
   "a4": "Over Wi-Fi. Your gadget lets you know when an update is available. You choose when to install it.",
-  "foot": "Open source, Apache 2.0 license. An independent project, not affiliated with Waveshare.",
+  "foot": "Open source, AGPL-3.0 license. An independent project, not affiliated with Waveshare.",
   "i_title": "Install Pockon",
   "i_description": "Install Pockon from your browser and set up the firmware, Wi-Fi, and dashboard in one go.",
   "i_h": "Let's start your Pockon",

@@ -25,7 +25,7 @@ Esteja onde estiver hospedado, um plugin tem de:
 4. Estar empacotado no [formato do pacote](plugin-package.pt-BR.md). A assinatura da loja não é você quem faz.
 5. Passar na conferência de desempenho: na placa de referência, nada pior que o core sem o plugin (RAM interna livre,
    tempo de quadro, tempo de uma fala).
-6. Declarar a licença (`license` no manifest) e onde está o código (`source`).
+6. Declarar a licença (`license` no manifest), que pode ser qualquer uma ([Licenças](../LICENSING.pt-BR.md#plugins)), e onde está o código (`source`).
 7. Manter código, comentários e registros em inglês.
 8. Para a loja: trazer as próprias palavras e imagens, em `store/` ([O que a loja mostra](plugin-package.pt-BR.md#o-que-a-loja-mostra)).
 

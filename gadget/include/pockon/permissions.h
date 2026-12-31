@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // What a plugin may ask to use (docs/plugin-package.md, Permissions): its manifest lists them, the person allows them,
 // and the core lends nothing that was not allowed. One line each: the constant, its name in the manifest, the icon and
 // the words on the screen that asks. tools/plugin.py reads the names from here. New ones go at the end: the order is

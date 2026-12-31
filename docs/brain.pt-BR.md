@@ -220,5 +220,5 @@ Junto com a última resposta veio um pedido: **tudo isso se configura no painel*
 ## De onde vêm as ideias
 
 O comportamento foi estudado no agentes.chat, que faz isso há mais tempo: memórias com a origem, a nova no lugar da antiga, e
-nenhum resultado afirmado sem que uma ferramenta o tenha dado. O código deles é AGPL-3.0 e o do Pockon é Apache-2.0, então
+nenhum resultado afirmado sem que uma ferramenta o tenha dado. O código é de quem o fez, então
 **nenhum código é copiado**: só as ideias, escritas de novo para uma pessoa e um agente.

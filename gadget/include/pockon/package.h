@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A plugin's package, <id>.pockon (docs/plugin-package.md): one file, read where it is in the flash. tools/plugin.py
 // writes it with the same layout. Numbers are little-endian; names end in a zero.
 //

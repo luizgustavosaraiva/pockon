@@ -160,5 +160,11 @@ Each folder's README says how to build and test what's inside it.
 
 ## License
 
-Pockon is licensed under the [Apache License 2.0](LICENSE). By contributing, you agree that your contribution is
-licensed under the same terms, and your sign-off (`git commit -s`) certifies that you have the right to submit it.
+Pockon is under the [GNU AGPL-3.0](LICENSE), and the plugin kit under the
+[Apache License 2.0](LICENSES/Apache-2.0.txt): [Licensing](LICENSING.md) says which part is which. Your contribution is
+published under the license of the part it changes.
+
+You also accept the [Contributor License Agreement](CLA.md), once. You keep the copyright of your work, and you let the
+maintainer license it on other terms too, commercial ones included. On your first pull request a comment asks for it: you
+answer with one sentence, and the `CLA` check turns green. Your sign-off (`git commit -s`) certifies that you have the
+right to submit each commit.

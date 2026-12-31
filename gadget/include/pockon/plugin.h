@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The API the Pockon core offers to plugins (docs/core-api.md). Version 0: it may still change without notice.
 //
 // A plugin is native code for the chip, built outside the firmware (tools/plugin.py), kept in its own part of the

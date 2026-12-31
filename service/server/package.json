@@ -1,6 +1,7 @@
 {
   "name": "server",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "bun --watch src/index.ts",
