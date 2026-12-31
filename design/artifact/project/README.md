@@ -199,7 +199,7 @@ O que muda no círculo:
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
-![Telas redondas](/_blob/d28eb74aeaba91f316c3ad7188b35398)
+![Telas redondas](/_blob/504a5eb3de6b33256636684d39e93e76)
 
 ## O plugin do agentes.chat
 
@@ -272,9 +272,9 @@ Deixado para depois, o cartão "Falta o painel" no Início.
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/ede65f9048e2e2edf6bd3a7ce36637dc)
+![Todas as telas em 240 × 240](/_blob/29eba6393908e8dd851f0ae2d6c1f82d)
 
-![Todas as telas na redonda](/_blob/37eecbf99f3ea81d78a5685ced49844e)
+![Todas as telas na redonda](/_blob/56d8aa4e0504381117756ddf57fbd244)
 
 ## Página de configuração do Wi-Fi
 

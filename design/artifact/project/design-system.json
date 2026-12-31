@@ -245,14 +245,14 @@
     },
     "20-language.png": {
      "name": "20-language.png",
-     "blob": "066a3fb1bb877b185a0e83ee57e24ea6",
-     "size": 4142,
+     "blob": "646efedf7f8439f078fd3514afbadde9",
+     "size": 5400,
      "type": "image/png"
     },
     "20b-first-start.png": {
      "name": "20b-first-start.png",
-     "blob": "307962332aff8eb2f6af718458dbe393",
-     "size": 4259,
+     "blob": "9757b6a776436f6c3f25ec9431bf5fd0",
+     "size": 5201,
      "type": "image/png"
     },
     "20c-settings-en.png": {
@@ -411,14 +411,14 @@
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "7b8f911d96e2131fe26757eaaf5f0f92",
-     "size": 560067,
+     "blob": "caeaebe981e60722c1676bca8801f68d",
+     "size": 557606,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "d28eb74aeaba91f316c3ad7188b35398",
-     "size": 1465253,
+     "blob": "504a5eb3de6b33256636684d39e93e76",
+     "size": 1470483,
      "type": "image/png"
     },
     "gestures.png": {
@@ -435,14 +435,14 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "ede65f9048e2e2edf6bd3a7ce36637dc",
-     "size": 1509443,
+     "blob": "29eba6393908e8dd851f0ae2d6c1f82d",
+     "size": 1757145,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "37eecbf99f3ea81d78a5685ced49844e",
-     "size": 4984726,
+     "blob": "56d8aa4e0504381117756ddf57fbd244",
+     "size": 5805817,
      "type": "image/png"
     },
     "icons.png": {
@@ -754,14 +754,14 @@
     },
     "20-language.png": {
      "name": "20-language.png",
-     "blob": "1ea801d1a4bf0e9b82786dc2d8a4e4a0",
-     "size": 13709,
+     "blob": "0fcdfe7e98fd680ad332fe94a77537a3",
+     "size": 15870,
      "type": "image/png"
     },
     "20b-first-start.png": {
      "name": "20b-first-start.png",
-     "blob": "cbc892aa7eba4c367d98badcc49466f0",
-     "size": 13692,
+     "blob": "f2d06938febdfdec860776672ab8cd4c",
+     "size": 15721,
      "type": "image/png"
     },
     "20c-settings-en.png": {

@@ -133,11 +133,11 @@
  },
  "Telas/20-language.png": {
   "from": "design/export/screens/20-language.svg",
-  "sha256": "c56dabfe124a1c354fffeb2c9dfd3f728dc27fc99adc2b4525b45158cdee136e"
+  "sha256": "7877ac4b247ba7f88756ccee27f22180a1c703699d2e19e023be9491e56641ca"
  },
  "Telas/20b-first-start.png": {
   "from": "design/export/screens/20b-first-start.svg",
-  "sha256": "9df9a2ab4f574d3205eec4423277348fec4f0517a7d3181e87b872e9338ec6b4"
+  "sha256": "34c0ea66711ff4ebb70176f37d29f8632e2bbb7ca2315ad93c82c67cc2b0be19"
  },
  "Telas/20c-settings-en.png": {
   "from": "design/export/screens/20c-settings-en.svg",
@@ -201,11 +201,11 @@
  },
  "Folhas/board-screens.png": {
   "from": "design/preview/board-screens.png",
-  "sha256": "7a52bc0c44f301a990c6d7e8d7b80fd416a2afeb58aef70e712cb67f45cd69f7"
+  "sha256": "cd5c1364d52b893b69550919eea4d3aac76e35a854ac535eb68c76d1aac5022a"
  },
  "Folhas/board-round.png": {
   "from": "design/preview/board-round.png",
-  "sha256": "94458e515fe4b08258c4787b05ae244409ad70721780c21363b5edd1ba7c8164"
+  "sha256": "37aa4a535509005353cdf1331a7278287dea2649e90e17f890a92febcc7f86d0"
  },
  "Folhas/chat-square.png": {
   "from": "design/preview/chat-square.png",
@@ -225,11 +225,11 @@
  },
  "Folhas/firmware-square.png": {
   "from": "design/preview/firmware-square.png",
-  "sha256": "2e82915e5ae4fe291b5bcc0a247ce1e4c67b8fd479ef447a5f4cf9467582b067"
+  "sha256": "05c3c147a223cd122c8d287b72b8cda0f30e872a75e4acb1e5cfab4d480e9a74"
  },
  "Folhas/firmware-round.png": {
   "from": "design/preview/firmware-round.png",
-  "sha256": "bd82ce31a28a04021ca4b854df5b4fda23af4ed6f37b75960bf2e3888af8a654"
+  "sha256": "b75d38db0d08b9e5dcdcb6b5f12d8eafd44231aa55220a3dcb90f6432bd2b6a4"
  },
  "Folhas/icons.png": {
   "from": "design/preview/sheet-icons.png",
@@ -405,11 +405,11 @@
  },
  "Telas redondas/20-language.png": {
   "from": "design/export/round/20-language.svg",
-  "sha256": "63d3c381ad5c90c97330ca604b6c667d698d99b6616130e0525b069b019e9da0"
+  "sha256": "d43594c11371b21589a182c59ddef305954348d3e9dd3065f0d7d5de08c1a641"
  },
  "Telas redondas/20b-first-start.png": {
   "from": "design/export/round/20b-first-start.svg",
-  "sha256": "ec8c31e0cbb9476c8c64e3dd65e71205d1bf442cb85365e00f82d641c3963f12"
+  "sha256": "93f435a02137a6789a014e31ae7d9f2c63f4fae4df7754f4a8673f771f6a27f0"
  },
  "Telas redondas/20c-settings-en.png": {
   "from": "design/export/round/20c-settings-en.svg",
@@ -509,7 +509,7 @@
  },
  "project/README.md": {
   "from": "design/artifact/project/README.md",
-  "sha256": "694e2ab0ee043866ffb8f9581b6c1ce2beebefb14c154b83f87bb80a620565bc"
+  "sha256": "e17c493f0b82c7109350b17bb1692fff42c5049203a3ae17a6420fe522e7f0ae"
  },
  "project/components/Cover/preview.html": {
   "from": "design/artifact/project/components/Cover/preview.html",
@@ -517,7 +517,7 @@
  },
  "project/design-system.json": {
   "from": "design/artifact/project/design-system.json",
-  "sha256": "758f32f8af3897b1812373640fe422868d2e877d2f16da2cad71fa286c6375e4"
+  "sha256": "3306b09eef352f927ea9249d07f30fd5efde39c93ed55d7b374dc80989792213"
  },
  "project/tokens.json": {
   "from": "design/artifact/project/tokens.json",
@@ -525,6 +525,6 @@
  },
  "docs": {
   "from": "docs/design-system.pt-BR.md",
-  "sha256": "56861ddc29d019f155b2f0816439447c840f8c2dec6be0edb223dfe753a064bc"
+  "sha256": "c94f51fc5abe6ccb7f4dddf3653be3e6a758361e1599f9330d75017f56e55ab6"
  }
 }

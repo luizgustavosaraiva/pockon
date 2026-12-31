@@ -38,7 +38,7 @@ const SPOT = {
   plus: spot([180, 200], [396, 232]),
   quickWifi: spot([45, 64], [154, 103]),
   secondRow: spot([120, 137], [233, 210]),
-  firstEnglish: spot([120, 202], [233, 288]),
+  firstEnglish: spot([120, 137], [233, 211]),
   portuguese: spot([120, 86], [233, 163]),
   failedSwitch: spot([120, 200], [233, 295]),  // on a plugin's page: under what went wrong
   underSwitch: spot([120, 201], [233, 321]),
