@@ -24,6 +24,7 @@
       free internal RAM, frame time, and time from boot to connected.
 - [ ] I tested it on a device. Board: <!-- for example: Waveshare ESP32-S3-LCD-1.54 -->
 - [ ] Code, comments, file names and logs are in English.
+- [ ] Work that is not mine, and its license, is named in the notes below (or there is none).
 - [ ] No secrets or personal data: no tokens, passwords, Wi-Fi names, local IP addresses or home paths.
 
 ## Measurements

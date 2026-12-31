@@ -1,5 +1,28 @@
 Pockon
-Copyright 2026 The Pockon contributors.
+Copyright 2026 Luiz Gustavo Saraiva and the Pockon contributors.
+
+Pockon is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License,
+version 3 only, as published by the Free Software Foundation (LICENSE), with the additional permission below. It comes with
+no warranty; see the license. LICENSING.md lists the parts that are under the Apache License 2.0 (LICENSES/Apache-2.0.txt).
+
+
+Additional permission under section 7 of the GNU AGPL version 3
+
+1. The chip's and the board's software. You may link or combine Pockon, or a work based on it, with ESP-IDF, with components
+   from the ESP Component Registry and with other software that the maker of the chip or of a part of the board publishes to
+   make it work, including parts published only as binaries, such as the libraries of the radio, and convey the resulting
+   work. The terms of the GNU AGPL keep applying to Pockon, and its Corresponding Source does not have to include the source
+   of those other parts.
+
+2. Plugins. A program that reaches Pockon only through the plugin interface (the headers and the package format that
+   LICENSING.md lists as the plugin kit, and the functions that Pockon gives to a plugin and to its translator), or only
+   through the API or the MCP server of the service, is not made a work based on Pockon by being installed, loaded, run or
+   distributed together with it. You may convey it with Pockon under the license that its authors choose.
+
+If you change Pockon you may extend this permission to your version, but you do not have to.
+
+
+Parts of other projects
 
 What each build fetches (ESP-IDF, its managed components, Rust crates, Go modules and npm packages) keeps its own
 license.

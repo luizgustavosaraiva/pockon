@@ -18,7 +18,7 @@ export function head(name: Name, t: Texts, up: string, title: string, about: str
   const about_us = [
     { "@type": "WebSite", "@id": `${SITE}/#site`, name: "Pockon", url: `${SITE}/`, inLanguage: ["pt-BR", "en"] },
     { "@type": "SoftwareApplication", "@id": `${SITE}/#pockon`, name: "Pockon", description: t.description, url: at("index", lang), image: picture, applicationCategory: "UtilitiesApplication", operatingSystem: "ESP32-S3",
-      isAccessibleForFree: true, license: "https://www.apache.org/licenses/LICENSE-2.0", sameAs: [REPO], offers: { "@type": "Offer", price: "0", priceCurrency: "USD" } },
+      isAccessibleForFree: true, license: "https://www.gnu.org/licenses/agpl-3.0.html", sameAs: [REPO], offers: { "@type": "Offer", price: "0", priceCurrency: "USD" } },
     { "@type": "FAQPage", inLanguage: lang, mainEntity: [1, 2, 3, 4].map((n) => ({ "@type": "Question", name: t[`q${n}`], acceptedAnswer: { "@type": "Answer", text: t[`a${n}`] } })) },
   ];
   return `<link rel="canonical" href="${url}"><link rel="alternate" hreflang="pt-BR" href="${at(name, "pt-BR")}"><link rel="alternate" hreflang="en" href="${at(name, "en")}"><link rel="alternate" hreflang="x-default" href="${at(name, "en")}">
@@ -39,7 +39,7 @@ export async function extras(out: string, pt: Texts, en: Texts, boards: { id: st
 
 > ${en.description}
 
-Pockon is firmware for small ready-made ESP32-S3 boards with a touch screen, a speaker and microphones, plus a dashboard that each person hosts. Plugins connect it to an agent platform and bring that platform's screens. It is free and open source (Apache-2.0). ${en.ai_text}
+Pockon is firmware for small ready-made ESP32-S3 boards with a touch screen, a speaker and microphones, plus a dashboard that each person hosts. Plugins connect it to an agent platform and bring that platform's screens. It is free and open source (AGPL-3.0; the plugin kit is Apache-2.0). ${en.ai_text}
 
 AI that works today: a Claude or ChatGPT plan the person already pays, signing in from the dashboard; an OpenCode Go plan; or an API key. Voice uses its own key.
 

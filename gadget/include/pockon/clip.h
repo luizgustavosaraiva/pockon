@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A sound that came as samples, in a plugin's package (docs/plugin-package.md, Sounds): 16-bit mono at PK_CLIP_RATE,
 // read where it is in the flash.
 #pragma once

@@ -222,5 +222,5 @@ With the last answer came a request: **all of it is set in the dashboard**, with
 ## Where the ideas come from
 
 The behaviour was studied in agentes.chat, which has done this for a while: memories with their source, a new one in the place
-of the old, and no result claimed that no tool gave. Its code is AGPL-3.0 and Pockon is Apache-2.0, so **no code is
+of the old, and no result claimed that no tool gave. Its code belongs to its authors, so **no code is
 copied**: only the ideas, written again for one person and one agent.

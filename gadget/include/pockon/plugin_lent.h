@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The functions of the C library a plugin may call, lent by the core: the port gives their addresses when it loads the
 // code, and tools/plugin.py refuses a plugin that needs any other. PK_LENT(name) for each; include it where needed.
 PK_LENT(memcpy)

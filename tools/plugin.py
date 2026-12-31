@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Builds a plugin and puts it on a gadget (docs/creating-a-plugin.md).
 
   tools/plugin.py build plugins/dice                  -> plugins/dice/build/dice.pockon, for the ESP32-S3

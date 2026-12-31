@@ -1,0 +1,79 @@
+# Asks who sends a pull request to accept the Contributor License Agreement (CLA.md), once. The answer is a sentence in a
+# comment (tools/cla_check.py reads it). The `CLA` status on the last commit is what the merge waits for.
+#
+# It runs with main's files, never the pull request's: nothing from there is checked out or run, and its texts go to files,
+# never into a command. Who accepted is kept in an issue, whose number is the repository variable CLA_RECORD: there only the
+# workflow's own comments count.
+name: CLA
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issue_comment:
+    types: [created]
+  # For a pull request that was open before this check.
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Pull request number
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  statuses: write
+
+# One at a time for each pull request. A run that waits is dropped when a newer one comes, so each run reads everything.
+concurrency:
+  group: cla-${{ github.event.pull_request.number || github.event.issue.number || inputs.number }}
+
+jobs:
+  cla:
+    name: Ask for the CLA
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name != 'issue_comment'
+      || (github.event.issue.pull_request && github.event.issue.state == 'open'
+          && contains(github.event.comment.body, 'I have read the CLA and I accept it'))
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.number }}
+      RECORD: ${{ vars.CLA_RECORD }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Check
+        run: |
+          [ -n "$RECORD" ] || { echo "::error::The repository variable CLA_RECORD has to be the number of the record's issue"; exit 1; }
+          mkdir cla
+          gh api "repos/$REPO/pulls/$NUMBER" > cla/pr.json
+          gh api --paginate --slurp "repos/$REPO/pulls/$NUMBER/commits?per_page=100" | jq add > cla/commits.json
+          gh api --paginate --slurp "repos/$REPO/issues/$RECORD/comments?per_page=100" | jq add > cla/accepted.json
+          gh api --paginate --slurp "repos/$REPO/issues/$NUMBER/comments?per_page=100" | jq add > cla/comments.json
+          python3 tools/cla_check.py cla
+
+      - name: Write it down and answer
+        run: |
+          for i in $(jq -r '.records | keys[]' cla/result.json); do
+            jq -r ".records[$i]" cla/result.json > cla/record.md
+            gh api "repos/$REPO/issues/$RECORD/comments" -F body=@cla/record.md > /dev/null
+          done
+          jq -r .answer cla/result.json > cla/answer.md
+          mine=$(jq -r '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- pockon-cla -->"))) | .id][0] // ""' cla/comments.json)
+          state=$(jq -r .state cla/result.json)
+          if [ -n "$(cat cla/answer.md)" ]; then
+            if [ -n "$mine" ]; then
+              gh api -X PATCH "repos/$REPO/issues/comments/$mine" -F body=@cla/answer.md > /dev/null
+            elif [ "$state" != success ]; then
+              gh api "repos/$REPO/issues/$NUMBER/comments" -F body=@cla/answer.md > /dev/null
+            fi
+          fi
+          gh api "repos/$REPO/statuses/$(jq -r .head.sha cla/pr.json)" -f state="$state" -f context=CLA \
+            -f description="$(jq -r .description cla/result.json)" -f target_url="https://github.com/$REPO/blob/main/CLA.md" > /dev/null

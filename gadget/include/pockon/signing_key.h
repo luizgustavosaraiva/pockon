@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The public half of the key that signs the plugins this project reviewed (docs/plugin-package.md, Signature): X and Y of
 // a P-256 point. The private half is never in the repository.
 #pragma once
