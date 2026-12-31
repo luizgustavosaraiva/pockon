@@ -85,7 +85,7 @@ speakersApi.post("/:plugin/try", async (c) => {
   const parts: Uint8Array[] = [];
   let rate = 0;
   try {
-    for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, `Oi! Eu sou ${body.data.name}.`, c.req.raw.signal)) parts.push(s.pcm), (rate = s.rate);
+    for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, `Oi! Eu sou ${body.data.name}.`, "pt-BR", c.req.raw.signal)) parts.push(s.pcm), (rate = s.rate);
   } catch (e) {
     return c.json(words(whyWords(requestLanguage(), e)), 424);
   }

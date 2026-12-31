@@ -1,19 +1,20 @@
 import { tr } from "../i18n";
-// The voice accounts: who hears and who speaks. Gemini, OpenAI, ElevenLabs, Groq (hears only), or any server that follows OpenAI's format
+// The voice accounts: who hears and who speaks. Gemini, OpenAI, ElevenLabs, Soniox, Groq (hears only), or any server that follows OpenAI's format
 // (one of your own too). Each call uses the owner's own key.
 import { type Access, ask, type Choice, events, geminiParts, json, type Part, trim, VoiceError } from "./ask";
 import type { Sound } from "./audio";
 import { models } from "./models";
 
-export const PROVIDERS = ["gemini", "openai", "elevenlabs", "groq", "custom"] as const;
+export const PROVIDERS = ["gemini", "openai", "elevenlabs", "soniox", "groq", "custom"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 /** Groq speaks only English and Arabic (its page, 2026-12-23): it hears. */
-export const SPEAKERS = ["gemini", "openai", "elevenlabs", "custom"] as const satisfies readonly Provider[];
+export const SPEAKERS = ["gemini", "openai", "elevenlabs", "soniox", "custom"] as const satisfies readonly Provider[];
 
 export const NAMES: Record<Provider, string> = {
   gemini: "Gemini",
   openai: "OpenAI",
   elevenlabs: "ElevenLabs",
+  soniox: "Soniox",
   groq: "Groq",
   get custom() { return tr("error.voice.models.custom_server"); },
 };
@@ -30,6 +31,7 @@ export const DEFAULTS: Record<Provider, Partial<Record<Exclude<Part, "think">, {
     speak: { model: "gpt-4o-mini-tts", voice: "marin" },
   },
   elevenlabs: { hear: { model: "scribe_v3" }, speak: { model: "eleven_flash_v2_5", voice: "" } },
+  soniox: { hear: { model: "stt-async-v6" }, speak: { model: "tts-rt-v2", voice: "Daniel" } }, // read on 2026-12-31
   groq: { hear: { model: "whisper-large-v3-turbo" } },
   custom: { hear: { model: "whisper-1" }, speak: { model: "tts-1", voice: "alloy" } },
 };
@@ -39,6 +41,7 @@ export const WHERE: Partial<Record<Provider, string>> = {
   gemini: "https://aistudio.google.com/apikey",
   openai: "https://platform.openai.com/api-keys",
   elevenlabs: "https://elevenlabs.io/app/settings/api-keys",
+  soniox: "https://console.soniox.com",
   groq: "https://console.groq.com/keys",
 };
 
@@ -47,6 +50,8 @@ export const BASES = {
   gemini: "https://generativelanguage.googleapis.com/v1beta",
   openai: "https://api.openai.com/v1",
   elevenlabs: "https://api.elevenlabs.io",
+  soniox: "https://api.soniox.com/v1",
+  sonioxSpeech: "https://tts-rt.soniox.com",
   groq: "https://api.groq.com/openai/v1",
 };
 
@@ -56,6 +61,37 @@ const SPOKEN: Record<string, string> = { "pt-BR": "Brazilian Portuguese", en: "E
 
 // A name no model knows: without a word about it, "Pockon" is written as "Pokémon".
 const NAMED = "Pockon";
+
+/** Soniox takes "pt", not "pt-BR". */
+const short = (language: string) => language.split("-")[0]!;
+
+// Soniox writes down a file it was sent first. Its live way took 6.8 s for 10 s of speech sent at once, and this one 2.1 s.
+// Both the speech and its words would stay there for 30 days: they are erased right after, also when it fails.
+async function sonioxHears(a: Access, model: string, form: FormData, language: string, signal: AbortSignal) {
+  const at = base(a), made: string[] = [], until = Date.now() + 40_000;
+  const get = async (path: string, init: RequestInit = {}) => (await (await ask(a, "hear", `${at}${path}`, init, signal, 40)).json()) as any;
+  const make = async (path: string, init: RequestInit) => {
+    const { id } = await get(path, init);
+    if (typeof id !== "string") throw new VoiceError("hear", a.provider, "odd", "no id");
+    return made.unshift(`${path}/${id}`), id;
+  };
+  try {
+    const file = await make("/files", { method: "POST", body: form });
+    const id = await make("/transcriptions", json({ model, file_id: file, language_hints: [...new Set([short(language), "en"])], context: { terms: [NAMED] } }));
+    for (;;) {
+      const { status } = await get(`/transcriptions/${id}`);
+      if (status === "completed") return String((await get(`/transcriptions/${id}/transcript`)).text ?? "").trim();
+      if (status !== "queued" && status !== "processing") throw new VoiceError("hear", a.provider, "odd", String(status));
+      if (Date.now() > until) throw new VoiceError("hear", a.provider, "silent");
+      await Bun.sleep(150);
+    }
+  } finally {
+    // The person does not wait for it. What was heard goes before the file it came from.
+    void (async () => {
+      for (const path of made) await ask(a, "hear", `${at}${path}`, { method: "DELETE" }, new AbortController().signal, 15);
+    })().catch((e) => console.warn(`voice: erasing at ${a.provider}: ${(e as Error).message}`));
+  }
+}
 
 /** What was said in a WAV recording; empty when nobody spoke. */
 export async function hear(a: Access, model: string, wav: Uint8Array<ArrayBuffer>, language: string, signal: AbortSignal) {
@@ -74,6 +110,7 @@ export async function hear(a: Access, model: string, wav: Uint8Array<ArrayBuffer
   }
   const form = new FormData();
   form.set("file", new File([wav], "speech.wav", { type: "audio/wav" }));
+  if (a.provider === "soniox") return sonioxHears(a, model, form, language, signal);
   if (a.provider === "elevenlabs") {
     form.set("model_id", model);
     form.set("tag_audio_events", "false");
@@ -101,7 +138,7 @@ function geminiSound(mime: string, bytes: Uint8Array): Sound {
 }
 
 /** The text spoken, 16-bit mono PCM in pieces as the provider makes it. */
-export async function* speak(a: Access, model: string, voice: string, text: string, signal: AbortSignal): AsyncGenerator<Sound> {
+export async function* speak(a: Access, model: string, voice: string, text: string, language: string, signal: AbortSignal): AsyncGenerator<Sound> {
   if (a.provider === "gemini") {
     const res = await ask(a, "speak", `${base(a)}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, json({
       contents: [{ role: "user", parts: [{ text }] }],
@@ -114,6 +151,11 @@ export async function* speak(a: Access, model: string, voice: string, text: stri
     for await (const e of events(res))
       for (const p of geminiParts(e))
         if (p.inlineData?.data) yield geminiSound(p.inlineData.mimeType ?? "", new Uint8Array(Buffer.from(p.inlineData.data, "base64")));
+    return;
+  }
+  if (a.provider === "soniox") {
+    const res = await ask(a, "speak", `${trim(BASES.sonioxSpeech)}/tts`, json({ model, voice, text, language: short(language), audio_format: "pcm_s16le", sample_rate: 24_000 }), signal, 60);
+    for await (const pcm of res.body ?? []) yield { rate: 24_000, pcm };
     return;
   }
   const eleven = a.provider === "elevenlabs";
@@ -139,6 +181,10 @@ export async function voices(a: Access, signal: AbortSignal): Promise<Choice[]> 
     const res = await ask(a, "speak", `${base(a)}/v1/voices`, {}, signal, 15);
     return (((await res.json()) as any).voices ?? []).map((v: any) => ({ id: String(v.voice_id), name: String(v.name) }));
   }
+  if (a.provider === "soniox") {
+    const list = ((await (await ask(a, "speak", `${base(a)}/tts-models`, {}, signal, 15)).json()) as any).models ?? [];
+    return named([...new Set<string>(list.flatMap((m: any) => (m.voices ?? []).map((v: any) => String(v.id))))]);
+  }
   // Not in OpenAI's format, but several servers have it.
   try {
     const j = (await (await ask(a, "speak", `${base(a)}/audio/voices`, {}, signal, 15)).json()) as any;
@@ -154,6 +200,11 @@ export async function hearers(a: Access, signal: AbortSignal): Promise<Choice[]>
   // Gemini's models all take audio; ElevenLabs lists only those that speak.
   if (a.provider === "gemini") return (await models(a, signal)).map(({ id, name }) => ({ id, name }));
   if (a.provider === "elevenlabs") return named(["scribe_v3", "scribe_v2"]);
+  if (a.provider === "soniox") {
+    const list = ((await (await ask(a, "hear", `${base(a)}/models`, {}, signal, 15)).json()) as any).models ?? [];
+    // Another name of one that is there would show it twice.
+    return named(list.filter((m: any) => m.transcription_mode === "async" && !m.aliased_model_id).map((m: any) => String(m.id)));
+  }
   try {
     const j = (await (await ask(a, "hear", `${base(a)}/models`, {}, signal, 15)).json()) as any;
     const ids: string[] = (j.data ?? j.models ?? []).map((m: any) => String(m.id)).sort();

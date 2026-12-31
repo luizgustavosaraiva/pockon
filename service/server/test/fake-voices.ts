@@ -8,8 +8,9 @@ export const fake = {
   heard: "Que horas são?",
   answer: "São nove e meia. Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto?",
   refuse: "" as "" | "credit" | "busy", // what the speaking part answers
+  job: "completed", // how Soniox ends a transcription
   think: "" as "" | "credit" | "refusal" | "midway" | "effort", // how the answering part fails
-  calls: [] as { path: string; key: string | null; body: any; bytes?: number; talk?: string | null }[],
+  calls: [] as { path: string; method?: string; key: string | null; body: any; bytes?: number; talk?: string | null }[],
 };
 
 // Half a second a sentence, 16-bit mono PCM.
@@ -65,18 +66,32 @@ export const server = Bun.serve({
     const form = type.startsWith("multipart/") ? await req.formData() : null;
     const body = form ? Object.fromEntries(form) : type.includes("json") ? await req.json() : null;
     if (path === "/catalogue.json") return Response.json(CATALOGUE);
-    fake.calls.push({ path, key, body, bytes: form ? (form.get("file") as File).size : undefined, talk: req.headers.get("commandcode-session-id") ?? req.headers.get("x-opencode-session"), agent: req.headers.get("user-agent") });
+    fake.calls.push({ path, method: req.method, key, body, bytes: form ? (form.get("file") as File).size : undefined, talk: req.headers.get("commandcode-session-id") ?? req.headers.get("x-opencode-session"), agent: req.headers.get("user-agent") });
     // These show their models to anyone.
     if (/^\/(opencode|opencodego|commandcode\/v1|openrouter)\/models$/.test(path)) return Response.json({ data: LIST });
     if (path === "/opencodego/chat/completions" && !req.headers.get("x-opencode-session")) return Response.json({ type: "error", error: { type: "MissingSessionID" } }, { status: 400 });
     if (key === "no-plan" && path.startsWith("/opencodego")) return Response.json({ type: "error", error: { type: "EntitlementError", message: "OpenCode Go subscription required." } }, { status: 403 });
     if (key !== KEY) {
       if (path.startsWith("/eleven")) return Response.json({ detail: { status: "invalid_api_key" } }, { status: 401 });
+      if (path.startsWith("/soniox")) return Response.json({ status_code: 401, error_type: "unauthenticated", message: "Incorrect API key provided." }, { status: 401 });
       if (path.startsWith("/gemini")) return Response.json({ error: { details: [{ reason: "API_KEY_INVALID" }] } }, { status: 400 });
       return Response.json({ error: { code: "invalid_api_key" } }, { status: 401 });
     }
     const pcm = new Uint8Array(tone(0.5, RATE).buffer);
     const speaks = /tts|text-to-speech|speech$/.test(path);
+    // Soniox, as it answered on 2026-12-31.
+    if (path === "/soniox/tts-models") return Response.json({ models: ["tts-rt-v2", "tts-rt-v1"].map((id, i) => ({ id, aliased_model_id: i ? "tts-rt-v2" : null, voices: [{ id: "Daniel", gender: "male" }, { id: "Adrian", gender: "male" }] })) });
+    if (path === "/soniox/models") return Response.json({ models: [["stt-rt-v6", "real_time", null], ["stt-async-v6", "async", null], ["stt-async-v5", "async", null], ["stt-async-v4", "async", "stt-async-v5"]].map(([id, transcription_mode, aliased_model_id]) => ({ id, transcription_mode, aliased_model_id })) });
+    if (path.startsWith("/soniox/") && req.method === "DELETE") return new Response(null, { status: 204 });
+    if (path === "/soniox/files") return Response.json({ id: "f1" }, { status: 201 });
+    if (path === "/soniox/transcriptions") return Response.json({ id: "t1", status: "queued" }, { status: 201 });
+    if (path === "/soniox/transcriptions/t1") return Response.json({ id: "t1", status: fake.calls.filter((c) => c.path === path).length > 1 ? fake.job : "processing" });
+    if (path === "/soniox/transcriptions/t1/transcript") return Response.json({ id: "t1", text: ` ${fake.heard}`, tokens: [] });
+    if (path === "/sonioxSpeech/tts") {
+      if (fake.refuse === "credit") return Response.json({ error_code: 402, error_type: "organization_balance_exhausted" }, { status: 402 });
+      if (!["Daniel", "Adrian"].includes(body.voice)) return Response.json({ error_code: 400, error_type: "invalid_request", error_message: `Invalid voice '${body.voice}' for model 'tts-rt-v2'.` }, { status: 400 });
+      return new Response(pcm);
+    }
     if (speaks && fake.refuse === "credit") return Response.json({ detail: { status: "quota_exceeded" } }, { status: 401 });
     if (speaks && fake.refuse === "busy") return Response.json({}, { status: 429 });
     if (path === "/gemini/models")

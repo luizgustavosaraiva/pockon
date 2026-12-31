@@ -13,7 +13,7 @@ são do mesmo provedor:
 | Conta | O que faz | Provedores |
 |---|---|---|
 | **Modelo** | pensa a resposta | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, OpenCode Go, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, um servidor seu |
-| **Voz** | ouve você e fala a resposta | Gemini, OpenAI, ElevenLabs, Groq (só ouve), um servidor seu |
+| **Voz** | ouve você e fala a resposta | Gemini, OpenAI, ElevenLabs, Soniox, Groq (só ouve), um servidor seu |
 
 Dá para guardar várias contas e escolher qual responde, qual ouve e qual fala. Os modelos vêm da lista do próprio
 provedor, com busca; um nome que não está nela pode ser escrito. Groq, Mistral, xAI, Kimi, Z.ai e um servidor seu não têm
@@ -21,9 +21,16 @@ um modelo de costume: escolha um depois de colocar a chave. A Anthropic começa 
 rápido. Mais dois tipos de conta, decisão e busca, são opcionais: veja [o cérebro](brain.pt-BR.md#configurar).
 
 **Quem ouve você.** Em **IA › Voz**, o modelo que transcreve é escolhido numa lista, como o que pensa. De costume: Gemini
-`gemini-3.5-flash-lite`, OpenAI `gpt-transcribe`, ElevenLabs `scribe_v3`, Groq `whisper-large-v3-turbo`. A Groq também tem o
+`gemini-3.5-flash-lite`, OpenAI `gpt-transcribe`, ElevenLabs `scribe_v3`, Soniox `stt-async-v6`, Groq `whisper-large-v3-turbo`. A Groq também tem o
 `whisper-large-v3`, que erra menos e custa mais. Ela cobra no mínimo 10 segundos por fala, e as vozes dela só falam inglês e árabe: outra
-conta fala a resposta. Gemini, OpenAI, Groq e um servidor seu recebem o nome "Pockon", que sem isso virava "Pokémon".
+conta fala a resposta. Gemini, OpenAI, Soniox, Groq e um servidor seu recebem o nome "Pockon", que sem isso virava "Pokémon".
+
+**Emoção.** Quando a Soniox fala, o Assistente pode pôr um sinal antes de algumas palavras, como `[warm]` ou `[sighs]`, e a voz
+interpreta. Os sinais vêm de [uma lista fechada](../service/server/src/voice/feeling.ts), um ou dois por resposta, só onde as palavras
+têm emoção. Eles vão só para a voz: a tela, a conversa guardada e as outras vozes nunca os recebem.
+
+**A Soniox** ouve e fala com uma chave só, e lê horas e dinheiro direito em português. Começa com a voz Daniel; a lista inteira dela
+está lá para escolher. Para ouvir, ela recebe um arquivo: o Pockon apaga lá o arquivo e o texto assim que tem a resposta.
 
 **Esforço.** Cada modelo escolhido (quem responde, quem faz as tarefas rápidas e quem faz os trabalhos demorados) tem o seu
 esforço: Desligado, Mínimo, Baixo, Médio, Alto, Extra alto ou Máximo. O painel mostra **só os níveis que aquele modelo tem**, lidos na
@@ -129,8 +136,9 @@ Waveshare 1.54" e AMOLED 1.75C, em 2026-12-21:
 As duas placas tocaram uma frase e se ouviram pelo ar: o texto reconhecido foi o mesmo, palavra por palavra, e a voz
 acima de 7 kHz estava lá, 23 dB ou mais sobre o ruído.
 
-Todos os provedores foram testados com substitutos que conferem cada pedido e respondem no formato de cada um, não com
-chaves de verdade. O reconhecimento e a voz reais dos testes rodaram num servidor próprio.
+Todos os provedores foram testados com substitutos que conferem cada pedido e respondem no formato de cada um. Só a
+Soniox também foi usada com uma chave de verdade, num computador (31/12/2026): o primeiro som veio em 0,5 a 0,9 s, e o que foi
+dito em 1,5 a 2,5 s. O reconhecimento e a voz reais dos testes rodaram num servidor próprio.
 
 ## Experimentar sem um gadget
 

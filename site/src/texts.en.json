@@ -173,7 +173,7 @@
   "n_4": "The Wi-Fi name and password",
   "demo": "Preview: nothing is written to a board.",
   "version": "Version",
-  "ai_voice": "Voice uses a separate key, because the plans don't include listening and speaking: Gemini, OpenAI, ElevenLabs, Groq (listening only) or a server of yours.",
+  "ai_voice": "Voice uses a separate key, because the plans don't include listening and speaking: Gemini, OpenAI, ElevenLabs, Soniox, Groq (listening only) or a server of yours.",
   "share": "Talk to your agents, approve requests, and know when they're done. An open-source gadget.",
   "i_new": "This installer is new and has not been tried on a real board yet. If something fails,",
   "i_new_go": "tell us on GitHub.",

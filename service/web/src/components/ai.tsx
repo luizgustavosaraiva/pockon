@@ -118,6 +118,7 @@ const ABOUT: Record<Kind, Record<string, string>> = {
   },
   voice: {
     get elevenlabs() { return tr("ai.listens_and_speaks_using_the"); },
+    get soniox() { return tr("ai.listens_and_speaks_with_feeling"); },
     get custom() { return tr("ai.your_own_openai_compatible_server_2"); },
   },
   decide: {

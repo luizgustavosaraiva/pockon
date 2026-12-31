@@ -13,7 +13,7 @@ when both are from the same provider:
 | Account | What it does | Providers |
 |---|---|---|
 | **Modelo** (Model) | thinks the answer | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, OpenCode Go, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, a server of yours |
-| **Voz** (Voice) | hears you and speaks the answer | Gemini, OpenAI, ElevenLabs, Groq (hears only), a server of yours |
+| **Voz** (Voice) | hears you and speaks the answer | Gemini, OpenAI, ElevenLabs, Soniox, Groq (hears only), a server of yours |
 
 You can keep several accounts and pick which one answers, hears and speaks. The models come from the provider's own
 list, which can be searched; a name that is not there can be typed. Groq, Mistral, xAI, Kimi, Z.ai and a server of
@@ -21,9 +21,16 @@ yours have no usual model: pick one after adding the key. Anthropic starts with 
 account, decision and search, are optional: see [the brain](brain.md#setting-it-up).
 
 **Who hears you.** In **IA › Voz** the model that transcribes is picked from a list, like the one that thinks. By default: Gemini
-`gemini-3.5-flash-lite`, OpenAI `gpt-transcribe`, ElevenLabs `scribe_v3`, Groq `whisper-large-v3-turbo`. Groq also has
+`gemini-3.5-flash-lite`, OpenAI `gpt-transcribe`, ElevenLabs `scribe_v3`, Soniox `stt-async-v6`, Groq `whisper-large-v3-turbo`. Groq also has
 `whisper-large-v3`, which errs less and costs more. It bills at least 10 seconds each time, and its voices speak only English and Arabic:
-another account speaks the answer. Gemini, OpenAI, Groq and a server of yours are told the name "Pockon", which used to come out as "Pokémon".
+another account speaks the answer. Gemini, OpenAI, Soniox, Groq and a server of yours are told the name "Pockon", which used to come out as "Pokémon".
+
+**Feeling.** With Soniox speaking, the Assistant may put a cue before some words, such as `[warm]` or `[sighs]`, and the voice
+acts on it. The cues are from [a closed list](../service/server/src/voice/feeling.ts), one or two in an answer, only where the words
+carry a feeling. They go to the voice alone: the screen, the conversation kept and the other voices never have them.
+
+**Soniox** hears and speaks with one key, and reads times and money right in Portuguese. It starts with the voice Daniel; its whole
+list is there to pick from. To hear, it takes a file: Pockon erases the file and its words there as soon as it has the answer.
 
 **Effort.** Each model picked (who answers, who does the quick tasks and who does the long works) has its own effort, **Esforço**:
 off, minimal, low, medium, high, extra high or maximum. The dashboard shows **only the levels that model has**, read as you
@@ -129,7 +136,8 @@ Waveshare 1.54" and AMOLED 1.75C, 2026-12-21:
 Both boards played a sentence and heard themselves through the air: the text recognized was the same, word for word,
 and the voice above 7 kHz was there, 23 dB or more over the noise.
 
-Every provider was tested against stand-ins that check each request and answer in its format, not with real keys. The real speech recognition and voice in the tests ran on a server of one's own.
+Every provider was tested against stand-ins that check each request and answer in its format. Only Soniox was also used with a real key,
+from a computer (2026-12-31): the first sound came in 0.5 to 0.9 s, and what was said in 1.5 to 2.5 s. The real speech recognition and voice in the tests ran on a server of one's own.
 
 ## Trying it without a gadget
 

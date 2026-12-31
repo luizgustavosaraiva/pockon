@@ -287,7 +287,7 @@ aiApi.post("/test", async (c) => {
     if (v.speak) {
       const parts: Uint8Array[] = [];
       let rate = 0;
-      for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, out.text || tr("error.voice.settings.pockons_voice_is_working"), signal)) parts.push(s.pcm), (rate = s.rate);
+      for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, out.text || tr("error.voice.settings.pockons_voice_is_working"), requestLanguage(), signal)) parts.push(s.pcm), (rate = s.rate);
       const pcm = Buffer.concat(parts), file = wav(new Int16Array(new Uint8Array(pcm.subarray(0, pcm.length & ~1)).buffer), rate);
       out.audio = Buffer.from(file).toString("base64");
       if (v.hear) out.heard = await hear(v.hear.access, v.hear.model, file, requestLanguage(), signal);

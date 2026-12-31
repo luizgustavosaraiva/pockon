@@ -63,10 +63,31 @@ const ELEVEN: Record<string, Reason> = {
   detected_unusual_activity: "blocked",
 };
 
+const SONIOX: Record<string, Reason> = {
+  unauthenticated: "key",
+  permission_denied: "permission",
+  organization_balance_exhausted: "credit",
+  organization_monthly_budget_exhausted: "credit",
+  project_monthly_budget_exhausted: "credit",
+  model_not_available: "model",
+  voice_not_found: "voice",
+  max_concurrent_streams_reached: "busy",
+  max_concurrent_connections_reached: "busy",
+  limit_exceeded: "busy",
+  service_unavailable: "busy",
+};
+
 export function reasonOf(provider: string, status: number, body: string): Reason {
   if (provider === "elevenlabs") {
     const said = Object.keys(ELEVEN).find((word) => body.includes(`"${word}"`));
     if (said) return ELEVEN[said]!;
+  }
+  if (provider === "soniox") {
+    const said = Object.keys(SONIOX).find((word) => body.includes(`"${word}"`));
+    if (said) return SONIOX[said]!;
+    // Told as any other wrong request.
+    if (/Invalid voice/i.test(body)) return "voice";
+    if (/payload\.model"/.test(body)) return "model";
   }
   if (/API_KEY_INVALID|API key not valid|invalid_api_key|Incorrect API key/i.test(body)) return "key";
   if (/insufficient_quota|billing|credit balance/i.test(body)) return "credit";

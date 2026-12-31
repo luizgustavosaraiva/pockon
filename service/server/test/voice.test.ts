@@ -5,6 +5,7 @@ import { client, migrateDb } from "../src/db";
 import { level, opusOut, packetReader, spoken as somebody } from "../src/voice/audio";
 import { CATALOGUE as LEVELS, forget } from "../src/voice/efforts";
 import { MODELS } from "../src/voice/models";
+import { cued, FEELINGS, unfelt } from "../src/voice/feeling";
 import { BASES } from "../src/voice/providers";
 import { sentences } from "../src/voice/talk";
 import { fake, KEY, RATE, server, tone } from "./fake-voices";
@@ -27,7 +28,7 @@ beforeAll(async () => {
   await migrateDb();
   LEVELS.url = `${at}/catalogue.json`;
   forget();
-  Object.assign(BASES, { gemini: `${at}/gemini`, openai: `${at}/openai`, elevenlabs: `${at}/eleven`, groq: `${at}/groq` });
+  Object.assign(BASES, { gemini: `${at}/gemini`, openai: `${at}/openai`, elevenlabs: `${at}/eleven`, soniox: `${at}/soniox`, sonioxSpeech: `${at}/sonioxSpeech`, groq: `${at}/groq` });
   for (const [id, m] of Object.entries(MODELS)) if (m.base) m.base = id === "commandcode" ? `${at}/commandcode/v1` : `${at}/${id}`;
   cookie = await ownerCookie();
   gadget = await makeGadget();
@@ -214,6 +215,65 @@ describe("a talk", () => {
     const r = await talk(await spoken());
     expect(r.kinds.replace("s", "")).toBe("httve");
     expect(r.text.v![0]).toBe("Acabou o crédito de ElevenLabs. Confira a conta lá.");
+  });
+
+  test("Soniox hears and speaks, and nothing said stays there", async () => {
+    const bad = await api("/accounts/voice/soniox", "PUT", { key: "wrong" });
+    expect(((await bad.json()) as any).error).toContain("Soniox recusou a chave");
+    expect((await api("/accounts/voice/soniox", "PUT", { key: KEY })).status).toBe(200);
+    expect(await (await api("/voices/soniox")).json()).toEqual({ voices: [{ id: "Daniel", name: "Daniel" }, { id: "Adrian", name: "Adrian" }] });
+    expect(((await (await api("/hearers/soniox")).json()) as any).hearers.map((m: any) => m.id)).toEqual(["stt-async-v6", "stt-async-v5"]);
+    await api("", "PATCH", { hear: { provider: "soniox", model: "stt-async-v6" }, speak: { provider: "soniox", model: "tts-rt-v2", voice: "Adrian" } });
+    fake.calls = [];
+    const r = await talk(await spoken());
+    expect(r.text.h).toEqual([fake.heard]);
+    expect(r.seconds).toBeCloseTo(1, 1);
+    const sent = (path: string) => fake.calls.filter((c) => c.path === path);
+    expect(sent("/soniox/transcriptions")[0]!.body).toEqual({ model: "stt-async-v6", file_id: "f1", language_hints: ["pt", "en"], context: { terms: ["Pockon"] } });
+    expect(sent("/sonioxSpeech/tts")[0]!.body).toMatchObject({ model: "tts-rt-v2", voice: "Adrian", language: "pt", audio_format: "pcm_s16le", sample_rate: 24_000 });
+    expect(erased()).toEqual(["/soniox/transcriptions/t1", "/soniox/files/f1"]);
+  });
+  const erased = () => fake.calls.filter((c) => c.method === "DELETE").map((c) => c.path);
+
+  test("what Soniox refuses is said in words, and the speech is erased all the same", async () => {
+    fake.job = "error";
+    expect((await talk(await spoken())).text.f![0]).toBe("Soniox não conseguiu ouvir. Tente de novo.");
+    await Bun.sleep(50);
+    expect(erased()).toEqual(["/soniox/transcriptions/t1", "/soniox/files/f1"]);
+    fake.job = "completed";
+    fake.refuse = "credit";
+    expect((await talk(await spoken())).text.v![0]).toBe("Acabou o crédito de Soniox. Confira a conta lá.");
+    fake.refuse = "";
+    await api("", "PATCH", { speak: { provider: "soniox", model: "tts-rt-v2", voice: "Gone" } });
+    expect((await talk(await spoken())).text.v![0]).toBe("Soniox não tem a voz escolhida. Escolha outra no painel.");
+    await api("", "PATCH", { speak: { provider: "soniox", model: "tts-rt-v2", voice: "Daniel" } });
+  });
+
+  test("the cues are for the voice: neither the screen nor what is kept has them", async () => {
+    fake.answer = "[Warm] São nove e meia. [out of breath] Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto? [sighs]";
+    const plain = "São nove e meia. Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto?";
+    const r = await talk(await spoken());
+    expect(r.text.t!.join(" ")).toBe(plain);
+    expect(fake.calls.filter((c) => c.path === "/sonioxSpeech/tts").map((c) => c.body.text).join(" ")).toBe(`[warm] ${plain}`);
+    const asks = () => JSON.stringify(fake.calls.filter((c) => /chat\/completions|responses|generateContent|messages$/i.test(c.path) && c.body).map((c) => c.body));
+    expect(asks()).toContain("[reassuringly]"); // it was told which ones there are
+    const [kept] = await client`select text from brain_turn where "from" = 'assistant' order by id desc limit 1`;
+    expect(kept!.text).toBe(plain);
+    // With the volume at zero, or with a voice that does not act, it is not told of them.
+    fake.calls = [];
+    await talk(await spoken(), gadget.token, "?voice=0");
+    expect(asks()).not.toContain("[reassuringly]");
+    await api("", "PATCH", { speak: { provider: "elevenlabs", model: "eleven_flash_v2_5", voice: "ana" } });
+    fake.calls = [];
+    await talk(await spoken());
+    expect(asks()).not.toContain("[reassuringly]");
+  });
+
+  test("cues come out whole, and other brackets stay for the reader", () => {
+    expect(unfelt("[sighs] Tá. [laughs] Vamos [softly], então.")).toBe("Tá. Vamos, então.");
+    expect(unfelt("O item [1] e o [2026-12-31]")).toBe("O item [1] e o [2026-12-31]");
+    expect(cued("[CALM] Tá. [dog barks] Vamos.")).toBe("[calm] Tá. Vamos.");
+    for (const f of FEELINGS) expect(unfelt(`[${f}] Oi`)).toBe("Oi");
   });
 
   test("a server of one's own, in OpenAI's format", async () => {

@@ -2,10 +2,11 @@
 
 **English** · [Português](status.pt-BR.md)
 
-Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-30.
+Read this first when coming back to the project, and update it in the same commit as the work. Last update: 2026-12-31.
 
 ## Now
 
+- **Soniox hears and speaks, with feeling (decision 160, [Voice](voice.md#turning-it-on)):** a voice account in **AI**, starting with the voice Daniel. The cues for the voice never reach the screen nor what is kept. Only in the service. Tested with its suite and with the real Soniox from a computer, hearing, speaking and erasing; one real model used the cues well in six questions. **Not heard on a board yet.**
 - **Ready for community languages (decision 159):** the tools take a language that is not whole and use English for the rest, and the service no longer writes Portuguese to a gadget in a third language. Tested with a partial French file. French itself comes from the community (issue #108). The Language screen is a list like the others, with a globe for a title on the first start (approved on 2026-12-31): checked in the screen tests with two, three and five languages, and with two on the LCD-1.54. The globe of the first start was not seen on a board. The dashboard takes incomplete languages too.
 - **Issues follow a form, and GitHub checks it (decision 158):** new forms for a language and for an improvement, a bug form that asks for the board and the version, and an Action that answers what is right and what is missing (`tools/issue_check.py`). The check has tests; the Action has not answered a real issue yet.
 - **Easier to run at home (decision 157, [Self-hosting](self-hosting.md)):** the commands of Docker Compose alone, PowerShell included; the installer offers to install Docker on Linux, says how to fix a Docker that is off or closed to the user, takes another port, and inside WSL gives the address of Windows, where before it gave one that no gadget reached. Run from zero on Linux on 2026-12-30, by both ways, with the published images: account, login, a copy of everything, all of it erased and brought back. **Not tested:** a real Windows, a real Mac, arm64, and the installer putting Docker on a clean machine.

@@ -87,7 +87,7 @@ No painel, em **IA**:
 
 1. **Modelo** é quem pensa a resposta. Entre com o [plano do Claude ou do ChatGPT](ai-plans.pt-BR.md) que você já paga, ou escolha um
    provedor e cole a chave dele. Depois escolha o modelo e aperte **Testar**.
-2. **Voz** é quem ouve e fala. Pode ser outro provedor: Gemini, OpenAI e ElevenLabs fazem os dois; a Groq só ouve.
+2. **Voz** é quem ouve e fala. Pode ser outro provedor: Gemini, OpenAI, ElevenLabs e Soniox fazem os dois; a Groq só ouve.
 
 No gadget, abra o **Assistente**, segure a tela, fale e solte. Os provedores, os modelos e os custos de cada escolha estão em
 [Voz](voice.pt-BR.md) e em [O cérebro](brain.pt-BR.md). Para falar com os agentes do Tucano, só a **Voz** é preciso: quem pensa são eles.

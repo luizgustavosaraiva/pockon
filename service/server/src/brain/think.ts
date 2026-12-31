@@ -7,6 +7,7 @@ import { db } from "../db";
 import { brainTurn } from "../db/schema";
 import { Answer, plain } from "../plans/session";
 import { VoiceError } from "../voice/ask";
+import { HOW, unfelt } from "../voice/feeling";
 import { HARD, think, type Turn } from "../voice/models";
 import type { Ready, Voice } from "../voice/settings";
 import { plainTime, ruleWords } from "./clock";
@@ -46,7 +47,8 @@ const COMMON = [
   "Use what you remember naturally, without listing it. If it does not fit what the person says now, what they say now wins: correct the memory.",
 ];
 
-type Known = { language: string; mode: "talk" | "work"; memories: Memory[]; found: Memory[]; recent?: string; now?: Date; lost?: string[] } & Pick<Run, "outer">;
+/** `felt`: the voice that will say it takes cues (voice/feeling.ts). */
+type Known = { felt?: boolean; language: string; mode: "talk" | "work"; memories: Memory[]; found: Memory[]; recent?: string; now?: Date; lost?: string[] } & Pick<Run, "outer">;
 export const instructions = async (b: Brain, v: Voice, o: Known) => prompt(b, v, o, await going(b));
 
 export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills, lists }: Awaited<ReturnType<typeof going>>) {
@@ -61,6 +63,7 @@ export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills,
       ? `Answer in ${tongue}, in one to three short sentences, as people talk. Plain text only: no markdown, lists, emoji or links.`
       : `Write in ${tongue}. Do the whole work before you answer. Your answer is the result: first one paragraph of at most 240 characters that says it by itself, for a small card; then, after an empty line, the details if there are any, in plain text, with the sources.`,
     o.mode === "talk" ? "The words come from speech recognition and may have small mistakes: go by the meaning. If what was heard makes no sense, ask." : "",
+    o.felt ? HOW : "",
     ...COMMON,
     b.proactive ? NEXT[o.mode] : "The person turned your own ideas off: do what they ask, and offer nothing more.",
     o.outer?.length
@@ -206,7 +209,7 @@ export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system
 }
 
 /** One turn of the conversation, from any gadget or the dashboard. What was said is kept when it ends, even cut off. */
-export async function* converse(p: { userId: string; deviceId: string | null; language: string; text: string; via: "talk" | "write"; hands?: boolean; from?: (site: string) => void; step?: Run["step"] }, v: Voice, signal: AbortSignal): AsyncGenerator<string, void> {
+export async function* converse(p: { userId: string; deviceId: string | null; language: string; text: string; via: "talk" | "write"; hands?: boolean; felt?: boolean; from?: (site: string) => void; step?: Run["step"] }, v: Voice, signal: AbortSignal): AsyncGenerator<string, void> {
   const t0 = Date.now(), b = await brainOf(p.userId);
   const { near, last } = await lately(b);
   const fresh = !last || t0 - last.at.getTime() > TALK_MS;
@@ -223,21 +226,23 @@ export async function* converse(p: { userId: string; deviceId: string | null; la
   const heard = [...near.filter((t) => t.from === "person" && t.talk === talk).map((t) => t.text), p.text];
   const r: Run = { brain: b, voice: v, deviceId: p.deviceId, turnId: mine!.id, heard, signal, mode: "talk", own: false, outside: false, addresses: heard.join(" "), did: [], hands: !!p.hands && !!p.deviceId, outer, step: p.step, language: p.language };
   const turns: Turn[] = [...near.map((t) => ({ from: t.from, text: t.text })), { from: "person", text: p.text }];
-  const system = await instructions(b, v, { language: p.language, mode: "talk", memories, found: ready.found, outer, lost });
+  const system = await instructions(b, v, { language: p.language, mode: "talk", memories, found: ready.found, outer, lost, felt: p.felt });
   let text = "";
+  // The cues go out with the words, to the voice. Here, what is checked and kept has none.
+  const said = () => (p.felt ? unfelt(text) : text);
   try {
     for await (const piece of loop(r, ready.who, ready.effort, system, turns, talk, p.language)) (text += piece), yield piece;
-    if (CLAIMS.test(text) && !r.did.some((d) => d.ok && !d.waits) && wrong(await verdict(v, p.text, text, r.did, signal, 2500), false)) {
-      turns.push({ from: "assistant", text }, { from: "person", text: NUDGE });
+    if (CLAIMS.test(text) && !r.did.some((d) => d.ok && !d.waits) && wrong(await verdict(v, p.text, said(), r.did, signal, 2500), false)) {
+      turns.push({ from: "assistant", text: said() }, { from: "person", text: NUDGE });
       text += " ";
       yield " ";
       for await (const piece of loop(r, ready.who, "low", system, turns, talk, p.language)) (text += piece), yield piece;
     }
-    const site = sourceOf(r, text);
+    const site = sourceOf(r, said());
     if (site) p.from?.(site);
   } finally {
-    if (text.trim()) {
-      const [a] = await db.insert(brainTurn).values({ userId: p.userId, deviceId: p.deviceId, talk, from: "assistant", text: text.trim(), via: p.via, tools: r.did.length ? r.did : null, outside: r.outside, model: ready.who.model, ms: Date.now() - t0 }).returning({ id: brainTurn.id });
+    if (said().trim()) {
+      const [a] = await db.insert(brainTurn).values({ userId: p.userId, deviceId: p.deviceId, talk, from: "assistant", text: said().trim(), via: p.via, tools: r.did.length ? r.did : null, outside: r.outside, model: ready.who.model, ms: Date.now() - t0 }).returning({ id: brainTurn.id });
       await used(ready.found, a!.id);
       await afterTurn(b, a!.id);
       await accountChanged(p.userId); // the last talks, on its gadgets

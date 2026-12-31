@@ -2,10 +2,11 @@
 
 [English](status.md) · **Português**
 
-Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 30/12/2026.
+Leia primeiro ao voltar ao projeto, e atualize no mesmo commit do trabalho. Última atualização: 31/12/2026.
 
 ## Agora
 
+- **A Soniox ouve e fala, com emoção (decisão 160, [Voz](voice.pt-BR.md#ligar)):** uma conta de voz em **IA**, que começa com a voz Daniel. Os sinais para a voz nunca chegam à tela nem ao que fica guardado. Só no serviço. Testado com a suíte e com a Soniox de verdade num computador, ouvindo, falando e apagando; um modelo de verdade usou bem os sinais em seis perguntas. **Ainda não foi ouvida numa placa.**
 - **Pronto para idiomas da comunidade (decisão 159):** as ferramentas aceitam um idioma incompleto e usam o inglês no resto, e o serviço não escreve mais em português para um gadget num terceiro idioma. Testado com um arquivo parcial em francês. O francês em si vem da comunidade (issue #108). A tela Idioma é uma lista como as outras, com um globo no lugar do título na primeira vez que liga (aprovada em 31/12/2026): conferida nos testes de tela com dois, três e cinco idiomas, e com dois na LCD-1.54. O globo da primeira vez não foi visto numa placa. O painel também aceita idiomas incompletos.
 - **Issue segue formulário, e o GitHub confere (decisão 158):** formulários novos para idioma e para melhoria, o de erro pede a placa e a versão, e uma Action responde o que está certo e o que falta (`tools/issue_check.py`). A conferência tem testes; a Action ainda não respondeu uma issue de verdade.
 - **Mais fácil de rodar em casa (decisão 157, [Auto-hospedagem](self-hosting.pt-BR.md)):** os comandos só do Docker Compose, também no PowerShell; o instalador oferece instalar o Docker no Linux, diz como resolver um Docker parado ou fechado para o usuário, aceita outra porta e, dentro do WSL, dá o endereço do Windows, onde antes dava um que nenhum gadget alcançava. Rodado do zero no Linux em 30/12/2026, dos dois jeitos, com as imagens publicadas: conta, login, cópia de tudo, tudo apagado e trazido de volta. **Falta testar:** um Windows de verdade, um Mac de verdade, arm64 e o instalador pondo o Docker numa máquina limpa.
