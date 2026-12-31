@@ -8,7 +8,7 @@ import { CATALOGUE as LEVELS, forget } from "../src/voice/efforts";
 import { MODELS } from "../src/voice/models";
 import { cued, FEELINGS, unfelt } from "../src/voice/feeling";
 import { BASES } from "../src/voice/providers";
-import { sentences } from "../src/voice/talk";
+import { early, sentences } from "../src/voice/talk";
 import { fake, KEY, RATE, server, tone } from "./fake-voices";
 import { call, ORIGIN, ownerCookie } from "./helpers";
 
@@ -44,7 +44,7 @@ beforeAll(async () => {
 
 const usual = { ...fake };
 afterEach(() => {
-  Object.assign(fake, usual, { calls: [] });
+  Object.assign(fake, usual, { calls: [], voices: { now: 0, most: 0 } });
 });
 
 // What a gadget sends: [length][packet] …
@@ -285,6 +285,27 @@ describe("a talk", () => {
     await api("", "PATCH", { speak: { provider: "soniox", model: "tts-rt-v2", voice: "Daniel" } });
   });
 
+  test("the next sentence's voice is made while one is on its way, never a third, and in order", async () => {
+    fake.answer = "Um primeiro assunto, que já acabou aqui. Depois vem outra frase, bem mais comprida, para valer uma voz só dela. E ainda uma terceira frase, também comprida, que só começa depois. A quarta fecha a resposta, com letras que bastam para ser uma frase.";
+    fake.slow = 60;
+    const r = await talk(await spoken());
+    expect(r.text.t).toHaveLength(4);
+    expect(r.kinds.replace(/[ht]/g, "")).toMatch(/^sa+sa+sa+sa+e$/);
+    expect(r.seconds).toBeCloseTo(2, 1);
+    expect(fake.voices.most).toBe(2);
+    const said = fake.calls.filter((c) => c.path === "/sonioxSpeech/tts").map((c) => c.body.text);
+    expect(said).toEqual(r.text.t!);
+  });
+
+  test("where only one voice is made at a time, the whole answer is still heard", async () => {
+    fake.slow = 60;
+    fake.room = 1;
+    const r = await talk(await spoken());
+    expect(r.text.v).toBeUndefined();
+    expect(r.seconds).toBeCloseTo(1, 1);
+    expect(fake.voices.most).toBe(1);
+  });
+
   test("the cues are for the voice: neither the screen nor what is kept has them", async () => {
     fake.answer = "[Warm] São nove e meia. [out of breath] Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto? [sighs]";
     const plain = "São nove e meia. Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto?";
@@ -324,7 +345,9 @@ describe("a talk", () => {
       think: { provider: "custom", model: "llama" },
       speak: { provider: "custom", model: "tts-1", voice: "alloy" },
     });
-    expect((await talk(await spoken())).kinds.endsWith("e")).toBe(true);
+    fake.slow = 60;
+    expect(await talk(await spoken())).toMatchObject({ seconds: expect.closeTo(1, 1) });
+    expect(fake.voices.most).toBe(1); // it may have no strength for two
     const t = (await (await api("/test", "POST")).json()) as any;
     expect(t).toMatchObject({ text: fake.answer, heard: fake.heard });
     expect(Buffer.from(t.audio, "base64").subarray(0, 4).toString()).toBe("RIFF");
@@ -501,6 +524,16 @@ describe("the pieces", () => {
     const body = await spoken(), read = packetReader(), whole = packetReader()(body);
     const got = [...body].flatMap((b) => read(Uint8Array.of(b)));
     expect(got).toEqual(whole);
+  });
+
+  test("what was started early is kept in order, with what went wrong at its end", async () => {
+    let made = 0;
+    const from = early((async function* () { for (const n of [1, 2, 3]) (made = n), yield n; throw new Error("cut"); })());
+    await Bun.sleep(5);
+    expect(made).toBe(3); // nobody asked for it yet
+    const got: number[] = [];
+    await expect((async () => { for await (const n of from) got.push(n); })()).rejects.toThrow("cut");
+    expect(got).toEqual([1, 2, 3]);
   });
 
   test("sentences come out as soon as they end", () => {

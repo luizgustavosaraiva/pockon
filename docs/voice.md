@@ -109,7 +109,22 @@ compressed once, on the service, from what the provider sends at 24 kHz: no step
 
 ## How it works
 
-One request carries the whole talk, so the first sentence plays while the rest is still being written:
+One request carries the whole talk, so the first sentence plays while the rest is still being written. The voice is asked
+for one whole sentence at a time, so none loses its sense, and the next one is made while this one is on its way (not on
+a server of one's own, which makes one at a time). With the real Soniox, on 2026-12-31, four answers of 12 to 17 seconds:
+
+| | One after the other | The next one ahead |
+|---|---|---|
+| First sound after the answer starts to be written | 0.5 to 0.8 s | 0.5 to 0.7 s |
+| A 16 s answer is all on the gadget's side in | 13 s | 8.5 s |
+| Sent for each second of voice, words included | 2.7 KB | 2.7 KB |
+| Answers without a break on a 3G network that stops for 0.5 to 2 s now and then (computed) | 58% | 92% |
+| The same at 80 kbit/s, stopping for 0.8 to 3 s (computed) | 21% | 61% |
+
+The last two lines pass the measured packets through a made-up network: no gadget was on a real one. Soniox can also take
+the text as it is written, over one open connection. Tried ten times each way, its first sound came later: 0.84 s against
+0.80 s with a fast model, and 1.48 s against 1.04 s with a slow one.
+
 
 `POST /api/device/talk`, with the gadget's token. `?voice=0` asks for an answer in writing only, and
 `?hands=1` says that this gadget does [what the brain asks](brain.md#on-the-gadget). `POST /api/device/read?id=<notice>` sends

@@ -112,7 +112,22 @@ vez só, no serviço, a partir do que o provedor manda a 24 kHz: nenhuma etapa n
 
 ## Como funciona
 
-Um pedido só leva a conversa inteira, então a primeira frase toca enquanto o resto ainda é escrito:
+Um pedido só leva a conversa inteira, então a primeira frase toca enquanto o resto ainda é escrito. A voz é pedida uma
+frase inteira por vez, para nenhuma perder o sentido, e a próxima é feita enquanto esta está a caminho (menos num servidor
+próprio, que faz uma de cada vez). Com a Soniox de verdade, em 31/12/2026, quatro respostas de 12 a 17 segundos:
+
+| | Uma depois da outra | A próxima adiantada |
+|---|---|---|
+| Primeiro som depois que a resposta começa a ser escrita | 0,5 a 0,8 s | 0,5 a 0,7 s |
+| Uma resposta de 16 s chega inteira ao lado do gadget em | 13 s | 8,5 s |
+| Enviado por segundo de voz, com as palavras | 2,7 KB | 2,7 KB |
+| Respostas sem corte num 3G que para de 0,5 a 2 s de vez em quando (calculado) | 58% | 92% |
+| O mesmo a 80 kbit/s, parando de 0,8 a 3 s (calculado) | 21% | 61% |
+
+As duas últimas linhas passam os pacotes medidos por uma rede inventada: nenhum gadget esteve numa rede de verdade assim.
+A Soniox também aceita o texto enquanto ele é escrito, numa conexão aberta. Em dez tentativas de cada jeito, o primeiro som
+veio mais tarde: 0,84 s contra 0,80 s com um modelo rápido, e 1,48 s contra 1,04 s com um lento.
+
 
 `POST /api/device/talk`, com o token do gadget. `?voice=0` pede a resposta só por escrito, e `?hands=1` diz que
 este gadget faz [o que o cérebro pede](brain.pt-BR.md#no-gadget). `POST /api/device/read?id=<aviso>` não manda nada para cima e traz o

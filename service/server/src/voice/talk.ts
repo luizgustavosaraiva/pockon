@@ -18,7 +18,8 @@ import { gadgetOf } from "../gadget";
 import { speakingAs } from "../plugins/speakers";
 import { cutBytes, drawnIn, forGadget } from "../messages";
 import { minutesAloud } from "../recordings";
-import { decode, level, opusOut, packetReader, spoken, wav, HEARD_RATE } from "./audio";
+import { decode, level, opusOut, packetReader, type Sound, spoken, wav, HEARD_RATE } from "./audio";
+import { VoiceError } from "./ask";
 import { cued, feels, unfelt } from "./feeling";
 import { hear, speak } from "./providers";
 import { type Voice, voiceOf } from "./settings";
@@ -91,11 +92,41 @@ function answering(d: Gadget, make: (send: Send, signal: AbortSignal) => Promise
   return new Response(readable, { headers: { "Content-Type": "application/x-pockon-talk", "Cache-Control": "no-store, no-transform" } });
 }
 
+/** Starts it now and keeps what comes until it is asked for. What went wrong is told then, too. */
+export function early<T>(from: AsyncIterable<T>): AsyncIterable<T> {
+  const got: T[] = [], wrong: unknown[] = [];
+  let end = false, wake = () => {};
+  void (async () => {
+    try {
+      for await (const x of from) got.push(x), wake();
+    } catch (why) {
+      wrong.push(why);
+    }
+    (end = true), wake();
+  })();
+  return (async function* () {
+    for (;;) {
+      while (got.length) yield got.shift()!;
+      if (wrong.length) throw wrong[0];
+      if (end) return;
+      await new Promise<void>((go) => (wake = go));
+    }
+  })();
+}
+
 /** Writes and speaks side by side: the voice works on the first sentence while the next is written. `felt`: the words have
  * cues for the voice (feeling.ts), which the screen never shows. */
 async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterable<string>, send: Send, signal: AbortSignal, felt = false): Promise<{ text: string; more: boolean; mute: string }> {
-  const waiting: string[] = [];
-  let said = 0, more = false;
+  const waiting: { text: string; sound?: AsyncIterable<Sound>; soon?: boolean }[] = [];
+  let said = 0, more = false, saying = false;
+  // The voice of the next sentence is made while this one is on its way: on a weak mobile network the gadget then holds
+  // seconds of voice when the network stops, and not less than one. A server of one's own makes one at a time: it may
+  // have no strength for two, and the one being heard comes first.
+  const quit = new AbortController(), ahead = v.speak?.access.provider === "custom" ? 0 : 1;
+  const start = () => {
+    if (v.speak && withVoice && !quit.signal.aborted) for (const [i, w] of waiting.slice(0, saying ? ahead : ahead + 1).entries()) if (!w.sound) (w.sound = early(voice(w.text))), (w.soon = saying || i > 0);
+  };
+  const voice = (text: string) => speak(v.speak!.access, v.speak!.model, v.speak!.voice, text, d.language, AbortSignal.any([signal, quit.signal]));
   let wake = () => {}, written = false, voiceWhy = "", text = "";
   const speaking = (async () => {
     if (!v.speak || !withVoice) return;
@@ -107,11 +138,25 @@ async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterab
           await new Promise<void>((go) => (wake = go));
           continue;
         }
+        start();
+        const now = waiting.shift()!;
+        (saying = true), start();
         await send("s", Uint8Array.of(said++));
-        for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, waiting.shift()!, d.language, signal)) {
-          opus ??= await opusOut(s.rate);
-          for (const p of opus.add(s.pcm)) await send("a", p);
+        for (let sound = now.sound!, heard = false; ; ) {
+          try {
+            for await (const s of sound) {
+              heard = true;
+              opus ??= await opusOut(s.rate);
+              for (const p of opus.add(s.pcm)) await send("a", p);
+            }
+            break;
+          } catch (e) {
+            // No room for two voices at once there: this one is asked for again now that it is alone.
+            if (heard || !now.soon || !(e instanceof VoiceError && e.reason === "busy")) throw e;
+            (now.soon = false), (sound = voice(now.text));
+          }
         }
+        saying = false;
       }
       if (opus) for (const p of opus.end()) await send("a", p);
     } catch (e) {
@@ -119,6 +164,7 @@ async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterab
       console.warn(`voice: ${(e as Error).message}`);
       voiceWhy = whyWords(d.language, e); // the text still goes: the person reads the answer and why it is silent
     } finally {
+      quit.abort(); // what was started for nobody
       opus?.free();
     }
   })();
@@ -130,7 +176,7 @@ async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterab
       if (text.length > ANSWER_MAX) return void (more = true);
       text += (text && " ") + shown;
       await send("t", shown);
-      waiting.push(felt ? cued(s) : s), wake();
+      waiting.push({ text: felt ? cued(s) : s }), start(), wake();
     }
   };
   try {

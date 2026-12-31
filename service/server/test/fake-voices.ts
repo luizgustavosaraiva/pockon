@@ -8,6 +8,9 @@ export const fake = {
   heard: "Que horas são?",
   answer: "São nove e meia. Quer que eu avise às dez, para você não perder a reunião com a equipe do projeto?",
   refuse: "" as "" | "credit" | "busy", // what the speaking part answers
+  slow: 0, // milliseconds that a sentence of voice takes
+  room: 9, // voices it makes at once; one more is refused
+  voices: { now: 0, most: 0 },
   job: "completed", // how Soniox ends a transcription
   think: "" as "" | "credit" | "refusal" | "midway" | "effort", // how the answering part fails
   calls: [] as { path: string; method?: string; key: string | null; body: any; bytes?: number; talk?: string | null }[],
@@ -21,6 +24,15 @@ const sse = (list: unknown[]) =>
   new Response(list.map((x) => `data: ${JSON.stringify(x)}\r\n\r\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
 const gem = (parts: unknown[]) => ({ candidates: [{ content: { parts } }] });
 const pieces = (s: string) => s.match(/[\s\S]{1,7}/g) ?? [];
+
+async function voiced(pcm: Uint8Array<ArrayBuffer>, full: object) {
+  const v = fake.voices;
+  if (v.now >= fake.room) return Response.json(full, { status: 429 });
+  v.most = Math.max(v.most, ++v.now);
+  await Bun.sleep(fake.slow);
+  v.now--;
+  return new Response(pcm);
+}
 
 // models.dev, as far as it is read.
 const effort = (...values: string[]) => ({ reasoning: true, reasoning_options: [{ type: "effort", values }] });
@@ -90,7 +102,7 @@ export const server = Bun.serve({
     if (path === "/sonioxSpeech/tts") {
       if (fake.refuse === "credit") return Response.json({ error_code: 402, error_type: "organization_balance_exhausted" }, { status: 402 });
       if (!["Daniel", "Adrian"].includes(body.voice)) return Response.json({ error_code: 400, error_type: "invalid_request", error_message: `Invalid voice '${body.voice}' for model 'tts-rt-v2'.` }, { status: 400 });
-      return new Response(pcm);
+      return voiced(pcm, { error_code: 429, error_type: "max_concurrent_streams_reached" });
     }
     if (speaks && fake.refuse === "credit") return Response.json({ detail: { status: "quota_exceeded" } }, { status: 401 });
     if (speaks && fake.refuse === "busy") return Response.json({}, { status: 429 });
@@ -127,7 +139,7 @@ export const server = Bun.serve({
     if (path.endsWith("/responses")) return sse([...pieces(fake.answer).map((delta) => ({ type: "response.output_text.delta", delta })), { type: "response.completed", response: {} }]);
     if (path.endsWith("/chat/completions") && fake.think === "midway") return sse([{ choices: [{ delta: { content: "Eu acho" } }] }, { error: { code: 429, message: "upstream" } }]);
     if (path.endsWith("/chat/completions")) return sse(pieces(fake.answer).map((content) => ({ choices: [{ delta: { content } }] })));
-    if (path === "/openai/audio/speech" || path === "/eleven/v1/text-to-speech/ana/stream") return new Response(pcm);
+    if (path === "/openai/audio/speech" || path === "/eleven/v1/text-to-speech/ana/stream") return voiced(pcm, {});
     if (path === "/openai/audio/voices") return new Response("no", { status: 404 });
     if (path === "/eleven/v1/voices") return Response.json({ voices: [{ voice_id: "ana", name: "Ana" }] });
     return new Response("?", { status: 404 });
