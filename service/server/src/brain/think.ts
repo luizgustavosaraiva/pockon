@@ -13,7 +13,7 @@ import type { Ready, Voice } from "../voice/settings";
 import { plainTime, ruleWords } from "./clock";
 import { judge, type Questions } from "./decide";
 import { core, find, type Memory, used } from "./memory";
-import { type Brain, brainOf } from "./state";
+import { type Brain, brainOf, DASHBOARD } from "./state";
 import { accountChanged } from "./gadget";
 import { outerOf } from "./services";
 import { nameOf } from "./routines";
@@ -52,7 +52,7 @@ type Known = { felt?: boolean; language: string; mode: "talk" | "work"; memories
 export const instructions = async (b: Brain, v: Voice, o: Known) => prompt(b, v, o, await going(b));
 
 export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills, lists }: Awaited<ReturnType<typeof going>>) {
-  const en = wordsIn(o.language) === "en", tongue = languageName(o.language), now = o.now ?? new Date();
+  const on = DASHBOARD[wordsIn(o.language)], tongue = languageName(o.language), now = o.now ?? new Date();
   const at = (d: Date | null) => (d ? plainTime(d, b.timeZone) : "");
   const block = (title: string, text: string) => text && `\n## ${title}\n${text}`;
   return [
@@ -68,10 +68,10 @@ export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills,
     b.proactive ? NEXT[o.mode] : "The person turned your own ideas off: do what they ask, and offer nothing more.",
     o.outer?.length
       ? "Outside Pockon you only act through the tools of the services the person connected, whose names have two underscores. Those that change something ask the person for a yes on a card, by themselves: never ask for it in words first, and never say that it is done before it is. When one needs what another gives, or there are several steps, use start_work. To pass a file of the folder to one of them, write {{base64:path}}, {{text:path}} or {{link:path}} where its content goes, inside start_work: Pockon puts it there. A service whose tools search for tools and call them reaches others, such as mail, calendar or a drive: look inside it before saying that the person has none."
-      : `You cannot buy, send or change anything outside Pockon: say so if asked. The person can connect services (mail, calendar, tasks) on the dashboard, in ${en ? "Brain, Services" : "Cérebro, Serviços"}.`,
+      : `You cannot buy, send or change anything outside Pockon: say so if asked. The person can connect services (mail, calendar, tasks) on the dashboard, in ${on.services}.`,
     "You can search the internet, always: use it for anything that changes with time or that you are not sure of, instead of saying that you do not know.",
     hasComputer()
-      ? `You have a computer of your own, apart from the person's, with a folder that is theirs to see. ${o.mode === "talk" ? "Here you only look at the files: to make one, calculate over them or run anything, use start_work." : "Files, sheets, reports, calculations and programs are done there. Go to the end by yourself, in as few steps as you can: choose names, columns and formats, write one program for the whole thing, and fix what goes wrong without telling. Only what is dangerous asks the person, by itself. Keep a program that a routine will run again in the folder, and run the same command each time: what the person approved once then runs by itself."} The person finds the files on the dashboard, in ${en ? "Files" : "Arquivos"}.`
+      ? `You have a computer of your own, apart from the person's, with a folder that is theirs to see. ${o.mode === "talk" ? "Here you only look at the files: to make one, calculate over them or run anything, use start_work." : "Files, sheets, reports, calculations and programs are done there. Go to the end by yourself, in as few steps as you can: choose names, columns and formats, write one program for the whole thing, and fix what goes wrong without telling. Only what is dangerous asks the person, by itself. Keep a program that a routine will run again in the folder, and run the same command each time: what the person approved once then runs by itself."} The person finds the files on the dashboard, in ${on.files}.`
       : "",
     b.remembers ? "" : "The person turned your memory off: you only know this conversation.",
     block("What the person wants of you", b.instructions.trim()),
@@ -80,7 +80,7 @@ export function prompt(b: Brain, v: Voice, o: Known, { reminders, works, skills,
     block("Your skills (read one with use_skill before doing what it is for)", lines(skills.map((s) => `${s.name}: ${s.description}`), 1500)),
     block("Connected services", [
       many(o) ? `Their tools, to get with find_tools before using: ${lines(o.outer!.map((x) => x.name), 4000).replace(/\n/g, ", ")}` : [...new Set(o.outer?.map((x) => x.service.title))].join(", "),
-      o.lost?.length ? `Out of reach until the person connects them again on the dashboard, in ${en ? "Brain, Services" : "Cérebro, Serviços"}: ${o.lost.join(", ")}.` : "",
+      o.lost?.length ? `Out of reach until the person connects them again on the dashboard, in ${on.services}: ${o.lost.join(", ")}.` : "",
     ].filter(Boolean).join("\n")),
     block("Reminders and routines", reminders.map((r) => `r${r.id} ${r.paused ? "paused" : at(r.nextAt)}${r.repeat === "never" ? "" : ` (${ruleWords(r, b.timeZone, "en")})`}${r.act ? ` [you do it${r.newsOnly ? ", only news" : ""}]` : ""}: ${r.title ? `${nameOf(r)}. ` : ""}${r.text.slice(0, 200)}`).join("\n")),
     block("Their lists (use the lists tool to see or change them)", lists.map((l) => `${l.name}: ${l.left} to do`).join("\n")),
@@ -125,6 +125,21 @@ async function prepare(b: Brain, v: Voice, text: string, before: string, found: 
 // Said in the first person as done: worth checking when no tool did anything. Only this, so that an answer that did
 // not need checking never waits.
 export const CLAIMS = /(?<!n[ãa]o |not |never )\b(anotei|anotado|guardei|salvei|registrei|gravei|lembrei|lembrarei|vou (te )?(lembrar|avisar)|te (aviso|lembro)|avisarei|agendei|marquei|programei|criei|cancelei|apaguei|esqueci|enviei|mandei|atualizei|corrigi|pesquisei|procurei|liguei|iniciei|iniciado|parei|pausei|pausado|aumentei|aumentado|abaixei|abaixado|ajustei|ajustado|mudei|coloquei|abri|estou (pesquisando|procurando)|(i('ve| have)?|i) (saved|noted|kept|set|scheduled|cancell?ed|deleted|sent|updated|searched|looked|started|stopped|paused|opened)|i'll (remind|let you know|remember)|reminder (is )?set|noted)\b/iu;
+// In French: "noté" by itself; "j'ai", "je vous l'ai", "c'est" or "le rappel est" and what was done; "je vous rappelle",
+// "je retiens". An offer ("je peux vous rappeler", "que je vous rappelle") is not one, nor is "je vous rappelle que…".
+const DONE_FR = "(noté|enregistré|mémorisé|retenu|gardé|ajouté|créé|programmé|planifié|mis|réglé|lancé|démarré|arrêté|annulé|effacé|supprimé|oublié|envoyé|modifié|corrigé|cherché|recherché|vérifié|ouvert|augmenté|baissé|fait)e?s?";
+const CLAIMS_FR = new RegExp(
+  [
+    "(^|[,.!?…] )noté",
+    `\\b(j['’]|je ([vtl]\\S* ?){1,2})ai (\\p{L}+ )?${DONE_FR}`,
+    `\\bc['’]est (bien |déjà )?(?!ouvert)${DONE_FR}`,
+    `\\b(rappel|minuteur|chrono|pomodoro)s? ((est|sont|a|ont|été|bien) )*${DONE_FR}`,
+    "(?<!que |-)\\bje (vais )?(vous |te )?(le |la )?(rappel|prévien|prévenir|averti)\\p{L}*(?! qu)",
+    "\\bje (m['’]en souviendrai|(le |la )?retiens)",
+  ].map((s) => `${s}(?!\\p{L})`).join("|"),
+  "iu",
+);
+export const claims = (s: string) => CLAIMS.test(s) || CLAIMS_FR.test(s);
 const VERDICT = {
   done: "It answered, or did what was asked.",
   continue: "It stopped in the middle: it says that it will still do something, and did not do it.",
@@ -141,7 +156,7 @@ export async function verdict(v: Voice, person: string, answer: string, did: Run
 export const wrong = (x: { how: Verdict; p: number } | null, work: boolean) => !!x && ((x.how === "unbacked" && x.p >= 0.6) || (work && x.how === "continue" && x.p >= 0.45));
 
 const NUDGE = "(From Pockon's own check, not from the person) Your answer says that you did, or will do, something that no tool did. If you can, do it now with the right tool; if not, say plainly that it was not done. One short sentence, without repeating the rest.";
-const HOLD = { "pt-BR": "Um momento, estou vendo.", en: "One moment, I am looking." };
+const HOLD = { "pt-BR": "Um momento, estou vendo.", en: "One moment, I am looking.", fr: "Un instant, je regarde." };
 
 /** The model and its tools, until it is done. The pieces of what it says come out as they are written. */
 export async function* loop(r: Run, who: Ready, effort: "low" | "medium", system: string, turns: Turn[], talk: string, language: string): AsyncGenerator<string, string> {
@@ -232,7 +247,7 @@ export async function* converse(p: { userId: string; deviceId: string | null; la
   const said = () => (p.felt ? unfelt(text) : text);
   try {
     for await (const piece of loop(r, ready.who, ready.effort, system, turns, talk, p.language)) (text += piece), yield piece;
-    if (CLAIMS.test(text) && !r.did.some((d) => d.ok && !d.waits) && wrong(await verdict(v, p.text, said(), r.did, signal, 2500), false)) {
+    if (claims(text) && !r.did.some((d) => d.ok && !d.waits) && wrong(await verdict(v, p.text, said(), r.did, signal, 2500), false)) {
       turns.push({ from: "assistant", text: said() }, { from: "person", text: NUDGE });
       text += " ";
       yield " ";

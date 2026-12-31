@@ -1,13 +1,13 @@
 // "Meu dia" on the gadget (docs/brain.md, "On the gadget"): the agenda, the lists and the notes, as its small screen shows
 // them, the same on every gadget of the account. The gadget's status only says which version it has (`tag`); what changed is
 // asked for apart (POST /api/device/day), and what the person taps there comes back with the next status.
-import { wordsIn } from "../i18n";
+import { type Language, wordsIn } from "../i18n";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { message, reminder, work } from "../db/schema";
-import { forGadget } from "../messages";
-import { dayOf, dayWords, type Language, plainTime, ruleWords } from "./clock";
+import { drawnIn, forGadget } from "../messages";
+import { dayOf, dayWords, plainTime, ruleWords } from "./clock";
 import { going } from "./tools";
 import * as notes from "./notes";
 import * as routines from "./routines";
@@ -22,6 +22,7 @@ const BYTES_SAID = 21_000; // and one that shows the last talks (firmware 0.3.25
 const SAY = {
   "pt-BR": { next: "Próximo ", paused: "Pausada", none: "Nada marcado", noLists: "Nenhuma ainda", noNotes: "Nenhuma ainda", last: "Última: ", done: "Tudo feito" },
   en: { next: "Next, ", paused: "Paused", none: "Nothing set", noLists: "None yet", noNotes: "None yet", last: "Last: ", done: "All done" },
+  fr: { next: "Prochain ", paused: "En pause", none: "Rien de prévu", noLists: "Aucune liste", noNotes: "Aucune note", last: "Dernière : ", done: "Tout est fait" },
 };
 
 async function view(b: Brain, language: Language, talks: boolean, now = new Date()) {
@@ -60,7 +61,7 @@ async function view(b: Brain, language: Language, talks: boolean, now = new Date
 
 /** What the gadget shows, and the tag that changes with any of it. */
 export async function dayFor(userId: string, language: string, talks = false) {
-  const v = await view(await brainOf(userId), wordsIn(language), talks);
+  const v = drawnIn(language, await view(await brainOf(userId), wordsIn(language), talks));
   return { tag: Bun.hash(JSON.stringify(v)).toString(36).slice(0, 14), ...v };
 }
 
@@ -94,6 +95,7 @@ const last = new Map<string, string>(); // of each gadget
 const FAILED = {
   "pt-BR": { title: "Não foi feito", gone: "Isso não está mais na sua conta.", past: "A hora dele já passou. Peça outra hora ao Assistente.", going: "Já está rodando agora.", many: "Já há rotinas demais. Apague uma antes, no painel." },
   en: { title: "It was not done", gone: "That is no longer in your account.", past: "Its time went by. Ask the Assistant for another.", going: "It is already running.", many: "There are too many routines. Delete one first, on the dashboard." },
+  fr: { title: "Ce n'est pas fait", gone: "Ce n'est plus dans votre compte.", past: "L'heure est passée. Demandez-en une autre à l'Assistant.", going: "C'est déjà en cours.", many: "Il y a trop de routines. Supprimez-en une d'abord, dans le dashboard." },
 };
 /** Does it. What did not work comes as a card: the gadget had already said that it would. */
 export async function didOnDay(userId: string, deviceId: string, d: Did): Promise<void> {
@@ -119,6 +121,7 @@ export async function didOnDay(userId: string, deviceId: string, d: Did): Promis
 const WATCH = {
   "pt-BR": (t: string) => `Procure de novo e veja se mudou: ${t}`,
   en: (t: string) => `Look again and see if it changed: ${t}`,
+  fr: (t: string) => `Cherche à nouveau et vois si cela a changé : ${t}`,
 };
 /** "Me avise" on an answer: the same question every day at this hour, and a word only when the answer is another. */
 async function watch(b: Brain, deviceId: string, messageId: string, language: Language): Promise<boolean> {

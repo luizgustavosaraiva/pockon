@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { desc, eq } from "drizzle-orm";
 import { atLocal, dayWords, nextTime, plainTime, ruleWords, timesEvery } from "../src/brain/clock";
+import { listNamed } from "../src/brain/notes";
 import { plan } from "../src/brain/routines";
 import { atWork, reminders, tidy, works } from "../src/brain/run";
 import { brainOf } from "../src/brain/state";
@@ -110,8 +111,8 @@ describe("when", () => {
     expect(p({ at: "2026-12-28T08:00", every_minutes: 180, until_time: "17:00" })).toMatchObject({ repeat: "daily", times: ["08:00", "11:00", "14:00", "17:00"], nextAt: d("2026-12-28T14:00") });
     expect(p({ at: "2026-12-28T07:00", repeat: "daily", times: ["18:30"] })).toMatchObject({ times: null, nextAt: d("2026-12-28T18:30") });
   });
-  test("said as people say it, in both languages", () => {
-    const now = d("2026-12-28T12:00"), w = (over: any, l: "pt-BR" | "en" = "pt-BR") => ruleWords({ repeat: "daily", startsAt: d("2026-12-28T08:00"), nextAt: d("2026-12-29T08:00"), ...over }, ZONE, l, now);
+  test("said as people say it, in each language", () => {
+    const now = d("2026-12-28T12:00"), w = (over: any, l: "pt-BR" | "en" | "fr" = "pt-BR") => ruleWords({ repeat: "daily", startsAt: d("2026-12-28T08:00"), nextAt: d("2026-12-29T08:00"), ...over }, ZONE, l, now);
     expect(w({ repeat: "never", nextAt: d("2026-12-28T18:00") })).toBe("Hoje, às 18:00");
     expect(w({ repeat: "never" })).toBe("Amanhã, às 08:00");
     expect(w({})).toBe("Todo dia, às 08:00");
@@ -125,6 +126,13 @@ describe("when", () => {
     expect(w({ times: timesEvery(30, "00:00") })).toBe("Todo dia, a cada 30 min");
     expect(w({ repeat: "days", days: [2, 4] }, "en")).toBe("Tue and Thu, 08:00");
     expect(dayWords(d("2027-01-05T09:00"), ZONE, "pt-BR", now)).toBe("Ter, 05/01, às 09:00");
+    expect(w({ repeat: "never", nextAt: d("2026-12-28T18:00") }, "fr")).toBe("Aujourd'hui, à 18:00");
+    expect(w({ repeat: "weekdays" }, "fr")).toBe("Lun à ven, à 08:00");
+    expect(w({ repeat: "days", days: [0, 1, 3] }, "fr")).toBe("Lun, mer et dim, à 08:00");
+    expect(w({ repeat: "monthly" }, "fr")).toBe("Le 28 de chaque mois, à 08:00");
+    expect(w({ times: timesEvery(120, "08:00", "18:00") }, "fr")).toBe("Tous les jours, toutes les 2 h, de 08:00 à 18:00");
+    expect(w({ times: timesEvery(60, "00:00") }, "fr")).toBe("Tous les jours, toutes les heures");
+    expect(dayWords(d("2027-01-05T09:00"), ZONE, "fr", now)).toBe("Mar, 05/01, à 09:00");
   });
 });
 
@@ -268,6 +276,13 @@ describe("notes and lists", () => {
     expect((await json(api("/lists"))).lists[0].items.map((i: any) => [i.text, i.done])).toEqual([["Café", false], ["Pão", false], ["Ovos", false]]);
   });
 
+  test("a list is found by the ways to call it in each language", () => {
+    const all = ["Mercado", "Courses", "Épicerie", "Groceries"].map((name, id) => ({ id, name, items: [] }) as unknown as Parameters<typeof listNamed>[0][number]);
+    const called = (name: string) => listNamed(all, name)?.name;
+    for (const n of ["liste de courses", "la liste des courses", "Ma liste de courses", "courses"]) expect([n, called(n)]).toEqual([n, "Courses"]);
+    expect(["la liste de l'épicerie", "liste d'épicerie", "a lista do mercado", "list of groceries", "liste de voyage"].map(called)).toEqual(["Épicerie", "Épicerie", "Mercado", "Groceries", undefined]);
+  });
+
   test("on the dashboard, and never in someone else's account", async () => {
     const { id } = await json(api("/lists", "POST", { name: "Viagem" }));
     expect((await api(`/lists/${id}/items`, "POST", { items: ["Passaporte", "Meias"] })).status).toBe(201);
@@ -364,5 +379,18 @@ describe("on the gadget", () => {
     expect(new TextEncoder().encode(text).length).toBeLessThan(15_500);
     expect(text).toContain("S\t12\t");
     expect(text.endsWith("\n.")).toBe(true);
+  });
+
+  test("a gadget in French reads it in French, with its letters; the others get plain ones", async () => {
+    await api("/notes", "POST", { text: "Crème brûlée, Noël" });
+    const day = async (language: string) => {
+      await call("/api/device/status", { token: gadget.token, body: { version: "0.3.29", language } });
+      return (await call("/api/device/day", { token: gadget.token, body: {} })).text();
+    };
+    const fr = await day("fr"), pt = await day("pt-BR");
+    expect(fr).toContain("\tCrème brûlée, Noël");
+    expect(fr).toContain("\tDernière : aujourd'hui");
+    expect(pt).toContain("\tCreme brulée, Noel");
+    expect(pt.split("\n")[0]).not.toBe(fr.split("\n")[0]); // another tag: the gadget asks for it again
   });
 });

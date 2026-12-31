@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { db, migrateDb } from "../src/db";
 import { brainTurn, device, message, work } from "../src/db/schema";
+import { appOf } from "../src/brain/gadget";
 import { fake, KEY as VOICE_KEY, server as voices } from "./fake-voices";
 import { at, brain, KEY, type Step } from "./fake-brain";
 import { call, ownerCookie } from "./helpers";
@@ -153,6 +154,21 @@ test("a work shows on the gadget that asked, and stops from there", async () => 
   expect((await db.select().from(work))[0]!.state).toBe("cancelled");
   // One that does not know works gets none, and another's work is not stopped.
   expect((await status({})).works).toBeUndefined();
+});
+
+test("in French a work has its letters, and is not told again once the gadget has it", async () => {
+  await db.insert(work).values({ userId: (await db.select().from(device).where(eq(device.id, id)))[0]!.ownerId!, deviceId: id, title: "Où dîner à Noël", request: "x", state: "working", beatAt: new Date(), doing: "crème brûlée" });
+  expect((await status({ language: "en", works: "" })).works.list).toMatchObject([{ title: "Ou diner à Noel", doing: "creme brulée" }]);
+  const s = await status({ language: "fr", works: "" });
+  expect(s.works.list).toMatchObject([{ title: "Où dîner à Noël", doing: "crème brûlée" }]);
+  const t = Date.now();
+  await status({ language: "fr", works: s.works.tag, wait: 1, have: [], talks: true });
+  expect(Date.now() - t).toBeGreaterThan(900);
+  await status({ language: "pt-BR" });
+});
+
+test("the gadget's menu in French still says Panneau: the app is found by it too", async () => {
+  expect(await Promise.all(["panneau", "Dashboard", "Réglages"].map((n) => appOf(id, n)))).toEqual([{ app: "cloud" }, { app: "cloud" }, { app: "settings" }]);
 });
 
 test("the result arrives with something to hear, and the gadget reads it whole", async () => {

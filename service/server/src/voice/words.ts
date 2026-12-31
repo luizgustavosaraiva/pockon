@@ -1,6 +1,6 @@
 // Why a talk did not work, for people: what happened and how to fix it, in the gadget's language. Written to fit the
 // gadget's screen: two short sentences.
-import { type Language, wordsIn } from "../i18n";
+import { type Language, localeOf, withLanguage, wordsIn } from "../i18n";
 import { type Part, type Reason, VoiceError } from "./ask";
 import { DECIDE } from "../brain/decide";
 import { SEARCH } from "../brain/web";
@@ -11,6 +11,7 @@ import { NAMES } from "./providers";
 const DOES: Record<Language, Record<Part, string>> = {
   "pt-BR": { hear: "ouvir", think: "responder", speak: "falar", small: "responder", work: "responder", spare: "responder", decide: "decidir", search: "buscar" },
   en: { hear: "hear", think: "answer", speak: "speak", small: "answer", work: "answer", spare: "answer", decide: "decide", search: "search" },
+  fr: { hear: "écouter", think: "répondre", speak: "parler", small: "répondre", work: "répondre", spare: "répondre", decide: "décider", search: "chercher" },
 };
 
 const WHY: Record<Language, Record<Reason, (who: string, does: string, when: string) => string>> = {
@@ -47,6 +48,23 @@ const WHY: Record<Language, Record<Reason, (who: string, does: string, when: str
     silent: (w) => `${w} did not answer. Try again.`,
     refused: (w) => `${w} chose not to answer that. Ask another way.`,
     odd: (w, d) => `${w} could not ${d}. Try again.`,
+  },
+  fr: {
+    key: (w) => `${w} a refusé la clé. Changez-la dans le dashboard, sous IA.`,
+    permission: (w, d) => `${w} n'autorise pas cette clé à ${d}. Changez-la dans le dashboard, sous IA.`,
+    credit: (w) => `${w} n'a plus de crédit. Vérifiez votre compte sur son site.`,
+    voice: (w) => `${w} n'a pas la voix choisie. Prenez-en une autre dans le dashboard.`,
+    paidVoice: (w) => `Cette voix ${w} demande un abonnement payant. Prenez-en une autre dans le dashboard.`,
+    model: (w, d) => `${w} n'a pas le modèle choisi pour ${d}. Changez-le dans le dashboard, sous IA.`,
+    busy: (w) => `${w} est occupé. Réessayez dans une minute.`,
+    limit: (w, _, at) => `${w} a atteint sa limite.${at ? ` De nouveau disponible : ${at}.` : ""} Prenez un autre compte dans le dashboard, sous IA.`,
+    signin: (w) => `La connexion à ${w} a expiré. Reconnectez-vous dans le dashboard, sous IA.`,
+    program: (w) => `Ce serveur n'a pas le programme ${w}. Mettez le dashboard à jour.`,
+    effort: (w) => `${w} n'accepte pas ce niveau d'effort. Changez-le dans le dashboard, sous IA.`,
+    blocked: (w) => `${w} a bloqué le compte gratuit. Vérifiez votre compte sur son site.`,
+    silent: (w) => `${w} n'a pas répondu. Réessayez.`,
+    refused: (w) => `${w} a préféré ne pas répondre. Posez la question autrement.`,
+    odd: (w, d) => `${w} n'a pas réussi à ${d}. Réessayez.`,
   },
 };
 
@@ -93,11 +111,35 @@ const OTHER = {
     tasks: "Tasks",
     summary: "Summary",
   },
+  fr: {
+    unpaired: "Pockon n'est associé à aucun compte. Dans Réglages, ouvrez Dashboard.",
+    missing: "Choisissez qui écoute et répond. Ouvrez IA dans le dashboard.",
+    mute: "Choisissez la voix qui parle. Ouvrez IA dans le dashboard.",
+    nothing: "Je n'ai rien entendu. Maintenez, parlez près de Pockon et relâchez.",
+    empty: "La réponse est arrivée vide. Réessayez.",
+    broken: "Le service a échoué pendant cet échange. Réessayez.",
+    long: "Plus d'une minute de parole. Parlez un peu moins longtemps.",
+    gone: "Ce résultat n'est plus ici. Il est dans le dashboard, sous Cerveau.",
+    source: "Source :",
+    note: "Votre note",
+    more: "La suite est dans le dashboard, sous Cerveau.",
+    moreMinutes: "La suite est dans le dashboard, sous Enregistrements.",
+    unheard: "Choisissez qui écoute. Ouvrez IA dans le dashboard.",
+    unwritten: "Choisissez qui écrit le compte rendu. Ouvrez IA dans le dashboard.",
+    nobody: "Personne n'a parlé dans cet enregistrement.",
+    noMinutes: "Pas de compte rendu",
+    decisions: "Décisions",
+    tasks: "Tâches",
+    summary: "Résumé",
+  },
 } as const;
 
 // The same provider has the same name in every kind of account.
-const CALLED: Record<string, string> = { ...Object.fromEntries([...Object.entries(SEARCH), ...Object.entries(DECIDE), ...Object.entries(MODELS)].map(([id, m]) => [id, m.name])), ...NAMES };
-const called = (id: string) => CALLED[id] ?? id;
+const CALLED: Record<string, { name: string }> = { ...SEARCH, ...DECIDE, ...MODELS };
+// Inside a French sentence "Abonnement Claude" would need an article: the plan goes by its short name.
+const PLANS_FR: Record<string, string> = { claudecode: "Claude", codex: "ChatGPT" };
+/** Asked for each time: a plan's name is a text, in the language of the message. */
+const called = (id: string, lang: Language) => (lang === "fr" && PLANS_FR[id]) || withLanguage(lang, () => (NAMES as Record<string, string>)[id] ?? CALLED[id]?.name ?? id);
 
 export const say = (l: string, id: keyof (typeof OTHER)["en"]) => OTHER[wordsIn(l)][id];
 
@@ -106,12 +148,13 @@ export function clock(lang: string, iso: string, timeZone: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "";
   const o = { timeZone, hour: "2-digit", minute: "2-digit" } as const;
-  return at.toLocaleString(lang === "en" ? "en-US" : "pt-BR", at.getTime() - Date.now() < 20 * 3600_000 ? o : { ...o, day: "2-digit", month: "2-digit" });
+  return at.toLocaleString(localeOf(lang), at.getTime() - Date.now() < 20 * 3600_000 ? o : { ...o, day: "2-digit", month: "2-digit" });
 }
 
+const OWN: Record<Language, string> = { "pt-BR": "Seu servidor", en: "Your server", fr: "Votre serveur" };
 export function whyWords(l: string, e: unknown, timeZone?: string): string {
   if (!(e instanceof VoiceError)) return say(l, "broken");
   const lang = wordsIn(l), own = e.provider === "custom";
-  const who = own ? (lang === "en" ? "Your server" : "Seu servidor") : called(e.provider);
+  const who = own ? OWN[lang] : called(e.provider, lang);
   return WHY[lang][e.reason](who, DOES[lang][e.part], e.reason === "limit" && timeZone ? clock(lang, e.detail, timeZone) : "");
 }

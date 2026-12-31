@@ -1,4 +1,4 @@
-import { tr, requestLanguage } from "../i18n";
+import { colon, tr, requestLanguage } from "../i18n";
 // Plugins from the dashboard to the gadgets (docs/plugins.md). The person picks one that comes with the service or sends
 // a file, sees what it asks for, and accepts. The gadget hears of it in its next status answer, downloads the package from
 // here, checks its SHA-256 and says how it went. What a plugin does is never known here: a package is only read.
@@ -407,7 +407,7 @@ pluginsApi.post("/:id/install", async (c) => {
   if (to.length !== new Set(body.data.gadgets).size) return c.json(words(tr("error.devices.gadget_not_found_in_your")), 404);
   for (const d of to) {
     const why = refusal(p.about, d);
-    if (why) return c.json(words(`${d.name ?? "Gadget"}: ${why}`, "DOES_NOT_FIT"), 409);
+    if (why) return c.json(words(`${d.name ?? "Gadget"}${colon(requestLanguage())} ${why}`, "DOES_NOT_FIT"), 409);
   }
   const name = p.about.names[requestLanguage()] ?? p.about.names.en!;
   for (const d of to) await ask(d.id, p.about.id, { what: "install", name, about: p.about, packageId: p.id });

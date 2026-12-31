@@ -1,4 +1,4 @@
-import { languageName, tr } from "./i18n";
+import { colon, languageName, tr } from "./i18n";
 // Recordings with minutes (docs/recorder.md). A gadget sends a conversation in parts of up to half a minute as it goes,
 // or later when it was offline; the parts are heard as they come, and once the gadget says it is over a model writes the
 // minutes. All of it is in the database, so a restart loses nothing. The sound stays only if the owner wants it to.
@@ -11,7 +11,7 @@ import { brainOf, card } from "./brain/state";
 import { db } from "./db";
 import { type Keep, recorder, recording, recordingPart } from "./db/schema";
 import { gadgetOf } from "./gadget";
-import { forGadget } from "./messages";
+import { drawnIn, forGadget, within } from "./messages";
 import { VoiceError } from "./voice/ask";
 import { decode, HEARD_RATE, level, packetReader, spoken, wav } from "./voice/audio";
 import { answerJson } from "./voice/models";
@@ -29,7 +29,8 @@ const SHOWN_DAYS = 7; // how long minutes nobody opened wait on the gadget
 const LOST_MS = 12 * 60 * 60 * 1000; // a gadget that said nothing for this long will not say that it is over
 const AGAIN_MS = [30_000, 2 * 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000];
 const PASSES = ["busy", "silent", "odd"]; // reasons that may be gone in a while
-const GADGET_TEXT = 2400; // characters of the minutes on the gadget's screen
+const GADGET_TEXT = 2400; // characters of the minutes on the gadget's screen,
+const TITLE_ROOM = 99, TEXT_ROOM = 2599; // and the bytes it keeps (pk_minutes_t in gadget/include/pockon/ui.h)
 
 type Recording = typeof recording.$inferSelect;
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
@@ -101,15 +102,15 @@ gadgetRecordings.post("/rec/end", async (c) => {
 });
 
 /** The minutes as lines for a small screen: "# " before a heading. */
-function lines(r: Recording): string {
-  const l = r.language, out: string[] = [];
+function lines(r: Recording, shown: string): string {
+  const l = r.language, more = drawnIn(shown, say(l, "moreMinutes")), out: string[] = [];
   const add = (head: string, list: string[]) => list.length && out.push(`# ${head}`, ...list);
   add(say(l, "decisions"), r.decisions);
-  add(say(l, "tasks"), r.tasks.map((t) => (t.who ? `${t.who}: ${t.what}` : t.what)));
+  add(say(l, "tasks"), r.tasks.map((t) => (t.who ? `${t.who}${colon(l)} ${t.what}` : t.what)));
   if (!out.length) add(say(l, "summary"), [r.summary]);
   let text = "";
-  for (const line of out.map((s) => forGadget(s).replace(/\s+/g, " ").trim())) {
-    if (text.length + line.length > GADGET_TEXT) return `${text}${say(l, "moreMinutes")}`;
+  for (const line of out.map((s) => drawnIn(shown, forGadget(s).replace(/\s+/g, " ").trim()))) {
+    if (text.length + line.length > GADGET_TEXT || Buffer.byteLength(`${text}${line}\n${more}`) > TEXT_ROOM) return `${text}${more}`;
     text += `${line}\n`;
   }
   return text.trimEnd();
@@ -118,15 +119,15 @@ function lines(r: Recording): string {
 export const RECORDING_DOES = ["seen", "again", "keep", "drop"] as const;
 
 /** The newest recording of this gadget that ended and that nobody saw there. `tag` changes with any of it. */
-export async function minutesFor(userId: string, deviceId: string) {
+export async function minutesFor(userId: string, deviceId: string, language: string) {
   const [r] = await db.select().from(recording)
     .where(and(eq(recording.deviceId, deviceId), eq(recording.userId, userId), inArray(recording.state, ["ready", "failed"]), isNull(recording.seenAt), gt(recording.endedAt, new Date(Date.now() - SHOWN_DAYS * DAY))))
     .orderBy(desc(recording.endedAt)).limit(1);
   if (!r) return { tag: "" };
   const ready = r.state === "ready";
   const told = {
-    id: r.id, ok: ready, title: forGadget(r.title), at: Math.floor(r.startedAt.getTime() / 1000), seconds: Math.floor(r.ms / 1000),
-    text: ready ? lines(r) : forGadget(r.why ?? ""), ask: ready && r.audio === "asked",
+    id: r.id, ok: ready, title: within(drawnIn(language, forGadget(r.title)), TITLE_ROOM), at: Math.floor(r.startedAt.getTime() / 1000), seconds: Math.floor(r.ms / 1000),
+    text: ready ? lines(r, language) : drawnIn(language, forGadget(r.why ?? "")), ask: ready && r.audio === "asked",
   };
   return { tag: Bun.hash(JSON.stringify(told)).toString(36), ...told };
 }
@@ -145,7 +146,7 @@ export async function minutesAloud(id: string, deviceId: string, language: strin
   const [r] = await db.select().from(recording).where(and(eq(recording.id, id), eq(recording.deviceId, deviceId), eq(recording.state, "ready")));
   if (!r) return [];
   const list = (head: string, all: string[]) => (all.length ? `${head}. ${all.map((s) => s.replace(/[.;]*$/, ".")).join(" ")}` : "");
-  const whole = [r.summary, list(say(language, "decisions"), r.decisions), list(say(language, "tasks"), r.tasks.map((t) => (t.who ? `${t.who}: ${t.what}` : t.what)))].filter(Boolean).join("\n");
+  const whole = [r.summary, list(say(language, "decisions"), r.decisions), list(say(language, "tasks"), r.tasks.map((t) => (t.who ? `${t.who}${colon(language)} ${t.what}` : t.what)))].filter(Boolean).join("\n");
   return [{ userId: r.userId, title: forGadget(r.title), whole }];
 }
 

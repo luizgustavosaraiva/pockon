@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { migrateDb } from "../src/db";
-import { forGadget } from "../src/messages";
+import { brainOf, askPerson } from "../src/brain/state";
+import { cutBytes, drawnIn, forGadget, nameIn, within } from "../src/messages";
 import { call, ownerCookie } from "./helpers";
 
 let cookie = "";
@@ -120,4 +121,70 @@ describe("notices and approvals", () => {
 
 test("text is brought to what the gadget's fonts draw", () => {
   expect(forGadget("“Olá” — pedido do Muñoz 🚀 ok")).toBe('"Olá" – pedido do Munoz ok');
+  expect(forGadget("Le billet coûte 12\u00a0€. Il a dit «\u00a0bonjour\u00a0», « merci » et «salut».")).toBe('Le billet coûte 12 EUR. Il a dit "bonjour", "merci" et "salut".');
+  expect(forGadget("−3 °C, peut\u2011être 50 m² ou 2 m³")).toBe("-3 °C, peut-être 50 m2 ou 2 m3");
+});
+
+test("a gadget gets the letters of French only when its firmware speaks it, and never a \"?\"", async () => {
+  const text = "Où est Noël ? Très cher cœur, une île, ex æquo. ŒUVRE", plain = "Ou est Noel ? Tres cher coeur, une ile, ex aequo. OEUVRE";
+  expect(forGadget(text)).toBe(text.replace("æ", "ae"));
+  expect(forGadget("Prêt\u202f? 10\u00a0000")).toBe("Prêt ? 10 000"); // the spaces of French that do not break
+  expect(drawnIn("fr", forGadget(text))).toBe(text.replace("æ", "ae"));
+  for (const l of ["en", "pt-BR", "de"]) expect(drawnIn(l, forGadget(text))).toBe(plain);
+  expect(drawnIn("pt-BR", "Ação: você, à noite, é ótimo… ü")).toBe("Ação: você, à noite, é ótimo… ü");
+
+  const older = await pairedGadget("Ancien"), french = await pairedGadget("Neuf");
+  await status(french.token, { language: "fr" });
+  expect((await api("/ask", { title: "Très bien ?", text, options: ["Où", "Là"], wait: false })).status).toBe(200);
+  const seen = async (token: string, more = {}) => ((await (await status(token, more)).json()).messages as { title: string; text: string; options: string[] }[]).at(-1);
+  expect(await seen(french.token, { language: "fr" })).toMatchObject({ title: "Très bien ?", text: text.replace("æ", "ae"), options: ["Où", "Là"] });
+  expect(await seen(older.token)).toMatchObject({ title: "Tres bien ?", text: plain, options: ["Ou", "Là"] });
+  // Once it has the message, its letters do not make it news again: the request waits.
+  const { messages } = await (await status(french.token, { language: "fr" })).json(), t = Date.now();
+  await status(french.token, { language: "fr", have: messages.map((m: { id: string }) => m.id), wait: 1 });
+  expect(Date.now() - t).toBeGreaterThan(900);
+  // The same gadget, back on a firmware without them.
+  expect(await seen(french.token, { language: "en" })).toMatchObject({ title: "Tres bien ?" });
+});
+
+test("a text is cut between two letters, never inside one, where the gadget's room ends", async () => {
+  expect([cutBytes("èèè", 5), cutBytes("èèè", 6), cutBytes("a…", 3), cutBytes("a…", 4)]).toEqual(["èè", "èèè", "a", "a…"]);
+  expect([within("è".repeat(5), 10), within("è".repeat(5) + "a", 10)]).toEqual(["èèèèè", "èèè…"]);
+
+  const french = await pairedGadget("Long"), plain = await pairedGadget("Court");
+  const last = async (token: string, language: string) => ((await (await status(token, { language })).json()).messages as { text: string }[]).at(-1)!.text;
+  await status(french.token, { language: "fr" });
+  for (const [text, shown] of [
+    ["è".repeat(255) + "a", "è".repeat(255) + "a"], // 511 bytes: all of it
+    ["è".repeat(256), "è".repeat(254) + "…"], // 512
+    ["a" + "è".repeat(279), "a" + "è".repeat(253) + "…"],
+  ] as const) {
+    expect((await api("/notify", { title: "Long", text })).status).toBe(201);
+    expect(await last(french.token, "fr")).toBe(shown);
+    expect(Buffer.byteLength(shown)).toBeLessThanOrEqual(511);
+    expect(await last(plain.token, "en")).toBe(text.replaceAll("è", "e")); // plain letters fit
+    for (const g of [french, plain]) await status(g.token, { seen: (await (await status(g.token)).json()).messages.map((m: { id: string }) => m.id) });
+  }
+});
+
+test("a long command with accents still says that all of it is on the dashboard", async () => {
+  const g = await pairedGadget("Commande");
+  await status(g.token, { language: "fr" });
+  const session = await (await call("/api/auth/get-session", { cookie })).json() as { user: { id: string } };
+  const stop = new AbortController(), command = `rm ${"è".repeat(300)}`;
+  const asked = askPerson(await brainOf(session.user.id), g.id, "Lancer une commande ?", command, ["Refuser", "Autoriser"], stop.signal, undefined, { look: { how: "danger", code: command, note: `${"é".repeat(48)}\n${"è".repeat(48)}` } });
+  const { messages: [m] } = await (await status(g.token, { language: "fr", have: [], wait: 5 })).json();
+  stop.abort();
+  await asked;
+  expect(m.text).toEndWith("è… (en entier dans le dashboard)");
+  expect(m.code).toEndWith("è…");
+  expect(m.note).toEndWith("è…");
+  expect([m.text, m.code, m.note].map((s) => Buffer.byteLength(s)).map((n, i) => n <= [511, 99, 119][i]!)).toEqual([true, true, true]);
+});
+
+test("the names on the screen have the gadget's letters too", async () => {
+  expect([nameIn("en", "Noël", 40), nameIn("fr", "Noël", 40), nameIn("fr", "è".repeat(21), 40), nameIn("en", "Юлия", 40)]).toEqual(["Noel", "Noël", `${"è".repeat(18)}…`, "Юлия"]);
+  const g = await pairedGadget("Loïc");
+  expect((await (await status(g.token, { language: "en" })).json()).name).toBe("Loic");
+  expect((await (await status(g.token, { language: "fr" })).json()).name).toBe("Loïc");
 });

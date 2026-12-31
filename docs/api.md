@@ -57,7 +57,11 @@ when no gadget has firmware 0.3.26. An answer is not an approval:
 ```
 
 Text is shown as sent, in the gadget's language (`GET /gadgets` gives it). Characters the gadget's fonts don't have
-are brought to them: typographic quotes and dashes become plain ones, other accents go (`ñ` → `n`), emoji are dropped.
+are brought to them: typographic quotes and dashes become plain ones, `€` becomes `EUR`, `²` becomes `2`,
+other accents go (`ñ` → `n`), emoji are dropped.
+Seven letters, small and capital, came with French: `è ë î ï ù û œ`. They stay on a gadget in French and are plain on the
+others (`è` → `e`, `œ` → `oe`); the rest, such as `é`, `à` and `ç`, shows on all of them. A gadget keeps 511 bytes of `text`,
+where a letter with an accent takes two: what does not fit ends in `…`.
 
 Errors come with a sentence saying what to fix: `401` without a valid key, `400` with the field that is wrong, `404`
 for a gadget that is not in the account, `403` for a key that may not do it, `429` past its limits, `409` when the account has no gadget.

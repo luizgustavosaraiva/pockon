@@ -346,7 +346,10 @@ describe("using", () => {
 
     await db.update(service).set({ url: `${SERVICE}/key/mcp`, how: "key" });
     hangUp(s.id);
-    expect(await go("list_tasks", {})).toContain("connect it again on the dashboard");
+    const speaks = (language: string) => call("/api/device/status", { token: gadget.token, body: { version: "0.4.0", language } });
+    await speaks("fr");
+    expect(await go("list_tasks", {})).toContain("connect it again on the dashboard, in Cerveau, Services.");
+    await speaks("pt-BR");
     step("Não alcanço.");
     await said("E agora?");
     expect(models().at(-1)!.body.messages[0].content).toContain("Out of reach until the person connects them again on the dashboard, in Cérebro, Serviços: Tarefas.");

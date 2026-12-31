@@ -25,14 +25,16 @@ export const GADGET_MAX = 4;
 
 // What the gadget's fonts can draw (design/c_export.py, CHARS). Text from outside is brought to it: typographic
 // quotes and dashes become plain ones, other accented letters lose the accent, anything else (emoji) goes away.
+// The letters that came with French are kept here, and leave on the way to a gadget that may lack them (`drawnIn`).
+const FRENCH = "ÈËÎÏÙÛŒèëîïùûœ";
 const FONT = new Set(
-  [...Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)), ..."ÁÀÂÃÉÊÍÓÔÕÚÇáàâãéêíóôõúçü…·×°–"],
+  [...Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)), ..."ÁÀÂÃÉÊÍÓÔÕÚÇáàâãéêíóôõúçü…·×°–", ...FRENCH],
 );
-const SWAP: Record<string, string> = { "‘": "'", "’": "'", "“": '"', "”": '"', "—": "–", "\t": " ", "•": "·" };
+const SWAP: Record<string, string> = { "‘": "'", "’": "'", "“": '"', "”": '"', "—": "–", "\t": " ", "•": "·", "\u00a0": " ", "\u202f": " ", "«": '"', "»": '"', "−": "-", "\u2011": "-", "€": "EUR", "²": "2", "³": "3", æ: "ae", Æ: "AE" };
 
 export function forGadget(text: string): string {
   let out = "";
-  for (const ch of text.normalize("NFC")) {
+  for (const ch of text.normalize("NFC").replace(/(?<=«)\s+|\s+(?=»)/g, "")) { // the quotes of French have spaces inside
     if (FONT.has(ch)) out += ch;
     else if (ch === "\n") out += "\n";
     else if (SWAP[ch]) out += SWAP[ch];
@@ -43,6 +45,31 @@ export function forGadget(text: string): string {
   }
   return out.replace(/[ ]{2,}/g, " ").trim();
 }
+
+const BARE: Record<string, string> = Object.fromEntries([...FRENCH].map((l) => [l, l === "œ" ? "oe" : l === "Œ" ? "OE" : l.normalize("NFD")[0]!]));
+/**
+ * The same words, for a gadget that shows `language`. A firmware that speaks French has its letters, as both came
+ * together. An older one shows "?" for them, and nothing else tells the two apart: any other language gets plain letters.
+ */
+export const drawnIn = <T>(language: string, words: T): T =>
+  language === "fr" || words === undefined ? words : JSON.parse(JSON.stringify(words).replace(new RegExp(`[${FRENCH}]`, "g"), (l) => BARE[l]!));
+
+/** The start of a text in at most `most` bytes, whole characters only. */
+export function cutBytes(text: string, most: number): string {
+  let out = "", n = 0;
+  for (const ch of text) {
+    if ((n += Buffer.byteLength(ch)) > most) break;
+    out += ch;
+  }
+  return out;
+}
+/** The same, with "…" when it does not fit. */
+export const within = (text: string, most: number) => (Buffer.byteLength(text) <= most ? text : `${cutBytes(text, most - 3).trimEnd()}…`);
+// What the gadget keeps of a message (pk_msg_t in gadget/include/pockon/ui.h), in bytes: a letter with an accent takes two,
+// and one cut in the middle shows as "?". The other fields have room for their longest, all in such letters.
+export const ROOM = { text: 511, code: 99, note: 119, option: 39 };
+/** A person's or a gadget's name, for the screen. One with no letter that it draws goes as it is. */
+export const nameIn = (language: string, name: string, most: number) => within(drawnIn(language, forGadget(name) || name), most);
 
 const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 const words = (message: string, code?: string) => ({ error: message, ...(code ? { code } : {}) });
@@ -119,8 +146,8 @@ export type GadgetMessage = {
   question?: Question; // `options` are answers, not a yes and a no
 };
 
-// The messages open on this gadget, oldest first, at most GADGET_MAX.
-export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
+// The messages open on this gadget, oldest first, at most GADGET_MAX, as it can show them.
+export async function openFor(deviceId: string, language: string): Promise<GadgetMessage[]> {
   const rows = await db
     .select({ ...getTableColumns(message), minutes: recording.id, web: work.source, routine: work.reminderId })
     .from(message)
@@ -130,7 +157,7 @@ export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
     // A file may wait for a day: it never takes the place of what somebody is waiting for.
     .orderBy(sql`coalesce(${message.look} ->> 'how' in ('file', 'failed'), false)`, asc(message.createdAt))
     .limit(GADGET_MAX);
-  return rows.map((m) => ({
+  return drawnIn(language, rows.map((m) => ({
     id: m.id,
     kind: m.kind as "notice" | "ask",
     from: m.source,
@@ -144,6 +171,12 @@ export async function openFor(deviceId: string): Promise<GadgetMessage[]> {
     ...(m.minutes ? { minutes: true } : {}),
     ...(m.question ? { question: m.question } : {}),
     ...(m.look ? { look: m.look.how, code: m.look.code, note: m.look.note, ...(m.look.sheet ? { sheet: true } : {}) } : {}),
+  }))).map((m) => ({
+    ...m,
+    text: within(m.text, ROOM.text),
+    ...(m.options && !m.question ? { options: m.options.map((o) => within(o, ROOM.option)) } : {}),
+    ...(m.code ? { code: within(m.code, ROOM.code) } : {}),
+    ...(m.note ? { note: within(m.note, ROOM.note) } : {}),
   }));
 }
 

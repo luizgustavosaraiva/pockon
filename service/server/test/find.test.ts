@@ -65,6 +65,15 @@ describe("find the gadget", () => {
     expect((await card(g.id)).find).toMatchObject({ ringing: false, endedHow: "dashboard" });
   });
 
+  test("who looks for it is named in the gadget's letters", async () => {
+    const g = await pairedGadget(), name = (name: string) => call("/api/auth/update-user", { cookie, body: { name } });
+    await name("Zoë");
+    await find(g.id);
+    expect((await (await status(g.token, { language: "fr" })).json()).find.by).toBe("Zoë");
+    expect((await (await status(g.token, { language: "en" })).json()).find.by).toBe("Zoe");
+    await name(OWNER.name);
+  });
+
   test("a stop on the gadget reaches the dashboard, and only for the request it rang for", async () => {
     const g = await pairedGadget();
     await find(g.id);

@@ -13,13 +13,16 @@ export { columns };
 export const plain = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-// Words that say nothing about the subject, in the two languages.
+// Words that say nothing about the subject, in each language. The French "ai", "son" and "mes" are not here, as the
+// others need them ("AI", a son, "mês"): only "j'ai" goes, as a whole.
 const EMPTY = new Set(
   ("a o as os um uma uns umas de do da dos das em no na nos nas por pelo pela para pra com sem sob e ou mas que se eu voce ele ela nos eles elas me te lhe meu minha seu sua " +
     "meus minhas seus suas isso isto esse essa este esta aquilo qual quais quem quando onde como porque ja nao sim foi ser estar esta estou tem tenho ter vai vou ir ao aos the an of in on at to for with and or but " +
-    "that this these those is are was were be been am i you he she it we they my your his her our their me what which who when where how why do does did not yes has have had will would can could so").split(" "),
+    "that this these those is are was were be been am i you he she it we they my your his her our their me what which who when where how why do does did not yes has have had will would can could so " +
+    "le la les un une des du au aux et est sont etait etre dans pour par sur avec sans chez sous ne pas je tu il elle on nous vous ils elles ce cet cette ces cela ca mon ma ta sa ses notre votre vos leur leurs " +
+    "qu qui quoi quel quelle quels quelles quand comment pourquoi avons avez ont suis oui non").split(" "),
 );
-export const wordsIn = (s: string) => [...new Set(plain(s).split(" ").filter((w) => w.length > 1 && !EMPTY.has(w)))];
+export const wordsIn = (s: string) => [...new Set(plain(s.replace(/\bj['’]ai\b/gi, " ")).split(" ").filter((w) => w.length > 1 && !EMPTY.has(w)))];
 
 /** How much of the two texts is the same words, from 0 to 1. */
 export function alike(a: string, b: string): number {
@@ -30,7 +33,7 @@ export function alike(a: string, b: string): number {
 
 /** A password, a key or a card's number: never kept, whoever asks. */
 export function secret(s: string): boolean {
-  if (/\b(senha|password|passcode|token|api[ _-]?key|chave (da|de) api|secret|cvv|pin)\b[^.\n]{0,20}(:|=|\s(é|eh|is))\s*\S+/iu.test(s)) return true;
+  if (/\b(senha|password|passcode|token|api[ _-]?key|chave (da|de) api|secret|cvv|pin|mots? de passe|mdp|clé (d['’]|de l['’])?api)\b[^.\n]{0,20}(:|=|\s(é(?!\p{L})|eh|is|(c['’])?(est|sont|sera|était)(?!\p{L})))\s*\S+/iu.test(s)) return true;
   if (/\b(sk|pk|ghp|gho|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{12,}/.test(s)) return true;
   if (/\b(?:\d[ -]?){13,19}\b/.test(s)) return true;
   return s.split(/\s+/).some((w) => w.length >= 24 && !/^https?:/.test(w) && /\d/.test(w) && /[a-z]/.test(w) && /[A-Z]/.test(w));

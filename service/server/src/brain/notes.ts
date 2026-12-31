@@ -43,7 +43,7 @@ export async function listsOf(userId: string, limit = LISTS_MAX): Promise<List[]
 }
 /** By its name, as people say it: "mercado" is "Lista do mercado", when only one can be. */
 export function listNamed(all: List[], name: string): List | null {
-  const n = plain(name).trim(), bare = (s: string) => plain(s).replace(/^(a |minha )?(lista|list)( (de|do|da|dos|das|of|for))? /, "").trim();
+  const n = plain(name).trim(), bare = (s: string) => plain(s).replace(/^(a |minha |la |ma |notre )?(lista|liste|list)( (de la|de l|de|do|da|dos|das|du|des|d|of|for|pour))? /, "").trim();
   const same = all.find((l) => plain(l.name).trim() === n) ?? all.find((l) => bare(l.name) === bare(name));
   if (same) return same;
   const near = all.filter((l) => bare(l.name).includes(bare(name)));

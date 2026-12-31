@@ -57,8 +57,10 @@ nenhum gadget tem o firmware 0.3.26. Uma resposta não é uma aprovação:
 ```
 
 O texto aparece como foi enviado, no idioma do gadget (`GET /gadgets` informa). Caracteres que as fontes do gadget
-não têm são trazidos para elas: aspas e travessões tipográficos viram os simples, outros acentos saem (`ñ` → `n`),
-emojis são removidos.
+não têm são trazidos para elas: aspas e travessões tipográficos viram os simples, `€` vira `EUR`, `²` vira `2`,
+outros acentos saem (`ñ` → `n`), emojis são removidos.
+Sete letras, minúsculas e maiúsculas, vieram com o francês: `è ë î ï ù û œ`. Elas ficam num gadget em francês e viram simples nos outros (`è` → `e`, `œ` → `oe`); as demais, como `é`, `à` e `ç`, aparecem em todos. O gadget
+guarda 511 bytes de `text`, e uma letra com acento ocupa dois: o que não cabe termina em `…`.
 
 Erros vêm com uma frase dizendo o que corrigir: `401` sem chave válida, `400` com o campo errado, `404` para um
 gadget que não está na conta, `403` para uma chave que não pode fazer isso, `429` acima dos limites, `409` quando a conta não tem gadget.

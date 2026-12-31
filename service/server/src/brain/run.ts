@@ -3,6 +3,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import { brain, brainJob, brainTurn, type Call, memory, reminder, skill, user, work } from "../db/schema";
+import { colon, type Language } from "../i18n";
 import { askResult } from "../messages";
 import { voiceOf } from "../voice/settings";
 import { whyWords } from "../voice/words";
@@ -30,6 +31,7 @@ const TICK_MS = 10_000;
 const SAY = {
   "pt-BR": { done: "Pronto", failed: "Não consegui", day: "Resumo do dia", lost: "O serviço parou no meio, duas vezes.", long: "Passou de dez minutos.", none: "Falta escolher quem responde. Abra IA, no painel.", empty: "A resposta veio vazia.", yes: "Esperando o seu sim", no: "Você não aprovou, e não foi feito", later: "Agora não", go: "Fazer", silence: "Ninguém aprovou em 4 minutos. Não foi feito.", unsure: "O serviço parou bem na hora. Pode ter sido feito ou não: confira.", gone: "Esse serviço não está mais ligado ao Pockon. Não foi feito.", did: "Feito.", nothing: "Nada de novo por enquanto." },
   en: { done: "Done", failed: "It did not work", day: "Your day", lost: "The service stopped in the middle, twice.", long: "It took over ten minutes.", none: "Nobody was chosen to answer. Open AI on the dashboard.", empty: "The answer came empty.", yes: "Waiting for your yes", no: "You did not approve it, and it was not done", later: "Not now", go: "Do it", silence: "Nobody approved it in 4 minutes. It was not done.", unsure: "The service stopped right then. It may have been done or not: check.", gone: "That service is no longer connected to Pockon. It was not done.", did: "Done.", nothing: "Nothing new for now." },
+  fr: { done: "Terminé", failed: "Échec", day: "Votre journée", lost: "Le service s'est arrêté en cours de route, deux fois.", long: "Cela a pris plus de dix minutes.", none: "Choisissez qui répond. Ouvrez IA dans le dashboard.", empty: "La réponse est arrivée vide.", yes: "En attente de votre accord", no: "Vous avez refusé, rien n'a été fait", later: "Non merci", go: "Lancer", silence: "Aucune réponse en 4 minutes. Rien n'a été fait.", unsure: "Le service s'est arrêté à ce moment-là. C'est peut-être fait, ou non : vérifiez.", gone: "Ce service n'est plus connecté à Pockon. Rien n'a été fait.", did: "C'est fait.", nothing: "Rien de nouveau pour l'instant." },
 } as const;
 
 // ---------------------------------------------------------------- works
@@ -54,7 +56,7 @@ async function take(): Promise<Work | null> {
 }
 
 type End = { state: "done" | "failed"; result?: string; why?: string; tools: Work["tools"]; outside: boolean; model?: string; source?: string | null; nothing?: boolean; told?: boolean; deliver?: Run["deliver"]; sent?: boolean };
-async function finish(w: Work, b: Brain, set: End, language: "pt-BR" | "en") {
+async function finish(w: Work, b: Brain, set: End, language: Language) {
   const { outside, model, nothing, told, deliver, sent: gone, ...row } = set;
   const [closed] = await db.update(work).set({ ...row, doing: "", ask: null, endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "working"))).returning({ id: work.id });
   if (!closed) return; // cancelled meanwhile
@@ -81,7 +83,7 @@ async function finish(w: Work, b: Brain, set: End, language: "pt-BR" | "en") {
     const o = await hand(b, w.deviceId, deliver, first).catch((e) => void console.warn(`brain: file: ${(e as Error).message}`));
     if (o) return void offered(b, o).catch((e) => console.warn(`brain: file: ${(e as Error).message}`));
   }
-  await card(b, w.deviceId, set.state === "done" ? w.title : `${words.failed}: ${w.title}`, first, w.own, set.state === "done" ? { workId: w.id } : {});
+  await card(b, w.deviceId, set.state === "done" ? w.title : `${words.failed}${colon(language)} ${w.title}`, first, w.own, set.state === "done" ? { workId: w.id } : {});
 }
 
 const sendingOf = (file: Work["file"]) => {
@@ -97,9 +99,9 @@ async function offer(b: Brain, from: Work, o: { title: string; request: string }
   void offered(b, w!).catch((e) => console.warn(`brain: offer: ${(e as Error).message}`));
 }
 async function offered(b: Brain, w: Work) {
-  const words = SAY[await languageOf(w.deviceId, w.userId)], still = and(eq(work.id, w.id), eq(work.state, "offered"));
+  const language = await languageOf(w.deviceId, w.userId), words = SAY[language], still = and(eq(work.id, w.id), eq(work.state, "offered"));
   let yes = false, next: Partial<Work> = {};
-  const c = w.file && handCard(w.file, w.title, w.request, await languageOf(w.deviceId, w.userId));
+  const c = w.file && handCard(w.file, w.title, w.request, language);
   const title = c?.title ?? w.title, text = c?.text ?? w.request, options: string[] = c?.options ?? [words.later, words.go];
   try {
     const on = new AbortController().signal;
@@ -112,7 +114,7 @@ async function offered(b: Brain, w: Work) {
       const to = a.status === "answered" ? picked(w.file, a.index) : null;
       if ((yes = !!to)) {
         const [u] = await db.select({ email: user.email }).from(user).where(eq(user.id, w.userId));
-        next = { title: cut(`${to!.title}: ${nameOf(w.file.path)}`, 60), request: sendRequest(w.file, to!, u!.email, to!.service && (await serviceBy(w.userId, to!.service))?.title), file: { ...w.file, chosen: to!.id, failed: undefined }, offered: false };
+        next = { title: cut(`${to!.title}${colon(language)} ${nameOf(w.file.path)}`, 60), request: sendRequest(w.file, to!, u!.email, to!.service && (await serviceBy(w.userId, to!.service))?.title), file: { ...w.file, chosen: to!.id, failed: undefined }, offered: false };
       }
     }
   } finally {
@@ -143,7 +145,7 @@ async function perform(w: Work) {
   const ask: Run["ask"] = async (title, text, options, look) => {
     clearTimeout(limit), (left -= Date.now() - since);
     try {
-      await show(`${words.yes}: ${title}`);
+      await show(`${words.yes}${colon(language)} ${title}`);
       return w.ask && w.call?.state === "asking"
         ? await askResult(w.userId, w.ask.id, 240, stop.signal) // asked before a restart: the card is still there
         : await askPerson(b, w.deviceId, title, text, options, stop.signal, async (id) => void (await db.update(work).set({ ask: { id, title, text, options } }).where(eq(work.id, w.id))), { look });
@@ -177,7 +179,7 @@ async function perform(w: Work) {
       if (a === "no") {
         // They have just said it: no card tells them again, but the conversation knows.
         await db.update(work).set({ state: "cancelled", why: `${words.no}.`, doing: "", endedAt: new Date() }).where(and(eq(work.id, w.id), eq(work.state, "working")));
-        await db.insert(brainTurn).values({ userId: w.userId, deviceId: w.deviceId, talk: `work-${w.id}`, from: "assistant", text: `${words.no}: ${o.service.title}, ${o.tool.title}.`, via: "work" });
+        await db.insert(brainTurn).values({ userId: w.userId, deviceId: w.deviceId, talk: `work-${w.id}`, from: "assistant", text: `${words.no}${colon(language)} ${o.service.title}, ${o.tool.title}.`, via: "work" });
         return worksChanged(w.deviceId);
       }
       if (!(await mark("doing")).length) return; // stopped in between
@@ -273,6 +275,7 @@ onFire(() => void works().catch((e) => console.warn(`brain: ${(e as Error).messa
 const DAY_REQUEST = {
   "pt-BR": "Faça o resumo do dia da pessoa: os lembretes de hoje, os trabalhos em andamento, o que ficou combinado e ainda está em aberto na conversa. Se você souber a cidade e puder buscar, acrescente o tempo de hoje. Veja também, nos serviços ligados que só leem, o que espera por ela hoje (agenda, e-mails, tarefas), e ofereça o próximo passo mais útil, se houver um. Se não houver nada, diga isso em uma frase. Não crie lembretes nem envie cartões.",
   en: "Write the person's summary of the day: today's reminders, works going on, what was agreed and is still open in the conversation. If you know the city and can search, add today's weather. Look too, in the connected services that only read, at what waits for them today (calendar, mail, tasks), and offer the most useful next step, if there is one. If there is nothing, say so in one sentence. Set no reminders and send no cards.",
+  fr: "Fais le résumé de la journée de la personne : les rappels du jour, les tâches en cours, ce qui a été convenu et reste ouvert dans la conversation. Si tu connais la ville et que tu peux chercher, ajoute la météo du jour. Regarde aussi, dans les services connectés qui ne font que lire, ce qui l'attend aujourd'hui (agenda, e-mails, tâches), et propose la prochaine étape la plus utile, s'il y en a une. S'il n'y a rien, dis-le en une phrase. Ne crée pas de rappel et n'envoie pas de carte.",
 };
 
 /** Keeps the memory in order, with fixed rules: what the person said never fades. */

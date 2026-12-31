@@ -8,17 +8,35 @@ import type { Outer } from "./services";
 export type Step = { what: string; where: string };
 export const STEP_KEY = "pockon_step";
 
-const OWN: Record<string, [pt: string, en: string]> = {
-  remember: ["Guardando na memória", "Keeping it in mind"], forget: ["Esquecendo isso", "Forgetting that"], search_memory: ["Procurando na memória", "Looking in my memory"],
-  use_skill: ["Lendo como se faz", "Reading how it is done"], remind: ["Marcando na agenda", "Setting it in the agenda"], change_reminder: ["Mudando a agenda", "Changing the agenda"],
-  notes: ["Vendo as notas", "Going through the notes"], lists: ["Vendo as listas", "Going through the lists"], start_work: ["Começando o trabalho", "Starting the work"],
-  cancel_work: ["Parando o trabalho", "Stopping the work"], send_card: ["Preparando o aviso", "Preparing the notice"], ask_person: ["Esperando você", "Waiting for you"],
-  offer_next: ["Pensando no próximo passo", "Thinking of the next step"], gadget_level: ["Ajustando o gadget", "Setting the gadget"], gadget_clock: ["Ajustando o relógio", "Setting the clock"],
-  open_app: ["Abrindo na tela", "Opening it"], find_tools: ["Procurando a ferramenta", "Looking for the tool"], web_search: ["Buscando na internet", "Searching the web"],
-  read_page: ["Lendo uma página", "Reading a page"], list_files: ["Vendo os arquivos", "Going through the files"], read_file: ["Lendo o arquivo", "Reading the file"],
-  write_file: ["Escrevendo o arquivo", "Writing the file"], run_command: ["Rodando um programa", "Running a program"], download_file: ["Baixando o arquivo", "Downloading the file"],
-  deliver_file: ["Preparando a entrega", "Preparing the file"], delete_files: ["Apagando arquivos", "Deleting files"],
+const OWN: Record<string, [pt: string, en: string, fr: string]> = {
+  remember: ["Guardando na memória", "Keeping it in mind", "Je le mémorise"],
+  forget: ["Esquecendo isso", "Forgetting that", "J'oublie cela"],
+  search_memory: ["Procurando na memória", "Looking in my memory", "Je cherche en mémoire"],
+  use_skill: ["Lendo como se faz", "Reading how it is done", "Je lis comment faire"],
+  remind: ["Marcando na agenda", "Setting it in the agenda", "Je le mets à l'agenda"],
+  change_reminder: ["Mudando a agenda", "Changing the agenda", "Je modifie l'agenda"],
+  notes: ["Vendo as notas", "Going through the notes", "Je regarde les notes"],
+  lists: ["Vendo as listas", "Going through the lists", "Je regarde les listes"],
+  start_work: ["Começando o trabalho", "Starting the work", "Je commence la tâche"],
+  cancel_work: ["Parando o trabalho", "Stopping the work", "J'arrête la tâche"],
+  send_card: ["Preparando o aviso", "Preparing the notice", "Je prépare la notification"],
+  ask_person: ["Esperando você", "Waiting for you", "Je vous attends"],
+  offer_next: ["Pensando no próximo passo", "Thinking of the next step", "Je pense à la suite"],
+  gadget_level: ["Ajustando o gadget", "Setting the gadget", "Je règle l'appareil"],
+  gadget_clock: ["Ajustando o relógio", "Setting the clock", "Je règle l'horloge"],
+  open_app: ["Abrindo na tela", "Opening it", "J'ouvre l'appli"],
+  find_tools: ["Procurando a ferramenta", "Looking for the tool", "Je cherche l'outil"],
+  web_search: ["Buscando na internet", "Searching the web", "Je cherche sur Internet"],
+  read_page: ["Lendo uma página", "Reading a page", "Je lis une page"],
+  list_files: ["Vendo os arquivos", "Going through the files", "Je regarde les fichiers"],
+  read_file: ["Lendo o arquivo", "Reading the file", "Je lis le fichier"],
+  write_file: ["Escrevendo o arquivo", "Writing the file", "J'écris le fichier"],
+  run_command: ["Rodando um programa", "Running a program", "Je lance un programme"],
+  download_file: ["Baixando o arquivo", "Downloading the file", "Je télécharge le fichier"],
+  deliver_file: ["Preparando a entrega", "Preparing the file", "Je prépare le fichier"],
+  delete_files: ["Apagando arquivos", "Deleting files", "J'efface des fichiers"],
 };
+const AT = { "pt-BR": 0, en: 1, fr: 2 } as const; // where each language is, above
 const site = (address: unknown) => {
   try {
     return new URL(String(address)).hostname.replace(/^www\./, "");
@@ -45,13 +63,13 @@ export function withStep(input: Record<string, unknown>): Record<string, unknown
 }
 
 export function stepOf(name: string, input: unknown, said: string, outer: Outer | undefined, language: string): Step | null {
-  const en = wordsIn(language) === "en";
   if (outer) return { what: short(said || outer.tool.title, 34), where: short(outer.service.title, 24) };
   const own = OWN[name];
   if (!own) return null;
   const i = (input ?? {}) as Record<string, unknown>;
   const where = name === "read_page" ? site(i.address) : name === "web_search" ? String(i.query ?? "") : ["read_file", "write_file"].includes(name) ? String(i.path ?? "").split("/").pop()! : "";
-  return { what: own[en ? 1 : 0], where: short(where, 28) };
+  return { what: own[AT[wordsIn(language)]], where: short(where, 28) };
 }
+const READING = { "pt-BR": "Lendo o resultado", en: "Reading the result", fr: "Je lis le résultat" };
 /** After a call, while the model goes through what came. */
-export const readingStep = (s: Step, language: string): Step => ({ what: wordsIn(language) === "en" ? "Reading the result" : "Lendo o resultado", where: s.where });
+export const readingStep = (s: Step, language: string): Step => ({ what: READING[wordsIn(language)], where: s.where });
