@@ -8,6 +8,7 @@ import { CATALOGUE as LEVELS, forget } from "../src/voice/efforts";
 import { MODELS } from "../src/voice/models";
 import { cued, FEELINGS, unfelt } from "../src/voice/feeling";
 import { BASES } from "../src/voice/providers";
+import { KEPT, sweepVoice } from "../src/voice/kept";
 import { early, sentences } from "../src/voice/talk";
 import { fake, KEY, RATE, server, tone } from "./fake-voices";
 import { call, ORIGIN, ownerCookie } from "./helpers";
@@ -43,8 +44,9 @@ beforeAll(async () => {
 });
 
 const usual = { ...fake };
-afterEach(() => {
+afterEach(async () => {
   Object.assign(fake, usual, { calls: [], voices: { now: 0, most: 0 } });
+  await client`delete from voice_kept`;
 });
 
 // What a gadget sends: [length][packet] …
@@ -291,7 +293,7 @@ describe("a talk", () => {
     const r = await talk(await spoken());
     expect(r.text.t).toHaveLength(4);
     expect(r.kinds.replace(/[ht]/g, "")).toMatch(/^sa+sa+sa+sa+e$/);
-    expect(r.seconds).toBeCloseTo(2, 1);
+    expect(r.seconds).toBeCloseTo(4 * 0.52, 2); // each sentence ends in a whole packet
     expect(fake.voices.most).toBe(2);
     const said = fake.calls.filter((c) => c.path === "/sonioxSpeech/tts").map((c) => c.body.text);
     expect(said).toEqual(r.text.t!);
@@ -304,6 +306,89 @@ describe("a talk", () => {
     expect(r.text.v).toBeUndefined();
     expect(r.seconds).toBeCloseTo(1, 1);
     expect(fake.voices.most).toBe(1);
+  });
+
+  const asked = () => fake.calls.filter((c) => c.path === "/sonioxSpeech/tts").length;
+  const again = async (query = "?turn=") => {
+    const [t] = await client`select id from brain_turn where "from" = 'person' order by id desc limit 1`;
+    return talk("", gadget.token, `${query}${t!.id}`, "read");
+  };
+
+  test("hearing an answer again asks nobody for its voice, even with cues in it", async () => {
+    fake.answer = "[warm] Oi! Essa é a primeira frase, com letras que bastam para ir sozinha até a voz de lá. [happy] E esta é a segunda, também comprida, para a voz ter duas frases a dizer. Fim.";
+    const first = await talk(await spoken());
+    expect(asked()).toBeGreaterThan(1);
+    fake.calls = [];
+    fake.refuse = "credit"; // it would be said, if it were asked
+    const r = await again();
+    expect(asked()).toBe(0);
+    expect(r.text).toMatchObject({ t: first.text.t! });
+    expect(r.text.v).toBeUndefined();
+    expect([r.seconds, r.bytes]).toEqual([first.seconds, first.bytes]);
+  });
+
+  test("stopped in the middle, only what was not made yet is asked for", async () => {
+    const lines = ["Uma primeira frase para a voz.", "Uma segunda frase, bem mais comprida, que leva a sua vez de ser feita pela voz.", "Uma terceira frase, tão comprida como a outra, que também leva a sua vez de ser feita.", "Uma quarta frase, a última de todas, que fecha o texto e ninguém chegou a ouvir ainda."];
+    fake.slow = 80;
+    const res = await app.fetch(new Request(`${ORIGIN}/api/device/say`, { method: "POST", headers: { authorization: `Bearer ${gadget.token}` }, body: lines.join(" ") }));
+    const reader = res.body!.getReader();
+    const until = Date.now() + 130;
+    while (Date.now() < until) await Promise.race([reader.read(), Bun.sleep(20)]);
+    await reader.cancel(); // the gadget left
+    await Bun.sleep(150);
+    fake.calls = [];
+    const r = await talk(lines.join(" "), gadget.token, "", "say");
+    expect(r.seconds).toBeCloseTo(4 * 0.52, 2); // each sentence ends in a whole packet
+    expect(asked()).toBeLessThan(4);
+    expect(asked()).toBeGreaterThan(0);
+    fake.calls = [];
+    await talk(lines.join(" "), gadget.token, "", "say");
+    expect(asked()).toBe(0);
+  });
+
+  test("another voice says it anew, and nobody else's account hears what is kept", async () => {
+    await talk("Está pronto, pode vir ver.", gadget.token, "", "say");
+    await api("", "PATCH", { speak: { provider: "soniox", model: "tts-rt-v2", voice: "Adrian" } });
+    await talk("Está pronto, pode vir ver.", gadget.token, "", "say");
+    expect(asked()).toBe(2);
+    await api("", "PATCH", { speak: { provider: "soniox", model: "tts-rt-v2", voice: "Daniel" } });
+    await client`insert into "user" (id, name, email) values ('other', 'Outra', 'other@example.com')`;
+    await client`update voice_kept set user_id = 'other'`;
+    await talk("Está pronto, pode vir ver.", gadget.token, "", "say");
+    expect(asked()).toBe(3);
+    await client`delete from "user" where id = 'other'`;
+    expect((await client`select 1 from voice_kept where user_id = 'other'`).length).toBe(0);
+  });
+
+  test("it goes after a week, when there is no more room, and with what was said", async () => {
+    const kept = async () => (await client`select id from voice_kept`).length;
+    const tell = (text: string) => talk(text, gadget.token, "", "say");
+    await tell("Uma frase que já é velha.");
+    await client`update voice_kept set made_at = now() - interval '8 days'`;
+    await tell("Uma frase que já é velha.");
+    expect(asked()).toBe(2); // made again, and new again
+    await client`update voice_kept set made_at = now() - interval '8 days'`;
+    await sweepVoice();
+    expect(await kept()).toBe(0);
+    const room = KEPT.bytes;
+    try {
+      await tell("A primeira a chegar aqui.");
+      const [one] = await client`select bytes from voice_kept`;
+      KEPT.bytes = one!.bytes * 2 + 20;
+      await tell("A segunda a chegar aqui.");
+      await tell("A terceira a chegar aqui.");
+      expect(await kept()).toBe(2);
+      fake.calls = [];
+      await tell("A terceira a chegar aqui.");
+      expect(asked()).toBe(0);
+    } finally {
+      KEPT.bytes = room;
+    }
+    await talk(await spoken());
+    expect(await kept()).toBeGreaterThan(0);
+    const [t] = await client`select id from brain_turn where "from" = 'person' order by id desc limit 1`;
+    await call(`/api/brain/turns/${t!.id}`, { method: "DELETE", cookie });
+    expect(await kept()).toBe(0);
   });
 
   test("the cues are for the voice: neither the screen nor what is kept has them", async () => {

@@ -711,6 +711,22 @@ export const service = pgTable(
   (t) => [uniqueIndex("service_name").on(t.userId, t.name)],
 );
 
+// The voice of a sentence already said (voice/kept.ts), for a week: the packets the gadget got, each with its length before
+// it. `id` is a digest of the words and of who says them; the words are not here.
+export const voiceKept = pgTable(
+  "voice_kept",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    id: text("id").notNull(),
+    audio: bytes("audio").notNull(),
+    bytes: integer("bytes").notNull(),
+    madeAt: timestamp("made_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] }), index("voice_kept_made").on(t.madeAt)],
+);
+
 // ---------------------------------------------------------------- recordings with minutes (docs/recorder.md)
 
 /** What to do with a recording's sound once its minutes are ready. */

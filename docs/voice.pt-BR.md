@@ -157,6 +157,20 @@ mudança que ele perdeu ser avisada na hora.
 No core é o [`talk.c`](../gadget/src/talk.c): uma tarefa para o áudio e uma para a rede, criadas na primeira conversa.
 Cada placa traz o microfone, o alto-falante e a conexão ([`port.h`](../gadget/include/pockon/port.h)).
 
+## Ouvir de novo
+
+A voz de cada frase inteira fica no serviço por 7 dias, comprimida como o gadget recebeu. Ouvir de novo uma resposta, um
+aviso ou as palavras de um plugin não pede nada a nenhum provedor: não custa nada e começa na hora. Se a pessoa parou no
+meio, só são pedidas as frases que ainda não foram feitas.
+
+- É de cada conta, no máximo 50 MB (umas cinco horas); as mais antigas saem primeiro.
+- Outra voz, outro modelo ou outro idioma faz a voz de novo.
+- As palavras não ficam junto, só um resumo criptográfico delas.
+- Apagar algo que foi dito, um trabalho, uma nota ou uma gravação, ou desconectar um plugin, apaga toda a voz guardada
+  daquela conta: não se sabe de onde veio cada frase.
+
+Fica no banco de dados do próprio serviço, então também está num backup dele.
+
 ## Medido nas placas
 
 Waveshare 1.54" e AMOLED 1.75C, em 2026-12-21:

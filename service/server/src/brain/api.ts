@@ -8,6 +8,7 @@ import type { Session } from "../auth";
 import { hasComputer } from "../computer";
 import { db } from "../db";
 import { brain, brainJob, brainTurn, device, memory, MEMORY_KINDS, memoryUse, ran, reminder, skill, work } from "../db/schema";
+import { forgetVoice } from "../voice/kept";
 import { voiceOf } from "../voice/settings";
 import { say, whyWords } from "../voice/words";
 import { HERE, plainTime, ruleWords, zoneOk } from "./clock";
@@ -291,6 +292,7 @@ brainApi.delete("/works/:id", async (c) => {
   await cancelWork(userId, id);
   const gone = await db.delete(work).where(and(eq(work.userId, userId), eq(work.id, id))).returning({ id: work.id });
   await db.delete(brainTurn).where(and(eq(brainTurn.userId, userId), eq(brainTurn.talk, `work-${id}`)));
+  await forgetVoice(userId);
   return gone.length ? c.json({ ok: true }) : c.json(words(goneMessage()), 404);
 });
 
@@ -332,6 +334,7 @@ brainApi.delete("/turns/:id", async (c) => {
 brainApi.delete("/turns", async (c) => {
   const userId = c.get("user")!.id;
   await db.delete(brainTurn).where(eq(brainTurn.userId, userId));
+  await forgetVoice(userId);
   await db.delete(brainJob).where(and(eq(brainJob.userId, userId), isNull(brainJob.doneAt)));
   await db.update(brain).set({ summary: "", summaryTo: 0 }).where(eq(brain.userId, userId));
   return c.json({ ok: true });

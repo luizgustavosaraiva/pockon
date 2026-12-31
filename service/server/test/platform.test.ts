@@ -259,9 +259,10 @@ describe("who speaks", () => {
   const seen = async () => (await (await api(at)).json()) as any;
   const pick = async (speaker: string, voice: string | null) => (await api(at, { method: "PUT", body: { speaker, voice } })).status;
   // The voice that the provider was asked for, for what the gadget sent.
+  let nth = 0; // other words each time: the voice of the same ones is kept
   const voiceFor = async (as: string) => {
     fake.calls = [];
-    expect((await talkAs(gadget.token, "Oi.", `?as=${as}`, "say")).seconds).toBeGreaterThan(0);
+    expect((await talkAs(gadget.token, `Oi, ${++nth}.`, `?as=${as}`, "say")).seconds).toBeGreaterThan(0);
     return fake.calls.map((c) => JSON.stringify(c.body)).join("").match(/"voice":"(\w+)"/)?.[1];
   };
   beforeAll(() => void Object.assign(BASES, { gemini: `http://127.0.0.1:${voices.port}/gemini`, elevenlabs: `http://127.0.0.1:${voices.port}/eleven` }));

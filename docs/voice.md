@@ -155,6 +155,20 @@ In the core it is [`talk.c`](../gadget/src/talk.c): one task for the audio and o
 first talk. Each board brings the microphone, the speaker and the connection
 ([`port.h`](../gadget/include/pockon/port.h)).
 
+## Hearing it again
+
+The voice of each whole sentence stays on the service for 7 days, compressed as the gadget got it. Hearing an answer, a
+notice or a plugin's words again asks no provider for them: it costs nothing and starts at once. Stopped in the middle,
+only the sentences not made yet are asked for.
+
+- It is each account's own, at most 50 MB (about five hours); the oldest go first.
+- Another voice, model or language makes it again.
+- The words are not kept with it, only a digest of them.
+- Erasing something said, a work, a note or a recording, or disconnecting a plugin, erases all the voice kept for that
+  account: which sentences came from where is not known.
+
+It is in the service's own database, so it is also in a backup of it.
+
 ## Measured on the boards
 
 Waveshare 1.54" and AMOLED 1.75C, 2026-12-21:

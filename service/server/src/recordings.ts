@@ -17,6 +17,7 @@ import { decode, HEARD_RATE, level, packetReader, spoken, wav } from "./voice/au
 import { answerJson } from "./voice/models";
 import { ogg, packetMs } from "./voice/ogg";
 import { hear } from "./voice/providers";
+import { forgetVoice } from "./voice/kept";
 import { voiceOf } from "./voice/settings";
 import { say, whyWords } from "./voice/words";
 
@@ -362,6 +363,7 @@ recordingsApi.post("/:id/minutes", async (c) => {
 recordingsApi.delete("/:id", async (c) => {
   const [r] = await db.delete(recording).where(and(eq(recording.id, c.req.param("id")), eq(recording.userId, c.get("user")!.id))).returning({ deviceId: recording.deviceId });
   if (!r) return c.json(notHereMessage(), 404);
+  await forgetVoice(c.get("user")!.id);
   news(r);
   return c.json({ ok: true });
 });

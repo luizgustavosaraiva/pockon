@@ -3,6 +3,7 @@
 import { and, asc, desc, eq, gt, inArray, getTableColumns, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import { brain, brainTurn, memory, type MemoryKind, memoryUse } from "../db/schema";
+import { forgetVoice } from "../voice/kept";
 import { type Judges, judge, type Questions } from "./decide";
 
 export type Memory = Omit<typeof memory.$inferSelect, "index">;
@@ -227,7 +228,7 @@ export async function eraseTurns(userId: string, ids: number[]) {
     gone.add(id);
     if (pair[0].from === "person" && pair[1]?.from === "assistant") gone.add(pair[1].id);
   }
-  if (gone.size) await db.delete(brainTurn).where(and(eq(brainTurn.userId, userId), inArray(brainTurn.id, [...gone])));
+  if (gone.size) await db.delete(brainTurn).where(and(eq(brainTurn.userId, userId), inArray(brainTurn.id, [...gone]))), await forgetVoice(userId);
   // From the latest turns only: rewriting years of talk would cost more than it is worth.
   const [from] = await db.select({ id: brainTurn.id }).from(brainTurn).where(eq(brainTurn.userId, userId)).orderBy(desc(brainTurn.id)).offset(120).limit(1);
   await db.update(brain).set({ summary: "", summaryTo: from?.id ?? 0 }).where(eq(brain.userId, userId));

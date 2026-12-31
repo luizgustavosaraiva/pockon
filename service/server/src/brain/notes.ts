@@ -3,6 +3,7 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { db } from "../db";
 import { list, listItem, note } from "../db/schema";
+import { forgetVoice } from "../voice/kept";
 import { accountChanged } from "./gadget";
 import { plain } from "./memory";
 
@@ -29,6 +30,7 @@ export async function changeNote(userId: string, id: number, set: { text?: strin
   const [n] = await db.update(note)
     .set({ ...(set.text !== undefined ? { text: set.text.trim(), updatedAt: new Date(), ...(set.outside ? { outside: true } : {}) } : {}), ...(set.gone !== undefined ? { goneAt: set.gone ? new Date() : null } : {}) })
     .where(and(eq(note.id, id), eq(note.userId, userId), set.gone === false ? isNotNull(note.goneAt) : isNull(note.goneAt))).returning();
+  if (n && set.gone) await forgetVoice(userId);
   if (n) await accountChanged(userId);
   return n ?? null;
 }

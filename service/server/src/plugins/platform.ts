@@ -16,6 +16,7 @@ import { gadgetOf } from "../gadget";
 import { newer } from "../releases";
 import { sealer } from "../seal";
 import { serverOf } from "../address";
+import { forgetVoice } from "../voice/kept";
 import { Away, callIt, isRunning, pair, run, stop } from "../translator/run";
 import { type Connect, type Package, translatorOf } from "./package";
 
@@ -652,12 +653,12 @@ export async function connected(c: Context<Vars>) {
 /** The platform hears it too, when it answers; here it ends in any case. */
 export async function disconnect(userId: string, plugin: string, gadget: string | null) {
   const [l] = await db.delete(platformLink).where(linksOf(userId, plugin, gadget)).returning();
-  if (l) await end(l);
+  if (l) await forgetVoice(userId), await end(l);
 }
 
 /** A gadget that leaves the account takes its own connections with it. */
 export async function leave(gadget: string) {
-  for (const l of await db.delete(platformLink).where(eq(platformLink.deviceId, gadget)).returning()) await end(l);
+  for (const l of await db.delete(platformLink).where(eq(platformLink.deviceId, gadget)).returning()) await forgetVoice(l.userId), await end(l);
 }
 
 async function end(l: Link) {

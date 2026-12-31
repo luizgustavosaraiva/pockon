@@ -18,10 +18,11 @@ import { gadgetOf } from "../gadget";
 import { speakingAs } from "../plugins/speakers";
 import { cutBytes, drawnIn, forGadget } from "../messages";
 import { minutesAloud } from "../recordings";
-import { decode, level, opusOut, packetReader, type Sound, spoken, wav, HEARD_RATE } from "./audio";
+import { decode, level, packetReader, spoken, wav, HEARD_RATE } from "./audio";
 import { VoiceError } from "./ask";
 import { cued, feels, unfelt } from "./feeling";
-import { hear, speak } from "./providers";
+import { spokenOnce } from "./kept";
+import { hear } from "./providers";
 import { type Voice, voiceOf } from "./settings";
 import { say, whyWords } from "./words";
 
@@ -41,7 +42,7 @@ export function sentences() {
     const out: string[] = [];
     for (;;) {
       const least = first ? 8 : 60; // later ones longer: a voice reads better with more to read
-      const m = [...left.matchAll(/[.!?…]["')\]]*(?=\s)|\n+/g)].find((m) => m.index + m[0].length >= least);
+      const m = [...left.matchAll(/[.!?…]["')\]]*(?=\s)|\n+/g)].find((m) => unfelt(left.slice(0, m.index + m[0].length)).trim().length >= least); // the same cut with the cues and, heard again, without them
       const at = m ? m.index + m[0].length : left.length > 320 ? left.lastIndexOf(" ", 320) : -1;
       if (at <= 0) break;
       out.push(left.slice(0, at)), (left = left.slice(at)), (first = false);
@@ -117,7 +118,7 @@ export function early<T>(from: AsyncIterable<T>): AsyncIterable<T> {
 /** Writes and speaks side by side: the voice works on the first sentence while the next is written. `felt`: the words have
  * cues for the voice (feeling.ts), which the screen never shows. */
 async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterable<string>, send: Send, signal: AbortSignal, felt = false): Promise<{ text: string; more: boolean; mute: string }> {
-  const waiting: { text: string; sound?: AsyncIterable<Sound>; soon?: boolean }[] = [];
+  const waiting: { text: string; sound?: AsyncIterable<Uint8Array>; soon?: boolean }[] = [];
   let said = 0, more = false, saying = false;
   // The voice of the next sentence is made while this one is on its way: on a weak mobile network the gadget then holds
   // seconds of voice when the network stops, and not less than one. A server of one's own makes one at a time: it may
@@ -126,11 +127,10 @@ async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterab
   const start = () => {
     if (v.speak && withVoice && !quit.signal.aborted) for (const [i, w] of waiting.slice(0, saying ? ahead : ahead + 1).entries()) if (!w.sound) (w.sound = early(voice(w.text))), (w.soon = saying || i > 0);
   };
-  const voice = (text: string) => speak(v.speak!.access, v.speak!.model, v.speak!.voice, text, d.language, AbortSignal.any([signal, quit.signal]));
+  const voice = (text: string) => spokenOnce(d.ownerId!, v.speak!, text, d.language, AbortSignal.any([signal, quit.signal]), felt);
   let wake = () => {}, written = false, voiceWhy = "", text = "";
   const speaking = (async () => {
     if (!v.speak || !withVoice) return;
-    let opus: Awaited<ReturnType<typeof opusOut>> | null = null;
     try {
       for (;;) {
         if (!waiting.length) {
@@ -144,11 +144,7 @@ async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterab
         await send("s", Uint8Array.of(said++));
         for (let sound = now.sound!, heard = false; ; ) {
           try {
-            for await (const s of sound) {
-              heard = true;
-              opus ??= await opusOut(s.rate);
-              for (const p of opus.add(s.pcm)) await send("a", p);
-            }
+            for await (const p of sound) (heard = true), await send("a", p);
             break;
           } catch (e) {
             // No room for two voices at once there: this one is asked for again now that it is alone.
@@ -158,14 +154,12 @@ async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterab
         }
         saying = false;
       }
-      if (opus) for (const p of opus.end()) await send("a", p);
     } catch (e) {
       if (signal.aborted) return;
       console.warn(`voice: ${(e as Error).message}`);
       voiceWhy = whyWords(d.language, e); // the text still goes: the person reads the answer and why it is silent
     } finally {
       quit.abort(); // what was started for nobody
-      opus?.free();
     }
   })();
   const cut = sentences();
