@@ -1942,8 +1942,8 @@ int main(int argc, char **argv) {
   phase = PK_SETUP_WAITING, joined = PK_JOIN_OK;
   // The language: changed in Settings at once, by touch or by the buttons, staying there; the other row and back.
   usb = true;  // it does not turn off by itself any more
-  uint32_t l = u + 2000000;
-  int was = pk_language(), row_y[2] = {panel->round ? 170 : 86, panel->round ? 245 : 154};
+  uint32_t l = u + 20000000;
+  int was = pk_language(), row_y[2] = {panel->round ? 128 : 71, panel->round ? 211 : 137};
   pk_ui_open("language", l), pk_ui_tick(l), draw(&fb, l);
   pk_ui_touch(true, panel->w / 2, row_y[!was], l += 100), pk_ui_touch(false, 0, 0, l += 50);
   EXPECT((int)pk_language() == !was && saved_lang == !was, "the language did not change");
@@ -1961,6 +1961,12 @@ int main(int argc, char **argv) {
     pk_ui_wake(l += 5000), pk_ui_tick(l), draw(&fb, l);
     ON("language");
     save(&fb, dir, "first-start");
+    if (PK_LANGS > 4) {  // more than fit on either glass: a finger reaches the last one, and the globe picks nothing
+      drag(120, 200, 60, l += 1000), pk_ui_tick(l += 1000), draw(&fb, l), save(&fb, dir, "first-start-end");
+      pk_ui_touch(true, panel->w / 2, panel->round ? 45 : 18, l += 500), pk_ui_touch(false, 0, 0, l += 50);
+      EXPECT(saved_lang == -1, "a tap on the globe picked %d", saved_lang);
+      drag(120, 60, 200, l += 1000), pk_ui_tick(l += 1000), draw(&fb, l);
+    }
     pk_ui_button(PK_BTN_HOME, l += 100), press(PK_KEY_BOOT, 700, l += 1000), press(PK_KEY_PLUS, 700, l += 1000);
     draw(&fb, l += 800), drag(120, 4, 100, l += 100), drag(120, 236, 150, l += 1000);
     for (int k = 0; k <= 10; k++) pk_ui_touch(true, panel->w * (k + 1) / 12, panel->h / 5, l + 1000 + k * 15);
@@ -1980,7 +1986,7 @@ int main(int argc, char **argv) {
       press(PK_KEY_PLUS, 60, l += 200), draw(&fb, l += 100), save(&fb, dir, "first-start-keys");
       press(PK_KEY_BOOT, 60, l += 200);
     } else {
-      pk_ui_touch(true, panel->w / 2, panel->round ? 288 : 202, l += 200), pk_ui_touch(false, 0, 0, l += 50);
+      pk_ui_touch(true, panel->w / 2, panel->round ? 211 : 137, l += 200), pk_ui_touch(false, 0, 0, l += 50);
     }
     EXPECT(saved_lang == (by_button ? PK_LANG_PT_BR : PK_LANG_EN) && (int)pk_language() == saved_lang,
            "picked %d on the first start", saved_lang);

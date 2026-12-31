@@ -127,6 +127,9 @@ Tela apaga e Desligamento.
 
 - **Escolher um tempo** (Tela apaga, Desligamento): o layout do Brilho, o tempo em fonte de pixel, um segmento por
   opção, menos e mais. Veja [Economia de energia](power.pt-BR.md).
+- **Idioma** (aprovado em 31/12/2026): uma linha por idioma, cada um com o próprio nome, e o visto no que está em uso.
+  Três cabem inteiros; com mais, rola como as outras listas. Na primeira vez que liga não há título nem visto: um globo
+  amarelo diz o que é, sem ninguém precisar ler.
 
 - **O teclado** (telas redondas, [`keyboard.py`](../design/keyboard.py), aprovado em 25/12/2026): quatro fileiras com a largura do vidro
   na altura delas. Uma tecla tem pelo menos 3,5 mm, menos que um dedo, então o teclado inteiro é um alvo só: a tecla sob o dedo aparece

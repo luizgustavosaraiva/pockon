@@ -20,10 +20,24 @@ for (const [area, english, portuguese] of [["web", en, pt], ["server", serverEn,
   });
 }
 
+// Another language may miss texts, which are then in English; what it has is checked like the others.
+test("a language that is not whole has only known keys, with text and the same placeholders", async () => {
+  const wrong = (texts: Record<string, string>, source: Record<string, string>) => Object.entries(texts).filter(([key, text]) => {
+    const tokens = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+    return !source[key] || !text.trim() || tokens(text) !== tokens(source[key]);
+  }).map(([key]) => key);
+  expect(wrong({ "language.title": "Langue", other: "x", "language.failed": " ", "language.choose": "{n}" }, en))
+    .toEqual(["other", "language.failed", "language.choose"]);
+  for (const [folder, source] of [["../src/translations/", en], ["../../server/src/translations/", serverEn]] as const) {
+    const at = new URL(folder, import.meta.url).pathname;
+    for await (const file of new Bun.Glob("*.json").scan(at)) expect({ file, wrong: wrong(await Bun.file(at + file).json(), source) }).toEqual({ file, wrong: [] });
+  }
+});
+
 test("dashboard source keeps Portuguese copy in the catalogs", async () => {
   const src = new URL("../src/", import.meta.url).pathname;
   for await (const path of new Bun.Glob("**/*.{tsx,ts}").scan(src)) {
-    if (path === "components/pixel.tsx" || path === "components/language.tsx") continue;
+    if (path === "components/pixel.tsx" || path === "lib/i18n.tsx") continue;
     const lines = (await Bun.file(src + path).text()).split("\n");
     expect(lines.filter(line => /[áàâãéêíóôõúç]/i.test(line.split("//")[0]!))).toEqual([]);
   }

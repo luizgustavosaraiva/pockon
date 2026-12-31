@@ -26,6 +26,11 @@ class Community(unittest.TestCase):
         del self.texts["pt-BR"]["bye"]
         self.assertEqual(missing(), ['pt-BR.json: "bye" is missing'])
 
+    def test_every_language_has_its_own_name(self):
+        self.texts["en"]["language.name"] = "English"
+        self.texts["pt-BR"]["language.name"] = "Português"
+        self.assertIn('fr.json: "language.name" is missing', t.compare(self.texts))
+
     def test_what_it_has_is_checked_like_the_others(self):
         self.texts["fr"] = {"hi": "Bonjour", "bye": " ", "more": "x"}
         wrong = "\n".join(t.compare(self.texts))

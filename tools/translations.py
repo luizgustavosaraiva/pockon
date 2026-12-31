@@ -24,6 +24,7 @@ SOURCE = "en"  # the one the others are compared with
 # These have every text. The others are the community's: a text one of them does not have yet is shown in English, so a
 # new text never waits for its translation.
 WHOLE = ["pt-BR", "en"]
+OWN = ["language.title", "language.name", "language.short"]  # what the Language screen shows: no language borrows these
 FOLDER = ROOT / "gadget/translations"
 IDS, TABLE = ROOT / "gadget/include/pockon/text_ids.h", ROOT / "gadget/src/text_table.c"
 PAGE = ROOT / "gadget/web/setup.html"
@@ -54,7 +55,8 @@ def compare(texts):
     extra = {f.stem for f in FOLDER.glob("*.json")} - set(LANGUAGES)
     out += [f"{n}.json is not in LANGUAGES (tools/translations.py)" for n in sorted(extra)]
     for lang, t in texts.items():
-        for k in texts[SOURCE].keys() - t.keys() if lang in WHOLE else ():
+        need = texts[SOURCE].keys() if lang in WHOLE else [k for k in OWN if k in texts[SOURCE]]
+        for k in sorted(set(need) - t.keys()):
             out.append(f"{lang}.json: \"{k}\" is missing")
         for k in t.keys() - texts[SOURCE].keys():
             out.append(f"{lang}.json: \"{k}\" is not in {SOURCE}.json")

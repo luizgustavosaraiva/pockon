@@ -9,7 +9,7 @@ import math, pathlib, shutil, subprocess
 
 import icons, pixfont
 from build import (APPS, MEMORY, NIVEL, can, level_dial, FACE, agent_row, APP_STYLES, C, DICE, EXPORT, OUT, PREVIEW, REPLY, app_art, app_tile, back_mark, bars, big_time, button, card, die,
-                   honeycomb, language_row, page_dots, qr, qr_modules,
+                   honeycomb, LANGUAGES, language_row, page_dots, qr, qr_modules,
                    ring, row, scrollbar, segments, title_bar, toast)
 from draw import Svg
 from layout import board
@@ -181,26 +181,24 @@ def scr_settings_en():
                                   dict(label="Volume", icon="speaker", chevron=False)], 0, 10)
 
 
-def languages(s, y, chosen):
-    for i in range(2):
-        x, w = L.span(y, y + p(62), p(14))
+def languages(s, chosen):
+    for i in range(len(LANGUAGES)):
+        y = p(74) + i * p(68)
+        x, w = L.span(y, y + p(62), p(8))
         row(s, y, x=x, w=w, **language_row(i, chosen))
-        y += p(68)
     return s
 
 
 def scr_language():
     s = screen()
     title_bar(s, "IDIOMA")
-    return languages(s, p(104), 0)
+    return languages(s, 0)
 
 
 def scr_first_start():
     s = screen()
-    art(s, "language", p(34), D(4), C["yellow"])
-    s.ptext("IDIOMA", L.cx, p(86), D(2), C["paper"], "middle")
-    s.ptext("LANGUAGE", L.cx, p(108), D(2), C["silver"], "middle")
-    return languages(s, p(140), None)
+    art(s, "language", p(34), D(3), C["yellow"])
+    return languages(s, None)
 
 
 def scr_wifi():

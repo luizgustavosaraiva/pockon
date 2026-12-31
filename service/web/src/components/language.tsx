@@ -3,9 +3,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth";
-import { chooseBeforeLogin, needsChoice, useI18n, type Language } from "@/lib/i18n";
+import { chooseBeforeLogin, languages, needsChoice, useI18n, type Language } from "@/lib/i18n";
 
-const options = [["pt-BR", "Português"], ["en", "English"]] as const;
+const options = (Object.keys(languages) as Language[]).map(id => [id, languages[id].name] as const);
 export function LanguagePicker({ login = false, menu = false }) {
   const { language, setLanguage, t } = useI18n();
   const [first, setFirst] = useState(() => login && needsChoice());

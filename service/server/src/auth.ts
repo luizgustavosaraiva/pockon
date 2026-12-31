@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { tr } from "./i18n";
+import { LANGUAGE_CODE, tr } from "./i18n";
 // Login: e-mail and password. The first account made is the owner's; after it, the dashboard makes no more accounts
 // by itself (a self-hosted Pockon belongs to one person; inviting others comes later).
 import { APIError, betterAuth } from "better-auth";
@@ -50,7 +50,7 @@ export const auth = betterAuth({
   emailAndPassword: { enabled: true, minPasswordLength: 10 },
   // No mail server is needed to run a Pockon, so a new e-mail counts at once: it is only the owner's login name.
   user: {
-    additionalFields: { language: { type: "string", required: false, validator: { input: z.enum(["en", "pt-BR"]) } } },
+    additionalFields: { language: { type: "string", required: false, validator: { input: z.string().regex(LANGUAGE_CODE) } } },
     changeEmail: { enabled: true, updateEmailWithoutVerification: true } },
   session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
   trustedOrigins: env.dev ? [env.publicUrl, "http://localhost:5173"] : [env.publicUrl],

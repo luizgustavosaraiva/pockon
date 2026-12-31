@@ -116,9 +116,10 @@ texto vazio, os mesmos campos variáveis, só caracteres que as fontes têm.
 Primeiro abra uma issue com o formulário "New language". Depois, um pull request para cada parte:
 
 1. **Gadget:** `gadget/translations/<código>.json`; o código no **fim** de `LANGUAGES` em `tools/translations.py` (a
-   posição nessa lista é o número que o gadget guarda); as letras necessárias nas fontes (`design/c_export.py`); a página
-   de configuração dele em `bench/ui/main/CMakeLists.txt` e `net.c`; e a tela Idioma, que foi desenhada para dois.
+   posição nessa lista é o número que o gadget guarda); as letras necessárias nas fontes (`design/c_export.py`); e a página
+   de configuração dele em `bench/ui/main/CMakeLists.txt` e `net.c`. A tela Idioma mostra o idioma sozinha, então
+   `language.title`, `language.name` e `language.short` são sempre dele.
 2. **Serviço:** `service/server/src/translations/<código>.json` e o lugar dele em `service/server/src/i18n.ts`, com as
    frases escritas no código (`git grep '"pt-BR": {' service/server/src`). Até lá, um gadget naquele idioma recebe as
    palavras do serviço em inglês; o assistente já responde uma conversa no idioma do gadget.
-3. **Painel:** `service/web/src/translations/<código>.json` e o lugar dele em `service/web/src/lib/i18n.tsx`.
+3. **Painel:** `service/web/src/translations/<código>.json` e a linha dele em `languages`, em `service/web/src/lib/i18n.tsx`.

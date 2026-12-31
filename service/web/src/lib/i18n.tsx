@@ -3,18 +3,26 @@ import { useQueryClient } from "@tanstack/react-query";
 import en from "../translations/en.json";
 import pt from "../translations/pt-BR.json";
 
-export type Language = "en" | "pt-BR";
 export type Key = keyof typeof en;
-const messages = { en, "pt-BR": pt satisfies Record<Key, string> };
+type Messages = Record<Key, string>;
+/** The dashboard's languages, in the order people see them. The first two are whole; what another misses is in English. */
+export const languages = {
+  "pt-BR": { name: "Português", locale: "pt-BR", messages: pt satisfies Messages },
+  en: { name: "English", locale: "en-US", messages: en },
+} satisfies Record<string, { name: string; locale: string; messages: Partial<Messages> }>;
+export type Language = keyof typeof languages;
+const isLanguage = (value: unknown): value is Language => typeof value === "string" && Object.hasOwn(languages, value);
+const messages = (id: Language): Partial<Messages> => languages[id].messages;
 const storage = "pockon:language";
 function savedLanguage() {
   try {
     const value = localStorage.getItem(storage);
-    if (value === "en" || value === "pt-BR") return value;
+    if (isLanguage(value)) return value;
   } catch { /* Private browsing may disable storage. */ }
 }
 export function initialLanguage(): Language {
-  return savedLanguage() ?? (globalThis.navigator?.language?.toLowerCase().startsWith("pt") ? "pt-BR" : "en");
+  const browser = globalThis.navigator?.language?.toLowerCase().split("-")[0];
+  return savedLanguage() ?? (Object.keys(languages) as Language[]).find(id => id.split("-")[0] === browser) ?? "en";
 }
 let current = initialLanguage();
 let chosen = !!savedLanguage();
@@ -25,7 +33,7 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 export const language = () => current;
-export const locale = () => current === "en" ? "en-US" : "pt-BR";
+export const locale = () => languages[current].locale;
 export const needsChoice = () => !chosen;
 export function setLanguage(value: Language) {
   current = value;
@@ -40,17 +48,14 @@ export function chooseBeforeLogin(value: Language) {
 export function accountLanguage(value: unknown) {
   const write = pending || !value;
   pending = false;
-  if (!write && (value === "en" || value === "pt-BR")) setLanguage(value);
+  if (!write && isLanguage(value)) setLanguage(value);
   return write ? current : undefined;
 }
 
-const plural = { en: new Intl.PluralRules("en-US"), "pt-BR": new Intl.PluralRules("pt-BR") };
 export function tr(key: Key, vars: Record<string, unknown> = {}) {
   const one = (key + "_one") as Key;
-  if (typeof vars.n === "number" && plural[current].select(vars.n) === "one" && one in en) key = one;
-  const text = messages[current][key];
-  if (!text) console.warn("Missing translation", current, key);
-  return (text || en[key] || "").replace(/\{(\w+)\}/g, (token, name) => String(vars[name] ?? token));
+  if (typeof vars.n === "number" && new Intl.PluralRules(locale()).select(vars.n) === "one" && one in en) key = one;
+  return (messages(current)[key] || en[key] || "").replace(/\{(\w+)\}/g, (token, name) => String(vars[name] ?? token));
 }
 /** Keep the order of emphasis and links in the translation. */
 export function rich(key: Key, vars: Record<string, ReactNode>) {
@@ -63,8 +68,7 @@ export const decimal = (n: number) => number(n, { minimumFractionDigits: 1, maxi
 export const date = (d: Date, options?: Intl.DateTimeFormatOptions) => d.toLocaleDateString(locale(), options);
 export const time = (d: Date, options?: Intl.DateTimeFormatOptions) => d.toLocaleTimeString(locale(), options);
 export const dateTime = (d: Date, options: Intl.DateTimeFormatOptions) => d.toLocaleString(locale(), options);
-const relativeFormats = { en: new Intl.RelativeTimeFormat("en-US", { numeric: "auto" }), "pt-BR": new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" }) };
-export const relative = (n: number, unit: Intl.RelativeTimeFormatUnit) => relativeFormats[current].format(n, unit);
+export const relative = (n: number, unit: Intl.RelativeTimeFormatUnit) => new Intl.RelativeTimeFormat(locale(), { numeric: "auto" }).format(n, unit);
 
 const Context = createContext<Language | null>(null);
 export function I18nProvider({ children }: { children: ReactNode }) {

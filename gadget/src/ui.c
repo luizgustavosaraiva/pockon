@@ -1345,7 +1345,7 @@ static void list_end(pk_fb_t *fb, int content, const char *title) {
   if (scroll < scroll_max) pk_sink(fb, LIST_FOOT - LIST_SINK, LIST_SINK);
   pk_unclip(fb);
   scrollbar(fb, LIST_Y, H - LIST_Y, scroll, content);
-  title_bar(fb, title, true, NULL);  // drawn and hit last: a row under the title never takes its taps
+  if (title) title_bar(fb, title, true, NULL);  // drawn and hit last: a row under the title never takes its taps
 }
 
 // The rows that plugins add (settings:add), after the core's own and before the last two. `row`: which one, counted from 0.
@@ -1411,23 +1411,22 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
 }
 
 // The language: a row for each, in its own words, and a check on the one in use. On the first start nothing is in use
-// yet, and the title is in all of them.
+// yet, and a globe says what the title would: nobody has to read it.
 static void scr_language(pk_fb_t *fb) {
-  int y = ALT(P(56), P(104)), inset = ALT(0, P(14));
-  if (first_start) {
-    art_mid(fb, pk_icon("language"), ALT(P(10), P(34)), D(4), C(YELLOW));
-    for (int i = 0; i < PK_LANGS; i++)
-      pk_ptext(fb, pk_texts[i][TX_LANGUAGE_TITLE], W / 2, ALT(P(56) + i * P(20), P(86) + i * P(22)), D(2),
-               i ? C(SILVER) : C(PAPER), PK_CENTER);
-    y = ALT(P(104), P(140));
-  }
-  for (int i = 0; i < PK_LANGS; i++, y += P(68)) {
-    int x, w;
-    pk_span(&L, y, y + ROW_H, inset, &x, &w);
+  int rows = PK_LANGS * ROW_STEP - (ROW_STEP - ROW_H), content = rows > H - LIST_Y ? rows + LIST_END : rows;
+  list_begin(fb, content);
+  for (int i = 0; i < PK_LANGS; i++) {
+    int x, w, y = LIST_Y + i * ROW_STEP - scroll;
+    if (y > H || y + ROW_H < LIST_Y) continue;
+    pk_span(&L, y, y + ROW_H, ALT(0, P(8)), &x, &w);
+    if (w < P(120)) continue;  // the circle is too narrow there for a name
     row_at(fb, x, y, w, pk_texts[i][TX_LANGUAGE_NAME], C(PAPER), !first_start && i == (int)pk_language() ? "check" : NULL,
            C(PAPER), NULL, 0, false, A_LANGUAGE, i);
   }
-  if (!first_start) title_bar(fb, T(LANGUAGE_TITLE), true, NULL);
+  list_end(fb, content, first_start ? NULL : T(LANGUAGE_TITLE));
+  if (!first_start) return;
+  art_mid(fb, pk_icon("language"), ALT(P(7), P(34)), D(3), C(YELLOW));
+  target(0, 0, W, LIST_Y, A_NONE, 0);  // a row that went under the globe does not take its taps
 }
 
 // How the apps are shown: a row for each style and a check on the one in use.
@@ -4601,7 +4600,7 @@ static int slop(void) {
   }
 }
 
-static bool in_list(void) { return screen == S_SETTINGS || screen == S_WIFI || screen == S_NETS || screen == S_PLUGINS || screen == S_PLUGIN || screen == S_NOTICES || list_page() ||
+static bool in_list(void) { return screen == S_SETTINGS || screen == S_LANGUAGE || screen == S_WIFI || screen == S_NETS || screen == S_PLUGINS || screen == S_PLUGIN || screen == S_NOTICES || list_page() ||
   screen == S_DAY || screen == S_AGENDA || screen == S_LISTS || screen == S_LIST || screen == S_MEMOS || screen == S_SAID; }
 
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {

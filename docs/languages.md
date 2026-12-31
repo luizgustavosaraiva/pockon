@@ -117,9 +117,10 @@ no empty text, the same placeholders, only characters the fonts have.
 Open an issue with the "New language" form first. Then, one pull request for each part:
 
 1. **Gadget:** `gadget/translations/<code>.json`; the code at the **end** of `LANGUAGES` in `tools/translations.py` (the
-   place in that list is the number a gadget saves); the letters it needs in the fonts (`design/c_export.py`); its setup
-   page in `bench/ui/main/CMakeLists.txt` and `net.c`; and the Language screen, which was drawn for two.
+   place in that list is the number a gadget saves); the letters it needs in the fonts (`design/c_export.py`); and its setup
+   page in `bench/ui/main/CMakeLists.txt` and `net.c`. The Language screen shows it by itself, so `language.title`,
+   `language.name` and `language.short` are always its own.
 2. **Service:** `service/server/src/translations/<code>.json` and its place in `service/server/src/i18n.ts`, with the
    sentences written in the code (`git grep '"pt-BR": {' service/server/src`). Until then a gadget in that language gets
    the service's words in English; the assistant already answers a talk in the gadget's language.
-3. **Dashboard:** `service/web/src/translations/<code>.json` and its place in `service/web/src/lib/i18n.tsx`.
+3. **Dashboard:** `service/web/src/translations/<code>.json` and its line in `languages`, in `service/web/src/lib/i18n.tsx`.

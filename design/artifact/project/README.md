@@ -92,7 +92,7 @@ Cantos: em vez de arredondados, em degrau de pixel de 3 px (selo, interruptor, t
 ## Telas
 
 Início (relógio), os apps nos três estilos e a tela que escolhe um, uma rede salva, Ajustes (com rolagem), Wi-Fi, Conectar Wi-Fi por QR, Brilho, Volume,
-Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Versão nova, Atualizando, Limites da IA, Tela apaga e Desligamento.
+Cronômetro, Timer, Pomodoro, Aviso, Aprovação, Ouvindo, Desligar, Toast, Versão nova, Atualizando, Limites da IA, Tela apaga, Desligamento e Idioma (uma linha por idioma; na primeira vez que liga, um globo amarelo no lugar do título).
 
 - **O teclado** (telas redondas, `design/keyboard.py`, aprovado em 25/12/2026): quatro fileiras com a largura do vidro
   na altura delas. Uma tecla tem pelo menos 3,5 mm, menos que um dedo, então o teclado inteiro é um alvo só: a tecla sob o dedo aparece

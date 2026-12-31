@@ -327,7 +327,7 @@ def scr_settings_en():
     return s
 
 
-LANGUAGES = ["Português", "English"]
+LANGUAGES = ["Português", "English", "Français"]  # the third is the community's: the list grows and then scrolls
 
 
 def language_row(i, chosen):
@@ -335,23 +335,23 @@ def language_row(i, chosen):
     return dict(label=LANGUAGES[i], icon="check" if i == chosen else None, chevron=False)
 
 
+def language_rows(s, chosen):
+    for i in range(len(LANGUAGES)):
+        row(s, 40 + i * 66, **language_row(i, chosen))
+    return s
+
+
 def scr_language():
     s = Svg(W, W)
     title_bar(s, "IDIOMA")
-    for i in range(2):
-        row(s, 56 + i * 68, **language_row(i, 0))
-    return s
+    return language_rows(s, 0)
 
 
 def scr_first_start():
-    """A gadget out of the box asks the language before anything else: the title is in every one, none is chosen."""
+    """A gadget out of the box asks the language before anything else: a globe for a title, none is chosen."""
     s = Svg(W, W)
-    s.pixels(icons.SYSTEM["language"], W // 2 - 18, 10, 4, C["yellow"])
-    s.ptext("IDIOMA", W // 2, 56, 2, C["paper"], "middle")
-    s.ptext("LANGUAGE", W // 2, 76, 2, C["silver"], "middle")
-    for i in range(2):
-        row(s, 104 + i * 68, **language_row(i, None))
-    return s
+    s.pixels(icons.SYSTEM["language"], W // 2 - 13, 7, 3, C["yellow"])
+    return language_rows(s, None)
 
 
 def scr_wifi():
