@@ -70,9 +70,9 @@ export async function accountChanged(userId: string) {
 // ---------------------------------------------------------------- its apps
 
 const APPS: Record<string, string[]> = {
-  home: ["inicio", "relogio", "clock"], apps: ["aplicativos"], timer: ["temporizador"], stopwatch: ["cronometro"], pomodoro: ["foco"],
-  recorder: ["gravador", "gravar", "gravacao", "record"], notices: ["avisos"], settings: ["ajustes", "configuracoes"], wifi: ["wi-fi"], brightness: ["brilho"], volume: ["som"],
-  language: ["idioma"], plugins: ["extensoes"], memory: ["memoria"], update: ["atualizar", "atualizacao"], cloud: ["painel", "dashboard"], about: ["sobre"],
+  home: ["inicio", "relogio", "clock", "accueil", "horloge"], apps: ["aplicativos", "applis", "applications"], timer: ["temporizador", "minuteur"], stopwatch: ["cronometro", "chrono", "chronometre"], pomodoro: ["foco"],
+  recorder: ["gravador", "gravar", "gravacao", "record", "dictaphone", "enregistreur"], notices: ["avisos", "notifications"], settings: ["ajustes", "configuracoes", "reglages"], wifi: ["wi-fi"], brightness: ["brilho", "luminosite"], volume: ["som", "son"],
+  language: ["idioma", "langue"], plugins: ["extensoes"], memory: ["memoria", "memoire"], update: ["atualizar", "atualizacao", "mise a jour"], cloud: ["painel", "dashboard", "panneau"], about: ["sobre", "a propos"],
 };
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 export const APP_NAMES = Object.keys(APPS);

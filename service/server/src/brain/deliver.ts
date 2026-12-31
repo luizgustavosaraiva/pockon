@@ -5,6 +5,7 @@ import * as pc from "../computer";
 import { db } from "../db";
 import { fileLink, type Handing, user, work } from "../db/schema";
 import { env } from "../env";
+import type { Language } from "../i18n";
 import { type Brain, card, cut, languageOf } from "./state";
 import { judge as second } from "./decide";
 import type { Run } from "./tool";
@@ -13,12 +14,13 @@ import type { Outer } from "./services";
 export const DELIVER = {
   "pt-BR": { later: "Depois", panel: "No painel", retry: "Tentar", sent: "Enviado:", unsent: "Não foi enviado", kept: "Está guardado no painel", kinds: { sheet: "Planilha", slides: "Apresentação", picture: "Imagem", text: "Documento", other: "Arquivo" } },
   en: { later: "Later", panel: "Dashboard", retry: "Try again", sent: "Sent:", unsent: "It was not sent", kept: "It is kept on the dashboard", kinds: { sheet: "Sheet", slides: "Slides", picture: "Picture", text: "Document", other: "File" } },
+  fr: { later: "Plus tard", panel: "Dashboard", retry: "Réessayer", sent: "Envoyé :", unsent: "Non envoyé", kept: "Conservé dans le dashboard", kinds: { sheet: "Tableau", slides: "Présentation", picture: "Image", text: "Document", other: "Fichier" } },
 };
 export const TO_MAX = 4; // services on the card, besides the dashboard
 const CARRY_MAX = 8 * 1024 ** 2;
 const kindOf = (name: string): keyof (typeof DELIVER)["en"]["kinds"] =>
   /\.(xlsx?|xlsm|ods|csv|tsv)$/i.test(name) ? "sheet" : /\.(pptx?|odp|key)$/i.test(name) ? "slides" : /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(name) ? "picture" : /\.(txt|md|docx?|odt|pdf|rtf|html?)$/i.test(name) ? "text" : "other";
-const sizeOf = (n: number, comma: boolean) => (n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 ** 2).toFixed(1).replace(".", comma ? "," : ".")} MB`);
+const sizeOf = (n: number, l: Language) => (n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} ${l === "fr" ? "Ko" : "KB"}` : `${(n / 1024 ** 2).toFixed(1).replace(".", l === "en" ? "." : ",")} ${l === "fr" ? "Mo" : "MB"}`);
 export const nameOf = (path: string) => path.split("/").at(-1)!;
 const bareName = (path: string) => nameOf(path).replace(/(.)\.[A-Za-z0-9]{1,5}$/, "$1"); // the card says its kind apart
 
@@ -49,12 +51,12 @@ const bare = (link: string) => link.replace(/^https?:\/\//, "");
 export async function hand(b: Brain, deviceId: string | null, d: { path: string; to: Handing["to"] }, text: string, failed?: string) {
   const f = (await pc.list(b.userId)).files.find((x) => x.path === d.path);
   if (!f) return null;
-  const l = await languageOf(deviceId, b.userId), file: Handing = { path: d.path, ...(kindOf(d.path) === "sheet" ? { sheet: true } : {}), link: await linkOf(b.userId, d.path), note: `${DELIVER[l].kinds[kindOf(d.path)]} · ${sizeOf(f.size, l !== "en")}`, to: d.to, ...(failed ? { failed } : {}) };
+  const l = await languageOf(deviceId, b.userId), file: Handing = { path: d.path, ...(kindOf(d.path) === "sheet" ? { sheet: true } : {}), link: await linkOf(b.userId, d.path), note: `${DELIVER[l].kinds[kindOf(d.path)]} · ${sizeOf(f.size, l)}`, to: d.to, ...(failed ? { failed } : {}) };
   const [w] = await db.insert(work).values({ userId: b.userId, deviceId, title: cut(bareName(d.path), 60), request: text, state: "offered", offered: true, file }).returning();
   return w!;
 }
 /** What the card shows. The first option is always the quiet one, and the dashboard opens on the gadget itself, with the link. */
-export function handCard(file: Handing, title: string, text: string, language: "pt-BR" | "en") {
+export function handCard(file: Handing, title: string, text: string, language: Language) {
   const say = DELIVER[language], code = bare(file.link);
   if (file.failed) return { title: say.unsent, text: `${file.failed}\n${title}\n${code}`, options: [say.panel, say.retry], look: { how: "failed" as const, code, note: `${title}\n${say.kept}` } };
   return { title, text: `${text}\n${code}`, options: [say.later, ...file.to.map((t) => t.title), say.panel], look: { how: "file" as const, code, note: file.note, sheet: file.sheet } };

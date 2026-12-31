@@ -136,6 +136,15 @@ describe("a talk", () => {
     expect(r.bytes / r.seconds).toBeLessThan(4000);
   });
 
+  test("its answer has the letters of French on a gadget that speaks it, and plain ones on the others", async () => {
+    fake.answer = "Très bien, cœur.";
+    expect((await talk(await spoken())).text.t).toEqual(["Tres bien, coeur."]);
+    await call("/api/device/status", { token: gadget.token, body: { version: "0.3.29", language: "fr" } });
+    expect((await talk(await spoken())).text.t).toEqual(["Très bien, cœur."]);
+    expect((await talk(await spoken(0.1))).text.f).toEqual(["Je n'ai rien entendu. Maintenez, parlez près de Pockon et relâchez."]);
+    await call("/api/device/status", { token: gadget.token, body: { version: "0.3.3", language: "pt-BR" } });
+  });
+
   test("it remembers what was said before", async () => {
     await talk(await spoken());
     const asked = fake.calls.find((c) => c.path.includes("flash-lite:stream"))!;
@@ -158,6 +167,8 @@ describe("a talk", () => {
     fake.heard = "é".repeat(800);
     expect(Buffer.byteLength((await talk(await spoken(), gadget.token, "", "hear")).text.h![0]!)).toBe(1500);
     expect((await talk(await spoken(), gadget.token, "", "hear")).text.h![0]).not.toContain("\ufffd");
+    fake.heard = "Où est le cœur ?"; // the plugin gets what was said, with letters that this gadget does not draw
+    expect((await talk(await spoken(), gadget.token, "", "hear")).text.h).toEqual([fake.heard]);
     expect((await talk(await spoken(0.1), gadget.token, "", "hear")).text.f![0]).toContain("Não ouvi nada");
     expect((await talk(await spoken(), "nobody", "", "hear")).status).toBe(401);
   });

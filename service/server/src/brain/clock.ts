@@ -1,5 +1,6 @@
 // The owner's own time: every hour the brain reads or says is in their time zone.
 import type { Repeat } from "../db/schema";
+import { type Language, localeOf } from "../i18n";
 
 export const HERE = process.env.TZ || "America/Sao_Paulo";
 
@@ -63,11 +64,16 @@ export function timesEvery(every: number, from: string, to?: string | null): str
   return Array.from({ length: Math.floor(span / every) + 1 }, (_, i) => clock(a + i * every)).sort();
 }
 
-const WORDS = {
+type Words = {
+  days: string[]; full: string[]; today: string; tomorrow: string; daily: string; weekdays: string; month: (n: number) => string;
+  at: string; and: string; to: string; every: (s: string, a: string, b: string) => string; round: (s: string) => string; many: (n: number) => string;
+};
+const hours = (s: string) => (s === "1 h" ? "heures" : s);
+const WORDS: Record<Language, Words> = {
   "pt-BR": { days: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], full: ["Todo domingo", "Toda segunda", "Toda terça", "Toda quarta", "Toda quinta", "Toda sexta", "Todo sábado"], today: "Hoje", tomorrow: "Amanhã", daily: "Todo dia", weekdays: "Seg a sex", month: (n: number) => `Todo dia ${n}`, at: ", às ", and: " e ", to: " a ", every: (s: string, a: string, b: string) => `, a cada ${s}, ${a} às ${b}`, round: (s: string) => `, a cada ${s}`, many: (n: number) => `, ${n} vezes` },
   en: { days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], full: ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"], today: "Today", tomorrow: "Tomorrow", daily: "Every day", weekdays: "Mon to Fri", month: (n: number) => `Day ${n} of each month`, at: ", ", and: " and ", to: " to ", every: (s: string, a: string, b: string) => `, every ${s}, ${a} to ${b}`, round: (s: string) => `, every ${s}`, many: (n: number) => `, ${n} times` },
+  fr: { days: ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"], full: ["Chaque dimanche", "Chaque lundi", "Chaque mardi", "Chaque mercredi", "Chaque jeudi", "Chaque vendredi", "Chaque samedi"], today: "Aujourd'hui", tomorrow: "Demain", daily: "Tous les jours", weekdays: "Lun à ven", month: (n: number) => `Le ${n === 1 ? "1er" : n} de chaque mois`, at: ", à ", and: " et ", to: " à ", every: (s: string, a: string, b: string) => `, toutes les ${hours(s)}, de ${a} à ${b}`, round: (s: string) => `, toutes les ${hours(s)}`, many: (n: number) => `, ${n} fois` },
 };
-export type Language = keyof typeof WORDS;
 const joined = (list: string[], and: string) => (list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + and + list.at(-1));
 
 /** A day and hour near now, in a few words: "Hoje, às 18:00". */
@@ -100,6 +106,6 @@ export function ruleWords(m: { repeat: Repeat; startsAt: Date; nextAt: Date | nu
 export const quietNow = (hour: number, from: number, to: number) => (from === to ? false : from < to ? hour >= from && hour < to : hour >= from || hour < to);
 
 export const shown = (at: Date, zone: string, language = "en") =>
-  at.toLocaleString(language === "en" ? "en-US" : "pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone });
+  at.toLocaleString(localeOf(language), { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone });
 /** For the model: the date it can write back. */
 export const plainTime = (at: Date, zone: string) => local(at, zone).toPlainDateTime().toString({ smallestUnit: "minute" });

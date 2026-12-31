@@ -3,7 +3,7 @@ import { wordsIn } from "../i18n";
 import { and, countDistinct, eq, gte, inArray } from "drizzle-orm";
 import { db } from "../db";
 import { brain, device, user, type Look, message } from "../db/schema";
-import { type About, cancelAsk, forGadget, gadgetsOf, sendAsk, type AskResult, sendNotice, type Sender } from "../messages";
+import { type About, cancelAsk, forGadget, gadgetsOf, sendAsk, type AskResult, ROOM, sendNotice, type Sender, within } from "../messages";
 import { newer } from "../releases";
 import { dayOf, HERE, hourOf, midnight, quietNow } from "./clock";
 
@@ -27,7 +27,14 @@ export const languageOf = async (deviceId: string | null, userId: string) => {
   const targets = await db.selectDistinct({ language: device.language }).from(device).where(eq(device.ownerId, userId)).limit(2);
   if (targets.length === 1) return wordsIn(targets[0]!.language);
   const [owner] = await db.select({ language: user.language }).from(user).where(eq(user.id, userId));
-  return owner?.language === "pt-BR" ? "pt-BR" : "en";
+  return wordsIn(owner?.language ?? "en");
+};
+
+/** Where things are on the dashboard, as its menu says it. */
+export const DASHBOARD = {
+  "pt-BR": { services: "Cérebro, Serviços", settings: "Cérebro, Ajustes", files: "Arquivos" },
+  en: { services: "Brain, Services", settings: "Brain, Settings", files: "Files" },
+  fr: { services: "Cerveau, Services", settings: "Cerveau, Réglages", files: "Fichiers" },
 };
 
 const OWN = "brain:own"; // its own idea: these are counted
@@ -73,12 +80,14 @@ export async function card(b: Brain, deviceId: string | null, title: string, tex
   return true;
 }
 
+const WHOLE = { "pt-BR": " (inteiro no painel)", en: " (whole on the dashboard)", fr: " (en entier dans le dashboard)" };
 /** Asks for the person's yes, or for a choice between two, and waits. Only the option tapped counts. */
 export async function askPerson(b: Brain, deviceId: string | null, title: string, text: string, options: string[], signal: AbortSignal, sent?: (id: string) => Promise<void>, more: { seconds?: number; quiet?: boolean; own?: boolean; look?: Look } = {}): Promise<AskResult> {
-  const whole = (await languageOf(deviceId, b.userId)) === "en" ? " (whole on the dashboard)" : " (inteiro no painel)";
-  // A command is shown as far as the gadget can: 512 bytes.
+  const whole = WHOLE[await languageOf(deviceId, b.userId)];
+  // A command is shown as far as the gadget can, and then it says where all of it is.
   const max = more.look ? 440 : 280, link = more.look?.how === "file" || more.look?.how === "failed";
-  if (forGadget(text).trim().length > max) text = cut(text, max - whole.length) + whole;
+  const all = forGadget(text);
+  if (all.length > max || Buffer.byteLength(all) > ROOM.text) text = cut(within(all, ROOM.text - Buffer.byteLength(whole)), max - whole.length) + whole;
   const a = await sendAsk(sender(b.userId, await to(b.userId, deviceId), more.own), { title: cut(title, 60), text: cut(text, max), from: "Pockon", options: options.map((o) => cut(o, more.look?.how === "file" ? 24 : 12)), timeoutSec: more.seconds ?? 240, quiet: more.quiet, look: more.look && { how: more.look.how, code: cut(more.look.code.replace(/\s+/g, " "), link ? 99 : 80), note: more.look.note.split("\n").map((l) => cut(l, 48)).join("\n"), ...(more.look.sheet ? { sheet: true } : {}) } }, 240, signal, sent);
   if (signal.aborted) await cancelAsk(b.userId, a.id); // the work was stopped: the card leaves the gadget
   return a;

@@ -5,7 +5,7 @@ import { app } from "../src/app";
 import { atLocal, nextTime, plainTime, quietNow } from "../src/brain/clock";
 import { BASES as DECIDERS } from "../src/brain/decide";
 import { doJobs, promote } from "../src/brain/learn";
-import { alike, find, keep, secret } from "../src/brain/memory";
+import { alike, find, keep, secret, wordsIn } from "../src/brain/memory";
 import { daily, reminders, tidy, works } from "../src/brain/run";
 import { brainOf } from "../src/brain/state";
 import { BASES as SEARCHES, find as findOnWeb, isPublic, OPEN, page, readPage, searchOpen, wakeOpen, wordsOf } from "../src/brain/web";
@@ -110,8 +110,8 @@ describe("the memory", () => {
     const results = asked().at(-1)!.body.messages.filter((m: any) => m.role === "tool").map((m: any) => m.content);
     expect(results[0]).toContain("exact words");
     expect(results[1]).toContain("never kept");
-    for (const s of ["minha senha é azul42", "sk-abcdefghijklmnop1234", "4111 1111 1111 1111", "o pin: 9921"]) expect(secret(s)).toBe(true);
-    for (const s of ["A pessoa acorda às 7h30.", "O pinheiro é alto", "Reunião em 24/12/2026 às 15:00"]) expect(secret(s)).toBe(false);
+    for (const s of ["minha senha é azul42", "sk-abcdefghijklmnop1234", "4111 1111 1111 1111", "o pin: 9921", "mon mot de passe est azur42", "Mon mot de passe c'est azur42", "Le mot de passe du wifi, c’est azur42", "mon mot de passe sera azur42", "l'ancien mot de passe était azur42", "mon code pin, ce sera 9921", "clé d'API : 9921", "la clé d’API c’est azur42", "mes mots de passe sont azur42 et azur43", "le mdp du wifi est azur42", "mdp : azur42"]) expect(secret(s)).toBe(true);
+    for (const s of ["A pessoa acorda às 7h30.", "O pinheiro é alto", "Reunião em 24/12/2026 às 15:00", "La clé est chez la gardienne", "Le mot de passe a été changé hier", "J'ai oublié mon mot de passe. C'est embêtant", "C'est noté, ce sera demain", "Le mot de passe expire en mars", "J'ai changé mes mots de passe hier"]) expect(secret(s)).toBe(false);
   });
 
   test("without a decision account a fixed rule holds: the same words are one, other words are the newer", async () => {
@@ -124,6 +124,24 @@ describe("the memory", () => {
     await keep(owner, { ...h, text: "Acorda todos os dias às 7 horas" }, nobody, on);
     expect((await keep(owner, { ...h, text: "Acorda todos os dias às 8 horas" }, nobody, on)).how).toBe("replaced");
     expect(alike("mora em Natal", "mora em Recife")).toBe(0.5);
+  });
+
+  test("in French the small words say nothing either: the newer holds, and a question finds only what it is about", async () => {
+    const fact = (subject: string, text: string) => keep(owner, { kind: "fact", subject, text, by: "person", trusted: true }, nobody, on);
+    for (const [subject, old, now] of [
+      ["réunion", "La réunion est avec Paul le lundi.", "La réunion est avec Paul le mardi."],
+      ["clé", "La clé est dans le garage.", "La clé est dans le salon."],
+      ["allergie", "Il est allergique aux arachides et aux noix.", "Il est allergique aux arachides et aux œufs."],
+    ] as const) {
+      await fact(subject, old);
+      expect([now, (await fact(subject, now)).how]).toEqual([now, "replaced"]);
+    }
+    const found = async (text: string) => (await find(owner, text)).map((m) => m.subject);
+    expect(await found("Quelle est la capitale de la France ?")).toEqual([]);
+    expect(await found("Qu'est-ce que je dois faire avec le chat ?")).toEqual([]);
+    expect(await found("Où est la clé ?")).toEqual(["clé"]);
+    // Words that also mean something in the other two languages still count there.
+    expect(["AI news", "his son Leo", "um mês"].map(wordsIn)).toEqual([["ai", "news"], ["son", "leo"], ["mes"]]);
   });
 
   test("learned with nobody looking, it never takes the place of what the person said", async () => {

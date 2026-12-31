@@ -264,3 +264,17 @@ test("the gadget is told once, and reads the minutes aloud", async () => {
   expect((await status({ rec: { tag: rec.tag, id, do: "seen" } })).rec).toEqual({ tag: "" });
   expect((await talkAs(gadget.token, "", "?rec=nothing", "read")).text.f![0]).toContain("já saiu daqui");
 });
+
+test("minutes with many accents end between two letters, and say where the rest is", async () => {
+  const id = newId(), userId = (await json(call("/api/auth/get-session", { cookie }))).user.id as string;
+  const shown = async (language: string) => (await status({ language, rec: { tag: "" } })).rec as { title: string; text: string };
+  const row = { id, userId, deviceId: gadget.id, gadget: "Mesa", language: "fr", startedAt: new Date(), endedAt: new Date(), state: "ready" as const, summary: "" };
+  await db.insert(recording).values({ ...row, title: "è".repeat(80), decisions: Array.from({ length: 40 }, () => "è".repeat(59)) });
+  const fr = await shown("fr"), en = await shown("en");
+  expect([fr.title, en.title]).toEqual([`${"è".repeat(48)}…`, "e".repeat(80)]);
+  expect(fr.text).toEndWith("è\nLa suite est dans le dashboard, sous Enregistrements.");
+  expect(Buffer.byteLength(fr.text)).toBeLessThanOrEqual(2599);
+  expect(Buffer.byteLength(fr.text)).toBeGreaterThan(2400);
+  expect(en.text.split("\n").length).toBeGreaterThan(fr.text.split("\n").length);
+  await status({ language: "pt-BR" });
+});

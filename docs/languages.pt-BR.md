@@ -5,8 +5,7 @@
 O Pockon começa com dois idiomas: inglês (`en`) e português do Brasil (`pt-BR`). O core decide qual o gadget mostra,
 e todos os outros seguem: as telas do próprio core, todos os plugins e todos os clients. Código, comentários e
 registros são sempre em inglês, seja qual for o idioma que o gadget mostra. O gadget também fala francês (`fr`), que
-vem da comunidade; o serviço e o painel ainda não, então os textos fixos do serviço chegam em inglês a um gadget em
-francês. O que o assistente responde ali é em francês, e a ata de uma gravação também.
+vem da comunidade, e o serviço também; o painel ainda não.
 
 ## Painel
 
@@ -16,9 +15,11 @@ Acrescente as mesmas chaves aos dois arquivos JSON de `service/web/src/translati
 
 ## Pedidos ao serviço
 
-O painel manda `Accept-Language`. O serviço escolhe inglês ou português do Brasil para o pedido, inclusive erros, descrições dos plugins e conversas escritas. Clientes sem esse cabeçalho continuam em português. O idioma informado ou guardado pelo gadget tem prioridade. Os códigos de erro e nomes de campos continuam iguais.
+O painel manda `Accept-Language`. O serviço escolhe inglês, português do Brasil ou francês para o pedido, inclusive erros, descrições dos plugins e conversas escritas. Clientes sem esse cabeçalho continuam em português. O idioma informado ou guardado pelo gadget tem prioridade. Os códigos de erro e nomes de campos continuam iguais.
 
 Para trabalhos em segundo plano, o gadget de destino tem prioridade. Um cartão compartilhado usa o idioma comum dos gadgets ou a preferência da conta se os idiomas diferirem ou não houver gadget. Sem preferência, vale o inglês. A migração 0033 define `pt-BR` nas contas existentes. Os catálogos do serviço ficam em `service/server/src/translations/`.
+
+As letras que vieram com o francês (`è`, `ë`, `î`, `ï`, `ù`, `û`, `œ`) só vão para um gadget que diz mostrar francês, porque o firmware dele as tem. Um firmware mais antigo mostra `?` no lugar delas, então um gadget em outro idioma recebe `e`, `i`, `u` e `oe` (`drawnIn`, em `messages.ts`).
 
 ## Quem decide
 
@@ -122,6 +123,9 @@ Primeiro abra uma issue com o formulário "New language". Depois, um pull reques
    de configuração dele em `bench/ui/main/CMakeLists.txt` e `net.c`. A tela Idioma mostra o idioma sozinha, então
    `language.title`, `language.name` e `language.short` são sempre dele.
 2. **Serviço:** `service/server/src/translations/<código>.json` e o lugar dele em `service/server/src/i18n.ts`, com as
-   frases escritas no código (`git grep '"pt-BR": {' service/server/src`). Até lá, um gadget naquele idioma recebe as
-   palavras do serviço em inglês; o assistente já responde uma conversa no idioma do gadget.
+   frases escritas no código (`git grep '"pt-BR": {' service/server/src`) e as palavras que ele reconhece, em
+   `service/server/src/brain/`: `EMPTY` e `secret` (`memory.ts`), `CLAIMS` (`think.ts`), `listNamed` (`notes.ts`) e
+   `APPS` (`gadget.ts`). Até lá, um gadget naquele idioma recebe as
+   palavras do serviço em inglês; o assistente já responde uma conversa no idioma do gadget. Letras que o firmware dele
+   trouxe às fontes só vão para um gadget que as tem (`drawnIn` em `messages.ts`).
 3. **Painel:** `service/web/src/translations/<código>.json` e a linha dele em `languages`, em `service/web/src/lib/i18n.tsx`.

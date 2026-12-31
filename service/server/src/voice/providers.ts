@@ -57,7 +57,7 @@ export const BASES = {
 
 const base = (a: Access) => trim(a.provider === "custom" ? (a.baseUrl ?? "") : BASES[a.provider as keyof typeof BASES]);
 
-const SPOKEN: Record<string, string> = { "pt-BR": "Brazilian Portuguese", en: "English" };
+const SPOKEN: Record<string, string> = { "pt-BR": "Brazilian Portuguese", en: "English", fr: "French" };
 
 // A name no model knows: without a word about it, "Pockon" is written as "Pokémon".
 const NAMED = "Pockon";

@@ -5,8 +5,7 @@
 Pockon starts with two languages: English (`en`) and Brazilian Portuguese (`pt-BR`). The core decides which one the
 gadget shows, and everyone else follows it: the core's own screens, every plugin, and every client. Code, comments
 and logs are always in English, whatever language the gadget shows. The gadget also speaks French (`fr`), from the
-community; the service and the dashboard do not yet, so the service's fixed texts reach a gadget in French in English.
-What the assistant answers there is in French, and so are the minutes of a recording.
+community, and so does the service; the dashboard does not yet.
 
 ## Dashboard
 
@@ -16,9 +15,11 @@ Add matching keys to both JSON files in `service/web/src/translations/`. Use `tr
 
 ## Service requests
 
-The dashboard sends `Accept-Language`. The service chooses English or Brazilian Portuguese for the request, including errors, plugin descriptions, and written conversations. Clients without this header keep Portuguese. A gadget's reported or stored language takes precedence. Error codes and field names stay the same.
+The dashboard sends `Accept-Language`. The service chooses English, Brazilian Portuguese or French for the request, including errors, plugin descriptions, and written conversations. Clients without this header keep Portuguese. A gadget's reported or stored language takes precedence. Error codes and field names stay the same.
 
 For background tasks a specific gadget takes precedence. A shared card uses the common language of the gadgets, or the account preference when they differ or there is no gadget. Accounts without a preference fall back to English. Migration 0033 gives existing accounts `pt-BR`. The service catalogs live in `service/server/src/translations/`.
+
+The letters that came with French (`è`, `ë`, `î`, `ï`, `ù`, `û`, `œ`) go only to a gadget that says it shows French, as its firmware has them. An older firmware shows `?` for them, so a gadget in another language gets `e`, `i`, `u` and `oe` (`drawnIn`, in `messages.ts`).
 
 ## Who decides
 
@@ -123,6 +124,9 @@ Open an issue with the "New language" form first. Then, one pull request for eac
    page in `bench/ui/main/CMakeLists.txt` and `net.c`. The Language screen shows it by itself, so `language.title`,
    `language.name` and `language.short` are always its own.
 2. **Service:** `service/server/src/translations/<code>.json` and its place in `service/server/src/i18n.ts`, with the
-   sentences written in the code (`git grep '"pt-BR": {' service/server/src`). Until then a gadget in that language gets
-   the service's words in English; the assistant already answers a talk in the gadget's language.
+   sentences written in the code (`git grep '"pt-BR": {' service/server/src`) and the words it listens for, in
+   `service/server/src/brain/`: `EMPTY` and `secret` (`memory.ts`), `CLAIMS` (`think.ts`), `listNamed` (`notes.ts`) and
+   `APPS` (`gadget.ts`). Until then a gadget in that language gets
+   the service's words in English; the assistant already answers a talk in the gadget's language. Letters that its
+   firmware brought to the fonts go only to a gadget that has them (`drawnIn` in `messages.ts`).
 3. **Dashboard:** `service/web/src/translations/<code>.json` and its line in `languages`, in `service/web/src/lib/i18n.tsx`.

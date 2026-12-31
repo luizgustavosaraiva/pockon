@@ -15,7 +15,7 @@ import { cancelWork } from "./brain/run";
 import { db } from "./db";
 import { device, user } from "./db/schema";
 import { gadgetOf, sha256 } from "./gadget";
-import { forgetGadgetInKeys, fromGadget, GADGET_MAX, onMessagesChange, openFor } from "./messages";
+import { drawnIn, forgetGadgetInKeys, fromGadget, GADGET_MAX, nameIn, onMessagesChange, openFor } from "./messages";
 import { forgetGadgetInAgents } from "./oauth";
 import { answering, forgetGadgetInPlugins, nextJob, onPluginsChange } from "./plugins";
 import { nextEvent, onPlatformEvent } from "./plugins/platform";
@@ -236,11 +236,11 @@ gadgetApi.post("/status", async (c) => {
   if (d.ownerId && s.day?.did) await didOnDay(d.ownerId, d.id, s.day.did);
   const language = s.language ?? d.language;
   let day = d.ownerId && s.day ? (await dayFor(d.ownerId, language, s.day.said)).tag : undefined;
-  let rec = d.ownerId && s.rec ? await minutesFor(d.ownerId, d.id) : undefined;
+  let rec = d.ownerId && s.rec ? await minutesFor(d.ownerId, d.id, language) : undefined;
   const moved = () => !!orderFor(d.id) || (works && works.tag !== s.works) || (rec && rec.tag !== s.rec!.tag) || (day !== undefined && day !== s.day!.tag);
   // The open messages differ from the ones the gadget holds: news.
   const held = [...(s.have ?? [])].sort().join(",");
-  let messages = d.ownerId ? await openFor(d.id) : [];
+  let messages = d.ownerId ? await openFor(d.id, language) : [];
   const changed = (m: typeof messages) => m.map((x) => x.id).sort().join(",") !== held;
   let fresh = { ...d, ...update } as typeof device.$inferSelect;
   // Nothing new for the gadget: wait for news (a find request, or its end) up to the time asked.
@@ -255,12 +255,12 @@ gadgetApi.post("/status", async (c) => {
     const [again] = await db.select().from(device).where(eq(device.id, d.id));
     if (!again) return c.json(words(tr("error.devices.unknown_gadget_register_again"), "UNKNOWN_DEVICE"), 401);
     fresh = again;
-    messages = fresh.ownerId ? await openFor(d.id) : [];
+    messages = fresh.ownerId ? await openFor(d.id, language) : [];
     job = await nextJob(fresh);
     if (s.event !== undefined) event = await nextEvent(fresh);
     if (works) works = fresh.ownerId ? await worksFor(d.id) : { tag: "", list: [] };
     if (day !== undefined) day = fresh.ownerId ? (await dayFor(fresh.ownerId, language, s.day!.said)).tag : undefined;
-    if (rec) rec = fresh.ownerId ? await minutesFor(fresh.ownerId, d.id) : { tag: "" };
+    if (rec) rec = fresh.ownerId ? await minutesFor(fresh.ownerId, d.id, language) : { tag: "" };
   }
   const owner = fresh.ownerId
     ? (await db.select({ name: user.name }).from(user).where(eq(user.id, fresh.ownerId)))[0]?.name
@@ -269,15 +269,15 @@ gadgetApi.post("/status", async (c) => {
   const able = fresh.ownerId ? await canDo(fresh.ownerId) : null;
   return c.json({
     paired: !!fresh.ownerId,
-    ...(owner ? { owner, name: fresh.name } : {}),
+    ...(owner ? { owner: nameIn(language, owner, 32), name: fresh.name && nameIn(language, fresh.name, 40) } : {}),
     ...(code ? { code, codeExpiresIn } : {}),
-    ...(fresh.ownerId && findOpen(fresh) ? { find: { id: fresh.findId, by: fresh.findBy } } : {}),
+    ...(fresh.ownerId && findOpen(fresh) ? { find: { id: fresh.findId, by: fresh.findBy && nameIn(language, fresh.findBy, 32) } } : {}),
     ...offer(fresh, s.version, asked(fresh)),
     ...(able ? { messages: messages.slice(0, GADGET_MAX), voice: able.talk, hears: able.hear } : {}),
     ...(job ? { plugin: job } : {}),
     ...(event ? { event } : {}),
     ...(order ? { order } : {}),
-    ...(works ? { works } : {}),
+    ...(works ? { works: drawnIn(language, works) } : {}),
     ...(rec ? { rec } : {}),
     ...(day !== undefined ? { day } : {}),
     statusEvery: STATUS_EVERY_S,

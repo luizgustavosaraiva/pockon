@@ -8,7 +8,7 @@ import { tr } from "./i18n";
 // there: the PostToolUse that follows is what takes the card off the gadget.
 import { Hono } from "hono";
 import { z } from "zod";
-import { type ApiVars, ANSWERS_MAX, cancelAsk, forGadget, SendError, sendAsk, sendNotice, sendQuestion } from "./messages";
+import { type ApiVars, ANSWERS_MAX, cancelAsk, drawnIn, forGadget, ROOM, SendError, sendAsk, sendNotice, sendQuestion } from "./messages";
 
 const WAIT_S = 120;
 const TEXT_MAX = 280; // what a message holds (messages.ts)
@@ -84,8 +84,8 @@ export function describe(tool: string, input: Record<string, unknown>): { title:
           ? [tr("error.hooks.open_this_page"), input.url]
           : [tr("hooks.use", { tool }), JSON.stringify(input)];
   const text = raw.replace(/\s*\n\s*/g, "\n").replace(/[ \t]+/g, " ").trim();
-  const shown = forGadget(text);
-  return { title: forGadget(title).slice(0, 60), text: shown === text && shown.length <= TEXT_MAX ? shown : null };
+  const shown = drawnIn("en", forGadget(text)); // as the gadget with the fewest letters shows it
+  return { title: forGadget(title).slice(0, 60), text: shown === text && shown.length <= TEXT_MAX && Buffer.byteLength(shown) <= ROOM.text ? shown : null };
 }
 
 export const hooks = new Hono<ApiVars>();

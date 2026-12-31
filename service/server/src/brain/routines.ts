@@ -100,7 +100,7 @@ export async function cancel(userId: string, id: number): Promise<Reminder | nul
   return m ? put(m, { nextAt: null, paused: false }) : null;
 }
 
-const REMINDER = { "pt-BR": "Lembrete", en: "Reminder" };
+const REMINDER = { "pt-BR": "Lembrete", en: "Reminder", fr: "Rappel" };
 /** Its time came, or the person asked for it now. False: the last time is still going on, and one is enough. */
 export async function fire(b: Brain, m: Reminder, byHand = false): Promise<boolean> {
   if (!m.act) {
@@ -134,6 +134,7 @@ export function briefing(m: Reminder, zone: string, hidden: boolean): string {
 const FAILED = {
   "pt-BR": { title: (n: string) => `Pausei: ${n}`, text: `Não deu certo ${FAILS_MAX} vezes seguidas. Último motivo: ` },
   en: { title: (n: string) => `Paused: ${n}`, text: `It failed ${FAILS_MAX} times in a row. The last reason: ` },
+  fr: { title: (n: string) => `En pause : ${n}`, text: `${FAILS_MAX} échecs de suite. Dernière raison : ` },
 };
 /** A time of it ended. True when its card is to be sent as any other work's. */
 export async function ended(b: Brain, w: { reminderId: number | null; hidden: boolean; deviceId: string | null }, end: "told" | "nothing" | "failed", text: string): Promise<boolean> {

@@ -16,7 +16,7 @@ import { db } from "../db";
 import { message, note, work } from "../db/schema";
 import { gadgetOf } from "../gadget";
 import { speakingAs } from "../plugins/speakers";
-import { forGadget } from "../messages";
+import { cutBytes, drawnIn, forGadget } from "../messages";
 import { minutesAloud } from "../recordings";
 import { decode, level, opusOut, packetReader, spoken, wav, HEARD_RATE } from "./audio";
 import { cued, feels, unfelt } from "./feeling";
@@ -50,16 +50,6 @@ export function sentences() {
   };
 }
 
-/** The start of a text in at most `most` bytes, whole characters only. */
-function cutBytes(text: string, most: number): string {
-  let out = "", n = 0;
-  for (const ch of text) {
-    if ((n += Buffer.byteLength(ch)) > most) break;
-    out += ch;
-  }
-  return out;
-}
-
 async function speech(body: ReadableStream<Uint8Array> | null): Promise<Uint8Array[] | "long"> {
   const read = packetReader(), packets: Uint8Array[] = [];
   let bytes = 0;
@@ -82,7 +72,7 @@ function answering(d: Gadget, make: (send: Send, signal: AbortSignal) => Promise
   const out = writable.getWriter();
   out.closed.catch(() => stop.abort()); // the gadget left
   const send: Send = async (kind, content) => {
-    const b = typeof content === "string" ? new TextEncoder().encode(content) : content;
+    const b = typeof content === "string" ? new TextEncoder().encode(drawnIn(d.language, content)) : content;
     const f = new Uint8Array(3 + b.length);
     f.set([kind.charCodeAt(0), b.length >> 8, b.length & 255]), f.set(b, 3);
     await out.write(f);
@@ -211,7 +201,7 @@ export async function heard(c: Context): Promise<Response> {
     if (!d.ownerId) return send("f", forGadget(say(d.language, "unpaired")));
     const got = await listening(d, await voiceOf(d.ownerId), packets, signal);
     if ("why" in got) return send("f", forGadget(got.why));
-    await send("h", cutBytes(got.words.trim(), HEARD_MAX));
+    await send("h", new TextEncoder().encode(cutBytes(got.words.trim(), HEARD_MAX))); // as heard: it is for the plugin, not for the screen
     await send("e", "");
   });
 }

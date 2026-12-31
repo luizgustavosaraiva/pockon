@@ -62,7 +62,10 @@ test("decided on the computer: it leaves the gadget", async () => {
 test("what cannot be read whole on the gadget is never allowed there", async () => {
   expect(what("Bash", { command: "echo ok" }).text).toBe("echo ok");
   expect(what("Bash", { command: `echo ${"a".repeat(300)}; rm -rf /` }).text).toBeNull();
+  expect(what("Bash", { command: `echo ${"é".repeat(262)}; rm -rf ~` }).text).toBeNull(); // 277 letters, 539 bytes: the gadget would cut the end
+  expect(what("Bash", { command: `echo ${"é".repeat(253)}` }).text).not.toBeNull(); // 511 bytes: all of it shows
   expect(what("Bash", { command: "echo 🚀" }).text).toBeNull();
+  expect(what("Bash", { command: "rm très.txt" }).text).toBeNull(); // an older gadget would show another name
   expect(await (await hook(bash(`echo ${"a".repeat(300)}`))).json()).toEqual({});
   expect((await next("Não cabe inteiro nesta tela. Decida no computador.")).kind).toBe("notice");
 });
