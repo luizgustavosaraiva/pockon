@@ -41,7 +41,7 @@ services:
         make /keys/db_password postgres "$$(random 24)"
         make /keys/database_password 1000 "$$(cat /keys/db_password)" # the same, for the service's user to read
         make /keys/auth_secret 1000 "$$(random 32)"
-        make /keys/setup_code 1000 "$$(random 4)"
+        make /keys/setup_code 1000 "$$(random 8)" # long enough that nobody finds it by trying
         make /computer-key/key 1000 "$$(random 32)"
         umask 022; exec docker-entrypoint.sh postgres
     volumes: ["db:/var/lib/postgresql", "keys:/keys", "computer-key:/computer-key"]

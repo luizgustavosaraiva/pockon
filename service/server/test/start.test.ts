@@ -11,7 +11,7 @@ writeFileSync(`${web}/assets/index-B_x9.js`, "the page's code");
 writeFileSync(`${root}/secret.txt`, "not for the web");
 
 const p = Bun.spawn(["bun", `${import.meta.dir}/../src/index.ts`], {
-  env: { ...process.env, PORT: "0", WEB_DIR: web }, stdout: "pipe", stderr: "pipe" });
+  env: { ...process.env, PORT: "0", WEB_DIR: web, PUBLIC_URL: "https://pockon.example.com" }, stdout: "pipe", stderr: "pipe" });
 afterAll(() => (p.kill(), rmSync(root, { recursive: true })));
 
 /** The address goes as it is typed: fetch would tidy it first. */
@@ -30,6 +30,7 @@ test("starts on an empty database, and an odd address gets the page and no error
     const answer = await ask(port, path);
     expect([path.slice(0, 40), answer.split("\r\n")[0]]).toEqual([path.slice(0, 40), "HTTP/1.1 200 OK"]);
     expect(answer).toContain("<title>Pockon</title>");
+    expect(answer.toLowerCase()).toContain("strict-transport-security: max-age=15552000");
   }
   p.kill();
   expect(await new Response(p.stderr).text()).toBe("");

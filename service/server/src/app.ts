@@ -26,6 +26,12 @@ type Vars = { Variables: { user: Session["user"] | null; session: Session["sessi
 
 export const app = new Hono<Vars>();
 app.use("*", (c, next) => withLanguage(preferred(c.req.header("Accept-Language")), next));
+// A browser that opened it with https once never tries this address without it again, for half a year.
+if (env.publicUrl.startsWith("https:"))
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("Strict-Transport-Security", "max-age=15552000");
+  });
 
 // The gadget's API comes first and has no login session: a gadget sends its own token.
 app.route("/api/device", gadgetApi);

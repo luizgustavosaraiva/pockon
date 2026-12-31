@@ -62,7 +62,7 @@ PUBLIC_URL=$url
 DOMAIN=$domain
 LISTEN=$listen
 COMPOSE_PROFILES=$profile
-SETUP_CODE=$(random 4)
+SETUP_CODE=$(random 8)
 DB_PASSWORD=$(random 24)
 BETTER_AUTH_SECRET=$(random 32)
 ENV
