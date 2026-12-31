@@ -434,7 +434,7 @@ await step("sem uma chave de voz o Assistente diz o que falta e não ouve", asyn
 const say = (pcm = tone(1.5, 24000)) => fetch(`${gadget}/api/mic`, { method: "POST", body: pcm });
 
 await step("com a chave, segurar e falar: ele ouve, responde em texto e fala a resposta", async () => {
-  for (const kind of ["model", "voice"]) {
+  for (const kind of ["model", "hear", "speak"]) {
     const kept = await api(`/api/ai/accounts/${kind}/custom`, { method: "PUT", body: { key: voiceKey, baseUrl: `http://127.0.0.1:${voiceServer.port}/openai` } });
     expect(kept.status === 200, `chave ${JSON.stringify(kept.body)}`);
   }
@@ -1053,7 +1053,7 @@ if (board === "waveshare-154")
     await on("home");
   });
 
-await step("endereço do painel: outro serviço nunca recebe o token deste, e voltar começa do zero", async () => {
+await step("endereço do painel: outro serviço nunca recebe o token deste, e voltar a um painel salvo não pede código", async () => {
   const token = (await Bun.file(join(stateDir, "kv", "dev_token")).text()).trim();
   expect(token.length > 10, "sem token antes da troca");
   for (const url of ["http://painel.exemplo.com", "https://painel.exemplo.com/caminho", "painel", "https://a b.com", "http://10.evil.com", "https://x.com:porta"]) {
@@ -1078,14 +1078,27 @@ await step("endereço do painel: outro serviço nunca recebe o token deste, e vo
   await sim("/api/server", { url: "" });
   await until("ficar sem painel", state, (s) => s.cloud.state === "none" && !s.cloud.host, 5000);
   expect(!existsSync(join(stateDir, "kv", "dev_token")) && !existsSync(join(stateDir, "kv", "server")), "guardou algo do painel anterior");
+  // Kept with its own token: back in the same account, with no code. Its card is the same one.
+  const before = (await card()).id;
+  await sim("/api/open", { screen: "dashboards" });
+  await Bun.sleep(100);
+  await shot("dashboards");
+  const panels = () => { const f = join(stateDir, "kv", "panels"); return existsSync(f) ? readFileSync(f, "utf8") : ""; };
+  expect(panels() === `${service}\t${token}\n`, "o painel salvo não é o de antes, ou o outro serviço entrou na lista");
   await sim("/api/server", { url: service });
+  await until("voltar ao painel salvo", state, (s) => s.cloud.state === "paired" && !s.cloud.code, 15000);
+  expect((await card()).id === before && readFileSync(join(stateDir, "kv", "dev_token"), "utf8").trim() === token, "voltou como outro gadget");
+  // Taken out of the account, it leaves the list, and the code is asked for again.
+  await api(`/api/devices/${before}`, { method: "DELETE" });
+  await sim("/api/open", { screen: "cloud" });
   const s = await until("um código novo", state, (s) => /^\d{6}$/.test(s.cloud.code), 15000);
   expect(s.cloud.state === "unpaired", `estado ${s.cloud.state}`);
-  // Linked again, for the steps below; the old entry leaves the account first.
-  await api(`/api/devices/${(await card()).id}`, { method: "DELETE" });
+  expect(!panels(), "o painel de onde ele saiu continua salvo");
+  // Linked again, for the steps below.
   const paired = await api("/api/devices/pair", { body: { code: s.cloud.code, name: "Mochila" } });
   expect(paired.status === 200, `pareamento ${paired.status}`);
   await until("o gadget saber", state, (s) => s.cloud.state === "paired");
+  await until("guardar o painel de novo", async () => panels(), (p) => p.startsWith(`${service}\t`), 5000);
 });
 
 await step("removido da conta, o gadget fica sem dono na hora", async () => {

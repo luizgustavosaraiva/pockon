@@ -2,7 +2,7 @@
 
 # Colors. The palette is docs/brand.md's; the three UI greys below it are new and only for the gadget's screens.
 COLOR = {
-    "lead": "#1A1B1E",      # the brand's dark: text on yellow, the knob of a switch, QR modules, sheets around screens
+    "lead": "#1A1B1E",      # the brand's dark: text on yellow, the knob of a switch, sheets around screens
     "graphite": "#2A2C31",  # surfaces: tiles, rows, cards
     "raised": "#3A3D44",    # a pressed surface, the track of a switch or slider, dividers
     "dim": "#858A93",       # off icons, disabled text, hints (6.1:1 on black, 4.0:1 on graphite)

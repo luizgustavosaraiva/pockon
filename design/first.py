@@ -33,7 +33,7 @@ def code(r):
     g = Page(r)
     y = scan(g, "2 DE 2: PAINEL", "https://pockon.exemplo.com/g/820629")
     g.s.ptext("820 629", g.L.cx, y + g.L.px(9), g.L.dot(3), Y, "middle")
-    g.mid("Aponte a câmera ou digite", y + (g.L.px(52) if r else 48), 13)
+    g.mid("pockon.exemplo.com", y + (g.L.px(52) if r else 48), 13)
     return g.s
 
 

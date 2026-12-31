@@ -15,6 +15,7 @@
 typedef enum { PK_WIFI_NONE, PK_WIFI_CONNECTING, PK_WIFI_CONNECTED, PK_WIFI_FAILED, PK_WIFI_OFF } pk_wifi_state_t;
 
 #define PK_WIFI_MAX 5  // networks the gadget remembers
+#define PK_PANELS_MAX 5  // and dashboards
 
 // A network the radio heard: for the lists to add one from, and for choosing the channel of the gadget's own.
 typedef struct { char ssid[33]; int8_t rssi; uint8_t channel; bool open; } pk_heard_t;
@@ -320,6 +321,10 @@ typedef struct {
   // A QR code of `text`: writes side x side modules (1 dark) and returns the side, 0 when it cannot.
   int (*qr)(const char *text, uint8_t *modules, int max_side);
   void (*dashboard)(char *address, size_t n);  // where it is, with https://
+  // The dashboards where this gadget was linked: number i, the one in use first; to use one, kept or new; and to forget one.
+  bool (*panel)(int i, char *address, size_t n);
+  bool (*panel_use)(const char *address, pk_tx_t *why);
+  void (*panel_forget)(const char *address);
 } pk_ui_host_t;
 
 // `panel`: the board's screen, which every layout follows; the framebuffer given to pk_ui_draw has its size.

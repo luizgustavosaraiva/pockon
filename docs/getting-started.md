@@ -88,10 +88,11 @@ In the dashboard, under **IA**:
 
 1. **Modelo** thinks the answer. Sign in with the [Claude or ChatGPT plan](ai-plans.md) you already pay, or pick a provider and paste
    its key. Then choose the model and press **Testar**.
-2. **Voz** hears and speaks. It may be another provider: Gemini, OpenAI, ElevenLabs and Soniox do both; Groq only hears.
+2. **Transcrição** is ready: your own server writes down what you say, with no key. To make fewer mistakes, pick Parakeet or a provider there.
+3. **Voz** is optional, and reads the answers aloud: Gemini, OpenAI, ElevenLabs, Soniox or a server of yours.
 
 On the gadget, open the **Assistant**, hold the screen, speak and let go. The providers and models are in [Voice](voice.md) and
-[The brain](brain.md). To talk with Tucano's agents, only **Voz** is needed: they do the thinking.
+[The brain](brain.md). To talk with Tucano's agents nothing of this is needed: they do the thinking.
 
 ## 5. Install a plugin
 

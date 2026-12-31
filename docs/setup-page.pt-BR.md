@@ -125,7 +125,11 @@ só o endereço muda.
 
 - Só `nome` ou `nome:porta`, com `https://` ou nada antes. O `http` simples só é aceito em casa (`localhost`, `*.local`,
   `10.*`, `127.*`, `172.16.*` a `172.31.*`, `192.168.*`), pois o token do gadget vai em todo pedido.
-- Outro endereço é outra conta: o gadget apaga o token **antes** de falar com o serviço novo, descarta os avisos e a
-  atualização que guardava e mostra um código novo para ligar.
+- Outro endereço é outra conta: o gadget guarda o token **antes** de falar com o serviço novo, descarta os avisos e a
+  atualização que tinha e mostra um código novo para ligar.
+- Até 5 painéis em que ele já esteve ligado ficam salvos, cada um com o próprio token, que nunca vai para outro (NVS `pockon`/`panels`).
+  **Ajustes › Painel** mostra a lista, com o que está em uso primeiro: um salvo tem **Conectar**, que não pede código enquanto o gadget
+  ainda estiver naquela conta, e **Esquecer**. Um que tirou o gadget da conta sai da lista.
+- **Novo painel** abre esta página ou, num vidro em que o teclado cabe, também deixa digitar o endereço no gadget.
 - Um painel que não responde: o gadget mostra o endereço em uso, com **Endereço** para trocar e **Tentar**.
 - Um gadget ligado antes da 0.3.20, cujo firmware trazia um endereço dentro, continua nele: ele é anotado quando a versão nova liga.

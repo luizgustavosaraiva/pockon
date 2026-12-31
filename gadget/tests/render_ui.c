@@ -73,6 +73,18 @@ static void wifi_join(const char *ssid, const char *pass, bool by_name) {
   snprintf(joining.ssid, sizeof joining.ssid, "%s", ssid), snprintf(joining.pass, sizeof joining.pass, "%s", pass);
   joining.typed = by_name, joining.n++, joins_here = true, phase = PK_SETUP_TRYING;
 }
+// The dashboards kept, as the link gives them: the one in use first.
+static char kept[PK_PANELS_MAX][96], used[96];
+static int kept_n;
+static bool panel_n(int i, char *out, size_t n) { return i < kept_n && snprintf(out, n, "%s", kept[i]); }
+static bool panel_use(const char *url, pk_tx_t *why) {
+  if (!strchr(url, '.')) return *why = TX_SERVER_ONLY_ADDRESS, false;
+  return snprintf(used, sizeof used, "%s", url), true;
+}
+static void panel_forget(const char *url) {
+  for (int i = 0; i < kept_n; i++)
+    if (!strcmp(kept[i], url)) memmove(kept[i], kept[i + 1], (size_t)(--kept_n - i) * sizeof kept[0]);
+}
 static int nets = 3, saved_lang, saved_apps = -1;
 static pk_wifi_state_t wifi = PK_WIFI_CONNECTED;
 static pk_note_t wifi_why;
@@ -261,7 +273,8 @@ static const pk_ui_host_t HOST = {.update_start = update_start, .save = save_set
                                   .work = work_n, .work_stop = work_stop, .order = order, .order_done = order_done,
                                   .rec_start = rec_start, .rec_pause = rec_pause, .rec_stop = rec_stop, .rec = rec_status,
                                   .minutes = minutes, .minutes_done = minutes_done, .talk_minutes = talk_minutes,
-                                  .plan = plan_n, .list = list_n, .memo = memo_n, .day_do = day_do, .talk_memo = talk_memo, .said = said_n, .talk_turn = talk_turn, .retry = retry};
+                                  .plan = plan_n, .list = list_n, .memo = memo_n, .day_do = day_do, .talk_memo = talk_memo, .said = said_n, .talk_turn = talk_turn, .retry = retry,
+                                  .panel = panel_n, .panel_use = panel_use, .panel_forget = panel_forget};
 
 #define EXPECT(cond, ...) \
   if (!(cond)) return fprintf(stderr, "render_ui: " __VA_ARGS__), fprintf(stderr, "\n"), 1
@@ -518,6 +531,61 @@ static int keyboard(pk_fb_t *fb, const char *dir) {
   return 0;
 }
 
+// The dashboards kept, like the networks: the list, one of them, and a new one by the phone or typed here.
+static int dashboards(pk_fb_t *fb, const char *dir) {
+  int mid = panel->w / 2, first = panel->round ? 105 * 466 / 385 : 71, row = pk_px(panel, panel->round ? 68 : 66);
+  int left = panel->w * 3 / 10, right = panel->w * 7 / 10, low = panel->round ? 342 : 197;
+  pk_cloud_t was = cloud;
+  kt += 10000, kept_n = 2;
+  strcpy(kept[0], "https://pockon.exemplo.com"), strcpy(kept[1], "https://painel-da-oficina.exemplo.com.br");
+  cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .linked = true, .owner = "Luiz", .host = "pockon.exemplo.com"};
+  pk_ui_open("dashboards", kt), look_at(fb, dir, "panels");
+  touch_at(mid, first, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+  ON("cloud");  // the one in use: how it is
+  pk_ui_button(PK_BTN_BACK, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+  touch_at(mid, first + row, kt += 500), look_at(fb, dir, "panels-saved");
+  ON("dashboard");
+  touch_at(right, low, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+  ON("cloud");
+  EXPECT(!strcmp(used, kept[1]), "went to \"%s\"", used);
+  pk_ui_button(PK_BTN_BACK, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+  ON("dashboards");
+  touch_at(mid, first + row, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+  touch_at(left, low, kt += 500), look_at(fb, dir, "panels-forgotten");
+  ON("dashboards");
+  EXPECT(kept_n == 1, "it was not forgotten");
+  kt += 5000, pk_ui_tick(kt), draw(fb, kt), touch_at(mid, first + row, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+  if (panel->round) {
+    ON("dashboard-new");
+    look_at(fb, dir, "panels-new"), touch_at(mid, first + row, kt += 500), look_at(fb, dir, "keys-address-empty");
+    ON("dashboard-address");
+    EXPECT(key_type("painel"), "no key for a letter");
+    key_tap("ok"), look_at(fb, dir, "keys-address-wrong");
+    ON("dashboard-address");
+    key_tap("space"), kt += 5000;
+    EXPECT(key_type("exemplo") && key_tap("space") && key_type("com"), "no key for a letter");
+    look_at(fb, dir, "keys-address"), key_tap("ok"), pk_ui_tick(kt += 100), draw(fb, kt);
+    ON("cloud");
+    EXPECT(!strcmp(used, "painel.exemplo.com"), "typed \"%s\"", used);
+    pk_ui_button(PK_BTN_BACK, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+    ON("dashboards");
+    touch_at(mid, first + row, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt), touch_at(mid, first, kt += 500), pk_ui_tick(kt += 100);
+  }
+  ON("wifi-add");
+  phase = PK_SETUP_WAITING, look_at(fb, dir, "panels-phone");
+  phase = PK_SETUP_PHONE, look_at(fb, dir, "panels-phone-in");
+  phase = PK_SETUP_DONE, joined = PK_JOIN_OK, pk_ui_tick(kt += 100), pk_ui_tick(kt += 4500), draw(fb, kt);
+  ON("cloud");
+  pk_ui_button(PK_BTN_BACK, kt += 500), pk_ui_tick(kt += 100), draw(fb, kt);
+  ON("dashboards");
+  for (kept_n = 0; kept_n < PK_PANELS_MAX; kept_n++) snprintf(kept[kept_n], sizeof kept[0], "https://casa%d.exemplo.com", kept_n);
+  cloud.state = PK_CLOUD_UNPAIRED, cloud.linked = false, pk_ui_open("dashboards", kt += 500), look_at(fb, dir, "panels-unlinked");
+  for (int i = 0; i < 8; i++) drag(120, 200, 60, kt += 500), pk_ui_tick(kt += 400), draw(fb, kt);
+  look_at(fb, dir, "panels-full");
+  kept_n = 0, phase = PK_SETUP_WAITING, cloud = was;
+  return 0;
+}
+
 int main(int argc, char **argv) {
   setenv("TZ", "<-03>3", 1), tzset();
   if (check_image()) return 1;
@@ -532,7 +600,7 @@ int main(int argc, char **argv) {
   EXPECT((int)pk_language() == saved_lang, "the saved language is not in use");
   // The core's own toasts fit whole: only a plugin's words are cut short.
   static const pk_tx_t TOASTS[] = {TX_TOAST_WORK_STOPPED, TX_TOAST_FOCUS, TX_TOAST_BREAK, TX_TOAST_POMODORO_OVER, TX_TOAST_APPROVAL_OVER,
-                                   TX_TOAST_ANSWERED, TX_TOAST_WIFI_ON, TX_TOAST_WIFI_OFF, TX_TOAST_SOUND_ON, TX_TOAST_QUIET, TX_TOAST_FORGOTTEN};
+                                   TX_TOAST_ANSWERED, TX_TOAST_WIFI_ON, TX_TOAST_WIFI_OFF, TX_TOAST_SOUND_ON, TX_TOAST_QUIET, TX_TOAST_FORGOTTEN, TX_TOAST_PANEL_FORGOTTEN, TX_TOAST_ADDRESS};
   int room, from, high = pk_px(panel, panel->round ? 212 : 176);
   pk_span(panel, high, high + pk_px(panel, 52), 0, &from, &room);
   for (size_t i = 0; i < sizeof TOASTS / sizeof TOASTS[0]; i++) {
@@ -547,6 +615,7 @@ int main(int argc, char **argv) {
     save(&fb, dir, names[i]);
   }
   if (keyboard(&fb, dir)) return 1;
+  if (dashboards(&fb, dir)) return 1;
   // Running states, driven by taps as a person would.
   pk_ui_open("pomodoro", 0), draw(&fb, 0), tap(RIGHT_BTN, 1000);
   draw(&fb, 1000 + 400000), save(&fb, dir, "pomodoro-running");
@@ -610,7 +679,9 @@ int main(int argc, char **argv) {
     ON("no-dashboard");
     pk_ui_button(PK_BTN_BACK, g += 500), LSHOW("link-ask-again");
     ON("cloud");
-    phase = PK_SETUP_WAITING, LTAP(right, low), LSHOW("link-address");
+    phase = PK_SETUP_WAITING, LTAP(right, low);
+    if (panel->round) { ON("dashboard-new"); LTAP(panel->w / 2, 128); }  // typed here, or by the phone
+    LSHOW("link-address");
     ON("wifi-add");
     phase = PK_SETUP_DONE, joined = PK_JOIN_OK, LSHOW("link-address-saved");
     pk_ui_tick(g += 3000);
@@ -630,6 +701,7 @@ int main(int argc, char **argv) {
     LTAP(right, low);
     EXPECT(retries == asked + 1, "it tried twice at once");
     phase = PK_SETUP_WAITING, LTAP(left, low);
+    if (panel->round) { ON("dashboard-new"); LTAP(panel->w / 2, 128); }  // typed here, or by the phone
     ON("wifi-add");
     phase = PK_SETUP_OFF, cloud = was, pk_ui_open("cloud", 0), pk_ui_tick(0);
   }

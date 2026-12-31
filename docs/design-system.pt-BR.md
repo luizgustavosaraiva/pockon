@@ -215,6 +215,12 @@ Tela apaga e Desligamento.
 
 ![O primeiro uso na placa quadrada](../design/preview/first-square.png)
 
+- **Os painéis salvos** (aprovado em 31/12/2026, [`panels.py`](../design/panels.py)): como as redes do Wi-Fi. O que está em uso tem o certo
+  amarelo, os outros uma nuvem, e a última linha é um novo: pelo celular, ou digitado num vidro em que o teclado cabe.
+- **Os QR Codes são preto puro no branco puro,** o único lugar fora da paleta: a câmera lê melhor.
+
+![Os painéis salvos, na placa quadrada](../design/preview/panels-square.png)
+
 ## Responsivo
 
 > As regras e as telas redondas abaixo foram aprovadas em 2026-12-21.

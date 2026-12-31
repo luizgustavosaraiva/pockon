@@ -126,13 +126,13 @@ def qr_modules(data):
 
 
 def qr(s, rows, x, y, module):
-    """Draws QR modules as whole blocks of `module` px, on paper with a 2-module quiet zone. Returns the side."""
+    """Draws QR modules as whole blocks of `module` px, black on white for the cameras, with a 2-module quiet zone. Returns the side."""
     n, q = len(rows), 2 * module
-    s.rect(x, y, n * module + 2 * q, n * module + 2 * q, C["paper"])
+    s.rect(x, y, n * module + 2 * q, n * module + 2 * q, "#FFFFFF")
     for r, line in enumerate(rows):
         for c, ch in enumerate(line):
             if ch == "#":
-                s.rect(x + q + c * module, y + q + r * module, module, module, C["lead"])
+                s.rect(x + q + c * module, y + q + r * module, module, module, "#000000")
     return n * module + 2 * q
 
 

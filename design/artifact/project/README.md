@@ -199,7 +199,7 @@ O que muda no círculo:
 - **Os apps** começam no estilo Infinito, uma colmeia com o Assistente no meio, sem blocos atrás dos ícones.
 - **Os limites da IA** continuam em barras horizontais com o percentual, todas da mesma largura.
 
-![Telas redondas](/_blob/504a5eb3de6b33256636684d39e93e76)
+![Telas redondas](/_blob/cfdaa0bd481da6a969f42bab9498e4a8)
 
 ## O plugin do agentes.chat
 
@@ -263,18 +263,28 @@ Aprovado em 28/12/2026 (telas 33 a 33g), em **first-square** e **first-round** (
 números. Sem painel, a pergunta "Você já tem um painel?" e o QR que ensina a criar um. Mudo, o endereço em amarelo com Endereço e Tentar.
 Deixado para depois, o cartão "Falta o painel" no Início.
 
-![Na placa quadrada](/_blob/c5df987be6cca1922197d91c5751298c)
+![Na placa quadrada](/_blob/bfa8f7a1e549be487251fe8500d81c60)
 
-![Na placa redonda](/_blob/f5cd163ea6440ae8f268adab2f986547)
+![Na placa redonda](/_blob/b8852e4de6d349f0e692d7bba0ad7b1d)
+
+## Os painéis salvos
+
+Aprovado em 31/12/2026 (telas 34 a 34d), em **panels-square** e **panels-round** (Folhas). Como as redes do Wi-Fi: o painel em uso tem o certo
+amarelo, os outros uma nuvem, e a última linha é um novo, pelo celular ou digitado num vidro em que o teclado cabe. Os QR Codes são preto puro no
+branco puro, o único lugar fora da paleta, para a câmera ler melhor.
+
+![Na placa quadrada](/_blob/53690215ee6eaba39ee3e2e944642139)
+
+![Na placa redonda](/_blob/39e0ee940ef4f0f53d5ea74495fce0c1)
 
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/29eba6393908e8dd851f0ae2d6c1f82d)
+![Todas as telas em 240 × 240](/_blob/a5d2fd64a1b6fdca45a75cc01ef4ad6a)
 
-![Todas as telas na redonda](/_blob/56d8aa4e0504381117756ddf57fbd244)
+![Todas as telas na redonda](/_blob/b5a3ef4fed6d1520c8996f3cccabeabe)
 
 ## Página de configuração do Wi-Fi
 

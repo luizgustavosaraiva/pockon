@@ -122,7 +122,11 @@ without `wifi`: only the address changes.
 
 - Only `name` or `name:port`, with `https://` or nothing before it. Plain `http` is accepted only at home (`localhost`,
   `*.local`, `10.*`, `127.*`, `172.16.*` to `172.31.*`, `192.168.*`), for the gadget's token goes with every request.
-- Another address is another account: the gadget erases its token **before** it says anything to the new service, drops
+- Another address is another account: the gadget puts its token away **before** it says anything to the new service, drops
   the notices and the update it held, and shows a new code to link it.
+- Up to 5 dashboards where it was linked are kept, each with its own token, which never goes to another (NVS `pockon`/`panels`).
+  **Settings › Dashboard** lists them, the one in use first: a saved one has **Connect**, which asks for no code while the gadget is
+  still in that account, and **Forget**. One that took the gadget out of its account leaves the list.
+- **New dashboard** opens this page, or, on a glass with room for the keyboard, also lets the address be typed on the gadget.
 - A dashboard that does not answer: the gadget shows the address in use, with **Address** to change it and **Try again**.
 - A gadget linked before 0.3.20, whose firmware had an address inside, keeps that one: it is written down when the new version starts.

@@ -143,8 +143,8 @@
     },
     "05b-wifi-setup.png": {
      "name": "05b-wifi-setup.png",
-     "blob": "ee52250f6f882f0e81260bb9d18fce0b",
-     "size": 10114,
+     "blob": "381110ac9f7d01b51550bdd5fbbd095d",
+     "size": 10068,
      "type": "image/png"
     },
     "05c-network.png": {
@@ -406,19 +406,21 @@
     "day-square.png",
     "day-round.png",
     "first-square.png",
-    "first-round.png"
+    "first-round.png",
+    "panels-square.png",
+    "panels-round.png"
    ],
    "files": {
     "board-screens.png": {
      "name": "board-screens.png",
-     "blob": "caeaebe981e60722c1676bca8801f68d",
-     "size": 557606,
+     "blob": "bde6bf813e4a2e45cf4935699c3b0d71",
+     "size": 557605,
      "type": "image/png"
     },
     "board-round.png": {
      "name": "board-round.png",
-     "blob": "504a5eb3de6b33256636684d39e93e76",
-     "size": 1470483,
+     "blob": "cfdaa0bd481da6a969f42bab9498e4a8",
+     "size": 1469711,
      "type": "image/png"
     },
     "gestures.png": {
@@ -435,14 +437,14 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "29eba6393908e8dd851f0ae2d6c1f82d",
-     "size": 1757145,
+     "blob": "a5d2fd64a1b6fdca45a75cc01ef4ad6a",
+     "size": 1787933,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "56d8aa4e0504381117756ddf57fbd244",
-     "size": 5805817,
+     "blob": "b5a3ef4fed6d1520c8996f3cccabeabe",
+     "size": 6087819,
      "type": "image/png"
     },
     "icons.png": {
@@ -519,14 +521,26 @@
     },
     "first-square.png": {
      "name": "first-square.png",
-     "blob": "c5df987be6cca1922197d91c5751298c",
-     "size": 83080,
+     "blob": "bfa8f7a1e549be487251fe8500d81c60",
+     "size": 82420,
      "type": "image/png"
     },
     "first-round.png": {
      "name": "first-round.png",
-     "blob": "f5cd163ea6440ae8f268adab2f986547",
-     "size": 178625,
+     "blob": "b8852e4de6d349f0e692d7bba0ad7b1d",
+     "size": 177218,
+     "type": "image/png"
+    },
+    "panels-square.png": {
+     "name": "panels-square.png",
+     "blob": "53690215ee6eaba39ee3e2e944642139",
+     "size": 49445,
+     "type": "image/png"
+    },
+    "panels-round.png": {
+     "name": "panels-round.png",
+     "blob": "39e0ee940ef4f0f53d5ea74495fce0c1",
+     "size": 108843,
      "type": "image/png"
     }
    }
@@ -652,8 +666,8 @@
     },
     "05b-wifi-setup.png": {
      "name": "05b-wifi-setup.png",
-     "blob": "76a7763cd60b8950a2c357ff595a1bf1",
-     "size": 18048,
+     "blob": "0750ac47001324d019a771588a21ced9",
+     "size": 18562,
      "type": "image/png"
     },
     "05c-network.png": {

@@ -139,7 +139,8 @@ typedef enum {
   TX_ADD_NETWORK,  // {ssid} · pass {password}
   TX_ADD_PASSWORD,  // password {password}
   TX_ADD_PHONE,  // Phone connected
-  TX_ADD_PHONE_HELP,  // Pick the network on the page that opened. If none did, go to 192.168.4.1.
+  TX_ADD_PHONE_HELP,  // Pick the network on the page. Not open? Turn off mobile data and go to 192.168.4.1.
+  TX_ADD_PHONE_PANEL,  // Type the address on the page. Not open? Turn off mobile data and go to 192.168.4.1.
   TX_ADD_TRYING,  // Trying the password of {ssid}.
   TX_NETS_LOOKING,  // Looking for networks…
   TX_NETS_NOTHING,  // No network
@@ -150,6 +151,9 @@ typedef enum {
   TX_KEYS_NAME,  // Network name
   TX_KEYS_TYPE_PASSWORD,  // Type the password
   TX_KEYS_TYPE_NAME,  // Type the name
+  TX_KEYS_ADDRESS,  // Dashboard's address
+  TX_KEYS_ADDRESS_LIKE,  // Like dashboard.example.com
+  TX_KEYS_TYPE_ADDRESS,  // dashboard.example.com
   TX_KEYS_SPACE,  // space
   TX_JOIN_DONE,  // Connected
   TX_JOIN_DONE_HELP,  // The phone goes back to its own network.
@@ -178,10 +182,15 @@ typedef enum {
   TX_SETUP_SAVED_HELP,  // Go on at the Pockon's screen.
   TX_SETUP_PANEL,  // Dashboard
   TX_SETUP_PANEL_ADDRESS,  // Dashboard address
-  TX_SETUP_PANEL_HINT,  // The address you open in the browser to enter your Pockon. Another one unlinks the gadget from its account.
+  TX_SETUP_PANEL_HINT,  // The address you open in the browser to enter your Pockon. The dashboard you use now stays saved on the gadget.
   TX_SERVER_ONLY_ADDRESS,  // Use only the address, like dashboard.example.com.
   TX_SERVER_HTTPS,  // Outside the home network the address must be https.
   TX_CLOUD_TITLE,  // DASHBOARD
+  TX_PANELS_NEW,  // New dashboard
+  TX_PANELS_NEW_TITLE,  // NEW DASHBOARD
+  TX_PANELS_SAVED,  // Saved dashboard
+  TX_PANELS_TYPE,  // Type it here
+  TX_PANELS_FULL,  // Dashboard limit
   TX_CLOUD_OFFLINE,  // No internet
   TX_CLOUD_OFFLINE_HELP,  // Connect Wi-Fi in Settings.
   TX_CLOUD_FAILED,  // The dashboard is silent
@@ -205,7 +214,6 @@ typedef enum {
   TX_LINK_CREATE_TITLE,  // NEW DASHBOARD
   TX_LINK_CREATE,  // See how to make yours
   TX_LINK_CREATE_WHERE,  // pockon.com/en/dashboard
-  TX_LINK_SCAN,  // Scan it or type the code
   TX_LINK_DONE_TITLE,  // READY
   TX_LINK_DONE,  // All linked
   TX_LINK_SILENT,  // The dashboard is silent
@@ -308,8 +316,8 @@ typedef enum {
   TX_TALK_RETRY,  // Hold to try again
   TX_TALK_AGAIN,  // Hold to say more
   TX_TALK_SETUP,  // The AI is not set up
-  TX_TALK_SETUP_HELP,  // In the dashboard, open IA and add a model account and a voice account.
-  TX_TALK_SETUP_HEAR,  // In the dashboard, open IA and add a voice account.
+  TX_TALK_SETUP_HELP,  // In the dashboard, open IA and add a model.
+  TX_TALK_SETUP_HEAR,  // In the dashboard, open IA and choose who transcribes your speech.
   TX_TALK_LINKING,  // Reaching the dashboard…
   TX_TALK_UNLINKED,  // Link an account
   TX_TALK_UNLINKED_HELP,  // Open Dashboard, in Settings, and type the code there.
@@ -386,6 +394,8 @@ typedef enum {
   TX_TOAST_SOUND_ON,  // Sound on
   TX_TOAST_QUIET,  // Only timers ring
   TX_TOAST_FORGOTTEN,  // Network forgotten
+  TX_TOAST_PANEL_FORGOTTEN,  // Forgotten
+  TX_TOAST_ADDRESS,  // Not a valid address
   TX_SETTINGS_PLUGINS,  // Plugins
   TX_PLUGINS_TITLE,  // PLUGINS
   TX_PLUGINS_NONE,  // No plugins

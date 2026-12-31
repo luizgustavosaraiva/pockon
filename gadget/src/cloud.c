@@ -1,5 +1,6 @@
 // The link to the Pockon service (pockon/cloud.h). The gadget's token lives in the key "dev_token" and never goes to a
-// log. The service's address is the key "server"; without it, the port's default, which may be none.
+// log. The service's address is the key "server"; without it, the port's default, which may be none. The key "panels" keeps the
+// services where this gadget was linked, each with its own token, to go back to one without a new code.
 //
 // While the gadget has no owner it asks every minute, and every 5 seconds with the Painel screen open, so the pairing
 // shows up at once. Once it has an owner, each request waits at the service for up to WAIT_S seconds: a request from
@@ -45,6 +46,9 @@ static void (*fill_)(pk_ui_status_t *st);
 static PK_SLOW_RAM char base[96], token[64];
 static PK_SLOW_RAM char own_base[96], next_base[96];  // the firmware's own address, or none; and one to change to, under the port's lock
 static bool moving;                       // next_base waits, which may be none
+// Where this gadget is linked, the last one first, under the port's lock. A token is only ever used with its own address.
+static PK_SLOW_RAM struct { char url[sizeof base], token[sizeof token]; } panels[PK_PANELS_MAX];
+static volatile bool panels_new;  // to write down, in the link's own task
 // Until 0.3.19 this was the firmware's own address, and nobody's choice was written down.
 #define FORMER_BASE "https://pockon.cubo.company"
 static volatile bool pairing, attentive;  // a screen waits on the service: no long waits
@@ -129,8 +133,66 @@ static void set(pk_cloud_state_t s, const pk_note_t *why) {
   pk_port_cloud_unlock();
 }
 
+static void keep_panels(void) {
+  if (!panels_new) return;
+  size_t room = sizeof panels + PK_PANELS_MAX * 2, n = 0;
+  char *out = pk_port_big(room);
+  if (!out) return;  // the next exchange tries again
+  out[0] = 0;
+  pk_port_cloud_lock();
+  panels_new = false;
+  for (int i = 0; i < PK_PANELS_MAX && panels[i].url[0]; i++) n += (size_t)snprintf(out + n, room - n, "%s\t%s\n", panels[i].url, panels[i].token);
+  pk_port_cloud_unlock();
+  pk_port_kv_set("panels", out);
+  memset(out, 0, n), pk_port_big_free(out);
+}
+
+static void read_panels(void) {
+  size_t room = sizeof panels + PK_PANELS_MAX * 2;
+  char *in = pk_port_big(room);
+  if (!in) return;
+  if (!pk_port_kv_get("panels", in, room)) in[0] = 0;
+  char *at = in;
+  for (int i = 0; i < PK_PANELS_MAX && *at; i++) {
+    char *tab = strchr(at, '\t'), *end = strchr(at, '\n');
+    if (!tab || !end || tab > end || (size_t)(tab - at) >= sizeof panels[i].url || (size_t)(end - tab) > sizeof panels[i].token) break;
+    *tab = *end = 0;
+    snprintf(panels[i].url, sizeof panels[i].url, "%s", at), snprintf(panels[i].token, sizeof panels[i].token, "%s", tab + 1);
+    at = end + 1;
+  }
+  memset(in, 0, room), pk_port_big_free(in);
+}
+
+// Under the lock.
+static int panel_at(const char *url) {
+  for (int i = 0; i < PK_PANELS_MAX && panels[i].url[0]; i++) if (!strcmp(panels[i].url, url)) return i;
+  return -1;
+}
+
+static void drop_panel(const char *url) {
+  int i = panel_at(url);
+  if (i < 0) return;
+  memmove(&panels[i], &panels[i + 1], (size_t)(PK_PANELS_MAX - 1 - i) * sizeof panels[0]);
+  memset(&panels[PK_PANELS_MAX - 1], 0, sizeof panels[0]), panels_new = true;
+}
+
+// The service said whether this gadget is somebody's there: then it is one to come back to, or no longer. The oldest leaves a full list.
+static void know_panel(bool on) {
+  pk_port_cloud_lock();
+  if (!on) {
+    drop_panel(base);
+  } else if (panel_at(base) != 0 || strcmp(panels[0].token, token)) {
+    drop_panel(base);
+    memmove(&panels[1], &panels[0], (PK_PANELS_MAX - 1) * sizeof panels[0]);
+    memcpy(panels[0].url, base, sizeof base), memcpy(panels[0].token, token, sizeof token), panels_new = true;
+  }
+  pk_port_cloud_unlock();
+  keep_panels();
+}
+
 // Written only when it changes: every answer comes through here.
 static void set_linked(bool on) {
+  know_panel(on);
   if (cloud.linked == on) return;
   pk_port_cloud_lock();
   cloud.linked = on;
@@ -956,6 +1018,27 @@ void pk_cloud_server(char *out, size_t len) {
   pk_port_cloud_unlock();
 }
 
+bool pk_cloud_panel(int i, char *out, size_t len) {
+  pk_port_cloud_lock();
+  const char *now = moving ? next_base : base;
+  if (now[0] && !i--) {
+    snprintf(out, len, "%s", now);
+  } else {
+    int k = 0;
+    for (; k < PK_PANELS_MAX && panels[k].url[0]; k++) if (strcmp(panels[k].url, now) && !i--) break;
+    snprintf(out, len, "%s", k < PK_PANELS_MAX ? panels[k].url : "");
+  }
+  pk_port_cloud_unlock();
+  return out[0] != 0;
+}
+
+void pk_cloud_panel_forget(const char *url) {
+  pk_port_cloud_lock();
+  drop_panel(url);
+  pk_port_cloud_unlock();
+  hurry();
+}
+
 bool pk_cloud_link(char *url, size_t url_len, const char *path, char *bearer, size_t len) {
   pk_port_cloud_lock();
   snprintf(url, url_len, "%s%s", base, path);
@@ -964,7 +1047,8 @@ bool pk_cloud_link(char *url, size_t url_len, const char *path, char *bearer, si
   return base[0] && bearer[0];
 }
 
-// Between two exchanges, in the link's own task. The token goes first: cut off here, the gadget is only unlinked.
+// Between two exchanges, in the link's own task. The old token is erased first, and the new service gets its own, if it was
+// kept, or registers the gadget: cut off here, the start finds the address without a token and does the same.
 static void change_server(void) {
   char to[sizeof base];
   pk_port_cloud_lock();
@@ -972,13 +1056,17 @@ static void change_server(void) {
   memcpy(to, next_base, sizeof to), moving = false;
   pk_port_cloud_unlock();
   if (!move) return;
-  save_token("");
+  keep_panels();
+  pk_port_kv_set("dev_token", ""), pk_port_kv_set("linked", "");
   pk_port_kv_set("server", strcmp(to, own_base) ? to : "");
   pk_port_cloud_lock();
+  int kept = to[0] ? panel_at(to) : -1;
+  if (kept < 0) token[0] = 0;
+  else memcpy(token, panels[kept].token, sizeof token);
   char rolled[sizeof cloud.rolled_back];
   memcpy(rolled, cloud.rolled_back, sizeof rolled);
   memcpy(base, to, sizeof base);
-  cloud = (pk_cloud_t){.state = PK_CLOUD_CONNECTING};
+  cloud = (pk_cloud_t){.state = PK_CLOUD_CONNECTING, .known = kept >= 0, .linked = kept >= 0};
   memcpy(cloud.rolled_back, rolled, sizeof rolled);
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
   inbox_n = 0, ndone = 0, install = false, event_step = EVENT_NONE;
@@ -986,11 +1074,13 @@ static void change_server(void) {
   job.id[0] = job_done.id[0] = 0, plugins_told = 0;
   found_id[0] = report_failed[0] = update_url[0] = 0;
   pk_port_cloud_unlock();
+  if (kept >= 0) pk_port_kv_set("dev_token", token), pk_port_kv_set("linked", "1");
   pk_rec_forget();
 }
 
 uint32_t pk_cloud_step(void) {
   change_server();
+  keep_panels();
   pk_rec_keep();
   if (on_trial && pk_port_now_us() > TRIAL_US) pk_port_ota_confirm(), on_trial = false;  // ran a minute: kept
   if (!base[0]) {  // until the person gives one, which wakes this
@@ -1128,9 +1218,15 @@ void pk_cloud_init(const char *default_url, const char *version, const char *boa
   if (!base[0]) snprintf(base, sizeof base, "%s", default_url);
   // Registered, with no address written: it is at the one that older firmware had built in, and stays there.
   if (!base[0] && token[0]) snprintf(base, sizeof base, FORMER_BASE), pk_port_kv_set("server", base);
+  read_panels();
+  if (!token[0]) {  // it was cut off while changing to one that is kept
+    int kept = base[0] ? panel_at(base) : -1;
+    if (kept >= 0) memcpy(token, panels[kept].token, sizeof token), pk_port_kv_set("dev_token", token), pk_port_kv_set("linked", "1");
+  }
   cloud.known = token[0] != 0;
   char is[4] = "";
   cloud.linked = cloud.known && pk_port_kv_get("linked", is, sizeof is) && is[0] == '1';
+  if (cloud.linked) know_panel(true);  // linked by a firmware that kept only one
   snprintf(cloud.host, sizeof cloud.host, "%.47s", host_of(base));
   cloud.state = base[0] ? PK_CLOUD_OFFLINE : PK_CLOUD_NONE;
   pk_rec_init();

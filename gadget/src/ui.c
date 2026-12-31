@@ -44,13 +44,14 @@ typedef enum {
   S_PLUGINS, S_PLUGIN, S_PLUGIN_REMOVE, S_PLUGIN_ASK, S_PLUGIN_CAN, S_PLUGIN_APP, S_MEMORY, S_WORK,
   S_NETS, S_NET_NAME, S_NET_PASS, S_JOIN, S_REC, S_REC_STOP,
   S_DAY, S_AGENDA, S_ROUTINE, S_LISTS, S_LIST, S_MEMOS, S_MEMO, S_NO_NET, S_NO_PANEL, S_SAID, S_SAID_ONE,
+  S_PANELS, S_PANEL, S_PANEL_NEW, S_PANEL_KEYS,
 } screen_t;
 
 typedef enum { A_NONE, A_OPEN, A_BACK, A_TOGGLE, A_STEP, A_CONFIRM, A_LAP, A_SKIP, A_RESET, A_CARD, A_SOUNDS, A_FORGET, A_CONNECT, A_NET, A_UPDATE, A_SAVER, A_MSG, A_WIFI, A_QUIET, A_LANGUAGE, A_APP_STYLE,
                A_PLUGIN, A_PLUGIN_TURN, A_PLUGIN_APP, A_PLUGIN_DO, A_PLUGIN_HOME, A_PLUGIN_CAN, A_PLUGIN_SET, A_PLUGIN_ANSWER,
                A_WORK_STOP, A_WORK_NEXT, A_READ, A_HEARD, A_LOOK, A_EYE,
                A_REC, A_REC_STOP, A_REC_OK, A_REC_AGAIN, A_REC_KEEP, A_REC_LISTEN, A_MINUTES, A_NOTE, A_LATER, A_NOTE_OPEN,
-               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN, A_LINK, A_START, A_WHOLE, A_FILE, A_SAID, A_SAID_LISTEN, A_PICK, A_SPEAK, A_ANSWER } action_t;
+               A_PLAN, A_LIST, A_ITEM, A_MEMO, A_DAY, A_WATCH, A_MEMO_LISTEN, A_AGAIN, A_LINK, A_START, A_WHOLE, A_FILE, A_SAID, A_SAID_LISTEN, A_PICK, A_SPEAK, A_ANSWER, A_PANEL, A_PANEL_USE, A_PANEL_FORGET } action_t;
 
 typedef struct { int x, y, w, h; action_t act; int arg; bool bright; } target_t;  // bright: drawn in yellow or red
 
@@ -102,6 +103,7 @@ static bool wifi_on = true;
 // Linking like a TV (design/first.py). starting: the two steps of the first start; fresh: the Painel screen was open
 // before the link, so it says it is done; saved_at: when the phone's answer was good, 0 while it was not.
 static struct { bool starting, fresh; uint32_t saved_at; } link_;
+static PK_SLOW_RAM char panel_pick[96];  // the kept dashboard on the screen, with its https://
 static bool first_start;  // out of the box: S_LANGUAGE waits for the language, and nothing else opens
 // Saving power (docs/power.md): the screen's time without use, turning off by itself on the battery (0 = never), and
 // the battery saving of the chip and the radio. The defaults are the Charm's.
@@ -254,7 +256,8 @@ static void set_wifi(bool on) {
 static PK_SLOW_RAM struct { pk_heard_t list[PK_HEARD_MAX]; int n; bool looking; } heard;
 typedef enum { K_LOWER, K_UPPER, K_NUMBERS, K_SYMBOLS } kpage_t;
 static PK_SLOW_RAM struct {
-  char ssid[33], pass[65];
+  char ssid[33], pass[65], url[96];
+  bool wrong;  // `url` is not an address
   bool typed, open, hidden, locked;
   kpage_t page;
   uint32_t shifted;       // when shift was tapped: twice in a row locks it
@@ -262,7 +265,7 @@ static PK_SLOW_RAM struct {
   int at;
   uint32_t again;         // when a held erase takes one more
 } keys;
-static bool typing(void) { return screen == S_NET_NAME || screen == S_NET_PASS; }
+static bool typing(void) { return screen == S_NET_NAME || screen == S_NET_PASS || screen == S_PANEL_KEYS; }
 static void net_look(void) {
   heard.looking = true;
   if (host && host->wifi_look) host->wifi_look();
@@ -272,7 +275,8 @@ static void entering(screen_t s) {
   if (s == S_NETS) set_wifi(true), net_look();
   if (s == S_NET_NAME) keys.ssid[0] = 0, keys.typed = true, keys.open = false;
   if (s == S_NET_PASS) memset(keys.pass, 0, sizeof keys.pass), keys.hidden = false;
-  if (s == S_NET_NAME || s == S_NET_PASS) keys.page = K_LOWER, keys.locked = keys.down = false;
+  if (s == S_PANEL_KEYS) keys.url[0] = 0, keys.wrong = false;
+  if (s == S_NET_NAME || s == S_NET_PASS || s == S_PANEL_KEYS) keys.page = K_LOWER, keys.locked = keys.down = false;
   if (s == S_WIFI_ADD) set_wifi(true);  // it needs the radio
   if (s == S_WIFI_ADD && host && host->wifi_setup) host->wifi_setup(true);
   if (s == S_CLOUD && host && host->cloud_pairing) host->cloud_pairing(true);
@@ -306,10 +310,13 @@ static void leaving(screen_t s) {
 }
 
 // Adding a network ends when the radio goes off or the screen does: left open under another screen it would keep the
-// gadget's own network up and the gadget off everyone else's. Under them waits the list of networks instead.
+// gadget's own network up and the gadget off everyone else's. Under them waits the list it came from instead.
 static void end_adding(void) {
   for (int i = 0; i < depth; i++)
-    if (stack[i] == S_WIFI_ADD) leaving(S_WIFI_ADD), stack[i] = S_WIFI;
+    if (stack[i] == S_WIFI_ADD) {
+      screen_t from = i ? stack[i - 1] : S_PAGER;
+      leaving(S_WIFI_ADD), stack[i] = from == S_CLOUD || from == S_PANELS || from == S_PANEL_NEW ? S_CLOUD : S_WIFI;
+    }
 }
 
 static void hold_save(void);
@@ -409,9 +416,25 @@ static void to_page(int p) {
 
 static void home(void) { to_page(0); }
 
-// The phone has given the network, the address, or both: on to the dashboard's screen, which may be the one under this.
+static bool under(screen_t s) {
+  for (int i = 0; i < depth; i++) if (stack[i] == s) return true;
+  return false;
+}
+// A new dashboard's address is being given, on the phone or here.
+static bool for_panel(void) {
+  screen_t from = depth ? stack[depth - 1] : S_PAGER;
+  return from == S_CLOUD || from == S_PANELS || from == S_PANEL_NEW;
+}
+
+// The phone has given the network, the address, or both: on to the dashboard's screen, which may be one under this.
 static void link_next(void) {
-  if (depth && stack[depth - 1] == S_CLOUD) return back();
+  if (for_panel()) {
+    screen_t to = under(S_CLOUD) ? S_CLOUD : under(S_PANELS) ? S_PANELS : S_PANEL_NEW;
+    while (stack[depth - 1] != to) plug = stack_plug[--depth], leaving(stack[depth]);
+    back();
+    if (to != S_CLOUD) go(S_CLOUD);
+    return;
+  }
   bool starting = link_.starting;
   home(), link_.starting = starting;
   go(S_CLOUD);
@@ -1358,6 +1381,11 @@ static int plugin_rows(int row, pk_plugin_info_t *out) {
   return row < 0 ? n : -1;
 }
 
+static bool any_panel(void) {
+  char at[96];
+  return host && host->panel && host->panel(0, at, sizeof at);
+}
+
 static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
   int added = plugin_rows(-1, NULL), all = NSETTINGS + added, content = all * ROW_STEP - (ROW_STEP - ROW_H) + LIST_END;
   list_begin(fb, content);
@@ -1405,7 +1433,7 @@ static void scr_settings(pk_fb_t *fb, const pk_ui_status_t *st) {
     if (SETTINGS[i].toggle)
       row_toggle(fb, y, pk_t(SETTINGS[i].label), SETTINGS[i].icon, SETTINGS[i].toggle == A_SAVER ? saver : sounds_on,
                  SETTINGS[i].toggle);
-    else row(fb, y, pk_t(SETTINGS[i].label), SETTINGS[i].icon, value, vc, true, A_OPEN, SETTINGS[i].opens);
+    else row(fb, y, pk_t(SETTINGS[i].label), SETTINGS[i].icon, value, vc, true, A_OPEN, SETTINGS[i].opens == S_CLOUD && any_panel() ? S_PANELS : SETTINGS[i].opens);
   }
   list_end(fb, content, T(SETTINGS_TITLE));
 }
@@ -1529,13 +1557,13 @@ static int qr_prepare(const char *text) {
   return qr_side;
 }
 
-// Draws the prepared QR code: whole blocks of `module` px on paper, with a quiet zone of 2 modules.
+// Draws the prepared QR code: whole blocks of `module` px, black on white for the cameras, with a quiet zone of 2 modules.
 static void draw_qr(pk_fb_t *fb, int x, int y, int module) {
   int n = qr_side, q = 2 * module, side = n * module + 2 * q;
-  pk_rect(fb, x, y, side, side, C(PAPER));
+  pk_rect(fb, x, y, side, side, 0xffff);
   for (int r = 0; r < n; r++)
     for (int c = 0; c < n; c++)
-      if (qr_mods[r * n + c]) pk_rect(fb, x + q + c * module, y + q + r * module, module, module, C(LEAD));
+      if (qr_mods[r * n + c]) pk_rect(fb, x + q + c * module, y + q + r * module, module, module, 0x0000);
 }
 
 // A QR code as big as leaves room for two lines under it, in whole pixels. Returns where it ends.
@@ -1547,9 +1575,9 @@ static int scan_me(pk_fb_t *fb, const char *text, int y) {
 
 // What the phone's page is for now: the first of two steps, the dashboard's address, or one more network.
 static const char *add_title(void) {
-  return link_.starting && !(depth && stack[depth - 1] == S_CLOUD) ? T(LINK_STEP_1) : depth && stack[depth - 1] == S_CLOUD ? T(CLOUD_TITLE) : T(ADD_TITLE);
+  return for_panel() ? T(PANELS_NEW_TITLE) : link_.starting ? T(LINK_STEP_1) : T(ADD_TITLE);
 }
-static bool adding_leads(void) { return link_.starting || (depth && stack[depth - 1] == S_CLOUD); }
+static bool adding_leads(void) { return link_.starting || for_panel(); }
 
 // How the try went, compact: the icon, the result, the detail (two lines above a button).
 static void setup_result(pk_fb_t *fb, const pk_setup_t *su) {
@@ -1588,7 +1616,7 @@ static void scr_wifi_add(pk_fb_t *fb, const pk_ui_status_t *st) {
       break;
     }
     case PK_SETUP_PHONE:
-      message(fb, NULL, pk_icon("check"), 6, T(ADD_PHONE), T(ADD_PHONE_HELP));
+      message(fb, NULL, pk_icon("phone"), 6, T(ADD_PHONE), for_panel() ? T(ADD_PHONE_PANEL) : T(ADD_PHONE_HELP));
       break;
     case PK_SETUP_TRYING:
       pk_say(buf, sizeof buf, TX_ADD_TRYING, su->ssid);
@@ -1678,11 +1706,13 @@ static int key_near(int x, int y) {
 }
 
 static char *key_text(size_t *room) {
+  if (screen == S_PANEL_KEYS) return *room = sizeof keys.url - 1, keys.url;
   *room = screen == S_NET_NAME ? sizeof keys.ssid - 1 : sizeof keys.pass - 2;  // 64 is only for a key in hexadecimal
   return screen == S_NET_NAME ? keys.ssid : keys.pass;
 }
 
 static bool key_ready(void) {
+  if (screen == S_PANEL_KEYS) return keys.url[0];
   if (screen == S_NET_NAME) return keys.ssid[0];
   size_t n = strlen(keys.pass);
   return n >= 8 || (!n && keys.typed);  // a typed network may be open
@@ -1691,6 +1721,13 @@ static bool key_ready(void) {
 static void join_now(void) {
   if (host && host->wifi_join) host->wifi_join(keys.ssid, keys.open ? "" : keys.pass, keys.typed);
   go(S_JOIN);
+}
+
+static void panel_typed(uint32_t now) {
+  pk_tx_t why = TX_NONE;
+  keys.wrong = !host->panel_use(keys.url, &why);
+  if (keys.wrong) show_toast(TX_TOAST_ADDRESS, "warning", now);
+  else link_next();
 }
 
 static bool key_erase(void) {
@@ -1710,7 +1747,7 @@ static bool key_do(const kkey_t *k, uint32_t now) {
     case K_CHAR:
     case K_SPACE:
       if (n >= room) return false;
-      s[n] = k->ch, s[n + 1] = 0;
+      s[n] = k->kind == K_SPACE && screen == S_PANEL_KEYS ? '.' : k->ch, s[n + 1] = 0;  // an address has no space, and many dots
       if (keys.page == K_UPPER && !keys.locked) keys.page = K_LOWER;
       return true;
     case K_ERASE: return key_erase();
@@ -1723,7 +1760,8 @@ static bool key_do(const kkey_t *k, uint32_t now) {
       return true;
     case K_OK:
       if (!key_ready()) return false;
-      if (screen == S_NET_NAME) go(S_NET_PASS);
+      if (screen == S_PANEL_KEYS) panel_typed(now);
+      else if (screen == S_NET_NAME) go(S_NET_PASS);
       else join_now();
       return true;
   }
@@ -1754,16 +1792,16 @@ static void key_touch(bool down, int x, int y, uint32_t now) {
 
 static void scr_keys(pk_fb_t *fb) {
   char buf[96], cut[96];
-  bool name = screen == S_NET_NAME;
+  bool url = screen == S_PANEL_KEYS, name = url || screen == S_NET_NAME;
   const pk_font_t *f = FONT(17_600);
   int x, w, y = P(59), h = P(53), eye = name ? 0 : P(45);
   const pk_art_t *a = pk_icon("back");
   pk_art(fb, a, W / 2 - 9, P(10), 2, C(PAPER));
   target(W / 2 - P(60), 0, P(120), P(56), A_BACK, 0);
-  const char *head = name ? T(KEYS_NAME) : pk_say(buf, sizeof buf, TX_KEYS_PASSWORD, keys.ssid);
+  const char *head = url ? keys.wrong ? T(KEYS_ADDRESS_LIKE) : T(KEYS_ADDRESS) : name ? T(KEYS_NAME) : pk_say(buf, sizeof buf, TX_KEYS_PASSWORD, keys.ssid);
   int hx, hw;
   pk_span(&L, P(34), P(50), P(5) - P(12), &hx, &hw);
-  pk_text(fb, fit(cut, sizeof cut, head, FONT(14_500), hw), W / 2, P(46), FONT(14_500), C(SILVER), PK_CENTER);
+  pk_text(fb, fit(cut, sizeof cut, head, FONT(14_500), hw), W / 2, P(46), FONT(14_500), url && keys.wrong ? C(ORANGE) : C(SILVER), PK_CENTER);
   // The field: the end of what was typed, where the person is writing.
   pk_span(&L, y, y + h, 0, &x, &w);
   pk_notched(fb, x, y, w, h, C(GRAPHITE), 6);
@@ -1771,7 +1809,7 @@ static void scr_keys(pk_fb_t *fb) {
   const char *s = key_text(&room_);
   int at = x + P(15), room = w - P(15) - P(12) - eye, base = y + h / 2 + P(6), n = (int)strlen(s);
   if (!n) {
-    pk_text(fb, name ? T(KEYS_TYPE_NAME) : T(KEYS_TYPE_PASSWORD), at + P(7), base, FONT(16_500), C(DIM), PK_LEFT);
+    pk_text(fb, url ? T(KEYS_TYPE_ADDRESS) : name ? T(KEYS_TYPE_NAME) : T(KEYS_TYPE_PASSWORD), at + P(7), base, FONT(16_500), C(DIM), PK_LEFT);
   } else if (keys.hidden && !name) {
     int dot = P(6), step = P(10), last = pk_text_width(s + n - 1, f), dots = n - 1;
     if (dots * step + last > room) dots = (room - last) / step;
@@ -1803,7 +1841,7 @@ static void scr_keys(pk_fb_t *fb) {
     if (on && k.kind == K_CHAR) over = k;
     const char *art = k.kind == K_ERASE ? "erase" : k.kind == K_OK ? "check" : k.kind == K_SHIFT && keys.page <= K_UPPER ? keys.locked ? "shift-lock" : "shift" : NULL;
     char one[2] = {k.ch, 0};
-    const char *t = k.kind == K_CHAR ? one : k.kind == K_SPACE ? T(KEYS_SPACE) : k.kind == K_SHIFT ? keys.page == K_NUMBERS ? "#+=" : "123" : keys.page <= K_UPPER ? "123" : "abc";
+    const char *t = k.kind == K_CHAR ? one : k.kind == K_SPACE ? url ? "." : T(KEYS_SPACE) : k.kind == K_SHIFT ? keys.page == K_NUMBERS ? "#+=" : "123" : keys.page <= K_UPPER ? "123" : "abc";
     int side = ICON * D(2);
     if (art) pk_art(fb, pk_icon(art), k.x + (k.w - side) / 2, k.y + (KEY_H - side) / 2, D(2), fg);
     else pk_text(fb, t, k.x + k.w / 2, k.y + KEY_H / 2 + (k.kind == K_CHAR ? P(7) : P(5)), k.kind == K_CHAR ? FONT(19_650) : FONT(14_600), fg, PK_CENTER);
@@ -1901,6 +1939,53 @@ static void scr_no_panel(pk_fb_t *fb) {
   pk_text(fb, T(LINK_CREATE_WHERE), W / 2, y + P(41), FONT(14_500), C(SILVER), PK_CENTER);
 }
 
+// An address without its https://.
+static const char *panel_name(const char *url) {
+  const char *at = strstr(url, "://");
+  return at ? at + 3 : url;
+}
+
+static screen_t new_panel(void) { return room_for_keys() && host->panel_use ? S_PANEL_NEW : S_WIFI_ADD; }
+
+// The dashboards where this gadget was linked, like the networks of the Wi-Fi: the one in use first, and a new one last.
+static void scr_panels(pk_fb_t *fb, const pk_ui_status_t *st) {
+  char at[96], count[16];
+  int n = 0;
+  while (host && host->panel && host->panel(n, at, sizeof at)) n++;
+  int content = (n + 1) * ROW_STEP + LIST_END;
+  list_begin(fb, content);
+  int y = LIST_Y - scroll;
+  bool used = st->cloud.state != PK_CLOUD_NONE;
+  for (int i = 0; i < n; i++, y += ROW_STEP) {
+    bool on = used && !i, linked = on && st->cloud.linked;
+    host->panel(i, at, sizeof at);
+    row_in(fb, y, panel_name(at), C(PAPER), linked ? "check" : "cloud", linked ? C(YELLOW) : on ? C(ORANGE) : C(SILVER), NULL, 0, true, on ? A_OPEN : A_PANEL, on ? (int)S_CLOUD : i);
+  }
+  if (n < PK_PANELS_MAX) {
+    row(fb, y, T(PANELS_NEW), "plus", NULL, 0, true, A_OPEN, new_panel());
+  } else {
+    pk_say(count, sizeof count, TX_WIFI_COUNT, PK_NUM(n), PK_NUM(PK_PANELS_MAX));
+    row_in(fb, y, T(PANELS_FULL), C(DIM), "plus", C(DIM), count, C(DIM), false, A_NONE, 0);
+  }
+  list_end(fb, content, T(CLOUD_TITLE));
+}
+
+// One that is kept: going back to it asks for no code while the gadget is still in that account.
+static void scr_panel(pk_fb_t *fb) {
+  title_bar(fb, T(CLOUD_TITLE), true, NULL);
+  art_mid(fb, pk_icon("cloud"), ALT(P(44), P(84)), D(5), C(DIM));
+  int y = ALT(P(110), P(166)), lines = wrapped_mid(fb, panel_name(panel_pick), y, 2, FONT(18_650), C(PAPER), P(22));
+  pk_text(fb, T(PANELS_SAVED), W / 2, y + lines * P(22), FONT(14_500), C(SILVER), PK_CENTER);
+  pair(fb, (btn_t){T(NETWORK_FORGET_SHORT), B_DANGER, A_PANEL_FORGET, 0}, (btn_t){T(NETWORK_CONNECT), B_PRIMARY, A_PANEL_USE, 0});
+}
+
+static void scr_panel_new(pk_fb_t *fb) {
+  int y = LIST_Y;
+  row(fb, y, T(NETS_PHONE), "phone", NULL, 0, true, A_OPEN, S_WIFI_ADD);
+  row(fb, y + ROW_STEP, T(PANELS_TYPE), "plus", NULL, 0, true, A_OPEN, S_PANEL_KEYS);
+  title_bar(fb, T(PANELS_NEW_TITLE), true, NULL);
+}
+
 static bool trying_again(uint32_t now);
 static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   const pk_cloud_t *cl = &st->cloud;
@@ -1921,7 +2006,7 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
       art_mid(fb, &pk_logo, ALT(P(38), P(80)), D(5), C(PAPER));
       pk_text(fb, T(LINK_ASK), W / 2, ALT(P(112), P(158)), head, C(PAPER), PK_CENTER);
       wrapped_mid(fb, T(LINK_ASK_HELP), ALT(P(134), P(182)), 2, FONT(14_500), C(SILVER), ALT(P(18), P(20)));
-      pair(fb, (btn_t){T(LINK_NO), B_SECONDARY, A_OPEN, S_NO_PANEL}, (btn_t){T(LINK_YES), B_PRIMARY, A_OPEN, S_WIFI_ADD});
+      pair(fb, (btn_t){T(LINK_NO), B_SECONDARY, A_OPEN, S_NO_PANEL}, (btn_t){T(LINK_YES), B_PRIMARY, A_OPEN, new_panel()});
       break;
     case PK_CLOUD_OFFLINE:
       message(fb, NULL, pk_icon("wifi-off"), 6, T(CLOUD_OFFLINE), T(CLOUD_OFFLINE_HELP));
@@ -1946,7 +2031,7 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
       } else {
         wrapped_mid(fb, pk_note_words(&cl->why, buf, sizeof buf), ALT(P(122), P(182)), 3, FONT(14_500), C(SILVER), ALT(P(18), P(20)));
       }
-      pair(fb, (btn_t){T(LINK_ADDRESS), B_SECONDARY, A_OPEN, S_WIFI_ADD}, (btn_t){T(BUTTON_RETRY), busy ? B_DISABLED : B_PRIMARY, A_AGAIN, 0});
+      pair(fb, (btn_t){T(LINK_ADDRESS), B_SECONDARY, A_OPEN, new_panel()}, (btn_t){T(BUTTON_RETRY), busy ? B_DISABLED : B_PRIMARY, A_AGAIN, 0});
       break;
     case PK_CLOUD_PAIRED:
       if (cl->name[0]) pk_say(buf, sizeof buf, TX_CLOUD_ACCOUNT_NAME, cl->owner, cl->name);
@@ -1966,7 +2051,7 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
       int y = scan_me(fb, url, ALT(P(34), P(76)));
       snprintf(buf, sizeof buf, "%.3s %.3s", cl->code, cl->code + 3);
       pk_ptext(fb, buf, W / 2, y + P(9), D(3), C(YELLOW), PK_CENTER);
-      pk_text(fb, T(LINK_SCAN), W / 2, y + ALT(P(48), P(52)), FONT(14_500), C(SILVER), PK_CENTER);
+      pk_text(fb, fit(buf, sizeof buf, cl->host, FONT(14_500), ALT(W - 2 * MARGIN, P(150))), W / 2, y + ALT(P(48), P(52)), FONT(14_500), C(SILVER), PK_CENTER);
       break;
   }
 }
@@ -2785,7 +2870,7 @@ static const char *talk_not(const pk_ui_status_t *st, const char **head, char *b
       return *head = T(CLOUD_FAILED), pk_note_words(&cl->why, buf, n);
     case PK_CLOUD_PAIRED: break;
   }
-  return cl->talks ? NULL : (*head = T(TALK_SETUP), T(TALK_SETUP_HELP));
+  return cl->talks ? NULL : (*head = T(TALK_SETUP), cl->hears ? T(TALK_SETUP_HELP) : T(TALK_SETUP_HEAR));
 }
 
 static bool can_talk(void) {
@@ -4384,6 +4469,21 @@ static void act(const target_t *t, uint32_t now) {
       go(S_WIFI_NET);
       break;
     }
+    case A_PANEL:
+      if (host->panel(t->arg, panel_pick, sizeof panel_pick)) go(S_PANEL);
+      break;
+    case A_PANEL_USE: {
+      pk_tx_t why = TX_NONE;
+      if (recording()) show_toast(TX_REC_TOAST_FIRST, "warning", now);
+      else if (host->panel_use(panel_pick, &why)) back(), go(S_CLOUD);
+      else show_toast(TX_TOAST_ADDRESS, "warning", now);
+      break;
+    }
+    case A_PANEL_FORGET:
+      host->panel_forget(panel_pick);
+      show_toast(TX_TOAST_PANEL_FORGOTTEN, "check", now);
+      back();
+      break;
     case A_UPDATE:
       if (recording()) {  // it restarts the gadget
         show_toast(TX_REC_TOAST_FIRST, "warning", now);
@@ -4602,7 +4702,7 @@ static int slop(void) {
   }
 }
 
-static bool in_list(void) { return screen == S_SETTINGS || screen == S_LANGUAGE || screen == S_WIFI || screen == S_NETS || screen == S_PLUGINS || screen == S_PLUGIN || screen == S_NOTICES || list_page() ||
+static bool in_list(void) { return screen == S_SETTINGS || screen == S_LANGUAGE || screen == S_WIFI || screen == S_NETS || screen == S_PANELS || screen == S_PLUGINS || screen == S_PLUGIN || screen == S_NOTICES || list_page() ||
   screen == S_DAY || screen == S_AGENDA || screen == S_LISTS || screen == S_LIST || screen == S_MEMOS || screen == S_SAID; }
 
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
@@ -4989,7 +5089,14 @@ bool pk_ui_tick(uint32_t now) {
       for (const char *p = heard.list[i].ssid; *p; p++) k = hash(k, (uint8_t)*p);
     }
   }
+  if (screen == S_PANELS && host && host->panel) {
+    char at[96];
+    for (int i = 0; host->panel(i, at, sizeof at); i++)
+      for (const char *p = at; *p; p++) k = hash(k, (uint8_t)*p);
+  }
   if (typing()) {
+    for (const char *p = keys.url; *p; p++) k = hash(k, (uint8_t)*p);
+    k = hash(k, keys.wrong);
     for (const char *p = keys.ssid; *p; p++) k = hash(k, (uint8_t)*p);
     for (const char *p = keys.pass; *p; p++) k = hash(k, (uint8_t)*p);
     k = hash(k, (uint32_t)strlen(keys.pass)), k = hash(k, keys.page), k = hash(k, keys.locked), k = hash(k, keys.hidden);
@@ -5078,10 +5185,13 @@ static void draw_screen(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
     case S_WIFI_NET: scr_wifi_net(fb, st); break;
     case S_WIFI_ADD: scr_wifi_add(fb, st); break;
     case S_NETS: scr_nets(fb); break;
-    case S_NET_NAME: case S_NET_PASS: scr_keys(fb); break;
+    case S_NET_NAME: case S_NET_PASS: case S_PANEL_KEYS: scr_keys(fb); break;
     case S_JOIN: scr_join(fb, st); break;
     case S_CLOUD: scr_cloud(fb, st, now); break;
     case S_NO_PANEL: scr_no_panel(fb); break;
+    case S_PANELS: scr_panels(fb, st); break;
+    case S_PANEL: scr_panel(fb); break;
+    case S_PANEL_NEW: scr_panel_new(fb); break;
     case S_FIND: scr_find(fb, now); break;
     case S_MESSAGE: scr_message(fb); break;
     case S_UPDATE: scr_update(fb, st); break;
@@ -5214,7 +5324,8 @@ static const struct { const char *name; screen_t s; int page; bool opens; } SCRE
     {"network-join", S_JOIN, 0, false},     {"wifi-network", S_WIFI_NET, 0, false}, {"find", S_FIND, 0, false},
     {"message", S_MESSAGE, 0, false}, {"lock", S_LOCK, 0, false},
     {"reminders", S_DAY, 0, true}, {"agenda", S_AGENDA, 0, true}, {"routine", S_ROUTINE, 0, false}, {"lists", S_LISTS, 0, true},
-    {"list", S_LIST, 0, false}, {"notes", S_MEMOS, 0, true}, {"note", S_MEMO, 0, false}, {"talks", S_SAID, 0, false}, {"talk", S_SAID_ONE, 0, false}, {"no-internet", S_NO_NET, 0, false}, {"no-dashboard", S_NO_PANEL, 0, true}};
+    {"list", S_LIST, 0, false}, {"notes", S_MEMOS, 0, true}, {"note", S_MEMO, 0, false}, {"talks", S_SAID, 0, false}, {"talk", S_SAID_ONE, 0, false}, {"no-internet", S_NO_NET, 0, false}, {"no-dashboard", S_NO_PANEL, 0, true},
+    {"dashboards", S_PANELS, 0, true}, {"dashboard", S_PANEL, 0, false}, {"dashboard-new", S_PANEL_NEW, 0, true}, {"dashboard-address", S_PANEL_KEYS, 0, false}};
 
 static void open_at(screen_t s, int p, plug_t pl) {
   first_start = false;

@@ -15,10 +15,13 @@ void pk_cloud_init(const char *default_url, const char *version, const char *boa
 // One exchange with the service; returns how many ms to wait before the next (pk_port_cloud_wake() ends the wait).
 uint32_t pk_cloud_step(void);
 // The service's address, in use or about to be; and a new one from the person (empty: the firmware's own, or none). False with
-// the reason in `why` when it is not an address. Another service is another account: the link to the old one is dropped
-// and its token erased before anything is sent to the new one.
+// the reason in `why` when it is not an address. Another service is another account: the old one's token is never sent to
+// the new one. The ones where the gadget was linked are kept, each with its token, and going back to one asks for no code.
 void pk_cloud_server(char *out, size_t len);
 bool pk_cloud_set_server(const char *url, pk_tx_t *why);
+// The list of the screen Painel: 0 is the one in use, if there is one, then the others kept. False past the last.
+bool pk_cloud_panel(int i, char *out, size_t len);
+void pk_cloud_panel_forget(const char *url);  // one that is not in use
 void pk_cloud_status(pk_cloud_t *out);
 // For another request of this gadget to the service (a talk): the address of `path` there, and the token that goes with
 // it. False while it has none.
