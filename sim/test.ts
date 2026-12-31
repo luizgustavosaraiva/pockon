@@ -434,7 +434,7 @@ await step("sem uma chave de voz o Assistente diz o que falta e não ouve", asyn
 const say = (pcm = tone(1.5, 24000)) => fetch(`${gadget}/api/mic`, { method: "POST", body: pcm });
 
 await step("com a chave, segurar e falar: ele ouve, responde em texto e fala a resposta", async () => {
-  for (const kind of ["model", "voice"]) {
+  for (const kind of ["model", "hear", "speak"]) {
     const kept = await api(`/api/ai/accounts/${kind}/custom`, { method: "PUT", body: { key: voiceKey, baseUrl: `http://127.0.0.1:${voiceServer.port}/openai` } });
     expect(kept.status === 200, `chave ${JSON.stringify(kept.body)}`);
   }

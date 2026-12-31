@@ -118,7 +118,7 @@ await step("the gadget is in the person's Pockon account, with a voice", async (
   await sim("/api/open", { screen: "cloud" });
   const { cloud } = await until("the code", () => sim("/api/state"), (s) => /^\d{6}$/.test(s.cloud.code));
   must("pair", await owner("/api/devices/pair", { code: cloud.code, name: "Mochila" }));
-  for (const kind of ["model", "voice"]) must(kind, await owner(`/api/ai/accounts/${kind}/custom`, { key: voiceKey, baseUrl: `http://127.0.0.1:${voiceServer.port}/openai` }, "PUT"));
+  for (const kind of ["model", "hear", "speak"]) must(kind, await owner(`/api/ai/accounts/${kind}/custom`, { key: voiceKey, baseUrl: `http://127.0.0.1:${voiceServer.port}/openai` }, "PUT"));
   must("model of the Assistant", await owner("/api/ai", { think: { provider: "custom", model: "llama" } }, "PATCH"));
   await until("the gadget to know", () => sim("/api/state"), (s) => s.cloud.talks);
 });
