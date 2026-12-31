@@ -2,25 +2,47 @@
 
 [English](voice.md) · **Português**
 
-Segure a tela, pergunte e solte: a resposta volta escrita e falada. O gadget manda a voz para o **seu serviço
-Pockon**, que ouve, responde e fala com as **suas próprias chaves**, dos provedores que você escolheu.
+Segure a tela, pergunte e solte: a resposta volta escrita e, se você quiser, falada. O gadget manda a voz para o **seu serviço
+Pockon**, que transcreve o que você disse e responde.
 
 ## Ligar
 
-No painel, em **IA**, coloque duas contas e aperte **Testar**. Cada conta tem a sua própria chave, mesmo quando as duas
-são do mesmo provedor:
+No painel, em **IA**, adicione um modelo. É só o que falta: quem transcreve já vem pronto, no seu próprio servidor e sem
+chave. O resto é opcional, e cada parte tem a sua conta, mesmo quando duas são do mesmo provedor:
 
-| Conta | O que faz | Provedores |
+| Parte | O que faz | Quem pode fazer |
 |---|---|---|
-| **Modelo** | pensa a resposta | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, OpenCode Go, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, um servidor seu |
-| **Voz** | ouve você e fala a resposta | Gemini, OpenAI, ElevenLabs, Soniox, Groq (só ouve), um servidor seu |
+| **Modelo**, necessário | pensa a resposta | um plano do Claude ou do ChatGPT ([planos de IA](ai-plans.pt-BR.md)), Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, OpenCode Go, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, um servidor seu |
+| **Transcrição**, necessária, já vem pronta | transforma o que você fala em texto | o seu servidor (TinyASR ou Parakeet), Gemini, OpenAI, ElevenLabs, Soniox, Groq, um servidor próprio de voz |
+| **Voz**, opcional | lê a resposta em voz alta | Gemini, OpenAI, ElevenLabs, Soniox, um servidor próprio de voz |
+| **Decisão** e **Busca**, opcionais | julga o que é seguro; procura na internet | veja [o cérebro](brain.pt-BR.md#configurar) |
 
-Dá para guardar várias contas e escolher qual responde, qual ouve e qual fala. Os modelos vêm da lista do próprio
+Sem uma voz, a resposta vem por escrito. Uma chave guardada para a transcrição pode ser usada para a voz, e o contrário também, sem
+digitar de novo. Salvar uma chave testa e já passa a usar. Os modelos vêm da lista do próprio
 provedor, com busca; um nome que não está nela pode ser escrito. Groq, Mistral, xAI, Kimi, Z.ai e um servidor seu não têm
 um modelo de costume: escolha um depois de colocar a chave. A Anthropic começa com o Claude Haiku 5.5, para responder
-rápido. Mais dois tipos de conta, decisão e busca, são opcionais: veja [o cérebro](brain.pt-BR.md#configurar).
+rápido.
 
-**Quem ouve você.** Em **IA › Voz**, o modelo que transcreve é escolhido numa lista, como o que pensa. De costume: Gemini
+### No seu próprio servidor
+
+Dois modelos transcrevem sem chave e sem custo, e o áudio nunca sai do seu servidor:
+
+| | **Leve: TinyASR** | **Precisa: Parakeet** |
+|---|---|---|
+| Chega | instalada, e em uso desde o começo | com um toque em **IA › Transcrição**: 672 MB, guardados no volume `data` |
+| Idiomas | inglês, português, espanhol, italiano, francês, alemão | 25 da Europa |
+| Palavras erradas, em 71 frases em português | 7,9% | 5,5% |
+| Tempo para uma frase | cerca de 0,4 s | cerca de 2,5 s |
+| Memória enquanto transcreve | cerca de 80 MB | cerca de 900 MB |
+
+Nada fica na memória entre duas falas: o programa começa, escreve e termina. O Parakeet faz uma por vez, e as outras esperam. Ele pede 1,5 GB de
+memória livre antes de vir; um download que caiu continua de onde parou, e cada arquivo é conferido. Dá para apagar na mesma tela.
+Nenhum dos dois conhece o nome "Pockon", e a TinyASR pode errar nomes e valores. Medido em 31/12/2026 num computador com 4 linhas de execução; um
+servidor pequeno demora mais.
+
+### Com uma chave sua
+
+**Quem ouve você.** Em **IA › Transcrição**, o modelo que transcreve é escolhido numa lista, como o que pensa. De costume: Gemini
 `gemini-3.5-flash-lite`, OpenAI `gpt-transcribe`, ElevenLabs `scribe_v3`, Soniox `stt-async-v6`, Groq `whisper-large-v3-turbo`. A Groq também tem o
 `whisper-large-v3`, que erra menos e custa mais. Ela cobra no mínimo 10 segundos por fala, e as vozes dela só falam inglês e árabe: outra
 conta fala a resposta. Gemini, OpenAI, Soniox, Groq e um servidor seu recebem o nome "Pockon", que sem isso virava "Pokémon".
@@ -46,8 +68,8 @@ não pensa antes, e os outros usam o padrão do provedor. Mais esforço demora m
   [feita para agentes de código](https://opencode.ai/docs/go/), e o OpenCode vigia o uso fora do comum. O Pockon se
   identifica lá com o próprio nome.
 - **Command Code** precisa de um plano com acesso pela API: o Go dele não tem.
-- **Um servidor seu** é qualquer um com a API da OpenAI: `/chat/completions` para o modelo, `/audio/transcriptions` e
-  `/audio/speech` com `response_format: "pcm"` para a voz.
+- **Um servidor seu** é qualquer um com a API da OpenAI: `/chat/completions` para o modelo, `/audio/transcriptions` para a
+  transcrição, com o nome do modelo escrito ao adicionar, e `/audio/speech` com `response_format: "pcm"` para a voz.
 
 A chave entra e nunca sai: o painel mostra só os quatro últimos caracteres. O banco guarda ela cifrada com uma chave
 feita do `BETTER_AUTH_SECRET`. **Se esse segredo mudar, as chaves precisam ser digitadas de novo.**

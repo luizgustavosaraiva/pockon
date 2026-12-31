@@ -35,7 +35,7 @@ uns 8 minutos, e uma `storage` vazia, mais uns 55. Um pacote nunca é tocado, e 
 escolhe o que fazer com o áudio: perguntar a cada vez (o padrão), nunca guardar ou sempre guardar. Perguntado e sem
 resposta, ele é apagado depois de 7 dias. O texto fica até a pessoa apagar.
 
-Precisa de uma conta de voz que ouça e de uma conta de modelo, escolhidas em **IA** ([Voz](voice.pt-BR.md)). O áudio vai
+Precisa de quem transcreva e de um modelo, escolhidos em **IA** ([Voz](voice.pt-BR.md)). O áudio vai
 para a primeira e o texto para a segunda, e para mais ninguém.
 
 ## Como viaja

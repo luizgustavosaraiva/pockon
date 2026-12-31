@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { createDecoder } from "libopus-wasm";
 import { app } from "../src/app";
 import { client, migrateDb } from "../src/db";
+import { env } from "../src/env";
 import { level, opusOut, packetReader, spoken as somebody } from "../src/voice/audio";
 import { CATALOGUE as LEVELS, forget } from "../src/voice/efforts";
 import { MODELS } from "../src/voice/models";
@@ -23,6 +24,11 @@ async function status(token = gadget.token) {
   return (await call("/api/device/status", { token, body: { version: "0.3.3" } })).json() as any;
 }
 const api = (path: string, method = "GET", body?: unknown) => call(`/api/ai${path}`, { method, body, cookie });
+/** One account that hears and one that speaks, of the same provider, the second with the key of the first. */
+const both = async (provider: string, body: object = { key: KEY }) => {
+  expect((await api(`/accounts/hear/${provider}`, "PUT", body)).status).toBe(200);
+  return api(`/accounts/speak/${provider}`, "PUT", { from: "hear" });
+};
 
 beforeAll(async () => {
   await migrateDb();
@@ -71,10 +77,11 @@ async function talk(body: BodyInit, token = gadget.token, query = "", path = "ta
 describe("the keys", () => {
   test("only the account's person sees them, and a wrong one is not kept", async () => {
     expect((await call("/api/ai")).status).toBe(401);
-    const bad = await api("/accounts/voice/gemini", "PUT", { key: "wrong" });
+    const bad = await api("/accounts/speak/gemini", "PUT", { key: "wrong" });
     expect(bad.status).toBe(400);
     expect(((await bad.json()) as any).error).toContain("Gemini recusou a chave");
-    expect(((await (await api("")).json()) as any).accounts.voice[0].set).toBe(false);
+    expect(((await (await api("")).json()) as any).accounts.speak[0].set).toBe(false);
+    expect((await api("/accounts/speak/gemini", "PUT", { from: "hear" })).status).toBe(400); // the other has none to lend
   });
 
   test("without one the gadget says what is missing", async () => {
@@ -87,14 +94,16 @@ describe("the keys", () => {
   test("one of each kind is enough to talk; the keys are encrypted and never come back", async () => {
     const thinks = (await (await api("/accounts/model/gemini", "PUT", { key: KEY })).json()) as any;
     expect(thinks.ready).toBe(false); // nobody hears yet
-    expect(thinks.accounts.voice[0].set).toBe(false); // the other kind keeps its own
-    const res = await api("/accounts/voice/gemini", "PUT", { key: KEY });
+    expect(thinks.accounts.hear[0].set).toBe(false); // the other kinds keep their own
+    const hears = (await (await api("/accounts/hear/gemini", "PUT", { key: KEY })).json()) as any;
+    expect([hears.ready, hears.speak, hears.accounts.speak[0].set]).toEqual([true, null, false]); // no voice is needed
+    const res = await api("/accounts/speak/gemini", "PUT", { from: "hear" });
     const text = await res.text();
     expect(res.status).toBe(200);
     expect(text).not.toContain(KEY);
     const v = JSON.parse(text);
     expect(v.ready).toBe(true);
-    expect(v.accounts.voice[0]).toMatchObject({ set: true, hint: "wxyz" });
+    expect(v.accounts.speak[0]).toMatchObject({ set: true, hint: "wxyz" });
     expect(v.speak).toEqual({ provider: "gemini", model: "gemini-3.8-flash-lite-tts", voice: "Kore" });
     const rows = await client`select * from voice_key`;
     expect(JSON.stringify(rows)).not.toContain(KEY);
@@ -118,10 +127,21 @@ describe("the keys", () => {
     expect(Date.now() - t).toBeLessThan(1000);
   });
 
+  test("an account that heard and spoke becomes one of each", async () => {
+    const [u] = await client`select user_id from voice_key limit 1`;
+    await client.begin(async (sql) => {
+      await sql`delete from voice_key where user_id = ${u!.user_id}`;
+      for (const p of ["groq", "soniox"]) await sql`insert into voice_key (user_id, kind, provider, hint) values (${u!.user_id}, 'voice', ${p}, 'wxyz')`;
+      await sql.unsafe(await Bun.file(`${env.migrationsDir}/0034_hear_and_speak.sql`).text());
+      expect((await sql`select kind || ' ' || provider as is from voice_key where user_id = ${u!.user_id} and hint = 'wxyz' order by 1`).map((r) => r.is)).toEqual(["hear groq", "hear soniox", "speak soniox"]);
+      throw new Error("undo");
+    }).catch((e) => expect(e.message).toBe("undo"));
+  });
+
   test("a choice a provider can't do is refused", async () => {
     expect((await api("", "PATCH", { think: { provider: "elevenlabs", model: "x" } })).status).toBe(400);
     expect((await api("", "PATCH", { speak: { provider: "gemini", model: "x" } })).status).toBe(400);
-    expect((await api("/accounts/voice/custom", "PUT", { baseUrl: "file:///etc/passwd" })).status).toBe(400);
+    expect((await api("/accounts/hear/custom", "PUT", { baseUrl: "file:///etc/passwd" })).status).toBe(400);
   });
 });
 
@@ -193,7 +213,8 @@ describe("a talk", () => {
   });
 
   test("ElevenLabs hears and speaks, OpenAI answers", async () => {
-    expect((await api("/accounts/voice/elevenlabs", "PUT", { key: KEY })).status).toBe(200);
+    const v = (await (await both("elevenlabs")).json()) as any;
+    expect([v.hear.provider, v.speak]).toEqual(["elevenlabs", { provider: "elevenlabs", model: "eleven_flash_v2_5", voice: "ana" }]); // its first voice, until another is picked
     expect((await api("/accounts/model/openai", "PUT", { key: KEY })).status).toBe(200);
     expect(await (await api("/voices/elevenlabs")).json()).toEqual({ voices: [{ id: "ana", name: "Ana" }] });
     await api("", "PATCH", {
@@ -208,8 +229,12 @@ describe("a talk", () => {
   });
 
   test("Groq hears, told how to spell the name, and another speaks", async () => {
-    const v = (await (await api("/accounts/voice/groq", "PUT", { key: KEY })).json()) as any;
-    expect(v.hear.provider).toBe("elevenlabs"); // adding one more changes nobody's place
+    const v = (await (await api("/accounts/hear/groq", "PUT", { key: KEY })).json()) as any;
+    expect([v.hear, v.speak.provider]).toEqual([{ provider: "groq", model: "whisper-large-v3-turbo" }, "elevenlabs"]); // who is given a key does it from now on
+    // One kept from before takes its place back with the key it has, and a key is not lent to a kind that has no use for it.
+    expect(((await (await api("/accounts/hear/elevenlabs", "PUT", { from: "hear" })).json()) as any).hear).toEqual({ provider: "elevenlabs", model: "scribe_v3" });
+    expect((await api("/accounts/model/openai", "PUT", { from: "hear" })).status).toBe(400);
+    expect((await api("/accounts/speak/groq", "PUT", { key: KEY })).status).toBe(404);
     expect(await (await api("/hearers/groq")).json()).toEqual({ hearers: [{ id: "whisper-large-v3", name: "whisper-large-v3" }, { id: "whisper-large-v3-turbo", name: "whisper-large-v3-turbo" }] });
     expect((await api("", "PATCH", { speak: { provider: "groq", model: "x", voice: "troy" } })).status).toBe(400);
     expect((await api("", "PATCH", { hear: { provider: "groq", model: "whisper-large-v3-turbo" } })).status).toBe(200);
@@ -229,9 +254,9 @@ describe("a talk", () => {
   });
 
   test("Soniox hears and speaks, and nothing said stays there", async () => {
-    const bad = await api("/accounts/voice/soniox", "PUT", { key: "wrong" });
+    const bad = await api("/accounts/hear/soniox", "PUT", { key: "wrong" });
     expect(((await bad.json()) as any).error).toContain("Soniox recusou a chave");
-    expect((await api("/accounts/voice/soniox", "PUT", { key: KEY })).status).toBe(200);
+    expect((await both("soniox")).status).toBe(200);
     expect(await (await api("/voices/soniox")).json()).toEqual({ voices: [{ id: "Daniel", name: "Daniel" }, { id: "Adrian", name: "Adrian" }] });
     expect(((await (await api("/hearers/soniox")).json()) as any).hearers.map((m: any) => m.id)).toEqual(["stt-async-v6", "stt-async-v5"]);
     await api("", "PATCH", { hear: { provider: "soniox", model: "stt-async-v6" }, speak: { provider: "soniox", model: "tts-rt-v2", voice: "Adrian" } });
@@ -288,7 +313,11 @@ describe("a talk", () => {
   });
 
   test("a server of one's own, in OpenAI's format", async () => {
-    expect((await api("/accounts/voice/custom", "PUT", { key: KEY, baseUrl: `${at}/openai/` })).status).toBe(200);
+    fake.calls = [];
+    expect((await both("custom", { key: KEY, baseUrl: `${at}/openai/`, model: "large-v3" })).status).toBe(200);
+    expect(fake.calls.find((c) => c.path === "/openai/audio/transcriptions")!.body.model).toBe("large-v3"); // it was really tried
+    expect(((await (await api("")).json()) as any).hear).toEqual({ provider: "custom", model: "large-v3" });
+    expect(((await (await api("/accounts/hear/custom", "PUT", { key: KEY, baseUrl: `${at}/openai/` })).json()) as any).hear.model).toBe("large-v3");
     expect((await api("/accounts/model/custom", "PUT", { baseUrl: `${at}/openai/`, key: KEY })).status).toBe(200);
     await api("", "PATCH", {
       hear: { provider: "custom", model: "whisper-1" },
@@ -317,7 +346,8 @@ describe("a talk", () => {
   });
 
   test("removing a key takes its parts away", async () => {
-    const v = (await (await api("/accounts/voice/custom", "DELETE")).json()) as any;
+    await api("/accounts/speak/custom", "DELETE");
+    const v = (await (await api("/accounts/hear/custom", "DELETE")).json()) as any;
     expect([v.hear, v.speak, v.ready]).toEqual([null, null, false]);
     expect(v.think).toEqual({ provider: "custom", model: "llama" }); // the model account is another
     const w = (await (await api("/accounts/model/custom", "DELETE")).json()) as any;
@@ -330,7 +360,7 @@ describe("the model accounts", () => {
   const use = (provider: string, model: string) => api("", "PATCH", { think: { provider, model } });
 
   test("each has its own key, tried before it is kept, even where the list of models is open to anyone", async () => {
-    await api("/accounts/voice/gemini", "PUT", { key: KEY });
+    await both("gemini");
     for (const [id] of Object.entries(MODELS).filter(([id, m]) => id !== "custom" && !("plan" in m))) {
       const bad = await api(`/accounts/model/${id}`, "PUT", { key: "wrong" });
       expect([id, bad.status]).toEqual([id, 400]);

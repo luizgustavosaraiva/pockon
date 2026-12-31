@@ -10,7 +10,8 @@ aperte **Adicionar conta de modelo** e escolha o plano. A chave de API continua 
 | Claude (Pro, Max, Team) | Abra a página da Anthropic, entre e cole no painel o código que ela mostra | Claude Code |
 | ChatGPT (Plus, Pro, Business) | Copie o código do painel, abra a página da OpenAI e digite-o lá | Codex |
 
-- **A voz é à parte.** Os planos não ouvem nem falam: o gadget ainda precisa de uma conta de voz ([Voz](voice.pt-BR.md)).
+- **A voz é à parte.** Os planos não ouvem nem falam. O seu próprio servidor transcreve o que você diz, sem chave; para ouvir as respostas,
+  adicione uma voz ([Voz](voice.pt-BR.md#ligar)).
 - **O plano que entra passa a responder.** Quem respondia antes fica em **Se o plano chegar ao limite**. Sem ninguém ali, o gadget diz
   até quando esperar.
 - **O uso conta no seu plano**, com os limites dele e as regras de quem o vende.

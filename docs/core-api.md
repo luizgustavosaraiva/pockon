@@ -90,7 +90,7 @@ it out, as in the Assistant. `voice` tells how it goes, for the plugin to draw: 
 
 `say_as` is `say` by one of those who speak in the plugin, each with the voice the person picked for them
 ([Who speaks](connecting-a-platform.md#who-speaks)). `say` speaks a text in the person's voice of choice, up to 1500 characters. It answers false when the volume is at zero, in silence or
-while the person speaks: then the text on the screen is enough. Both use the voice account set in the dashboard.
+while the person speaks: then the text on the screen is enough. Both use the voice chosen in the dashboard; without one, only the text shows.
 
 ## Rules for plugin code
 

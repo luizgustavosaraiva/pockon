@@ -21,7 +21,7 @@ The dashboard switches between English and Brazilian Portuguese in the account m
 - **Find the gadget:** a button in the dashboard makes the gadget ring at full volume until someone finds it
   (see below).
 
-- **AI:** a model account and a voice account, each with its own key, and what the Assistant uses of them, with a test.
+- **AI:** a model, who transcribes (your own server does, from the start) and, if you like, a voice, each with its own key, and a test.
   See [Voice](voice.md).
 - **Updates:** the service reads the project's latest release on GitHub and offers it to each gadget; the dashboard
   shows the new version with an **Update** button. See [Updates over the internet](updates.md).

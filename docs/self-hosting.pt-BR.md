@@ -69,6 +69,8 @@ instalador, que já traz um.
 - **Para atualizar** numa plataforma, publique de novo; com os comandos, `docker compose pull` e `docker compose up -d` na pasta `pockon`: ele busca as imagens mais novas. O banco se ajusta sozinho, e nada se perde.
 - **Copie os volumes `db`, `keys`, `data`, `computer` e `computer-key` juntos.** O `keys` abre o que está cifrado no `db`: um sem o outro não
   vale nada. Apagar os volumes apaga a conta, a memória e os arquivos.
+- Com o Parakeet baixado ([Voz](voice.pt-BR.md#no-seu-próprio-servidor)), o `data` tem 672 MB a mais, e a cópia também. Se quiser, apague-o em
+  **IA** antes de copiar: ele volta com um toque.
 
 No seu computador, dentro da pasta `pockon` (no Windows, no PowerShell, são as mesmas linhas):
 

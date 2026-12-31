@@ -10,7 +10,8 @@ The Assistant can think with a **Claude** or **ChatGPT** plan instead of a paid-
 | Claude (Pro, Max, Team) | Open Anthropic's page, sign in and paste in the dashboard the code it shows | Claude Code |
 | ChatGPT (Plus, Pro, Business) | Copy the code of the dashboard, open OpenAI's page and type it there | Codex |
 
-- **Voice is separate.** The plans neither hear nor speak: the gadget still needs a voice account ([Voice](voice.md)).
+- **Voice is separate.** The plans neither hear nor speak. Your own server transcribes what you say, with no key; to hear the answers, add a
+  voice ([Voice](voice.md#turning-it-on)).
 - **A plan that comes in answers from then on.** Who answered before stays as the one for **Se o plano chegar ao limite** (if the plan
   reaches its limit). With nobody there, the gadget says until when to wait.
 - **The use counts on your plan**, with its limits and its maker's rules.

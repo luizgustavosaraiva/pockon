@@ -152,9 +152,10 @@ export function clock(lang: string, iso: string, timeZone: string): string {
 }
 
 const OWN: Record<Language, string> = { "pt-BR": "Seu servidor", en: "Your server", fr: "Votre serveur" };
+const HERE: Record<Language, string> = { "pt-BR": "Este servidor", en: "This server", fr: "Ce serveur" };
 export function whyWords(l: string, e: unknown, timeZone?: string): string {
   if (!(e instanceof VoiceError)) return say(l, "broken");
-  const lang = wordsIn(l), own = e.provider === "custom";
-  const who = own ? OWN[lang] : called(e.provider, lang);
+  const lang = wordsIn(l);
+  const who = e.provider === "custom" ? OWN[lang] : e.provider === "local" ? HERE[lang] : called(e.provider, lang);
   return WHY[lang][e.reason](who, DOES[lang][e.part], e.reason === "limit" && timeZone ? clock(lang, e.detail, timeZone) : "");
 }

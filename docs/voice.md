@@ -2,25 +2,45 @@
 
 **English** · [Português](voice.pt-BR.md)
 
-Hold the screen, ask, let go: the answer comes back written and spoken. The gadget sends the voice to **your Pockon
-service**, which hears, answers and speaks with **your own keys**, from the providers you picked.
+Hold the screen, ask, let go: the answer comes back written, and spoken if you like. The gadget sends the voice to **your Pockon
+service**, which writes down what you said and answers.
 
 ## Turning it on
 
-In the dashboard, under **IA** (AI), add two accounts and press **Testar** (Test). Each account has its own key, even
-when both are from the same provider:
+In the dashboard, under **IA** (AI), add a model. That is all that is missing: who transcribes comes ready, on your own server, with
+no key. The rest is optional, and each part has its own account, even when two are from the same provider:
 
-| Account | What it does | Providers |
+| Part | What it does | Who can do it |
 |---|---|---|
-| **Modelo** (Model) | thinks the answer | Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, OpenCode Go, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, a server of yours |
-| **Voz** (Voice) | hears you and speaks the answer | Gemini, OpenAI, ElevenLabs, Soniox, Groq (hears only), a server of yours |
+| **Modelo** (Model), required | thinks the answer | a Claude or ChatGPT plan ([AI plans](ai-plans.md)), Anthropic, OpenAI, Gemini, DeepSeek, OpenCode, OpenCode Go, Command Code, OpenRouter, Groq, Mistral, xAI, Kimi, Z.ai, a server of yours |
+| **Transcrição** (Transcription), required, comes ready | turns what you say into text | your server (TinyASR or Parakeet), Gemini, OpenAI, ElevenLabs, Soniox, Groq, a server of yours |
+| **Voz** (Voice), optional | reads the answer aloud | Gemini, OpenAI, ElevenLabs, Soniox, a server of yours |
+| **Decisão** and **Busca** (Decision and Search), optional | judges what is safe; finds things on the web | see [the brain](brain.md#setting-it-up) |
 
-You can keep several accounts and pick which one answers, hears and speaks. The models come from the provider's own
+Without a voice, the answer comes in writing. A key kept for the transcription can be used for the voice, and the other way round, without typing it
+again. Saving a key tries it first and uses it at once. The models come from the provider's own
 list, which can be searched; a name that is not there can be typed. Groq, Mistral, xAI, Kimi, Z.ai and a server of
-yours have no usual model: pick one after adding the key. Anthropic starts with Claude Haiku 5.5, for a quick answer. Two more kinds of
-account, decision and search, are optional: see [the brain](brain.md#setting-it-up).
+yours have no usual model: pick one after adding the key. Anthropic starts with Claude Haiku 5.5, for a quick answer.
 
-**Who hears you.** In **IA › Voz** the model that transcribes is picked from a list, like the one that thinks. By default: Gemini
+### On your own server
+
+Two models transcribe with no key and at no cost, and the audio never leaves your server:
+
+| | **Light: TinyASR** | **Precise: Parakeet** |
+|---|---|---|
+| Comes | installed, and in use from the start | with one tap in **IA › Transcrição**: 672 MB, kept in the `data` volume |
+| Languages | English, Portuguese, Spanish, Italian, French, German | 25 European ones |
+| Wrong words, in 71 sentences in Portuguese | 7.9% | 5.5% |
+| Time for one sentence | about 0.4 s | about 2.5 s |
+| Memory while it transcribes | about 80 MB | about 900 MB |
+
+Nothing stays in memory between two talks: the program starts, writes and ends. Parakeet does one at a time, and the others wait. It asks for 1.5 GB
+of memory free before it comes; a download that fell goes on from where it stopped, and each file is checked. It can be deleted from the same screen.
+Neither knows the name "Pockon", and TinyASR may miss names and amounts. Measured on 2026-12-31 on a computer with 4 threads; a small server takes longer.
+
+### With a key of yours
+
+**Who hears you.** In **IA › Transcrição** the model that transcribes is picked from a list, like the one that thinks. By default: Gemini
 `gemini-3.5-flash-lite`, OpenAI `gpt-transcribe`, ElevenLabs `scribe_v3`, Soniox `stt-async-v6`, Groq `whisper-large-v3-turbo`. Groq also has
 `whisper-large-v3`, which errs less and costs more. It bills at least 10 seconds each time, and its voices speak only English and Arabic:
 another account speaks the answer. Gemini, OpenAI, Soniox, Groq and a server of yours are told the name "Pockon", which used to come out as "Pokémon".
@@ -45,8 +65,8 @@ think first, and the others use the provider's default. More effort takes longer
 - **OpenCode Go** is the subscription, with an address and limits of its own: a Go key goes here, not in OpenCode. It is
   [made for coding agents](https://opencode.ai/docs/go/), and OpenCode watches for unusual use. Pockon says its own name there.
 - **Command Code** needs a plan with access by API: its Go plan has none.
-- **A server of yours** is any with OpenAI's API: `/chat/completions` for the model, `/audio/transcriptions` and
-  `/audio/speech` with `response_format: "pcm"` for the voice.
+- **A server of yours** is any with OpenAI's API: `/chat/completions` for the model, `/audio/transcriptions` for the
+  transcription, with the model's name typed when adding it, and `/audio/speech` with `response_format: "pcm"` for the voice.
 
 A key goes in and never comes out: the dashboard shows only its last four characters. The database keeps it encrypted
 with a key made from `BETTER_AUTH_SECRET`. **If that secret changes, the keys have to be typed again.**

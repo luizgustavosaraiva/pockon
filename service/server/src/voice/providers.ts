@@ -3,6 +3,7 @@ import { tr } from "../i18n";
 // (one of your own too). Each call uses the owner's own key.
 import { type Access, ask, type Choice, events, geminiParts, json, type Part, trim, VoiceError } from "./ask";
 import type { Sound } from "./audio";
+import { hearHere } from "./local";
 import { models } from "./models";
 
 export const PROVIDERS = ["gemini", "openai", "elevenlabs", "soniox", "groq", "custom"] as const;
@@ -95,6 +96,7 @@ async function sonioxHears(a: Access, model: string, form: FormData, language: s
 
 /** What was said in a WAV recording; empty when nobody spoke. */
 export async function hear(a: Access, model: string, wav: Uint8Array<ArrayBuffer>, language: string, signal: AbortSignal) {
+  if (a.provider === "local") return hearHere(model, wav, language, signal);
   if (a.provider === "gemini") {
     const res = await ask(a, "hear", `${base(a)}/models/${encodeURIComponent(model)}:generateContent`, json({
       systemInstruction: {

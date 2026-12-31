@@ -1,0 +1,15 @@
+[package]
+name = "pockon-hear"
+version = "1.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+tinyasr = { path = "tinyasr" } # Apache-2.0; get.sh brings it
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

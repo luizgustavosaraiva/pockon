@@ -1,4 +1,4 @@
-// The IA screen: accounts of four kinds, each with its own key, and what each one does.
+// The IA screen: accounts of five kinds, each with its own key, and what each one does.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App, makeDashboard } from "../src/app";
@@ -13,14 +13,20 @@ const start = () => ({
       { id: "claudecode", name: "Plano do Claude", plan: true, here: true, does: { think: { model: "sonnet" }, spare: { model: "sonnet" } }, ...blank },
       { id: "codex", name: "Plano do ChatGPT", plan: true, here: false, does: { think: { model: "gpt-6-luna" }, spare: { model: "gpt-6-luna" } }, ...blank },
     ],
-    voice: [{ id: "elevenlabs", name: "ElevenLabs", does: { hear: { model: "scribe_v3" }, speak: { model: "flash", voice: "" } }, ...blank }],
+    hear: [
+      { id: "elevenlabs", name: "ElevenLabs", does: { hear: { model: "scribe_v3" } }, ...blank },
+      { id: "groq", name: "Groq", does: { hear: { model: "turbo" } }, ...blank },
+      { id: "custom", name: "Servidor próprio", does: { hear: { model: "whisper-1" } }, ...blank },
+    ],
+    speak: [{ id: "elevenlabs", name: "ElevenLabs", does: { speak: { model: "flash", voice: "" } }, ...blank }],
     decide: [{ id: "cloudflare", name: "Cloudflare", account: true, accountId: null, does: { decide: { model: "clef" } }, ...blank }],
     search: [
       { id: "brave", name: "Brave", does: { search: { model: "" } }, ...blank },
       { id: "custom", name: "SearXNG", does: { search: { model: "" } }, ...blank },
     ],
   },
-  hear: null as unknown,
+  local: { tinyasr: true, parakeet: { here: true, ready: false, got: null as number | null, total: 671_648_100, error: null as string | null } },
+  hear: { provider: "local", model: "tinyasr" } as unknown,
   think: null as unknown,
   speak: null as unknown,
   small: null as unknown,
@@ -67,10 +73,17 @@ beforeEach(() => {
         }
         return Response.json(entry);
       }
+      if (String(to) === "/api/ai/local/parakeet") {
+        state = structuredClone(state);
+        state.local.parakeet.got = init.method === "POST" ? 120_000_000 : null;
+        return Response.json(state);
+      }
       const [, kind, id] = /accounts\/(\w+)\/(\w+)/.exec(String(to)) ?? [];
       state = structuredClone(state);
       if (id) Object.assign(state.accounts[kind as "model"].find((a) => a.id === id)!, { set: true, hint: "wxyz" });
       else Object.assign(state, body);
+      if (kind === "hear") state.hear = { provider: id, model: body.model ?? "scribe_v3" };
+      if (kind === "speak") state.speak = { provider: id, model: "flash", voice: "ana" };
       return Response.json(state);
     }
     return asked(to, init);
@@ -84,14 +97,14 @@ afterEach(() => {
 
 const click = (e: HTMLElement) => act(async () => void fireEvent.click(e));
 const section = (name: string) => screen.getByRole("region", { name });
-async function pickProvider(dialog: HTMLElement, name: string) {
-  await act(async () => void fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Provedor" }), { key: "ArrowDown" }));
+async function pickProvider(dialog: HTMLElement, name: string, label = "Provedor") {
+  await act(async () => void fireEvent.keyDown(within(dialog).getByRole("combobox", { name: label }), { key: "ArrowDown" }));
   await act(async () => void fireEvent.keyDown(await screen.findByRole("option", { name }), { key: "Enter" }));
 }
 async function addKey(button: string, provider: string, key: string) {
   await click(screen.getByRole("button", { name: button }));
   const dialog = await screen.findByRole("dialog");
-  if (button === "Adicionar conta de modelo") await click(within(dialog).getByRole("button", { name: /Chave de API/ }));
+  if (button === "Adicionar modelo") await click(within(dialog).getByRole("button", { name: /Chave de API/ }));
   await pickProvider(dialog, provider);
   const field = dialog.querySelector<HTMLInputElement>("#ai-key")!;
   await act(async () => void fireEvent.change(field, { target: { value: key } }));
@@ -102,7 +115,7 @@ async function addKey(button: string, provider: string, key: string) {
 test("a model account goes to its own kind, and the model is picked from its list", async () => {
   render(<App {...makeDashboard()} />);
   await screen.findByRole("heading", { level: 1, name: "IA" });
-  await addKey("Adicionar conta de modelo", "Groq", "a-key");
+  await addKey("Adicionar modelo", "Groq", "a-key");
   expect(sent).toEqual([{ path: "/api/ai/accounts/model/groq", method: "PUT", body: { key: "a-key" } }]);
   await waitFor(() => expect(within(section("Modelo")).getByText("chave terminada em wxyz")).toBeTruthy());
   expect(within(section("Voz")).queryByText("chave terminada em wxyz")).toBeNull();
@@ -139,7 +152,7 @@ test("each model offers its own levels, and another model drops one it does not 
 test("a refused key says why, stays in the dialog and never goes to another provider", async () => {
   render(<App {...makeDashboard()} />);
   await screen.findByRole("heading", { level: 1, name: "IA" });
-  const dialog = await addKey("Adicionar conta de modelo", "Groq", "wrong");
+  const dialog = await addKey("Adicionar modelo", "Groq", "wrong");
   expect((await within(dialog).findByRole("alert")).textContent).toContain("Groq recusou a chave");
   await pickProvider(dialog, "Anthropic");
   expect(dialog.querySelector<HTMLInputElement>("#ai-key")!.value).toBe("");
@@ -169,7 +182,7 @@ test("the old address still opens it", async () => {
 test("a decision account at Cloudflare asks for the account's number, and nobody decides until it is chosen", async () => {
   render(<App {...makeDashboard()} />);
   await screen.findByRole("heading", { level: 1, name: "IA" });
-  await click(screen.getByRole("button", { name: "Adicionar conta de decisão" }));
+  await click(screen.getByRole("button", { name: "Adicionar decisão" }));
   const dialog = await screen.findByRole("dialog");
   await act(async () => void fireEvent.change(dialog.querySelector("#ai-key")!, { target: { value: "a-key" } }));
   const save = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Salvar" });
@@ -194,7 +207,7 @@ test("a search has no model to pick: the provider is enough", async () => {
 
 test("a plan: its maker's page opens, the code comes back, and it answers from then on", async () => {
   render(<App {...makeDashboard()} />);
-  await click(await screen.findByRole("button", { name: "Adicionar conta de modelo" }));
+  await click(await screen.findByRole("button", { name: "Adicionar modelo" }));
   const dialog = await screen.findByRole("dialog");
   expect((within(dialog).getByRole("button", { name: /ChatGPT/ }) as HTMLButtonElement).disabled).toBe(true); // its program is not here
   await click(within(dialog).getByRole("button", { name: /^Claude/ }));
@@ -213,10 +226,72 @@ test("a plan: its maker's page opens, the code comes back, and it answers from t
 
 test("leaving the sign-in gives it up, and only that one", async () => {
   render(<App {...makeDashboard()} />);
-  await click(await screen.findByRole("button", { name: "Adicionar conta de modelo" }));
+  await click(await screen.findByRole("button", { name: "Adicionar modelo" }));
   await click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Claude/ }));
   await screen.findByRole("link", { name: /Abrir a página/ });
   await click(screen.getByRole("button", { name: "Voltar" }));
   await screen.findByText("Com o que o seu Pockon vai pensar?");
   await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "/api/ai/plans/claudecode?id=e1", method: "DELETE" }));
+});
+
+const open = async (kind: "Transcrição" | "Voz", button: string) => {
+  render(<App {...makeDashboard()} />);
+  await screen.findByRole("heading", { level: 1, name: "IA" });
+  await click(within(section(kind)).getByRole("button", { name: button }));
+  return screen.findByRole("dialog");
+};
+
+test("transcription is ready with no key, and another provider is picked in a list", async () => {
+  render(<App {...makeDashboard()} />);
+  await screen.findByRole("heading", { level: 1, name: "IA" });
+  within(section("Transcrição")).getByText("Leve (TinyASR)");
+  within(section("Transcrição")).getByText("Necessária");
+  within(section("Voz")).getByText("Opcional");
+  await click(within(section("Transcrição")).getByRole("button", { name: "Trocar" }));
+  const dialog = await screen.findByRole("dialog");
+  await act(async () => void fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Quem transcreve" }), { key: "ArrowDown" }));
+  expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Leve (TinyASR)", "Precisa (Parakeet)", "ElevenLabs", "Groq", "Servidor próprio"]);
+  await act(async () => void fireEvent.keyDown(screen.getByRole("option", { name: "ElevenLabs" }), { key: "Enter" }));
+  const field = dialog.querySelector<HTMLInputElement>("#ai-key")!;
+  await act(async () => void fireEvent.change(field, { target: { value: "a-key" } }));
+  await act(async () => void fireEvent.submit(field.closest("form")!));
+  expect(sent).toEqual([{ path: "/api/ai/accounts/hear/elevenlabs", method: "PUT", body: { key: "a-key" } }]);
+  await waitFor(() => expect(within(section("Transcrição")).getByText("chave terminada em wxyz")).toBeTruthy());
+  expect(within(section("Voz")).queryByText("chave terminada em wxyz")).toBeNull(); // the voice is another account
+  await waitFor(() => expect(within(section("Transcrição")).getByRole("combobox", { name: "Modelo" }).textContent).toBe("scribe_v3"));
+});
+
+test("a server of one's own is told its address, key and which model transcribes", async () => {
+  const dialog = await open("Transcrição", "Trocar");
+  await pickProvider(dialog, "Servidor próprio", "Quem transcreve");
+  await act(async () => void fireEvent.change(within(dialog).getByLabelText("Endereço"), { target: { value: "https://ia.example.com/v1" } }));
+  await act(async () => void fireEvent.change(within(dialog).getByLabelText("Modelo de transcrição"), { target: { value: "large-v3" } }));
+  await act(async () => void fireEvent.submit(dialog.querySelector("form")!));
+  expect(sent).toEqual([{ path: "/api/ai/accounts/hear/custom", method: "PUT", body: { key: "", baseUrl: "https://ia.example.com/v1", model: "large-v3" } }]);
+});
+
+test("Parakeet comes with one tap, shows how far it got, and can be given up", async () => {
+  const dialog = await open("Transcrição", "Trocar");
+  await pickProvider(dialog, "Precisa (Parakeet)", "Quem transcreve");
+  await click(within(dialog).getByRole("button", { name: "Baixar e usar (672 MB)" }));
+  expect(sent).toEqual([{ path: "/api/ai/local/parakeet", method: "POST", body: null }]);
+  await within(dialog).findByText("Baixando: 120 de 672 MB");
+  await click(within(dialog).getByRole("button", { name: "Cancelar" }));
+  expect(sent[1]).toEqual({ path: "/api/ai/local/parakeet", method: "DELETE", body: null });
+  await within(dialog).findByRole("button", { name: "Baixar e usar (672 MB)" });
+});
+
+test("the voice may use the key of the transcription, and may be turned off", async () => {
+  Object.assign(state.accounts.hear[0]!, { set: true, hint: "wxyz" });
+  state.hear = { provider: "elevenlabs", model: "scribe_v3" };
+  const dialog = await open("Voz", "Adicionar voz");
+  within(dialog).getByText("Usar a mesma chave da transcrição");
+  await click(within(dialog).getByRole("button", { name: "Usar" }));
+  expect(sent).toEqual([{ path: "/api/ai/accounts/speak/elevenlabs", method: "PUT", body: { from: "hear" } }]);
+  await waitFor(() => expect(within(section("Voz")).getByText("chave terminada em wxyz")).toBeTruthy());
+  await click(within(section("Voz")).getByRole("button", { name: "Trocar" }));
+  const again = await screen.findByRole("dialog");
+  await pickProvider(again, "Ninguém: só texto", "Quem lê");
+  await click(within(again).getByRole("button", { name: "Desligar a voz" }));
+  expect(sent[1]).toEqual({ path: "/api/ai", method: "PATCH", body: { speak: null } });
 });

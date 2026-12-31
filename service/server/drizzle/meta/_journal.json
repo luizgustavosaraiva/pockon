@@ -239,6 +239,13 @@
       "when": 1798648942249,
       "tag": "0033_dashboard_language",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798742410520,
+      "tag": "0034_hear_and_speak",
+      "breakpoints": true
     }
   ]
 }

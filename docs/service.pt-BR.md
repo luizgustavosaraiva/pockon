@@ -20,7 +20,7 @@ O painel troca entre inglês e português do Brasil no menu da conta, em **Minha
   remove.
 - **Encontrar o gadget:** um botão no painel faz o gadget tocar no volume máximo até alguém achar (veja abaixo).
 
-- **IA:** uma conta de modelo e uma de voz, cada uma com a sua chave, e o que o Assistente usa delas, com um teste. Veja
+- **IA:** um modelo, quem transcreve (o seu próprio servidor, desde o começo) e, se quiser, uma voz, cada um com a sua chave, e um teste. Veja
   [Voz](voice.pt-BR.md).
 - **Atualizações:** o serviço lê a release mais nova do projeto no GitHub e oferece a cada gadget. O painel mostra a
   versão nova com um botão **Atualizar**. Veja [Atualização pela internet](updates.pt-BR.md).

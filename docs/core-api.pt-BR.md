@@ -90,7 +90,7 @@ pessoa segura: o plugin diz que quer ouvir e recebe as palavras, nunca o som. De
 
 `say_as` é o `say` feito por um dos que falam no plugin, cada um com a voz que a pessoa escolheu para ele
 ([Quem fala](connecting-a-platform.pt-BR.md#quem-fala)). `say` fala um texto na voz que a pessoa escolheu, até 1500 caracteres. Devolve false com o volume em zero, no silêncio ou enquanto a
-pessoa fala: aí o texto na tela basta. Os dois usam a conta de voz configurada no painel.
+pessoa fala: aí o texto na tela basta. Os dois usam a voz escolhida no painel; sem uma, só o texto aparece.
 
 ## Regras do código de plugin
 

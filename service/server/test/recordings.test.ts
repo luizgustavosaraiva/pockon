@@ -54,7 +54,7 @@ beforeAll(async () => {
   await call("/api/devices/pair", { cookie, body: { code, name: "Mesa" } });
   (part = await spoken(1)), (mute = await spoken(1, new Int16Array(RATE)));
   const ai = (path: string, method: string, body: unknown) => call(`/api/ai${path}`, { method, body, cookie });
-  expect((await ai("/accounts/voice/openai", "PUT", { key: KEY })).status).toBe(200);
+  expect((await ai("/accounts/hear/openai", "PUT", { key: KEY })).status).toBe(200);
   expect((await ai("/accounts/model/custom", "PUT", { key: BRAIN_KEY, baseUrl: `${brainAt}/own` })).status).toBe(200);
   expect((await ai("", "PATCH", { think: { provider: "custom", model: "big" } })).status).toBe(200);
 });

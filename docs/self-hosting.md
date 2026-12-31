@@ -69,6 +69,8 @@ installer, which brings one.
 - **To update** on a platform, deploy again; with the commands, `docker compose pull` and `docker compose up -d` in the `pockon` folder: it gets the newest images. The database is brought up to date by itself, and nothing is lost.
 - **Copy the volumes `db`, `keys`, `data`, `computer` and `computer-key` together.** `keys` opens what is encrypted in `db`: one without the other
   is worth nothing. Removing the volumes erases the account, the memory and the files.
+- With Parakeet downloaded ([Voice](voice.md#on-your-own-server)), `data` has 672 MB more, and so has the copy. Delete it in **IA** before copying,
+  if you like: it comes back with one tap.
 
 On your computer, inside the `pockon` folder (on Windows, in PowerShell, the lines are the same):
 

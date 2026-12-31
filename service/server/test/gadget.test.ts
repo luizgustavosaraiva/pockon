@@ -46,7 +46,7 @@ beforeAll(async () => {
   await call("/api/devices/pair", { cookie, body: { code, name: "Mesa" } });
   const put = (kind: string, key: string, baseUrl: string) => call(`/api/ai/accounts/${kind}/custom`, { method: "PUT", cookie, body: { key, baseUrl } });
   expect((await put("model", KEY, `${at}/own`)).status).toBe(200);
-  expect((await put("voice", VOICE_KEY, `http://127.0.0.1:${voices.port}/openai`)).status).toBe(200);
+  for (const kind of ["hear", "speak"]) expect((await put(kind, VOICE_KEY, `http://127.0.0.1:${voices.port}/openai`)).status).toBe(200);
   await call("/api/ai", { method: "PATCH", cookie, body: { think: { provider: "custom", model: "big" } } });
   await db.update(device).set({ plugins: { chip: 1, api: [1, 0], free: 1, largest: 1, list: [
     { id: "dice", name: "Dado", version: "1", state: "on", signed: true, size: 1 }, { id: "level", name: "Nível", version: "1", state: "off", signed: true, size: 1 }] } }).where(eq(device.id, id));
@@ -55,7 +55,7 @@ afterEach(async () => {
   brain.reset(), (seen.length = 0), (works = { tag: "", list: [] });
   for (const t of [message, brainTurn, work]) await db.delete(t);
 });
-afterAll(() => call("/api/ai/accounts/voice/custom", { method: "DELETE", cookie }).then(() => {}));
+afterAll(() => Promise.all(["hear", "speak"].map((kind) => call(`/api/ai/accounts/${kind}/custom`, { method: "DELETE", cookie }))).then(() => {}));
 
 test("a timer by voice: the gadget starts it, says so, and only then does the answer", async () => {
   const off = living((o) => ({ ok: true, state: "running", now: o.seconds }));

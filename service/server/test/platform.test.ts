@@ -275,7 +275,7 @@ describe("who speaks", () => {
   test("each has the voice picked for them, and the others the usual one", async () => {
     platform.about = { speakers: [{ id: "bia", name: "Bia" }, { id: "lodi", name: "Lodi", more: 1 }] };
     expect(await pick("bia", "Leda")).toBe(409); // nobody speaks yet
-    expect((await api("/api/ai/accounts/voice/gemini", { method: "PUT", body: { key: KEY } })).status).toBe(200);
+    expect((await api("/api/ai/accounts/speak/gemini", { method: "PUT", body: { key: KEY } })).status).toBe(200);
     expect(await pick("bia", "Leda")).toBe(204);
     expect(await seen()).toEqual({ usual: { provider: "gemini", voice: "Kore" }, speakers: [{ id: "bia", name: "Bia", voice: "Leda" }, { id: "lodi", name: "Lodi", voice: null }] });
     expect(await voiceFor("talker/bia")).toBe("Leda");
@@ -289,8 +289,8 @@ describe("who speaks", () => {
   });
 
   test("a voice of one provider is never asked of another, and comes back with it", async () => {
-    expect((await api("/api/ai/accounts/voice/elevenlabs", { method: "PUT", body: { key: KEY } })).status).toBe(200);
     const { speak } = (await (await api("/api/ai")).json()) as any;
+    expect((await api("/api/ai/accounts/speak/elevenlabs", { method: "PUT", body: { key: KEY } })).status).toBe(200);
     expect((await api("/api/ai", { method: "PATCH", body: { speak: { provider: "elevenlabs", model: "m", voice: "ana" } } })).status).toBe(200);
     expect((await seen()).speakers[0].voice).toBeNull();
     fake.calls = [];

@@ -36,7 +36,7 @@ meanwhile goes around the recordings.
 again or erase. What becomes of the sound is chosen there: ask each time (the default), never keep it, or always keep it.
 Asked and not answered, it is erased after 7 days. The text stays until the person erases it.
 
-It needs a voice account that hears and a model account, chosen in **IA** ([Voice](voice.md#turning-it-on)). The sound
+It needs who transcribes and a model, chosen in **IA** ([Voice](voice.md#turning-it-on)). The sound
 goes to the first and the text to the second, and to nobody else.
 
 ## How it travels

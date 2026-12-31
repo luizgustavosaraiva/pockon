@@ -220,11 +220,11 @@ export const message = pgTable("message", {
   createdAt: created(),
 });
 
-// The owner's AI accounts (docs/voice.md): their own key for each provider, apart for each kind. A model account thinks
-// the answer, a voice account hears and speaks; the same provider may be both, with one key for each. The key is encrypted
+// The owner's AI accounts (docs/voice.md): their own key for each provider, apart for each kind. A model account thinks the
+// answer, one hears and one speaks; the same provider may be all, with a key for each. The key is encrypted
 // (voice/settings.ts) and never leaves the service; `hint` is its last four characters, so the dashboard can tell it.
 // A decision account judges (typed answers with probabilities) and a search account searches the web (docs/brain.md).
-export type AccountKind = "model" | "voice" | "decide" | "search";
+export type AccountKind = "model" | "hear" | "speak" | "decide" | "search";
 export const voiceKey = pgTable(
   "voice_key",
   {

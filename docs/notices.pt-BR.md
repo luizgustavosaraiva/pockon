@@ -58,7 +58,7 @@ Só dê opções quando o texto inteiro cabe no aviso: ninguém deve aceitar o q
 
 Qualquer agente pode perguntar com uma lista ([API](api.pt-BR.md)): respostas numeradas, quantas ele der até 8, cada uma com uma linha
 que explica, inteiras e nunca cortadas. Um toque responde; onde dá para escolher várias, o toque marca e **Enviar** manda.
-Segurar a tela em qualquer lugar, ou o BOOT, ouve a resposta da pessoa, que aparece antes de ir. Sem uma conta de voz,
+Segurar a tela em qualquer lugar, ou o BOOT, ouve a resposta da pessoa, que aparece antes de ir. Sem quem transcreva,
 essa parte não aparece.
 
 A seta de voltar deixa a pergunta na lista enquanto o agente esperar. Com ela na tela, a tela fica acesa. A próxima

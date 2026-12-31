@@ -56,6 +56,10 @@ export const env = {
   libraryDir: process.env.LIBRARY_DIR ?? new URL("../library", import.meta.url).pathname,
   // Where the AI plans' own programs keep the person's sign-in (docs/ai-plans.md): a volume, or it is lost at each update.
   plansDir: process.env.PLANS_DIR ?? new URL("../.plans", import.meta.url).pathname,
+  // Who hears on this server (src/voice/local.ts): the programs and the small model, which come in the container, and where a big
+  // model that the person asks for is kept.
+  localDir: process.env.LOCAL_DIR ?? new URL("../../local/out", import.meta.url).pathname,
+  modelsDir: process.env.MODELS_DIR ?? new URL("../.models", import.meta.url).pathname,
   // The agent's computer (docs/computer.md): where its door answers, and the key both know. Without them the agent has
   // neither files nor commands. The key may come as a Docker secret, in a file.
   computerUrl: computerKey ? (process.env.COMPUTER_URL || "http://pockon-door:4000").replace(/\/$/, "") : "",

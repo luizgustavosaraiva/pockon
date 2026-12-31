@@ -58,7 +58,7 @@ do it up to 70 bytes, and open their own card for the rest. `notice(title, text)
 
 Any agent may ask with a list ([API](api.md)): numbered answers, as many as it gives up to 8, each with a line that explains it, whole and
 never cut. A tap answers; where several may be picked, a tap ticks and **Enviar** sends. Holding the screen anywhere, or
-BOOT, takes the person's own words, which show before they go. Without a voice account that part is not there.
+BOOT, takes the person's own words, which show before they go. When nobody transcribes, that part is not there.
 
 The back arrow leaves it in the list for as long as the agent waits. While it is on the screen, the screen stays lit.
 The next question of a series takes the place of the one before, with no sound.

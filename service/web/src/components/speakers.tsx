@@ -6,7 +6,7 @@ import { Loader2, Play } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { Text } from "@/components/ai";
+import { Text } from "@/components/ai-parts";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
