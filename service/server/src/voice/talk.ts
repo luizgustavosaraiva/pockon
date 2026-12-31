@@ -93,17 +93,18 @@ function answering(d: Gadget, make: (send: Send, signal: AbortSignal) => Promise
   return new Response(readable, { headers: { "Content-Type": "application/x-pockon-talk", "Cache-Control": "no-store, no-transform" } });
 }
 
-/** Starts it now and keeps what comes until it is asked for. What went wrong is told then, too. */
-export function early<T>(from: AsyncIterable<T>): AsyncIterable<T> {
+/** Starts it now and keeps what comes until it is asked for. What went wrong is told then, too. `begun`: called once it
+ * has its first piece, or ended without one. */
+export function early<T>(from: AsyncIterable<T>, begun = () => {}): AsyncIterable<T> {
   const got: T[] = [], wrong: unknown[] = [];
   let end = false, wake = () => {};
   void (async () => {
     try {
-      for await (const x of from) got.push(x), wake();
+      for await (const x of from) got.push(x), begun(), wake();
     } catch (why) {
       wrong.push(why);
     }
-    (end = true), wake();
+    (end = true), begun(), wake();
   })();
   return (async function* () {
     for (;;) {
@@ -124,8 +125,16 @@ async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterab
   // seconds of voice when the network stops, and not less than one. A server of one's own makes one at a time: it may
   // have no strength for two, and the one being heard comes first.
   const quit = new AbortController(), ahead = v.speak?.access.provider === "custom" ? 0 : 1;
+  // Each is asked for once the one before has begun: where there is room for one only, it is the one to be heard now.
+  let before = Promise.resolve();
+  const after = async function* (one: Promise<void>, text: string) { await one; yield* voice(text); };
   const start = () => {
-    if (v.speak && withVoice && !quit.signal.aborted) for (const [i, w] of waiting.slice(0, saying ? ahead : ahead + 1).entries()) if (!w.sound) (w.sound = early(voice(w.text))), (w.soon = saying || i > 0);
+    if (!v.speak || !withVoice || quit.signal.aborted) return;
+    for (const [i, w] of waiting.slice(0, saying ? ahead : ahead + 1).entries()) {
+      if (w.sound) continue;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      (w.sound = early(after(before, w.text), resolve)), (w.soon = saying || i > 0), (before = promise);
+    }
   };
   const voice = (text: string) => spokenOnce(d.ownerId!, v.speak!, text, d.language, AbortSignal.any([signal, quit.signal]), felt);
   let wake = () => {}, written = false, voiceWhy = "", text = "";

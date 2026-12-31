@@ -29,9 +29,17 @@ async function voiced(pcm: Uint8Array<ArrayBuffer>, full: object) {
   const v = fake.voices;
   if (v.now >= fake.room) return Response.json(full, { status: 429 });
   v.most = Math.max(v.most, ++v.now);
-  await Bun.sleep(fake.slow);
-  v.now--;
-  return new Response(pcm);
+  // The start comes early and the rest little by little, as from the real ones.
+  const half = pcm.length >> 1;
+  return new Response(new ReadableStream({
+    async start(out) {
+      await Bun.sleep(fake.slow / 4);
+      out.enqueue(pcm.slice(0, half));
+      await Bun.sleep((fake.slow * 3) / 4);
+      v.now--;
+      out.enqueue(pcm.slice(half)), out.close();
+    },
+  }));
 }
 
 // models.dev, as far as it is read.
