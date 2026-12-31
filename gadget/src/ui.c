@@ -1957,9 +1957,9 @@ static void scr_panels(pk_fb_t *fb, const pk_ui_status_t *st) {
   int y = LIST_Y - scroll;
   bool used = st->cloud.state != PK_CLOUD_NONE;
   for (int i = 0; i < n; i++, y += ROW_STEP) {
-    bool on = used && !i, linked = on && st->cloud.linked;
+    bool on = used && !i, going = on && st->cloud.state == PK_CLOUD_CONNECTING, linked = on && !going && st->cloud.linked;
     host->panel(i, at, sizeof at);
-    row_in(fb, y, panel_name(at), C(PAPER), linked ? "check" : "cloud", linked ? C(YELLOW) : on ? C(ORANGE) : C(SILVER), NULL, 0, true, on ? A_OPEN : A_PANEL, on ? (int)S_CLOUD : i);
+    row_in(fb, y, panel_name(at), C(PAPER), linked ? "check" : "cloud", linked || going ? C(YELLOW) : on ? C(ORANGE) : C(SILVER), NULL, 0, true, on ? A_OPEN : A_PANEL, on ? (int)S_CLOUD : i);
   }
   if (n < PK_PANELS_MAX) {
     row(fb, y, T(PANELS_NEW), "plus", NULL, 0, true, A_OPEN, new_panel());
@@ -1987,6 +1987,7 @@ static void scr_panel_new(pk_fb_t *fb) {
 }
 
 static bool trying_again(uint32_t now);
+static void mark_going(pk_fb_t *fb, int y, int dot, uint32_t now);
 static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
   const pk_cloud_t *cl = &st->cloud;
   char buf[128];
@@ -2012,7 +2013,8 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
       message(fb, NULL, pk_icon("wifi-off"), 6, T(CLOUD_OFFLINE), T(CLOUD_OFFLINE_HELP));
       break;
     case PK_CLOUD_CONNECTING:
-      message(fb, NULL, pk_icon("wifi-searching"), 6, T(WIFI_CONNECTING), cl->host);
+      message(fb, NULL, NULL, 0, T(WIFI_CONNECTING), cl->host);
+      mark_going(fb, ALT(P(56), P(94)), D(5), now);
       break;
     case PK_CLOUD_FAILED:
       if (no_net(st)) {
@@ -2041,7 +2043,8 @@ static void scr_cloud(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
       break;
     case PK_CLOUD_UNPAIRED:
       if (!cl->code[0]) {
-        message(fb, NULL, pk_icon("cloud"), 6, T(CLOUD_ASKING), cl->host);
+        message(fb, NULL, NULL, 0, T(CLOUD_ASKING), cl->host);
+        mark_going(fb, ALT(P(56), P(94)), D(5), now);
         break;
       }
       // The phone's camera opens the dashboard with the code in it; the numbers are for who types.
@@ -5124,7 +5127,7 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, st->cloud.no_internet), k = hash(k, st->cloud.day_rev), k = hash(k, st->cloud.days);
   k = hash(k, (uint32_t)plan_id), k = hash(k, (uint32_t)list_id), k = hash(k, (uint32_t)memo_id), k = hash(k, (uint32_t)said_id), k = hash(k, trying_again(now));
   k = hash(k, st->cloud.works_rev), k = hash(k, (uint32_t)st->cloud.works), k = hash(k, (uint32_t)work_at);
-  if (screen == S_WORK) k = hash(k, now / 300 % 3);
+  if (screen == S_WORK || (screen == S_CLOUD && (st->cloud.state == PK_CLOUD_CONNECTING || (st->cloud.state == PK_CLOUD_UNPAIRED && !st->cloud.code[0])))) k = hash(k, now / 300 % 3);
   for (int i = 0; screen == S_MEMORY && i < 3; i++) k = hash(k, (uint32_t)(mem[i].free >> 10));
   pk_plugin_info_t p;
   for (int i = 0; pk_plugins_get(i, &p); i++) k = hash(k, p.state * 2 + p.slow + 1);

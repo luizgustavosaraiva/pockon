@@ -1067,7 +1067,10 @@ await step("endereço do painel: outro serviço nunca recebe o token deste, e vo
     return new Response("{}", { status: 500 });
   } });
   await sim("/api/server", { url: `127.0.0.1:${other.port}/` });
-  await until("o outro serviço ser chamado", async () => heard.length, (n) => n > 0, 25000);
+  // The screen says so at once, and the request that waits at the service it leaves is not waited for.
+  const going = (await state()).cloud;
+  expect(going.state !== "paired" && going.host.startsWith(`127.0.0.1:${other.port}`), `logo depois da troca: ${going.state} em ${going.host}`);
+  await until("o outro serviço ser chamado", async () => heard.length, (n) => n > 0, 5000);
   await until("a falha na tela", state, (s) => s.cloud.state === "failed", 5000);
   await sim("/api/open", { screen: "cloud" });
   await Bun.sleep(100);
@@ -1086,7 +1089,7 @@ await step("endereço do painel: outro serviço nunca recebe o token deste, e vo
   const panels = () => { const f = join(stateDir, "kv", "panels"); return existsSync(f) ? readFileSync(f, "utf8") : ""; };
   expect(panels() === `${service}\t${token}\n`, "o painel salvo não é o de antes, ou o outro serviço entrou na lista");
   await sim("/api/server", { url: service });
-  await until("voltar ao painel salvo", state, (s) => s.cloud.state === "paired" && !s.cloud.code, 15000);
+  await until("voltar ao painel salvo", state, (s) => s.cloud.state === "paired" && !s.cloud.code, 5000);
   expect((await card()).id === before && readFileSync(join(stateDir, "kv", "dev_token"), "utf8").trim() === token, "voltou como outro gadget");
   // Taken out of the account, it leaves the list, and the code is asked for again.
   await api(`/api/devices/${before}`, { method: "DELETE" });

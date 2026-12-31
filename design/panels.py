@@ -60,7 +60,20 @@ def phone(r):
     return g.s
 
 
-SCREENS = [("34-panels", saved), ("34b-panel", one), ("34c-new", new), ("34d-phone", phone)]
+def going(r):
+    """From the tap on, until the dashboard answers: the P's dots light one after the other."""
+    g = Page(r)
+    title_bar(g.s, "PAINEL", back=True)
+    d, y = g.L.dot(5), g.at(56, 94)
+    g.s.pixels(icons.LOGO, g.L.cx - 4 * d, y, d)
+    for dx, dy in ((6, 1), (7, 3)):  # the first one is lit
+        g.s.rect(g.L.cx - 4 * d + dx * d, y + dy * d, d, d, C["raised"])
+    g.mid("Conectando…", g.at(132, 178), g.at(18, 22) if not r else 22, C["paper"], 650)
+    g.mid("oficina.exemplo.com", g.at(158, 208), 15 if not r else 16)
+    return g.s
+
+
+SCREENS = [("34-panels", saved), ("34b-panel", one), ("34c-new", new), ("34d-phone", phone), ("34e-going", going)]
 
 if __name__ == "__main__":
     sheets("panels", SCREENS)

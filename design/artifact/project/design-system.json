@@ -437,14 +437,14 @@
     },
     "firmware-square.png": {
      "name": "firmware-square.png",
-     "blob": "a5d2fd64a1b6fdca45a75cc01ef4ad6a",
-     "size": 1787933,
+     "blob": "325dd77feb2ee65c72444e15695d833d",
+     "size": 1788009,
      "type": "image/png"
     },
     "firmware-round.png": {
      "name": "firmware-round.png",
-     "blob": "b5a3ef4fed6d1520c8996f3cccabeabe",
-     "size": 6087819,
+     "blob": "84b0b6d1e47eb2ab2b83dda56764916c",
+     "size": 6087696,
      "type": "image/png"
     },
     "icons.png": {
@@ -533,14 +533,14 @@
     },
     "panels-square.png": {
      "name": "panels-square.png",
-     "blob": "53690215ee6eaba39ee3e2e944642139",
-     "size": 49445,
+     "blob": "495c7211b62a4d752dbf41067f5a0c52",
+     "size": 62337,
      "type": "image/png"
     },
     "panels-round.png": {
      "name": "panels-round.png",
-     "blob": "39e0ee940ef4f0f53d5ea74495fce0c1",
-     "size": 108843,
+     "blob": "3a40f3d4f31c406a27a5a0b966c0f880",
+     "size": 145334,
      "type": "image/png"
     }
    }

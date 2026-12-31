@@ -130,6 +130,7 @@ só o endereço muda.
 - Até 5 painéis em que ele já esteve ligado ficam salvos, cada um com o próprio token, que nunca vai para outro (NVS `pockon`/`panels`).
   **Ajustes › Painel** mostra a lista, com o que está em uso primeiro: um salvo tem **Conectar**, que não pede código enquanto o gadget
   ainda estiver naquela conta, e **Esquecer**. Um que tirou o gadget da conta sai da lista.
+  A tela diz que está conectando desde o toque, e só diz que está ligada depois que aquele painel respondeu.
 - **Novo painel** abre esta página ou, num vidro em que o teclado cabe, também deixa digitar o endereço no gadget.
 - Um painel que não responde: o gadget mostra o endereço em uso, com **Endereço** para trocar e **Tentar**.
 - Um gadget ligado antes da 0.3.20, cujo firmware trazia um endereço dentro, continua nele: ele é anotado quando a versão nova liga.

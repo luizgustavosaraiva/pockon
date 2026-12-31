@@ -1008,7 +1008,7 @@ bool pk_cloud_set_server(const char *url, pk_tx_t *why) {
   moving = strcmp(to, base) != 0;
   memcpy(next_base, to, sizeof next_base);
   pk_port_cloud_unlock();
-  pk_port_cloud_wake();
+  hurry();  // a request may be waiting for news at the one it leaves
   return true;
 }
 
@@ -1115,6 +1115,12 @@ uint32_t pk_cloud_step(void) {
 void pk_cloud_status(pk_cloud_t *out) {
   pk_port_cloud_lock();
   *out = cloud;
+  // Chosen, and not left the other yet: what is known is of that one.
+  if (moving) {
+    out->state = next_base[0] ? PK_CLOUD_CONNECTING : PK_CLOUD_NONE;
+    out->code[0] = out->find_id[0] = out->host[0] = 0, out->why.id = 0;
+    if (next_base[0]) snprintf(out->host, sizeof out->host, "%.47s", host_of(next_base));
+  }
   // Without a network the screen says so at once, even while a request still waits at the service.
   if (out->state != PK_CLOUD_NONE && !pk_port_online()) out->state = PK_CLOUD_OFFLINE, out->code[0] = out->find_id[0] = 0, out->why.id = 0, out->no_internet = false;
   int64_t left = code_until_us - pk_port_now_us();

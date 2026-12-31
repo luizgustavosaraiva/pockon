@@ -712,6 +712,8 @@ int main(int argc, char **argv) {
   draw(&fb, 0), save(&fb, dir, "cloud-offline");
   cloud = (pk_cloud_t){.state = PK_CLOUD_CONNECTING, .host = "pockon.cubo.company"};
   draw(&fb, 0), save(&fb, dir, "cloud-connecting");
+  EXPECT(pk_ui_tick(300), "the dots stand still while it connects");
+  draw(&fb, 300);
   pk_ui_open("settings", 0), draw(&fb, 0), save(&fb, dir, "settings-cloud");
   // Updates: offered (icon on Home, row in Settings), downloading, restarting, failed, rolled back, up to date.
   cloud = (pk_cloud_t){.state = PK_CLOUD_PAIRED, .owner = "Luiz", .update = PK_UPDATE_AVAILABLE,

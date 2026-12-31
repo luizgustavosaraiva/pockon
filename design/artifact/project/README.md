@@ -269,22 +269,23 @@ Deixado para depois, o cartão "Falta o painel" no Início.
 
 ## Os painéis salvos
 
-Aprovado em 31/12/2026 (telas 34 a 34d), em **panels-square** e **panels-round** (Folhas). Como as redes do Wi-Fi: o painel em uso tem o certo
+Aprovado em 31/12/2026 (telas 34 a 34e), em **panels-square** e **panels-round** (Folhas). Como as redes do Wi-Fi: o painel em uso tem o certo
 amarelo, os outros uma nuvem, e a última linha é um novo, pelo celular ou digitado num vidro em que o teclado cabe. Os QR Codes são preto puro no
-branco puro, o único lugar fora da paleta, para a câmera ler melhor.
+branco puro, o único lugar fora da paleta, para a câmera ler melhor. Do toque em Conectar até o
+painel responder, os três pontinhos do P acendem um depois do outro.
 
-![Na placa quadrada](/_blob/53690215ee6eaba39ee3e2e944642139)
+![Na placa quadrada](/_blob/495c7211b62a4d752dbf41067f5a0c52)
 
-![Na placa redonda](/_blob/39e0ee940ef4f0f53d5ea74495fce0c1)
+![Na placa redonda](/_blob/3a40f3d4f31c406a27a5a0b966c0f880)
 
 ## O que o firmware desenha
 
 As imagens acima são o design. Estas saem do código do próprio gadget. A tela de Limites da IA, a de ouvindo
 e a de segurar para falar ainda existem só no design.
 
-![Todas as telas em 240 × 240](/_blob/a5d2fd64a1b6fdca45a75cc01ef4ad6a)
+![Todas as telas em 240 × 240](/_blob/325dd77feb2ee65c72444e15695d833d)
 
-![Todas as telas na redonda](/_blob/b5a3ef4fed6d1520c8996f3cccabeabe)
+![Todas as telas na redonda](/_blob/84b0b6d1e47eb2ab2b83dda56764916c)
 
 ## Página de configuração do Wi-Fi
 

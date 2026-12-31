@@ -214,6 +214,7 @@ Turning off by itself.
 
 - **The dashboards kept** (approved on 2026-12-31, [`panels.py`](../design/panels.py)): like the networks of the Wi-Fi. The one in use has the
   yellow check, the others a cloud, and the last row is a new one: by the phone, or typed on a glass with room for the keyboard.
+  From the tap on **Connect** until the dashboard answers, the P's three dots light one after the other.
 - **QR codes are pure black on pure white,** the one place outside the palette: a camera reads them better.
 
 ![The dashboards kept, on the square board](../design/preview/panels-square.png)

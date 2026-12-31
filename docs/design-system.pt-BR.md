@@ -217,6 +217,7 @@ Tela apaga e Desligamento.
 
 - **Os painéis salvos** (aprovado em 31/12/2026, [`panels.py`](../design/panels.py)): como as redes do Wi-Fi. O que está em uso tem o certo
   amarelo, os outros uma nuvem, e a última linha é um novo: pelo celular, ou digitado num vidro em que o teclado cabe.
+  Do toque em **Conectar** até o painel responder, os três pontinhos do P acendem um depois do outro.
 - **Os QR Codes são preto puro no branco puro,** o único lugar fora da paleta: a câmera lê melhor.
 
 ![Os painéis salvos, na placa quadrada](../design/preview/panels-square.png)
