@@ -16,17 +16,24 @@ RUN bun build server/src/index.ts --target bun --minify-syntax --minify-whitespa
 # The programs of the AI plans (docs/ai-plans.md), as their makers publish them and checked against their checksums. To
 # update one: its version, and the checksums from https://downloads.claude.ai/claude-code-releases/<version>/manifest.json
 # or from the release at https://github.com/openai/codex/releases.
-FROM scratch AS programs-amd64
-ADD --chmod=755 --checksum=sha256:b4867406bbf4053e627d466a46dde08b509962e4f0cd240deefc08ed440617d5 https://downloads.claude.ai/claude-code-releases/2.1.358/linux-x64/claude /bin/claude
-ADD --checksum=sha256:ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-x86_64-unknown-linux-musl.tar.gz /codex.tar.gz
-ADD --checksum=sha256:cef25d7c09536ee5cf7584e8fb0ace45c8ea589079919c6fcdc1dcca9a8190ae https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz /codex-code-mode-host.tar.gz
-FROM scratch AS programs-arm64
-ADD --chmod=755 --checksum=sha256:8e28298e689f84b8fbe66f09ecf9acade601a50383a2bf4631bb33dd1c21c401 https://downloads.claude.ai/claude-code-releases/2.1.358/linux-arm64/claude /bin/claude
-ADD --checksum=sha256:191243322a421a9d6004051abae7258438566b726ac748d91a10c6aaf01bfeff https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-aarch64-unknown-linux-musl.tar.gz /codex.tar.gz
-ADD --checksum=sha256:5137c24c435d6f1b1bc6961eb76774633e9672d4ae0ae4df915d021f2dac4dc4 https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-code-mode-host-aarch64-unknown-linux-musl.tar.gz /codex-code-mode-host.tar.gz
-FROM programs-${TARGETARCH} AS downloads
+FROM --platform=$BUILDPLATFORM curlimages/curl:8.17.0 AS downloads
+ARG TARGETARCH
+WORKDIR /tmp
+COPY get.sh /
+RUN mkdir -p get/bin && case $TARGETARCH in \
+      amd64) sum=b4867406bbf4053e627d466a46dde08b509962e4f0cd240deefc08ed440617d5 arch=x64 ;; \
+      arm64) sum=8e28298e689f84b8fbe66f09ecf9acade601a50383a2bf4631bb33dd1c21c401 arch=arm64 ;; \
+    esac && /get.sh $sum https://downloads.claude.ai/claude-code-releases/2.1.358/linux-$arch/claude get/bin/claude && chmod 755 get/bin/claude
+RUN case $TARGETARCH in \
+      amd64) sum=ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c arch=x86_64 ;; \
+      arm64) sum=191243322a421a9d6004051abae7258438566b726ac748d91a10c6aaf01bfeff arch=aarch64 ;; \
+    esac && /get.sh $sum https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-$arch-unknown-linux-musl.tar.gz get/codex.tar.gz
+RUN case $TARGETARCH in \
+      amd64) sum=cef25d7c09536ee5cf7584e8fb0ace45c8ea589079919c6fcdc1dcca9a8190ae arch=x86_64 ;; \
+      arm64) sum=5137c24c435d6f1b1bc6961eb76774633e9672d4ae0ae4df915d021f2dac4dc4 arch=aarch64 ;; \
+    esac && /get.sh $sum https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-code-mode-host-$arch-unknown-linux-musl.tar.gz get/codex-code-mode-host.tar.gz
 FROM oven/bun:1.5.0 AS programs
-COPY --from=downloads / /programs
+COPY --from=downloads /tmp/get /programs
 RUN cd /programs && for p in codex codex-code-mode-host; do tar -xzf $p.tar.gz && install -m 755 $p-*-unknown-linux-musl bin/$p && rm $p-*-unknown-linux-musl $p.tar.gz; done
 
 FROM oven/bun:1.5.0-slim
