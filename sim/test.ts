@@ -464,7 +464,19 @@ await step("deslizar para fora cancela: nada é enviado", async () => {
   expect(voices.calls.length === before, "a fala cancelada foi enviada");
 });
 
+await step("o que já foi dito é ouvido de novo sem pedir a voz a ninguém", async () => {
+  voices.refuse = "busy";
+  const before = voices.calls.filter((c) => /speech$/.test(c.path)).length;
+  await say();
+  await sim("/api/hold", { ...SPOT.middle, ms: 1200 });
+  const s = await until("a resposta", state, (s) => s.cloud.talk.state === "done", 10000);
+  voices.refuse = "";
+  expect(s.cloud.talk.reply === voices.answer && s.cloud.talk.voice && !s.cloud.talk.why, JSON.stringify(s.cloud.talk));
+  expect(voices.calls.filter((c) => /speech$/.test(c.path)).length === before, "pediu a voz de novo");
+});
+
 await step("sem crédito para a voz, a resposta fica em texto e a tela diz por quê", async () => {
+  voices.answer = "São dez para as sete. Ainda dá tempo de tomar um café antes de sair de casa, se você quiser."; // outra: a voz da que já foi dita fica guardada
   voices.refuse = "busy";
   await say();
   await sim("/api/hold", { ...SPOT.middle, ms: 1200 });
