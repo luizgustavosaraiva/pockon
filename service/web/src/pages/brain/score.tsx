@@ -1,11 +1,11 @@
-import { rich, tr, date, decimal, useI18n } from "@/lib/i18n";
+import { rich, tr, date, decimal, percent, useI18n } from "@/lib/i18n";
 // Placar: whether it is getting better, from what is already recorded. No model is asked for any of it.
 import { useQuery } from "@tanstack/react-query";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import * as q from "@/lib/queries";
 
 const LEAST = 10; // with fewer answers a percentage says nothing
-const part = (n: number, all: number) => (all ? `${Math.round((n / all) * 100)}%` : "–");
+const part = (n: number, all: number) => (all ? percent(n / all) : "–");
 const count = (n: number) => tr("brain.score.answers", { n });
 
 export function ScoreTab() {

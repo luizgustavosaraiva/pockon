@@ -29,7 +29,7 @@ export type Files = { folders: string[]; files: Item[]; used: number; limit: num
 export type FileFull = Item & { text: string | null; rows: string[][] | null; versions: { id: number; at: string; by: "agent" | "person"; from: string | null; size: number }[] };
 
 const when = (iso: string) => dateTime(new Date(iso), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-export const size = (n: number) => (n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${Math.round(n / 1024 ** 2)} MB` : `${number(n / 1024 ** 3, { maximumFractionDigits: 1 })} GB`);
+export const size = (n: number) => (n < 1024 ** 2 ? tr("text.kb", { value: Math.max(1, Math.round(n / 1024)) }) : n < 1024 ** 3 ? tr("text.mb", { value: Math.round(n / 1024 ** 2) }) : tr("text.gb", { value: number(n / 1024 ** 3, { maximumFractionDigits: 1 }) }));
 const who = (f: { by: "agent" | "person"; from?: string | null }) => (f.by === "person" ? tr("files.you") : (f.from ?? "Pockon"));
 
 const FILE_MAX = 100 * 1024 ** 2;
@@ -253,7 +253,7 @@ export function FilePage() {
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>{tr("ai.delete")} {f.name}?</AlertDialogTitle>
+                  <AlertDialogTitle>{tr("files.delete_confirm", { name: f.name })}</AlertDialogTitle>
                   <AlertDialogDescription>{tr("files.this_stays_in_the_trash")}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

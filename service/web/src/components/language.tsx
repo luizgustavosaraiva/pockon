@@ -25,7 +25,7 @@ export function LanguagePicker({ login = false, menu = false }) {
   </>;
   return <section className={login ? "my-4" : "notch grid gap-3 bg-card p-5"}>
     {(!login || first) && <h2 className="mb-2 font-semibold">{t(first ? "language.choose" : "language.title")}</h2>}
-    <div className="flex gap-2" role="group" aria-label={t("language.title")}>
+    <div className="flex flex-wrap gap-2" role="group" aria-label={t("language.title")}>
       {options.map(([id, label]) => <Button type="button" key={id} lang={id} variant="secondary" aria-pressed={language === id}
         className="flex-1 aria-pressed:text-yellow aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-yellow"
         onClick={() => choose(id)}>{language === id && <span aria-hidden>✓</span>}{label}</Button>)}

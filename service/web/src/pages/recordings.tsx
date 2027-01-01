@@ -128,7 +128,7 @@ const asText = (r: Recording) =>
     `${when(r.at)}, ${long(r.seconds)}`,
     r.summary,
     r.decisions.length && tr("recordings.decisions", { value: r.decisions.map((d) => `- ${d}`).join("\n") }),
-    r.tasks.length && tr("recordings.tasks", { value: r.tasks.map((t) => `- ${t.who ? `${t.who}: ` : ""}${t.what}`).join("\n") }),
+    r.tasks.length && tr("recordings.tasks", { value: r.tasks.map((t) => `- ${t.who ? `${t.who}${tr("text.colon")}` : ""}${t.what}`).join("\n") }),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -231,7 +231,7 @@ export function RecordingPage() {
                   <ul className="grid list-disc gap-1.5 pl-5 marker:text-yellow">
                     {r.tasks.map((t) => (
                       <li key={`${t.who} ${t.what}`}>
-                        {t.who && <b className="font-semibold">{t.who}: </b>}
+                        {t.who && <b className="font-semibold">{t.who}{tr("text.colon")}</b>}
                         {t.what}
                       </li>
                     ))}

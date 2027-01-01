@@ -67,7 +67,7 @@ export type State = { packages: Package[]; gadgets: Gadget[]; connections: Conne
 export const shown = (server: string) => server.replace(/^https:\/\//, "");
 
 export const size = (bytes: number) =>
-  bytes >= 1_000_000 ? `${decimal(bytes / 1_000_000)} MB` : `${Math.ceil(bytes / 1000)} KB`;
+  bytes >= 1_000_000 ? tr("text.mb", { value: decimal(bytes / 1_000_000) }) : tr("text.kb", { value: Math.ceil(bytes / 1000) });
 
 /** What there is to do with this package on a gadget that installs from here. */
 export function standsOn(g: Gadget, pkg: Package) {
@@ -108,7 +108,7 @@ export function DisconnectDialog({ state, connection: c, onClose, onDisconnect }
     <AlertDialog open={!!c} onOpenChange={(o) => !o && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{tr("plugins.disconnect")} {c?.name}?</AlertDialogTitle>
+          <AlertDialogTitle>{tr("plugins.disconnect_confirm", { name: c?.name ?? "" })}</AlertDialogTitle>
           <AlertDialogDescription>
             {tr("plugins.this_will_disconnect")} {c && shown(c.server)}{c && (c.gadget ? tr("plugins.only_on", { value: whose(state, c) }) : tr("plugins.on_all_gadgets_without_their"))}{tr("plugins.you_can_reconnect_at_any")}
           </AlertDialogDescription>
@@ -498,7 +498,7 @@ export function InstallDialog({
                 <PixelArt art={pkg.icon} dot={3} className="shrink-0" />
                 <div>
                   <DialogTitle>
-                    {done ? (at.some((x) => x.to === "wait") ? tr("plugins.is_already_on_the_way", { value: pkg.name }) : tr("plugins.is_already_installed", { value: pkg.name })) : `${updates ? tr("plugins.update") : tr("plugins.install")} ${pkg.name}?`}
+                    {done ? (at.some((x) => x.to === "wait") ? tr("plugins.is_already_on_the_way", { value: pkg.name }) : tr("plugins.is_already_installed", { value: pkg.name })) : tr(updates ? "plugins.update_confirm" : "plugins.install_confirm", { name: pkg.name })}
                   </DialogTitle>
                   <DialogDescription>
                     {tr("plugins.version")} {pkg.version}{tr("plugins.by")} {pkg.author}

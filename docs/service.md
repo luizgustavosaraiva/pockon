@@ -5,7 +5,7 @@
 The Pockon service is what a gadget talks to over the internet, and the dashboard where its owner sees and manages
 it. It lives in [`service/`](../service/), in this same repository, and ships as one container.
 
-The dashboard switches between English and Brazilian Portuguese in the account menu, under **My account**, and at sign-in. See [Languages](languages.md#dashboard).
+The dashboard switches between English, Brazilian Portuguese and French in the account menu, under **My account**, and at sign-in. See [Languages](languages.md#dashboard).
 
 ## What it does today
 

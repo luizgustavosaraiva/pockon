@@ -1,6 +1,7 @@
 import { Fragment, createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import en from "../translations/en.json";
+import fr from "../translations/fr.json";
 import pt from "../translations/pt-BR.json";
 
 export type Key = keyof typeof en;
@@ -9,6 +10,7 @@ type Messages = Record<Key, string>;
 export const languages = {
   "pt-BR": { name: "Português", locale: "pt-BR", messages: pt satisfies Messages },
   en: { name: "English", locale: "en-US", messages: en },
+  fr: { name: "Français", locale: "fr-FR", messages: fr },
 } satisfies Record<string, { name: string; locale: string; messages: Partial<Messages> }>;
 export type Language = keyof typeof languages;
 const isLanguage = (value: unknown): value is Language => typeof value === "string" && Object.hasOwn(languages, value);
@@ -65,6 +67,8 @@ export function rich(key: Key, vars: Record<string, ReactNode>) {
 }
 export const number = (n: number, options?: Intl.NumberFormatOptions) => n.toLocaleString(locale(), options);
 export const decimal = (n: number) => number(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** A share from 0 to 1: "43%", or "43 %" where the language puts a space. */
+export const percent = (n: number) => number(Math.round(n * 100) / 100, { style: "percent" });
 export const date = (d: Date, options?: Intl.DateTimeFormatOptions) => d.toLocaleDateString(locale(), options);
 export const time = (d: Date, options?: Intl.DateTimeFormatOptions) => d.toLocaleTimeString(locale(), options);
 export const dateTime = (d: Date, options: Intl.DateTimeFormatOptions) => d.toLocaleString(locale(), options);

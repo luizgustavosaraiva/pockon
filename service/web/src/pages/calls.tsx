@@ -36,7 +36,7 @@ export function CallsPage() {
       text={tr("calls.every_call_made_with_one")}
       action={
         <Button variant="secondary" onClick={() => refetch()}>
-          {tr("plugins.update")}
+          {tr("calls.refresh")}
         </Button>
       }
     >
