@@ -29,6 +29,7 @@ const WHY: Record<Language, Record<Reason, (who: string, does: string, when: str
     effort: (w) => `${w} não aceita esse nível de esforço. Escolha outro em IA, no painel.`,
     blocked: (w) => `${w} bloqueou a conta gratuita. Confira a conta lá.`,
     silent: (w) => `${w} não respondeu. Tente de novo.`,
+    spent: () => "A voz deste mês acabou. Ela volta no dia 1º.",
     refused: (w) => `${w} preferiu não responder a isso. Pergunte de outro jeito.`,
     odd: (w, d) => `${w} não conseguiu ${d}. Tente de novo.`,
   },
@@ -46,6 +47,7 @@ const WHY: Record<Language, Record<Reason, (who: string, does: string, when: str
     effort: (w) => `${w} does not take that effort level. Pick another in AI on the dashboard.`,
     blocked: (w) => `${w} blocked the free account. Check your account there.`,
     silent: (w) => `${w} did not answer. Try again.`,
+    spent: () => "This month's voice is used up. It is back on the 1st.",
     refused: (w) => `${w} chose not to answer that. Ask another way.`,
     odd: (w, d) => `${w} could not ${d}. Try again.`,
   },
@@ -63,6 +65,7 @@ const WHY: Record<Language, Record<Reason, (who: string, does: string, when: str
     effort: (w) => `${w} n'accepte pas ce niveau d'effort. Changez-le dans le dashboard, sous IA.`,
     blocked: (w) => `${w} a bloqué le compte gratuit. Vérifiez votre compte sur son site.`,
     silent: (w) => `${w} n'a pas répondu. Réessayez.`,
+    spent: () => "La voix de ce mois est épuisée. Elle revient le 1er.",
     refused: (w) => `${w} a préféré ne pas répondre. Posez la question autrement.`,
     odd: (w, d) => `${w} n'a pas réussi à ${d}. Réessayez.`,
   },
@@ -70,6 +73,7 @@ const WHY: Record<Language, Record<Reason, (who: string, does: string, when: str
 
 const OTHER = {
   "pt-BR": {
+    down: "Este serviço está fora do ar. Tente de novo mais tarde.",
     unpaired: "Este gadget não está ligado a uma conta. Abra Painel, em Ajustes.",
     missing: "Falta escolher quem ouve e responde. Abra IA, no painel.",
     mute: "Falta escolher a voz que fala. Abra IA, no painel.",
@@ -91,6 +95,7 @@ const OTHER = {
     summary: "Resumo",
   },
   en: {
+    down: "This service is down. Try again later.",
     unpaired: "This gadget is not linked to an account. Open Dashboard, in Settings.",
     missing: "Nobody was chosen to hear and answer. Open AI on the dashboard.",
     mute: "No voice was chosen to speak. Open AI on the dashboard.",
@@ -112,6 +117,7 @@ const OTHER = {
     summary: "Summary",
   },
   fr: {
+    down: "Ce service est indisponible. Réessayez plus tard.",
     unpaired: "Pockon n'est associé à aucun compte. Dans Réglages, ouvrez Dashboard.",
     missing: "Choisissez qui écoute et répond. Ouvrez IA dans le dashboard.",
     mute: "Choisissez la voix qui parle. Ouvrez IA dans le dashboard.",
@@ -153,8 +159,11 @@ export function clock(lang: string, iso: string, timeZone: string): string {
 
 const OWN: Record<Language, string> = { "pt-BR": "Seu servidor", en: "Your server", fr: "Votre serveur" };
 const HERE: Record<Language, string> = { "pt-BR": "Este servidor", en: "This server", fr: "Ce serveur" };
+// With a key that is not the person's, there is nothing for them to change or pay.
+const THEIRS = new Set<Reason>(["key", "permission", "credit", "paidVoice", "model", "blocked"]);
 export function whyWords(l: string, e: unknown, timeZone?: string): string {
   if (!(e instanceof VoiceError)) return say(l, "broken");
+  if (e.included && THEIRS.has(e.reason)) return say(l, "down");
   const lang = wordsIn(l);
   const who = e.provider === "custom" ? OWN[lang] : e.provider === "local" ? HERE[lang] : called(e.provider, lang);
   return WHY[lang][e.reason](who, DOES[lang][e.part], e.reason === "limit" && timeZone ? clock(lang, e.detail, timeZone) : "");

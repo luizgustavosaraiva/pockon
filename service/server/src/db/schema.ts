@@ -727,6 +727,20 @@ export const voiceKept = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.id] }), index("voice_kept_made").on(t.madeAt)],
 );
 
+// The voice made for each account with what the server brings (voice/included.ts), in a month as 2026-12 (UTC). What is heard
+// again from voice_kept is not in it.
+export const voiceUsed = pgTable(
+  "voice_used",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    ms: bigint("ms", { mode: "number" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.month] })],
+);
+
 // ---------------------------------------------------------------- recordings with minutes (docs/recorder.md)
 
 /** What to do with a recording's sound once its minutes are ready. */

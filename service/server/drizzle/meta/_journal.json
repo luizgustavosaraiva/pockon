@@ -253,6 +253,13 @@
       "when": 1798756596617,
       "tag": "0035_voice_kept",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798766640517,
+      "tag": "0036_voice_used",
+      "breakpoints": true
     }
   ]
 }

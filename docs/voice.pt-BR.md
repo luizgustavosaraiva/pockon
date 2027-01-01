@@ -74,6 +74,28 @@ não pensa antes, e os outros usam o padrão do provedor. Mais esforço demora m
 A chave entra e nunca sai: o painel mostra só os quatro últimos caracteres. O banco guarda ela cifrada com uma chave
 feita do `BETTER_AUTH_SECRET`. **Se esse segredo mudar, as chaves precisam ser digitadas de novo.**
 
+### Incluído para todos
+
+Quem cuida do servidor pode deixar prontas a transcrição, a voz, a decisão e a busca para quem usa: uma família, uma equipe. A pessoa não
+digita nenhuma chave, e o painel mostra essas partes em **Já incluído**. A única escolha é a voz: uma lista com todas as que o
+provedor tem, com busca e para ouvir antes de escolher. Tudo fica nas configurações do serviço:
+
+| Configuração | O que é |
+|---|---|
+| `INCLUDED_SPEAK`, `INCLUDED_HEAR`, `INCLUDED_DECIDE`, `INCLUDED_SEARCH` | o provedor: `soniox`, `gemini`, `openai`, `elevenlabs`, `custom`… `INCLUDED_HEAR=local` é a transcrição do próprio servidor, e `INCLUDED_SEARCH=public` as buscas públicas: nenhuma das duas pede chave. Vazio: cada pessoa adiciona a sua, como acima |
+| o mesmo nome com `_KEY` | a chave. Quando um provedor ouve e fala, basta uma das duas |
+| o mesmo nome com `_MODEL`, `INCLUDED_SPEAK_VOICE` | outro modelo, ou outra voz para começar |
+| o mesmo nome com `_URL` | o endereço, com `custom` |
+| `INCLUDED_SPEAK_HOURS` | horas de voz de cada conta por mês. Vazio ou 0: sem limite |
+
+**Trocar de provedor** é mudar essas configurações e iniciar o serviço de novo. A tela não muda: ela mostra as vozes do novo, que começa
+com a voz de costume dele. A voz que a pessoa tinha escolhido fica esperando, caso o primeiro provedor volte. Uma configuração errada impede o
+serviço de iniciar, com uma frase que diz qual é.
+
+Só conta no mês a voz que é feita, a partir do dia 1º em UTC: ouvir uma resposta de novo e ouvir uma voz da lista não contam. Uma resposta que
+começou em voz alta vai até o fim. Depois do limite, as respostas vêm por escrito, e o gadget diz por quê. As chaves ficam nas
+configurações do servidor: nenhuma resposta do serviço as traz.
+
 ## No gadget
 
 - **Segure a tela** no Assistente. Na placa com PLUS e BOOT, **segure o BOOT** em qualquer tela.

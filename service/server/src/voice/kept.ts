@@ -3,8 +3,10 @@
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "../db";
 import { voiceKept } from "../db/schema";
-import { opusOut, packetReader } from "./audio";
+import { VoiceError } from "./ask";
+import { decode, FRAME_MS, opusOut, packetReader, wav } from "./audio";
 import { unfelt } from "./feeling";
+import { countVoice } from "./included";
 import { speak } from "./providers";
 import type { Ready } from "./settings";
 
@@ -17,13 +19,15 @@ const digest = (who: Ready, language: string, text: string) =>
 const quietly = <T>(what: Promise<T>) => what.catch((e) => void console.warn(`voice: kept: ${(e as Error).message}`));
 
 /** A sentence in Opus packets: the ones of before, or made now and kept once whole. `felt`: the text may have cues for the
- * voice (feeling.ts). It is kept by its words alone, which is what is asked for when it is heard again. */
-export async function* spokenOnce(userId: string, who: Ready, text: string, language: string, signal: AbortSignal, felt = false): AsyncGenerator<Uint8Array> {
+ * voice (feeling.ts). It is kept by its words alone, which is what is asked for when it is heard again. `spent`: no more of it
+ * may be made this month, and what is kept is still heard. */
+export async function* spokenOnce(userId: string, who: Ready, text: string, language: string, signal: AbortSignal, felt = false, spent = false): AsyncGenerator<Uint8Array> {
   const words = felt ? unfelt(text) : text, id = digest(who, language, words);
   if (words === text) {
     const had = await quietly(db.select({ audio: voiceKept.audio }).from(voiceKept).where(and(eq(voiceKept.userId, userId), eq(voiceKept.id, id), gt(voiceKept.madeAt, since()))));
     if (had?.[0]) return yield* packetReader()(had[0].audio);
   }
+  if (spent) throw new VoiceError("speak", who.access.provider, "spent", "", true);
   const packets: Uint8Array[] = [];
   const kept = (p: Uint8Array) => (packets.push(p.slice()), packets.at(-1)!); // the encoder may use its own again
   let opus: Awaited<ReturnType<typeof opusOut>> | null = null;
@@ -35,8 +39,18 @@ export async function* spokenOnce(userId: string, who: Ready, text: string, lang
     if (opus) for (const p of opus.end()) yield kept(p);
   } finally {
     opus?.free();
+    // Also when the person left in the middle: it was made.
+    if (packets.length && who.access.included) await quietly(countVoice(userId, packets.length * FRAME_MS));
   }
   if (packets.length && !signal.aborted) await quietly(keep(userId, id, packets));
+}
+
+/** How a voice sounds, for the browser: a WAV file in base64, or null when nothing came. Kept like the rest, so trying the
+ * voices one by one asks for each only once, and it is not taken from the month. */
+export async function sample(userId: string, who: Ready, text: string, language: string, signal: AbortSignal): Promise<string | null> {
+  const packets: Uint8Array[] = [], rate = 24_000;
+  for await (const p of spokenOnce(userId, { ...who, access: { ...who.access, included: false } }, text, language, signal)) packets.push(p);
+  return packets.length ? Buffer.from(wav(await decode(packets, rate), rate)).toString("base64") : null;
 }
 
 async function keep(userId: string, id: string, packets: Uint8Array[]) {

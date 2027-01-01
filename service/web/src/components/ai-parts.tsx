@@ -18,7 +18,8 @@ export type Kind = "model" | "hear" | "speak" | "decide" | "search";
 export type Part = "hear" | "think" | "speak" | "small" | "work" | "spare" | "decide" | "search";
 export type Chosen = { provider: string; model: string; voice?: string; effort?: string };
 /** `efforts`: the levels this model has. Empty: none to choose. Missing: nobody says. */
-export type Choice = { id: string; name: string; efforts?: string[] };
+/** `near`: a voice from where the person's language is. */
+export type Choice = { id: string; name: string; efforts?: string[]; gender?: "female" | "male"; near?: boolean };
 export type Account = {
   id: string;
   name: string;
@@ -36,7 +37,9 @@ export type Account = {
 };
 /** Who hears on this server, with no account. `got`: bytes brought so far, while it comes. */
 type Local = { tinyasr: boolean; parakeet: { here: boolean; ready: boolean; got: number | null; total: number; error: string | null } };
-export type State = { accounts: Record<Kind, Account[]>; local: Local; ready: boolean } & Record<Part, Chosen | null>;
+/** What the server brings, with no key of the person. `voiceGone`: how much of the month's voice, from 0 to 100; null without a limit. */
+type Included = { parts: Kind[]; voiceGone: number | null };
+export type State = { accounts: Record<Kind, Account[]>; included: Included; local: Local; ready: boolean } & Record<Part, Chosen | null>;
 
 // What a person would not guess from the provider's name.
 const ABOUT: Record<Kind, Record<string, string>> = {

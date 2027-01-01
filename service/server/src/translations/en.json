@@ -214,5 +214,7 @@
   "hooks.use": "Use {tool}?",
   "messages.deny": "Deny",
   "messages.approve": "Approve",
-  "messages.allow": "Allow"
+  "messages.allow": "Allow",
+  "error.voice.settings.it_comes_with_this_pockon": "It already comes with this Pockon. There is nothing to set up.",
+  "error.voice.settings.this_is_how_i_sound": "Hi! Your meeting is at half past two."
 }

@@ -214,5 +214,7 @@
   "hooks.use": "Usar {tool}?",
   "messages.deny": "Negar",
   "messages.approve": "Aprovar",
-  "messages.allow": "Permitir"
+  "messages.allow": "Permitir",
+  "error.voice.settings.it_comes_with_this_pockon": "Isto já vem com este Pockon. Não há nada para configurar.",
+  "error.voice.settings.this_is_how_i_sound": "Oi! Sua reunião é às duas e meia."
 }

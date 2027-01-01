@@ -8,8 +8,7 @@ import { z } from "zod";
 import type { Session } from "../auth";
 import { db } from "../db";
 import { pluginVoice } from "../db/schema";
-import { wav } from "../voice/audio";
-import { speak } from "../voice/providers";
+import { sample } from "../voice/kept";
 import { type Voice, voiceOf } from "../voice/settings";
 import { whyWords } from "../voice/words";
 import { askPlatform } from "./platform";
@@ -82,14 +81,10 @@ speakersApi.post("/:plugin/try", async (c) => {
   if (!body.success) return c.json(words(tr("error.plugins.speakers.choose_who_to_listen_to")), 400);
   const v = await speakingAs(userId, await voiceOf(userId), `${plugin(c)}/${body.data.speaker}`);
   if (!v.speak) return c.json(words(tr("error.plugins.speakers.choose_who_speaks_under_ai")), 409);
-  const parts: Uint8Array[] = [];
-  let rate = 0;
   try {
-    for await (const s of speak(v.speak.access, v.speak.model, v.speak.voice, `Oi! Eu sou ${body.data.name}.`, "pt-BR", c.req.raw.signal)) parts.push(s.pcm), (rate = s.rate);
+    const audio = await sample(userId, v.speak, `Oi! Eu sou ${body.data.name}.`, "pt-BR", c.req.raw.signal);
+    return audio ? c.json({ audio }) : c.json(words(tr("error.plugins.speakers.no_audio_received_try_again")), 424);
   } catch (e) {
     return c.json(words(whyWords(requestLanguage(), e)), 424);
   }
-  const pcm = Buffer.concat(parts);
-  if (pcm.length < 2) return c.json(words(tr("error.plugins.speakers.no_audio_received_try_again")), 424);
-  return c.json({ audio: Buffer.from(wav(new Int16Array(new Uint8Array(pcm.subarray(0, pcm.length & ~1)).buffer), rate)).toString("base64") });
 });

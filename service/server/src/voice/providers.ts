@@ -173,19 +173,28 @@ const GEMINI_VOICES =
 const OPENAI_VOICES = "marin cedar alloy ash ballad coral echo fable nova onyx sage shimmer verse".split(" ");
 const named = (ids: string[]): Choice[] => ids.map((id) => ({ id, name: id }));
 
+// The accent of who speaks the person's language, as the providers write it. English has many, and nearly all have it.
+const NEAR: Record<string, RegExp> = { "pt-BR": /brazil/i, fr: /\bfrench\b/i };
+const about = (gender: unknown, words: unknown, language: string): Pick<Choice, "gender" | "near"> => ({
+  ...(gender === "female" || gender === "male" ? { gender } : {}),
+  ...(NEAR[language]?.test(String(words ?? "")) ? { near: true } : {}),
+});
+
 /** The voices to pick from. Reading them also proves that the key works. An empty list: type its name. */
-export async function voices(a: Access, signal: AbortSignal): Promise<Choice[]> {
+export async function voices(a: Access, signal: AbortSignal, language = ""): Promise<Choice[]> {
   if (a.provider === "gemini" || a.provider === "openai" || a.provider === "groq") {
     await ask(a, a.provider === "groq" ? "hear" : "speak", `${base(a)}/models`, {}, signal, 15);
     return a.provider === "groq" ? [] : named(a.provider === "gemini" ? GEMINI_VOICES : OPENAI_VOICES);
   }
   if (a.provider === "elevenlabs") {
     const res = await ask(a, "speak", `${base(a)}/v1/voices`, {}, signal, 15);
-    return (((await res.json()) as any).voices ?? []).map((v: any) => ({ id: String(v.voice_id), name: String(v.name) }));
+    return (((await res.json()) as any).voices ?? []).map((v: any) => ({ id: String(v.voice_id), name: String(v.name), ...about(v.labels?.gender, v.labels?.accent, language) }));
   }
   if (a.provider === "soniox") {
     const list = ((await (await ask(a, "speak", `${base(a)}/tts-models`, {}, signal, 15)).json()) as any).models ?? [];
-    return named([...new Set<string>(list.flatMap((m: any) => (m.voices ?? []).map((v: any) => String(v.id))))]);
+    // The same voices come again in each of its models.
+    const all = new Map<string, Choice>(list.flatMap((m: any) => (m.voices ?? []).map((v: any) => [String(v.id), { id: String(v.id), name: String(v.id), ...about(v.gender, v.description, language) }])));
+    return [...all.values()];
   }
   // Not in OpenAI's format, but several servers have it.
   try {
