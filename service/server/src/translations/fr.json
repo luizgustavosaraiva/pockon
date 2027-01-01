@@ -214,5 +214,7 @@
   "hooks.use": "Utiliser {tool} ?",
   "messages.deny": "Refuser",
   "messages.approve": "Approuver",
-  "messages.allow": "Autoriser"
+  "messages.allow": "Autoriser",
+  "error.voice.settings.it_comes_with_this_pockon": "C'est déjà inclus dans ce Pockon. Il n'y a rien à configurer.",
+  "error.voice.settings.this_is_how_i_sound": "Bonjour ! Votre réunion est à quatorze heures trente."
 }

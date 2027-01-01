@@ -21,6 +21,7 @@ import { minutesAloud } from "../recordings";
 import { decode, level, packetReader, spoken, wav, HEARD_RATE } from "./audio";
 import { VoiceError } from "./ask";
 import { cued, feels, unfelt } from "./feeling";
+import { voiceGone } from "./included";
 import { spokenOnce } from "./kept";
 import { hear } from "./providers";
 import { type Voice, voiceOf } from "./settings";
@@ -120,6 +121,8 @@ export function early<T>(from: AsyncIterable<T>, begun = () => {}): AsyncIterabl
  * cues for the voice (feeling.ts), which the screen never shows. */
 async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterable<string>, send: Send, signal: AbortSignal, felt = false): Promise<{ text: string; more: boolean; mute: string }> {
   const waiting: { text: string; sound?: AsyncIterable<Uint8Array>; soon?: boolean }[] = [];
+  // Asked once: an answer that starts with its voice goes on with it to the end.
+  const spent = withVoice && !!v.speak?.access.included && (await voiceGone(d.ownerId!)) === 100;
   let said = 0, more = false, saying = false;
   // The voice of the next sentence is made while this one is on its way: on a weak mobile network the gadget then holds
   // seconds of voice when the network stops, and not less than one. A server of one's own makes one at a time: it may
@@ -136,7 +139,7 @@ async function tell(d: Gadget, v: Voice, withVoice: boolean, pieces: AsyncIterab
       (w.sound = early(after(before, w.text), resolve)), (w.soon = saying || i > 0), (before = promise);
     }
   };
-  const voice = (text: string) => spokenOnce(d.ownerId!, v.speak!, text, d.language, AbortSignal.any([signal, quit.signal]), felt);
+  const voice = (text: string) => spokenOnce(d.ownerId!, v.speak!, text, d.language, AbortSignal.any([signal, quit.signal]), felt, spent);
   let wake = () => {}, written = false, voiceWhy = "", text = "";
   const speaking = (async () => {
     if (!v.speak || !withVoice) return;

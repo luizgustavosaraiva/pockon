@@ -2,7 +2,7 @@
 // Missing required ones stop the start with a sentence saying which.
 import { existsSync, readFileSync } from "node:fs";
 
-const given = (name: string): string | undefined => {
+export const given = (name: string): string | undefined => {
   const file = process.env[`${name}_FILE`];
   return process.env[name] ?? (file ? readFileSync(file, "utf8").trim() : undefined);
 };

@@ -201,6 +201,7 @@ the new file in `server/drizzle/`. The server applies pending migrations when it
 | `PLANS_DIR` | no | Where the [AI plans](ai-plans.md) keep their sign-in. The container sets `/data/plans`: mount a volume at `/data`. |
 | `RELEASES_API` | no | Where releases are read: a GitHub repository's API address. Default this project's. |
 | `RELEASES_EVERY_S` | no | How often, in seconds. Default 600. |
+| `INCLUDED_…` | no | What comes ready for whoever uses this Pockon, with keys of yours: [the list](voice.md#included-for-everyone). |
 
 See [`service/.env.example`](../service/.env.example).
 

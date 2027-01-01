@@ -202,6 +202,7 @@ arquivo novo em `server/drizzle/`. O servidor aplica as migrações pendentes ao
 | `PLANS_DIR` | não | Onde os [planos de IA](ai-plans.pt-BR.md) guardam a entrada. O contêiner usa `/data/plans`: monte um volume em `/data`. |
 | `RELEASES_API` | não | De onde as releases são lidas: o endereço da API de um repositório no GitHub. Padrão: o deste projeto. |
 | `RELEASES_EVERY_S` | não | De quanto em quanto tempo, em segundos. Padrão 600. |
+| `INCLUDED_…` | não | O que já vem pronto para quem usa este Pockon, com chaves suas: [a lista](voice.pt-BR.md#incluído-para-todos). |
 
 Veja [`service/.env.example`](../service/.env.example).
 

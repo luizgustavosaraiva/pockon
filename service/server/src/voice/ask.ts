@@ -8,9 +8,10 @@ import type { Effort } from "./efforts";
 export const PARTS = ["hear", "think", "speak", "small", "work", "spare", "decide", "search"] as const;
 export type Part = (typeof PARTS)[number];
 
-export type Access = { provider: string; key: string | null; baseUrl: string | null; account?: string | null };
+export type Access = { provider: string; key: string | null; baseUrl: string | null; account?: string | null; included?: boolean }; // `included`: the key is of who runs the server (included.ts)
 /** `efforts`: how hard it can be asked to think (efforts.ts). Empty: it has no levels. Missing: nobody says. */
-export type Choice = { id: string; name: string; efforts?: Effort[] };
+/** `gender` and `near` are of a voice: `near` when it is from where the person's language is. Missing: nobody says. */
+export type Choice = { id: string; name: string; efforts?: Effort[]; gender?: "female" | "male"; near?: boolean };
 
 /** An address without the slash at its end. */
 export const trim = (url: string) => url.replace(/\/+$/, "");
@@ -29,6 +30,7 @@ export type Reason =
   | "effort" // the model does not have the chosen level
   | "blocked"
   | "silent" // no answer
+  | "spent" // this month's voice, of the one that comes with the server
   | "refused" // it chose not to answer this
   | "odd"; // an answer nobody expected: `detail` has the status
 
@@ -38,6 +40,7 @@ export class VoiceError extends Error {
     readonly provider: string,
     readonly reason: Reason,
     readonly detail = "",
+    readonly included = false, // the person has no key to change
   ) {
     super(`${part}: ${provider}: ${reason} ${detail}`);
   }
@@ -115,12 +118,12 @@ export async function ask(a: Access, part: Part, url: string, init: RequestInit,
     res = await fetch(url, { ...init, headers, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(seconds * 1000)]) });
   } catch (e) {
     if (signal.aborted) throw e;
-    throw new VoiceError(part, a.provider, "silent");
+    throw new VoiceError(part, a.provider, "silent", "", a.included);
   }
   if (res.ok) return res;
   const body = (await res.text().catch(() => "")).slice(0, 2000);
   const reason = reasonOf(a.provider, res.status, body);
-  throw new VoiceError(part, a.provider, reason, String(res.status));
+  throw new VoiceError(part, a.provider, reason, String(res.status), a.included);
 }
 
 export const json = (body: unknown): RequestInit => ({

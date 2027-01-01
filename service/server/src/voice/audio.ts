@@ -3,7 +3,7 @@
 import { Application, createDecoder, createEncoder, type SampleRate, Signal } from "libopus-wasm";
 
 export const BITRATE = 24_000;
-const FRAME_MS = 40;
+export const FRAME_MS = 40;
 // Opus takes these rates as they are, so nothing here resamples: a provider that speaks at another is refused.
 const RATES = [8000, 12000, 16000, 24000, 48000];
 // Speech recognition works at 16 kHz: asking the decoder for it costs nothing.
@@ -30,8 +30,8 @@ export function packetReader() {
   };
 }
 
-export async function decode(packets: Uint8Array[]): Promise<Int16Array> {
-  const d = await createDecoder({ sampleRate: HEARD_RATE, channels: 1 });
+export async function decode(packets: Uint8Array[], sampleRate: SampleRate = HEARD_RATE): Promise<Int16Array> {
+  const d = await createDecoder({ sampleRate, channels: 1 });
   try {
     const parts = packets.map((p) => d.decode(p));
     const out = new Int16Array(parts.reduce((n, p) => n + p.length, 0));

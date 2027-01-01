@@ -71,6 +71,28 @@ think first, and the others use the provider's default. More effort takes longer
 A key goes in and never comes out: the dashboard shows only its last four characters. The database keeps it encrypted
 with a key made from `BETTER_AUTH_SECRET`. **If that secret changes, the keys have to be typed again.**
 
+### Included for everyone
+
+Whoever runs the server can leave the transcription, the voice, the decision and the search ready for who uses it: a family, a team. They
+type no key, and the dashboard shows these under **Already included**. The only choice is the voice: a list of all those the provider
+has, to search and to listen to before picking. It is all in the service's settings:
+
+| Setting | What it is |
+|---|---|
+| `INCLUDED_SPEAK`, `INCLUDED_HEAR`, `INCLUDED_DECIDE`, `INCLUDED_SEARCH` | the provider: `soniox`, `gemini`, `openai`, `elevenlabs`, `custom`… `INCLUDED_HEAR=local` is this server's own transcription, and `INCLUDED_SEARCH=public` the public searches: neither needs a key. Empty: each person adds their own, as above |
+| the same with `_KEY` | the key. When one provider hears and speaks, one of the two is enough |
+| the same with `_MODEL`, `INCLUDED_SPEAK_VOICE` | another model, or another voice to start with |
+| the same with `_URL` | the address, with `custom` |
+| `INCLUDED_SPEAK_HOURS` | hours of voice for each account in a month. Empty or 0: no limit |
+
+**Changing the provider** is changing these settings and starting the service again. The screen needs no change: it shows the voices of the new
+one, which starts with its usual voice. The voice a person had picked waits, in case the first provider comes back. A wrong setting stops
+the start with a sentence that says which.
+
+Only the voice that is made counts for the month, from the 1st in UTC: hearing an answer again and listening to a voice in the list do not. An
+answer that started aloud goes on to its end. After the limit the answers come in writing, and the gadget says why. The keys
+stay in the server's settings: no answer of the service has them.
+
 ## On the gadget
 
 - **Hold the screen** in the Assistant. On a board with PLUS and BOOT, **hold BOOT** on any screen.

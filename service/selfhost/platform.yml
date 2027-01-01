@@ -18,6 +18,24 @@ services:
       SETUP_CODE_FILE: /keys/setup_code # it shows in this container's log until the first account is made
       COMPUTER_KEY_FILE: /computer-key/key
       COMPUTER_URL: http://door.${COMPOSE_PROJECT_NAME:-pockon}:4000
+      # Optional: what comes ready for whoever uses it, with keys of yours (docs/voice.md, Included for everyone).
+      INCLUDED_HEAR: ${INCLUDED_HEAR:-}
+      INCLUDED_HEAR_KEY: ${INCLUDED_HEAR_KEY:-}
+      INCLUDED_HEAR_MODEL: ${INCLUDED_HEAR_MODEL:-}
+      INCLUDED_HEAR_URL: ${INCLUDED_HEAR_URL:-}
+      INCLUDED_SPEAK: ${INCLUDED_SPEAK:-}
+      INCLUDED_SPEAK_KEY: ${INCLUDED_SPEAK_KEY:-}
+      INCLUDED_SPEAK_MODEL: ${INCLUDED_SPEAK_MODEL:-}
+      INCLUDED_SPEAK_VOICE: ${INCLUDED_SPEAK_VOICE:-}
+      INCLUDED_SPEAK_URL: ${INCLUDED_SPEAK_URL:-}
+      INCLUDED_SPEAK_HOURS: ${INCLUDED_SPEAK_HOURS:-}
+      INCLUDED_DECIDE: ${INCLUDED_DECIDE:-}
+      INCLUDED_DECIDE_KEY: ${INCLUDED_DECIDE_KEY:-}
+      INCLUDED_DECIDE_MODEL: ${INCLUDED_DECIDE_MODEL:-}
+      INCLUDED_DECIDE_URL: ${INCLUDED_DECIDE_URL:-}
+      INCLUDED_SEARCH: ${INCLUDED_SEARCH:-}
+      INCLUDED_SEARCH_KEY: ${INCLUDED_SEARCH_KEY:-}
+      INCLUDED_SEARCH_URL: ${INCLUDED_SEARCH_URL:-}
     volumes: ["data:/data", "keys:/keys:ro", "computer-key:/computer-key:ro"]
     # Any free port, only for this machine: the platform's own proxy brings the domain. With no proxy, LISTEN=8080 opens it.
     ports: ["${LISTEN:-127.0.0.1:}:3000"]

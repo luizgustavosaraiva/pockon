@@ -25,6 +25,7 @@ const start = () => ({
       { id: "custom", name: "SearXNG", does: { search: { model: "" } }, ...blank },
     ],
   },
+  included: { parts: [] as string[], voiceGone: null as number | null },
   local: { tinyasr: true, parakeet: { here: true, ready: false, got: null as number | null, total: 671_648_100, error: null as string | null } },
   hear: { provider: "local", model: "tinyasr" } as unknown,
   think: null as unknown,
@@ -294,4 +295,49 @@ test("the voice may use the key of the transcription, and may be turned off", as
   await pickProvider(again, "Ninguém: só texto", "Quem lê");
   await click(within(again).getByRole("button", { name: "Desligar a voz" }));
   expect(sent[1]).toEqual({ path: "/api/ai", method: "PATCH", body: { speak: null } });
+});
+
+const VOICES = [{ id: "Daniel", name: "Daniel", gender: "male" }, { id: "Larissa", name: "Larissa", gender: "female", near: true }];
+async function brought(voices: object[], voiceGone: number | null = 34) {
+  Object.assign(state.included, { parts: ["hear", "speak", "search"], voiceGone });
+  Object.assign(state, { hear: { provider: "one", model: "m" }, speak: { provider: "one", model: "m", voice: "Daniel" } });
+  const answer = server.answer;
+  server.answer = (path) => (path === "/api/ai/voices/one" ? { voices } : answer(path));
+  render(<App {...makeDashboard()} />);
+  return screen.findByRole("region", { name: "Já incluído" });
+}
+
+test("what the server brings asks for no key, and the voice is picked among those of whoever speaks there", async () => {
+  const box = await brought(VOICES);
+  for (const name of ["Transcrição", "Voz", "Busca"]) expect(screen.queryByRole("region", { name })).toBeNull();
+  section("Decisão"); // not brought: still theirs to add
+  await click(await within(box).findByRole("button", { name: "Voz: Daniel. Trocar" }));
+  within(box).getByPlaceholderText("Procurar entre 2 vozes");
+  expect(within(box).getAllByRole("option").map((o) => o.textContent)).toEqual(["LarissaFeminina", "DanielMasculina"]); // those from here first
+  await act(async () => void fireEvent.change(within(box).getByPlaceholderText("Procurar entre 2 vozes"), { target: { value: "masculina" } }));
+  await click(within(box).getByRole("option", { name: /Daniel/ }));
+  expect(sent).toEqual([{ path: "/api/ai", method: "PATCH", body: { speak: { voice: "Daniel" } } }]);
+});
+
+test("a voice is heard before it is picked, and hearing it picks nothing", async () => {
+  const box = await brought(VOICES);
+  await click(await within(box).findByRole("button", { name: "Voz: Daniel. Trocar" }));
+  await click(within(box).getByRole("button", { name: "Ouvir Larissa" }));
+  expect(sent).toEqual([{ path: "/api/ai/voices/try", method: "POST", body: { voice: "Larissa" } }]);
+});
+
+test("one that tells no voices has its name typed, and no limit shows no month", async () => {
+  const box = await brought([], null);
+  expect(within(box).queryByText("Voz usada neste mês")).toBeNull();
+  await click(await within(box).findByRole("button", { name: "Voz: Daniel. Trocar" }));
+  const field = await within(box).findByRole("textbox", { name: "Voz" });
+  await act(async () => void fireEvent.change(field, { target: { value: "alloy" } }));
+  await act(async () => void fireEvent.blur(field));
+  expect(sent.at(-1)!.body).toEqual({ speak: { voice: "alloy" } });
+});
+
+test("the month's voice says when it is over and that the answers still come", async () => {
+  const box = await brought(VOICES, 100);
+  expect(within(box).getByRole("meter").getAttribute("aria-valuenow")).toBe("100");
+  within(box).getByText(/A voz deste mês acabou\. As respostas continuam na tela do gadget, e a voz volta em 1º de [a-zç]+\./);
 });

@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Account, type Chosen, KeyForm, type Kind, ModelPicker, type Part, send, type State } from "@/components/ai-parts";
+import { IncludedSection } from "@/components/included";
 import { Page } from "@/components/page";
 import { PlanSignIn, PLANS, Ways } from "@/components/plans";
 import { Need, type Talker, TalkerDialog, TalkerSection } from "@/components/talkers";
@@ -112,10 +113,10 @@ export function AiPage() {
   return (
     <Page
       title={tr("ai.ai")}
-      text={tr("ai.who_thinks_listens_speaks_decides")}
+      text={tr(state.included.parts.length ? "ai.connect_the_ai_you_use" : "ai.who_thinks_listens_speaks_decides")}
     >
       <div className="grid gap-4">
-        {KINDS.flatMap((kind) => {
+        {KINDS.filter((kind) => !state.included.parts.includes(kind.id)).flatMap((kind) => {
           const known = state.accounts[kind.id].filter((a) => a.set || a.lost);
           const section = (
             <section key={kind.id} aria-labelledby={`ai-${kind.id}`} className="notch grid grid-cols-[minmax(0,1fr)] gap-5 bg-card p-5">
@@ -172,10 +173,11 @@ export function AiPage() {
             </section>
           );
           if (kind.id !== "model") return [section];
-          const both = (["hear", "speak"] as const).map((id) => (
+          const both = (["hear", "speak"] as const).filter((id) => !state.included.parts.includes(id)).map((id) => (
             <TalkerSection key={id} kind={id} state={state} onOpen={() => setTalker(id)} onChoose={(c) => void change("/api/ai", send("PATCH", { [id]: c }))} onRemove={(a) => setRemoving({ kind: id, id: a.id, name: a.name })} />
           ));
-          return [section, ...both];
+          const brought = state.included.parts.length > 0 && <IncludedSection key="included" state={state} onVoice={(voice) => change("/api/ai", send("PATCH", { speak: { voice } }))} />;
+          return [section, brought, ...both];
         })}
 
         <section className="notch grid gap-4 bg-card p-5">

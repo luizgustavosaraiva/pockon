@@ -100,7 +100,7 @@ export const server = Bun.serve({
     const pcm = new Uint8Array(tone(0.5, RATE).buffer);
     const speaks = /tts|text-to-speech|speech$/.test(path);
     // Soniox, as it answered on 2026-12-31.
-    if (path === "/soniox/tts-models") return Response.json({ models: ["tts-rt-v2", "tts-rt-v1"].map((id, i) => ({ id, aliased_model_id: i ? "tts-rt-v2" : null, voices: [{ id: "Daniel", gender: "male" }, { id: "Adrian", gender: "male" }] })) });
+    if (path === "/soniox/tts-models") return Response.json({ models: ["tts-rt-v2", "tts-rt-v1"].map((id, i) => ({ id, aliased_model_id: i ? "tts-rt-v2" : null, voices: [{ id: "Daniel", gender: "male" }, { id: "Adrian", gender: "male", description: "A Brazilian voice." }] })) });
     if (path === "/soniox/models") return Response.json({ models: [["stt-rt-v6", "real_time", null], ["stt-async-v6", "async", null], ["stt-async-v5", "async", null], ["stt-async-v4", "async", "stt-async-v5"]].map(([id, transcription_mode, aliased_model_id]) => ({ id, transcription_mode, aliased_model_id })) });
     if (path.startsWith("/soniox/") && req.method === "DELETE") return new Response(null, { status: 204 });
     if (path === "/soniox/files") return Response.json({ id: "f1" }, { status: 201 });

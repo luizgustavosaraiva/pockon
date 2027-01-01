@@ -4,13 +4,15 @@ import { tr, requestLanguage } from "../i18n";
 // search, which finds things on the web. The same provider may be more than one, each with its own key. Hearing also works
 // with no account, on this server (local.ts): that is who hears until the person picks another. Served to the dashboard at /api/ai. A key goes in and never comes out: only its last four characters do.
 import { and, eq, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Session } from "../auth";
 import { db } from "../db";
 import { type AccountKind, type VoicePart, voiceKey, voiceSettings } from "../db/schema";
 import { DECIDE, DECIDE_PROVIDERS, deciders, proveDecide } from "../brain/decide";
 import { proveSearch, SEARCH, SEARCH_PROVIDERS } from "../brain/web";
+import { included, INCLUDES, includes, voiceGone } from "./included";
+import { sample } from "./kept";
 import { begin, cancel, code, forgetPlan, look } from "../plans/accounts";
 import { installed, type PlanId, stateOf } from "../plans/session";
 import { sealer } from "../seal";
@@ -72,6 +74,9 @@ const hears = (p?: VoicePart | null): VoicePart | null =>
   p && (p.provider !== "local" || ready(p.model)) ? p : ready("tinyasr") ? { provider: "local", model: "tinyasr" } : null;
 const HERE: Access = { provider: "local", key: null, baseUrl: null };
 
+/** The voice picked among those of who speaks here, or the usual one. */
+const voiceOn = (p?: VoicePart | null) => (p && p.provider === included.speak?.access.provider && p.voice) || included.speak?.voice || "";
+
 export type Ready = { access: Access; model: string; voice: string; effort?: Effort };
 export type Voice = Record<Part, Ready | null>;
 
@@ -88,6 +93,14 @@ export async function voiceOf(userId: string): Promise<Voice> {
       const here = hears(p?.provider === "local" ? p : null);
       if (here) out.hear = { access: HERE, model: here.model, voice: "" };
     } else if (p && k && whole(part, p)) out[part] = { access: access(k), model: p.model, voice: p.voice ?? "", effort: p.effort };
+  }
+  // What the server brings comes before any key of theirs. Of it they pick only the voice, and one picked from another provider
+  // waits there.
+  for (const part of INCLUDES) {
+    const i = included[part];
+    if (!i) continue;
+    if (i.access.provider === "public") out[part] = null; // with nobody here the public searches do it (brain/web.ts)
+    else out[part] = { ...i, access: part === "hear" && i.access.provider === "local" ? HERE : i.access, voice: part === "speak" ? voiceOn(s?.speak) : "" };
   }
   // Nobody chosen: the fast model of who answers, as light as it comes, and who answers.
   const own = out.think && (MODELS[out.think.access.provider as ModelProvider] as { model?: string; quick?: string });
@@ -120,7 +133,7 @@ async function view(userId: string) {
     db.select().from(voiceKey).where(eq(voiceKey.userId, userId)),
   ]);
   const list = (kind: AccountKind) =>
-    OFFERS[kind].map((o) => {
+    includes(kind) ? [] : OFFERS[kind].map((o) => {
       const k = keys.find((k) => k.kind === kind && k.provider === o.id);
       // A key that no longer opens counts as missing, so the dashboard asks for it again.
       const lost = !!k?.keyEncrypted && access(k).key === null;
@@ -133,7 +146,10 @@ async function view(userId: string) {
   return {
     accounts: { model: list("model"), hear: list("hear"), speak: list("speak"), decide: list("decide"), search: list("search") },
     ...(Object.fromEntries(PARTS.map((p) => [p, s?.[p] ?? null])) as Record<Part, VoicePart | null>),
-    hear: hears(s?.hear),
+    hear: included.hear ? { provider: included.hear.access.provider, model: included.hear.model } : hears(s?.hear),
+    // One whose account is gone speaks no more: it stays kept, and is not shown as if it did.
+    speak: included.speak ? { provider: included.speak.access.provider, model: included.speak.model, voice: voiceOn(s?.speak) } : keys.some((k) => k.kind === "speak" && k.provider === s?.speak?.provider) ? s!.speak : null,
+    included: { parts: INCLUDES.filter((p) => included[p]), voiceGone: await voiceGone(userId) },
     local: localView(),
     ready: await canTalk(userId),
   };
@@ -149,6 +165,9 @@ aiApi.use("*", async (c, next) => {
 });
 
 aiApi.get("/", async (c) => c.json(await view(c.get("user")!.id)));
+
+// What the server brings is not the person's to change, except which voice.
+const brought = (c: Context) => c.json(words(tr("error.voice.settings.it_comes_with_this_pockon")), 409);
 
 const Key = z.object({
   key: z.string().trim().max(400).regex(/^[\x21-\x7e]*$/).default(""),
@@ -172,6 +191,7 @@ async function proved(kind: AccountKind, a: Access, model: string, signal: Abort
 aiApi.put("/accounts/:kind/:provider", async (c) => {
   const userId = c.get("user")!.id, provider = c.req.param("provider"), kind = c.req.param("kind") as AccountKind;
   const o = offer(kind, provider);
+  if (includes(kind)) return brought(c);
   if (!o || o.plan) return c.json(words(tr("error.voice.settings.this_provider_doesnt_exist")), 404);
   const body = Key.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json(words(tr("error.voice.settings.check_the_key_and_address")), 400);
@@ -306,8 +326,12 @@ const Choose = z
 
 aiApi.patch("/", async (c) => {
   const userId = c.get("user")!.id;
-  const body = Choose.safeParse(await c.req.json().catch(() => null));
+  const asked: any = await c.req.json().catch(() => null), i = included.speak;
+  // The screen sends the voice alone: the provider and the model are the server's.
+  if (i && asked?.speak) asked.speak = { provider: i.access.provider, model: i.model, voice: asked.speak.voice };
+  const body = Choose.safeParse(asked);
   if (!body.success || !Object.keys(body.data).length) return c.json(words(tr("error.voice.settings.choose_a_provider_and_model")), 400);
+  if (INCLUDES.some((p) => included[p] && p in body.data && !(p === "speak" && body.data.speak))) return brought(c);
   if (body.data.speak && !body.data.speak.voice) return c.json(words(tr("error.plugins.speakers.choose_a_voice")), 400);
   const here = body.data.hear?.provider === "local" ? body.data.hear.model : null;
   if (here && (!ENGINES.includes(here as (typeof ENGINES)[number]) || !ready(here))) return c.json(words(tr("error.voice.local.missing")), 409);
@@ -323,15 +347,32 @@ async function choose(userId: string, parts: Partial<Record<Part, VoicePart | nu
 // What there is to pick from, as the provider tells it: the models of a model account, the voices of one that speaks.
 for (const [path, kind, read] of [["models", "model", models], ["voices", "speak", voices], ["hearers", "hear", hearers], ["deciders", "decide", deciders]] as const)
   aiApi.get(`/${path}/:provider`, async (c) => {
-    const [k] = await db.select().from(voiceKey)
+    const i = includes(kind);
+    if (i && (kind !== "speak" || i.access.provider !== c.req.param("provider"))) return brought(c);
+    const [k] = i ? [] : await db.select().from(voiceKey)
       .where(and(eq(voiceKey.userId, c.get("user")!.id), eq(voiceKey.kind, kind), eq(voiceKey.provider, c.req.param("provider"))));
-    if (!k) return c.json(words(tr("error.voice.settings.enter_a_key_for_this")), 404);
+    const a = i?.access ?? (k && access(k));
+    if (!a) return c.json(words(tr("error.voice.settings.enter_a_key_for_this")), 404);
     try {
-      return c.json({ [path]: await read(access(k), c.req.raw.signal) });
+      return c.json({ [path]: await read(a, c.req.raw.signal, requestLanguage()) });
     } catch (e) {
       return c.json(words(whyWords(requestLanguage(), e)), 400);
     }
   });
+
+// How a voice sounds, before it is picked.
+aiApi.post("/voices/try", async (c) => {
+  const body = z.object({ voice: z.string().trim().min(1).max(100) }).safeParse(await c.req.json().catch(() => null)), userId = c.get("user")!.id;
+  if (!body.success) return c.json(words(tr("error.plugins.speakers.choose_a_voice")), 400);
+  const { speak: who } = await voiceOf(userId);
+  if (!who) return c.json(words(tr("error.plugins.speakers.choose_who_speaks_under_ai")), 409);
+  try {
+    const audio = await sample(userId, { ...who, voice: body.data.voice }, tr("error.voice.settings.this_is_how_i_sound"), requestLanguage(), c.req.raw.signal);
+    return audio ? c.json({ audio }) : c.json(words(tr("error.plugins.speakers.no_audio_received_try_again")), 424);
+  } catch (e) {
+    return c.json(words(whyWords(requestLanguage(), e)), 424);
+  }
+});
 
 // Tries the whole way without the gadget: answers a hello, speaks the answer and hears it back. Says which part failed.
 aiApi.post("/test", async (c) => {

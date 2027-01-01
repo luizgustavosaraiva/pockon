@@ -259,7 +259,7 @@ describe("a talk", () => {
     const bad = await api("/accounts/hear/soniox", "PUT", { key: "wrong" });
     expect(((await bad.json()) as any).error).toContain("Soniox recusou a chave");
     expect((await both("soniox")).status).toBe(200);
-    expect(await (await api("/voices/soniox")).json()).toEqual({ voices: [{ id: "Daniel", name: "Daniel" }, { id: "Adrian", name: "Adrian" }] });
+    expect(await (await api("/voices/soniox")).json()).toEqual({ voices: [{ id: "Daniel", name: "Daniel", gender: "male" }, { id: "Adrian", name: "Adrian", gender: "male", near: true }] });
     expect(((await (await api("/hearers/soniox")).json()) as any).hearers.map((m: any) => m.id)).toEqual(["stt-async-v6", "stt-async-v5"]);
     await api("", "PATCH", { hear: { provider: "soniox", model: "stt-async-v6" }, speak: { provider: "soniox", model: "tts-rt-v2", voice: "Adrian" } });
     fake.calls = [];
