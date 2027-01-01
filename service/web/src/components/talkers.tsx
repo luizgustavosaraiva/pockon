@@ -95,7 +95,7 @@ export function TalkerSection({ kind, state, onOpen, onChoose, onRemove }: { kin
         </div>
       )}
       {coming?.got != null && <Coming got={coming.got} total={coming.total} />}
-      {coming?.error && <p role="alert" className="text-sm text-red">{ENGINES.parakeet.name}: {coming.error}</p>}
+      {coming?.error && <p role="alert" className="text-sm text-red">{ENGINES.parakeet.name}{tr("text.colon")}{coming.error}</p>}
       {now && account && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
           {kind === "hear" && <ModelPicker key={account.id} list={q.hearers(account.id)} chosen={now} onDone={(model) => onChoose({ provider: now.provider, model })} />}

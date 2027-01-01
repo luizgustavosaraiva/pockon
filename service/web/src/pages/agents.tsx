@@ -86,7 +86,7 @@ export function AgentsPage() {
       <AlertDialog open={!!cutting} onOpenChange={(o) => !o && setCutting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{tr("plugins.disconnect")} {cutting?.name}?</AlertDialogTitle>
+            <AlertDialogTitle>{tr("plugins.disconnect_confirm", { name: cutting?.name ?? "" })}</AlertDialogTitle>
             <AlertDialogDescription>
               {tr("agents.it_will_stop_contacting_your")}
             </AlertDialogDescription>

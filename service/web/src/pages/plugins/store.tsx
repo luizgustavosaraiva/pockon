@@ -63,7 +63,7 @@ export function StorePage() {
         found.length ? (
           <ul className={GRID}>{found.map(card)}</ul>
         ) : (
-          <p className="text-sm text-silver">{tr("plugins.store.no_plugins_matching")}{words.trim()}”.</p>
+          <p className="text-sm text-silver">{tr("plugins.store.no_plugins_matching", { value: words.trim() })}</p>
         )
       ) : (
         <>

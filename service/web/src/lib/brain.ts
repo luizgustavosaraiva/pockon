@@ -162,7 +162,7 @@ const ON_GADGET: Record<string, string> = {
 };
 const aboutOf = (t: ToolUse) => (/^gadget_/.test(t.name) ? t.about.replace(/[a-z]+/g, (w) => ON_GADGET[w] ?? w) : t.about);
 // A service's tool has two underscores in its name, and says by itself whose it is.
-export const toolWords = (t: ToolUse) => `${t.name.includes("__") ? "" : `${TOOL[t.name] ?? t.name}: `}${aboutOf(t)}${t.waits ? tr("brain.requested_approval") : ""}`;
+export const toolWords = (t: ToolUse) => `${t.name.includes("__") ? "" : `${TOOL[t.name] ?? t.name}${tr("text.colon")}`}${aboutOf(t)}${t.waits ? tr("brain.requested_approval") : ""}`;
 export const when = (iso: string) => dateTime(new Date(iso), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 export const day = (iso: string) => date(new Date(iso));
 export const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

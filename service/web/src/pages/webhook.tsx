@@ -141,7 +141,7 @@ function Notice({ h }: { h: WebhookFull }) {
           <TemplateField ref={titleBox} id="notice-title" value={title} onChange={setTitle} onFocus={() => setAt("title")} />
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-          <Label id="notice-body-label">{tr("files.text")}</Label>
+          <Label id="notice-body-label">{tr("webhook.text")}</Label>
           <TemplateField ref={bodyBox} id="notice-body" value={body} onChange={setBody} onFocus={() => setAt("body")} lines />
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">

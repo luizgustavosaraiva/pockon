@@ -23,7 +23,7 @@ function dots(rows: string[], color: string | undefined, dot: number, dx = 0, dy
 
 // Text in capitals, with its cap top at the top of the box (accents and the cedilla stay inside it).
 export function PixelText({ text, dot = 3, className }: { text: string; dot?: number; className?: string }) {
-  const chars = [...text.toUpperCase()];
+  const chars = [...text.toUpperCase().replace(/\u00a0/g, " ")]; // the font has one space
   const glyphs = chars.map((ch) => GLYPHS[ch] ?? GLYPHS[ch.normalize("NFD")[0]!] ?? GLYPHS["?"]!);
   const accents = chars.some((ch) => "ÁÀÂÃÉÊÍÓÔÕÚ".includes(ch.toUpperCase()));
   const cedilla = chars.some((ch) => ch.toUpperCase() === "Ç");

@@ -17,7 +17,7 @@ plugins add. Done: up to 5 saved networks, added from a phone.
 
 ## 3. Service and dashboard
 
-The dashboard and service support English and Brazilian Portuguese independently of the gadget (decision 156).
+The dashboard and service support English, Brazilian Portuguese and French independently of the gadget (decision 156).
 
 The [service](service.md) on the internet (`pockon.cubo.company`), with the dashboard in the design system's look:
 login, linking a gadget to the account with a code on its screen, and the gadget's status (version, battery,

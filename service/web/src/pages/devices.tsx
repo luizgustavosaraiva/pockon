@@ -1,4 +1,4 @@
-import { rich, tr, relative, decimal, useI18n } from "@/lib/i18n";
+import { rich, tr, relative, decimal, percent, useI18n } from "@/lib/i18n";
 // Dispositivos, the dashboard's start: the person's gadgets, adding one with the code its screen shows, finding one (it rings),
 // renaming and removing.
 import { BellRing, Download, MoreHorizontal, Pencil, Plus, Square, Unlink } from "lucide-react";
@@ -245,7 +245,7 @@ function DeviceCard({
           ) : (
             <>
               <PixelIcon name={batteryIcon(d.battery, d.charging)} dot={2} className={d.battery <= 15 ? "text-red" : "text-paper"} />
-              {d.battery}%{d.charging ? tr("devices.charging") : ""}
+              {percent(d.battery / 100)}{d.charging ? tr("devices.charging") : ""}
             </>
           )}
         </dd>
@@ -268,7 +268,7 @@ function DeviceCard({
 }
 
 const megabytes = (bytes: number) =>
-  bytes >= 1_000_000 ? `${decimal(bytes / 1_000_000)} MB` : `${Math.ceil(bytes / 1000)} KB`;
+  bytes >= 1_000_000 ? tr("text.mb", { value: decimal(bytes / 1_000_000) }) : tr("text.kb", { value: Math.ceil(bytes / 1000) });
 const RECENT_MS = 10 * 60 * 1000;
 
 // Updates: the gadget downloads the new version from the project's release, checks it and restarts into it.

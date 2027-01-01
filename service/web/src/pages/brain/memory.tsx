@@ -204,10 +204,10 @@ function Before({ m }: { m: Memory }) {
   const { data } = useQuery({ ...q.history(m.id), enabled: m.older > 0 });
   return (
     <div className="grid gap-2 border-t border-graphite pt-2 text-sm text-silver">
-      {m.quote && <p>{tr("brain.memory.you_said")}{m.quote}”</p>}
+      {m.quote && <p>{tr("brain.memory.you_said", { value: m.quote })}</p>}
       {data?.map((o) => (
         <p key={o.id}>
-          {tr("brain.memory.previously_on")} {day(o.createdAt)}: <s>{o.text}</s>
+          {tr("brain.memory.previously_on")} {day(o.createdAt)}{tr("text.colon")}<s>{o.text}</s>
         </p>
       ))}
     </div>

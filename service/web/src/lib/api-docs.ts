@@ -105,6 +105,6 @@ export const errors = (): [number, string][] => [
 export function curl(c: Call, base: string, key = "$POCKON_KEY") {
   const url = `${base}/api/v1${c.path.replace(":id", "ID")}`;
   const head = [`curl${c.method === "GET" ? "" : ` -X ${c.method}`} ${url}`, `-H "Authorization: Bearer ${key}"`];
-  if (c.sends) head.push(`-H "Content-Type: application/json"`, `-d '${JSON.stringify(c.sends)}'`);
+  if (c.sends) head.push(`-H "Content-Type: application/json"`, `-d '${JSON.stringify(c.sends).replace(/'/g, `'\\''`)}'`);
   return head.join(" \\\n  ");
 }

@@ -17,7 +17,7 @@ campos que os plugins acrescentam. Pronto: até 5 redes salvas, adicionadas pelo
 
 ## 3. Serviço e painel
 
-O painel e o serviço aceitam inglês e português do Brasil independentemente do gadget (decisão 156).
+O painel e o serviço aceitam inglês, português do Brasil e francês independentemente do gadget (decisão 156).
 
 O [serviço](service.pt-BR.md) na internet (`pockon.cubo.company`), com o painel no visual do design system: login,
 ligar um gadget à conta com um código na tela dele, e o estado do gadget (versão, bateria, rede, online). Pronto. As atualizações passam por ele.

@@ -82,7 +82,7 @@ export function McpPage() {
             {u.rules && (
               <>
                 <p className="text-sm">
-                  {tr("mcp.to_receive_questions_on_your")} <code className="text-yellow">{u.rules}</code>:
+                  {tr("mcp.to_receive_questions_on_your")} <code className="text-yellow">{u.rules}</code>{tr("text.colon")}
                 </p>
                 <Code>{askHere()}</Code>
               </>

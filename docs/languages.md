@@ -4,14 +4,14 @@
 
 Pockon starts with two languages: English (`en`) and Brazilian Portuguese (`pt-BR`). The core decides which one the
 gadget shows, and everyone else follows it: the core's own screens, every plugin, and every client. Code, comments
-and logs are always in English, whatever language the gadget shows. The gadget also speaks French (`fr`), from the
-community, and so does the service; the dashboard does not yet.
+and logs are always in English, whatever language the gadget shows. The gadget, the service and the dashboard also speak
+French (`fr`), from the community.
 
 ## Dashboard
 
-Choose **Português** or **English** at sign-in, in the account menu, or under **My account**. Before sign-in the dashboard uses `pockon:language` in local storage, then the browser language (Portuguese for `pt`, US English otherwise). An explicit sign-in choice updates the account. Otherwise the account preference applies after sign-in. Switching keeps the current page, form values, and gadget language.
+Choose **Português**, **English** or **Français** at sign-in, in the account menu, or under **My account**. Before sign-in the dashboard uses `pockon:language` in local storage, then the browser language (Portuguese for `pt`, French for `fr`, US English otherwise). An explicit sign-in choice updates the account. Otherwise the account preference applies after sign-in. Switching keeps the current page, form values, and gadget language.
 
-Add matching keys to both JSON files in `service/web/src/translations/`. Use `tr` for text, `rich` for inline elements, and `_one` with a numeric `n` for singular forms. Run `bun test` from `service/web` to check both catalogs and their placeholders.
+Add matching keys to `en.json` and `pt-BR.json` in `service/web/src/translations/`; what another language misses is shown in English. File sizes, quotation marks and whole questions are texts too (`text.mb`, `text.quoted`, `files.delete_confirm`), because languages write and space them differently. Use `tr` for text, `rich` for inline elements, and `_one` with a numeric `n` for singular forms. Run `bun test` from `service/web` to check the catalogs and their placeholders.
 
 ## Service requests
 

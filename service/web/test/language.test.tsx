@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App, makeDashboard } from "../src/app";
-import { setLanguage, tr } from "../src/lib/i18n";
+import { PixelText } from "../src/components/pixel";
+import { date, initialLanguage, language, languages, percent, setLanguage, tr } from "../src/lib/i18n";
+import { CALLS, curl } from "../src/lib/api-docs";
+import pixel from "../src/design/pixel.json";
+import { size } from "../src/pages/files";
 import { ANSWERS, server } from "./setup";
 import en from "../src/translations/en.json";
 import pt from "../src/translations/pt-BR.json";
@@ -69,5 +73,88 @@ test("changing language on My account preserves the path and the active form", a
     dashboard.client.clear();
     setLanguage("pt-BR");
     history.replaceState(null, "", "/");
+  }
+});
+
+test("French has its own dates, plurals, units and quotes, and the others keep theirs", () => {
+  const all = () => [percent(0.426), size(3 * 1024 ** 2), tr("files.delete_confirm", { name: "a.txt" }), tr("ai.use", { value: "x" })];
+  const day = () => date(new Date(2026, 11, 31), { day: "numeric", month: "long" });
+  const answers = () => [0, 1, 2].map(n => tr("brain.score.answers", { n }));
+  try {
+    setLanguage("fr");
+    // The spaces are no-break ones, so a sign never starts a line alone. Intl picks its own for "%", which may be the narrow one.
+    expect(all()[0]).toMatch(/^43[\u00a0\u202f]%$/);
+    expect(all().slice(1)).toEqual(["3\u00a0Mo", "Supprimer a.txt\u00a0?", "Utiliser «\u00a0x\u00a0»"]);
+    expect(day()).toBe("31 décembre");
+    expect(answers()).toEqual(["0 réponse", "1 réponse", "2 réponses"]);
+    setLanguage("en");
+    expect(all()).toEqual(["43%", "3 MB", "Delete a.txt?", "Use “x”"]);
+    expect(day()).toBe("December 31");
+    expect(answers()).toEqual(["0 answers", "1 answer", "2 answers"]);
+    setLanguage("pt-BR");
+    expect(all()).toEqual(["43%", "3 MB", "Apagar a.txt?", "Usar “x”"]);
+    expect(day()).toBe("31 de dezembro");
+    expect(answers()).toEqual(["0 resposta", "1 resposta", "2 respostas"]);
+  } finally {
+    setLanguage("pt-BR");
+  }
+});
+
+test("without a choice, the browser's language is used when the dashboard has it", () => {
+  const own = Object.getOwnPropertyDescriptor(navigator, "language");
+  localStorage.removeItem("pockon:language");
+  try {
+    for (const [browser, expected] of [["fr", "fr"], ["fr-CA", "fr"], ["pt-PT", "pt-BR"], ["en-GB", "en"], ["de-DE", "en"]] as const) {
+      Object.defineProperty(navigator, "language", { value: browser, configurable: true });
+      expect({ browser, language: initialLanguage() }).toEqual({ browser, language: expected });
+    }
+  } finally {
+    if (own) Object.defineProperty(navigator, "language", own);
+    else delete (navigator as { language?: string }).language;
+    localStorage.setItem("pockon:language", "pt-BR");
+  }
+});
+
+test("French is offered on My account, which sends it to the account", async () => {
+  const sent: unknown[] = [];
+  server.answer = (path, body) => {
+    if (path === "/api/auth/update-user") sent.push(JSON.parse(body ?? "null"));
+    return ANSWERS[path] ?? {};
+  };
+  history.replaceState(null, "", "/conta");
+  const dashboard = makeDashboard();
+  render(<App {...dashboard} />);
+  try {
+    fireEvent.click(await screen.findByRole("button", { name: languages.fr.name }));
+    await screen.findByRole("heading", { name: "MON COMPTE" });
+    expect(language()).toBe("fr");
+    expect(document.documentElement.lang).toBe("fr-FR");
+    expect(localStorage.getItem("pockon:language")).toBe("fr");
+    await waitFor(() => expect(sent).toEqual([{ language: "fr" }]));
+  } finally {
+    cleanup();
+    dashboard.router.dispose();
+    dashboard.client.clear();
+    setLanguage("pt-BR");
+    history.replaceState(null, "", "/");
+  }
+});
+
+test("in every language, the pixel font has the letters of the titles, and the examples of the API are whole commands", async () => {
+  const has = (ch: string) => ch in pixel.glyphs || ch.normalize("NFD")[0]! in pixel.glyphs;
+  try {
+    for (const l of Object.keys(languages) as (keyof typeof languages)[]) {
+      setLanguage(l);
+      const view = render(<PixelText text={tr("permit.allow")} />), plain = render(<PixelText text={tr("permit.allow").replace(/\u00a0/g, " ")} />);
+      expect(view.container.querySelectorAll("rect").length).toBe(plain.container.querySelectorAll("rect").length);
+      expect([...tr("permit.allow").toUpperCase().replace(/\u00a0/g, " ")].filter((ch) => !has(ch))).toEqual([]);
+      for (const c of CALLS) {
+        const read = Bun.spawnSync(["bash", "-n", "-c", curl(c, "https://pockon.example.com")]);
+        expect({ l, call: c.path, wrong: read.stderr.toString() }).toEqual({ l, call: c.path, wrong: "" });
+      }
+    }
+  } finally {
+    cleanup();
+    setLanguage("pt-BR");
   }
 });

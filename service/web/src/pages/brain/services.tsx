@@ -237,7 +237,7 @@ function Permit({ r, onClose, onDone }: { r: Ready | null; onClose: () => void; 
           <p className="font-semibold">{tr("brain.services.then_ask_your_gadget")}</p>
           {r.asks.map((a) => (
             <p key={a} className="notch-sm bg-raised px-3 py-2">
-              “{a}”
+              {tr("text.quoted", { value: a })}
             </p>
           ))}
           <p className="mt-2 text-silver">{tr("brain.services.pockon_can_read_on_its")}</p>

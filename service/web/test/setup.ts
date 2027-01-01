@@ -9,11 +9,12 @@ localStorage.setItem("pockon:language", "pt-BR");
 Element.prototype.scrollIntoView = (() => Promise.resolve()) as unknown as typeof Element.prototype.scrollIntoView;
 
 // The login keeps the fetch it finds when it loads: this one is there first and asks the test each time.
-export const server: { answer: (path: string) => unknown; wait: number } = { answer: () => ({}), wait: 0 };
-globalThis.fetch = (async (to: string | URL | Request) => {
+export const server: { answer: (path: string, body?: string) => unknown; wait: number } = { answer: () => ({}), wait: 0 };
+globalThis.fetch = (async (to: string | URL | Request, init?: RequestInit) => {
   const path = new URL(to instanceof Request ? to.url : String(to), "http://localhost:3000").pathname;
   if (server.wait) await new Promise((r) => setTimeout(r, server.wait));
-  const a = server.answer(path);
+  const body = to instanceof Request ? await to.clone().text() : init?.body;
+  const a = server.answer(path, typeof body === "string" ? body : undefined);
   return a instanceof Response ? a : Response.json(a);
 }) as typeof fetch;
 
