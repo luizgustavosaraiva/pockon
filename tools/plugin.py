@@ -29,7 +29,7 @@ SHOP_ABOUT, SHOP_TEXT, SHOP_PICTURE = 1, 2, 3
 SHOP_MAX = 1024 * 1024
 CATEGORIES = ["agents", "games", "tools", "home", "media", "health", "other"]
 PICTURE_SIDE = 128  # as the gadget keeps it: more than any screen shows
-CHIPS = {"esp32s3": 9, "host": 0xFFFF}
+CHIPS = {"esp32s3": 9, "host": 0xFFFF, "any": 0}
 AREA, AREA_SIZE = 0x820000, 0x6E0000  # "storage" in bench/ui/partitions.csv
 LANGUAGES = ["en", "pt-BR"]  # every plugin has them; it may bring others, and what one does not have is shown in English
 LANGUAGE = re.compile(r"[a-z]{2}(-[A-Z]{2})?")
@@ -537,9 +537,12 @@ def build(folder, chip, out=None, key=None):
     m, words = read_manifest(folder), texts(folder)
     m["name"] = words["en"]["name"]
     with tempfile.TemporaryDirectory() as tmp:
-        code = Path(tmp) / "code.elf"
-        compile_code(folder, chip, code)
-        parts = [(CODE, "", code.read_bytes())]
+        if (folder / "main.lua").exists():  # the script goes as it is, and runs on every chip
+            parts, chip = [(CODE, "lua", (folder / "main.lua").read_bytes())], "any"
+        else:
+            code = Path(tmp) / "code.elf"
+            compile_code(folder, chip, code)
+            parts = [(CODE, "", code.read_bytes())]
     parts += [(TEXT, lang, b"".join(f"{k}\0{v}\0".encode() for k, v in t.items())) for lang, t in words.items()]
     parts += picture(folder) if (folder / "icon.png").exists() else [(ICON, "", icon(folder))]
     parts += [(PERMISSION, one, b"") for one in m.get("permissions", [])]
@@ -606,7 +609,7 @@ def install(area, data):
     head = read_head(data)
     if not head:
         raise Refused("it is not a .pockon package")
-    if struct.unpack(HEAD, data[:struct.calcsize(HEAD)])[7] != area.chip:
+    if struct.unpack(HEAD, data[:struct.calcsize(HEAD)])[7] not in (area.chip, CHIPS["any"]):
         raise Refused("it was built for another chip (--chip)")
     data = split(data)[0]
     have = installed(area)

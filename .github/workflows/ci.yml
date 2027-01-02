@@ -338,6 +338,8 @@ jobs:
       - name: The gadget's languages
         run: python3 tools/translations.py --check
 
+      - run: sudo apt-get update -q && sudo apt-get install -yq libcjson-dev
+
       - name: Core unit tests (C, on the host)
         run: |
           cc -std=c11 -Wall -Wextra -Werror -Igadget/include gadget/src/boot.c gadget/tests/test_boot.c -lm -o test_boot
@@ -358,6 +360,10 @@ jobs:
           cc -std=gnu11 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Igadget/include gadget/src/plugins.c gadget/src/sha256.c \
             gadget/src/text.c gadget/src/text_table.c gadget/tests/test_plugins.c -o test_plugins
           ASAN_OPTIONS=detect_leaks=0 ./test_plugins
+          cc -std=gnu11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror -DLUA_32BITS=1 -DLUAI_MAXCCALLS=60 -Igadget/include \
+            -Igadget/lua $(pkg-config --cflags libcjson) gadget/src/script.c gadget/lua/*.c gadget/tests/test_script.c \
+            $(pkg-config --libs libcjson) -lm -o test_script
+          ./test_script
           cc -std=c11 -Wall -Wextra -Werror -Igadget/include gadget/src/sha256.c gadget/tests/test_sha256.c -o test_sha256
           ./test_sha256
           plugins/agentes-chat/tests/run.sh

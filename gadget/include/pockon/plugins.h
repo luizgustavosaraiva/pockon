@@ -47,6 +47,17 @@ typedef enum { PK_ASK_NOTHING, PK_ASK_PUSH, PK_ASK_POP, PK_ASK_SHOW } pk_plugin_
 // Whether that screen of a plugin may open now. PK_SHOW_THERE: it is up already, and lit; nothing is left to do.
 typedef enum { PK_SHOW_NO, PK_SHOW_COMES, PK_SHOW_THERE } pk_show_t;
 
+// What this gadget is and how it is now, for a plugin that fits itself to it (script.c, pk.device).
+typedef struct {
+  const char *board, *version;
+  int width, height, density;  // the panel's pixels, and px per mm x 100
+  bool round, motion;
+  int battery;                 // 0..100, -1 when unknown
+  bool charging, online;
+  uint32_t ram, ram_used;      // the plugin's own, in bytes
+} pk_device_t;
+void pk_plugins_device(pk_device_t *out);
+
 // Finds them. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest. `does`: what the screen does for them.
 typedef struct {
   // Puts one there, of plugin `i`; false: there is no room now.
@@ -59,6 +70,7 @@ typedef struct {
   void (*hush)(int i);
   void (*voice)(int i, pk_voice_t *out);
   bool (*play)(int i, const pk_clip_t *c, bool coming);  // `coming`: it asked to show and is not up yet
+  void (*device)(pk_device_t *out);              // the screen's half of it
 } pk_plugins_screen_t;
 void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *does);
 int pk_plugins_broke(void);  // the plugin that made the gadget restart, to show the person once; else -1
@@ -131,3 +143,12 @@ pk_plugin_ask_t pk_plugins_asked(int i, uint16_t *screen);  // once: the next ca
 // Timers and saving, every pass of the main loop. Returns a number that changes when something asked to be drawn.
 uint32_t pk_plugins_tick(void);
 bool pk_plugins_rows(int *y0, int *y1);  // the rows (units) that a plugin asked to draw again since the last call
+
+// The ones in Lua (script.c): who runs them, set before pk_plugins_start; and, inside an event, the place for what it
+// keeps of the one running, and its script.
+void pk_plugins_engine(const pk_plugin_t *lua);
+void **pk_plugins_script(void);
+const char *pk_plugins_source(size_t *size);
+// As realloc, within its manifest's ram_kb. Many small pieces: unlike pk_api_t's alloc they are not kept in a list, and
+// script.c gives each one back.
+void *pk_plugins_memory(void *p, size_t had, size_t want);

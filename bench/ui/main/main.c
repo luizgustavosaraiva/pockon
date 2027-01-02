@@ -44,6 +44,8 @@
 #include "pockon/drain.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
+#include "pockon/plugins.h"
+#include "pockon/script.h"
 #include "pockon/rec.h"
 #include "pockon/sound.h"
 #include "pockon/talk.h"
@@ -900,6 +902,7 @@ void app_main(void) {
   port_cloud_start(VERSION, BOARD_TITLE, BOARD_MODEL, ui_status);
   MEM_STEP("service link");
 
+  pk_plugins_engine(&pk_script_plugin);
   pk_ui_init(&HOST, &BOARD_PANEL, brightness, volume, touch_sounds);
   MEM_STEP("screens and plugins");
   ui_paint_t ui;

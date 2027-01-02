@@ -31,6 +31,14 @@ class Folder:
 
 
 class Build(Folder, unittest.TestCase):
+    def test_a_script_goes_as_it_is_for_every_chip(self):
+        (self.folder / "main.lua").write_text("function draw() end\n")
+        out = plugin.build(self.folder, "esp32s3")
+        self.assertEqual(out.name, "dice-any.pockon")
+        data = plugin.split(out.read_bytes())[0]
+        self.assertEqual(struct.unpack(plugin.HEAD, data[:128])[7], plugin.CHIPS["any"])
+        self.assertIn(b"function draw() end\n", data)
+
     def test_a_package_reads_back(self):
         (self.folder / "assets").mkdir()
         (self.folder / "assets/a.bin").write_bytes(b"12345")

@@ -22,7 +22,7 @@
 #include "pockon/port.h"
 #include "psa/crypto.h"
 
-#define STACK (12 * 1024)
+#define STACK (32 * 1024)  // in the PSRAM; a script in Lua that calls back into itself through C takes the most
 
 static const esp_partition_t *area(void) {
   static const esp_partition_t *p;

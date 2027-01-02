@@ -51,7 +51,7 @@ static void do_voice(int i, pk_voice_t *out) { (void)i, out->state = PK_VOICE_SP
 static pk_clip_t clip;
 static bool clip_coming, may_play = true;
 static bool do_play(int i, const pk_clip_t *c, bool coming) { return (void)i, clip = *c, clip_coming = coming, may_play; }
-static const pk_plugins_screen_t DOES = {noticed, over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play};
+static const pk_plugins_screen_t DOES = {noticed, over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play, NULL};
 static void boot(void) {
   memset(got, 0, sizeof got), in_event = NULL, restarted = false;
   static const pk_api_t none;

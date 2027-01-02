@@ -1,5 +1,6 @@
 // See pockon/plugins.h. The packages stay in the flash; what is made here is in the external memory.
 #include "pockon/plugins.h"
+#include "pockon/script.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -58,6 +59,7 @@ typedef struct {
   // while it is on
   void *code;
   const pk_plugin_t *plugin;
+  void *script;              // of one in Lua: what script.c keeps of it
   block_t *blocks;
   size_t used;
   struct { bool on, repeat; uint16_t id; uint32_t ms; int64_t at; } timer[TIMERS];
@@ -95,6 +97,9 @@ static struct {
 } all;
 static pk_api_t api;
 static slot_t *cur;          // whose code is running
+static const pk_plugin_t *engine;  // runs the ones in Lua, in a firmware that has it
+void pk_plugins_engine(const pk_plugin_t *lua) { engine = lua; }
+void **pk_plugins_script(void) { return &cur->script; }
 
 static int64_t now_ms(void) { return pk_port_now_us() / 1000; }
 
@@ -406,6 +411,11 @@ static void run_load(void *arg) {
     s->why = TX_PLUGIN_DAMAGED;
     return;
   }
+  if (!strcmp(p->name, PK_CODE_LUA)) {
+    if (engine && engine->init(&api)) s->plugin = engine;
+    else s->why = TX_PLUGIN_NEW;
+    return;
+  }
   int (*entry)(int, char **) = NULL;
   pk_note_t why = {0};
   s->code = pk_port_plugin_load(body(s, p), p->size, &entry, &why);
@@ -430,9 +440,15 @@ static void unload(slot_t *s) {
   for (int i = 0; i < OFFERS; i++)
     if (all.offer[i].by == s) all.offer[i].by = NULL;
   memset(s->timer, 0, sizeof s->timer);
-  s->code = NULL, s->plugin = NULL, s->blocks = NULL, s->used = 0, s->late = 0, s->slow = false;
+  s->code = NULL, s->plugin = NULL, s->script = NULL, s->blocks = NULL, s->used = 0, s->late = 0, s->slow = false;
   s->ask = PK_ASK_NOTHING;
   memset(s->sound, 0, sizeof s->sound), s->busy = false;
+}
+
+const char *pk_plugins_source(size_t *size) {
+  const pk_part_t *p = part(cur, PK_PART_CODE, PK_CODE_LUA);
+  *size = p ? p->size : 0;
+  return p ? (const char *)body(cur, p) : NULL;
 }
 
 static void save(slot_t *s) {
@@ -454,7 +470,7 @@ static bool intact(slot_t *s) {
 static bool fits(slot_t *s) {
   const pk_package_t *h = s->head;
   s->why = TX_NONE;
-  if (h->chip != pk_port_plugin_chip()) s->why = TX_PLUGIN_CHIP;
+  if (h->chip != pk_port_plugin_chip() && !(engine && h->chip == PK_CHIP_ANY)) s->why = TX_PLUGIN_CHIP;
   else if ((int)h->api_major - PK_API_MAJOR < 0) s->why = TX_PLUGIN_OLD;
   else if (h->api_major > PK_API_MAJOR || h->api_minor > PK_API_MINOR || s->newer) s->why = TX_PLUGIN_NEW;
   if (s->why) s->state = PK_PLUGIN_FAILED;
@@ -508,6 +524,18 @@ static void *a_alloc(size_t bytes) {
   if (!b) return NULL;
   b->next = cur->blocks, b->size = bytes, cur->blocks = b, cur->used += bytes;
   return b->data;
+}
+
+void *pk_plugins_memory(void *p, size_t had, size_t want) {
+  void *q = NULL;
+  if (want) {
+    if (p && want <= had) return cur->used -= had - want, p;
+    if (want - had > cur->head->ram_kb * 1024u - cur->used || !(q = pk_port_big(want))) return NULL;
+    if (p) memcpy(q, p, had);
+  }
+  if (p) pk_port_big_free(p);
+  cur->used += want - had;
+  return q;
 }
 
 static void a_free(void *ptr) {
@@ -749,6 +777,16 @@ static void settle(int i) {
 
 static void load_all(void) {
   for (int i = 0; i < all.count; i++) settle(i);
+}
+
+void pk_plugins_device(pk_device_t *out) {
+  static int8_t moves = -1;  // the sensor is asked once: a plugin may call this for each picture
+  int16_t xyz[3];
+  if (moves < 0) moves = pk_port_motion(xyz);
+  *out = (pk_device_t){.board = "", .version = "", .battery = -1};
+  if (does->device) does->device(out);
+  out->motion = moves;
+  out->ram = cur->head->ram_kb * 1024u, out->ram_used = cur->used;
 }
 
 void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *screen_does) {

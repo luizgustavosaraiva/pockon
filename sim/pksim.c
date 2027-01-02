@@ -34,6 +34,8 @@
 #include "pockon/package.h"
 #include "pockon/plugins.h"
 #include "pockon/port.h"
+#include "pockon/plugins.h"
+#include "pockon/script.h"
 #include "pockon/rec.h"
 #include "pockon/sound.h"
 #include "pockon/talk.h"
@@ -855,6 +857,7 @@ int pksim_start(const char *state, const char *server, const char *title, const 
   panel = (pk_panel_t){.w = w, .h = h, .density = density, .round = round, .fonts = density == PK_REFERENCE_DENSITY ? &pk_fonts_100 : &pk_fonts_121};
   pk_set_language(setting("lang", PK_LANG_PT_BR));
   pk_cloud_init(server, version, board_title, model, fill_status);  // the core keeps the pointers: our copies
+  pk_plugins_engine(&pk_script_plugin);
   pk_ui_init(&HOST, &panel, brightness_pct, volume_pct, setting("sounds", 1));
   pthread_t t;
   if (pthread_create(&t, NULL, cloud_thread, NULL)) return -1;

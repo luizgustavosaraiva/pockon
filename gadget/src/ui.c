@@ -4084,7 +4084,13 @@ static void voice_step(void) {
   else if (tk.state == PK_TALK_DONE) voice_tell(kind, !voice.says || !tk.why[0], voice.says ? tk.why : tk.heard);
   else if (tk.state == PK_TALK_IDLE) voice.on = false;  // too short, or thrown away: nothing was said
 }
-static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, notice_over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play};
+static void do_device(pk_device_t *out) {
+  const pk_ui_status_t *st = status_now();
+  out->board = st->board, out->version = st->version, out->battery = st->battery, out->charging = st->charging;
+  out->width = L.w, out->height = L.h, out->density = L.density, out->round = L.round;
+  out->online = st->wifi == PK_WIFI_CONNECTED && !st->cloud.no_internet;
+}
+static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, notice_over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play, do_device};
 
 static bool plugin_in_use(int i) {
   if (i == home_plug || (screen == S_PLUGIN_APP && plug.i == i)) return true;

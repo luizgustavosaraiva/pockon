@@ -11,7 +11,7 @@ mkdir -p "$out"
 version=()
 [ -n "${PKSIM_VERSION:-}" ] && version=("-DPKSIM_VERSION=\"$PKSIM_VERSION\"")
 cc -std=gnu11 "${version[@]}" -O2 -g -fPIC -shared -Wall -Wextra -Werror -DPK_SIM_TEXTS -D_GNU_SOURCE \
-  -I"$core/include" $(pkg-config --cflags libcurl libcjson libqrencode opus libcrypto) \
-  "$core"/src/*.c "$here/pksim.c" \
+  -DLUA_32BITS=1 -DLUAI_MAXCCALLS=60 -I"$core/include" -I"$core/lua" $(pkg-config --cflags libcurl libcjson libqrencode opus libcrypto) \
+  "$core"/src/*.c "$core"/lua/*.c "$here/pksim.c" \
   $(pkg-config --libs libcurl libcjson libqrencode opus libcrypto) -lm -lpthread -ldl -o "$out/libpksim.so"
 echo "$out/libpksim.so"
