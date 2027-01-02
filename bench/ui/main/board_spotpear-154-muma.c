@@ -50,7 +50,7 @@ const int8_t BOARD_MOTION[3] = {0};  // no motion sensor
 #define BAND_ROWS 12  // two of them: one is filled while the other goes out
 
 const pk_panel_t BOARD_PANEL = {.w = PANEL, .h = PANEL, .density = 866, .fonts = &pk_fonts_100};
-const int BOARD_STRIP = 60;
+const int BOARD_STRIP = 40;
 const board_audio_t BOARD_AUDIO = {.mclk = 16, .bclk = 9, .ws = 45, .dout = 8, .din = 10, .pa = PA_EN, .pa_voltage = 3.3f,
                                    .mic_on_speaker = true};
 

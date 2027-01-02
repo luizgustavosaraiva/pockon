@@ -99,7 +99,7 @@ static void save_setting(const char *key, int value) {
 // Two rows with the same fingerprint are taken as the same picture. Two 32-bit halves, each fed by every other word and
 // mixed into the other: each step can be undone, so one changed word always shows, and more than one goes unseen once in
 // some 2^64. A 64-bit multiply is several times slower on this chip.
-static IRAM_ATTR row_t row_print(const uint16_t *row) {
+static row_t row_print(const uint16_t *row) {
   const uint32_t *p = (const uint32_t *)row;
   int i = 0, n = LCD_W / 2;
   while (n && !p[n - 1]) n--;

@@ -34,17 +34,28 @@ Duas verificações rodam em todo pull request: `tools/test_memory.py` acha uma 
 
 ## A imagem em faixas
 
-A tela é desenhada algumas linhas por vez na RAM interna, e cada faixa vai para o painel enquanto a próxima é desenhada. A imagem
-é a mesma, na resolução total do painel. Uma faixa menor deixa mais RAM livre e demora mais, então cada placa tem a sua,
-`BOARD_STRIP`, escolhida medindo (passando de uma página do Início para outra, 29/12/2026):
+A tela é desenhada algumas linhas por vez na RAM interna, pelo mesmo código em todas as placas, na resolução total do painel. Os dois
+núcleos dividem o trabalho: um desenha uma faixa enquanto o outro compara a faixa anterior com o que está no painel e envia só as
+linhas que mudaram. Quando o envio é a metade mais lenta, o núcleo que desenha faz parte da comparação. Por isso são duas faixas,
+de `BOARD_STRIP` linhas cada. Uma faixa menor deixa mais RAM livre e demora mais (01/01/2027, com o dedo sempre em movimento,
+`sdkconfig.measure`):
 
-| Quadrada 240 × 240 | Livre | Um quadro | | Redonda 466 × 466 | Livre | Um quadro |
-|---|---|---|---|---|---|---|
-| 240 linhas (toda) | 137 KiB | 14,8 ms | | 70 linhas | 176 KiB | 25,6 ms |
-| 80 | 213 | 15,9 | | 58 | 182 | 28,2 |
-| **60** | **223** | **15,4** | | **48** | **190** | **25,5** |
-| 48 | 229 | 16,4 | | 36 | 201 | 28,2 |
-| 32 | 236 | 17,6 | | 24 | 212 | 30,4 |
+| | Livre | Início para os lados | Apps para cima e para baixo |
+|---|---|---|---|
+| Quadrada, antes: uma faixa de 60, um núcleo | 222 KiB | 16,8 ms, 49,5 por segundo | 17,1 ms, 47,5 |
+| Quadrada, duas de 60 | 188 | 11,8 ms, 55,4 | não lido |
+| **Quadrada, duas de 40** | **207** | **12,4 ms, 57,5** | **14,0 ms, 50,9** |
+| Quadrada, duas de 32 | 215 | 14,0 ms, 55,9 | 15,0 ms, 50,9 |
+| Redonda, antes: uma faixa de 48, um núcleo | 198 KiB | 26,2 ms, 33,5 por segundo | 27,1 ms, 32,6 |
+| Redonda, duas de 48 | 147 | 14,1 ms, 55,7 | 18,6 ms, 45,8 |
+| **Redonda, duas de 40** | **163** | **15,7 ms, 52,6** | **19,5 ms, 43,8** |
+| Redonda, duas de 24 | 191 | 21,4 ms, 40,4 | 21,4 ms, 40,5 |
+
+O que rendeu o resto: os pontos da mesma cor lado a lado são pintados de uma vez, dois pixels por vez, e o código que os pinta fica na
+RAM interna (`PK_HOT`). As imagens são as mesmas de antes, pixel por pixel.
+
+Na placa redonda o painel agora é o limite quando tudo se move: uma imagem inteira leva 11 ms para ser enviada a 40 MHz. O fabricante
+permite um ciclo de no mínimo 20 ns, 50 MHz, e o chip só faz 40 ou 80: fica em 40.
 
 ## O que rendeu
 

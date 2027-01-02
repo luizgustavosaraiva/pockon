@@ -3,7 +3,7 @@
 #include <string.h>
 
 #ifndef PK_HOT
-#define PK_HOT  // on a board: code that runs for each dot and letter, in the internal RAM (bench/ui/main/CMakeLists.txt)
+#define PK_HOT  // on a board: code that runs for each dot, in the internal RAM (bench/ui/main/CMakeLists.txt)
 #endif
 
 void pk_fb_init(pk_fb_t *fb, uint16_t *px, int w, int h) {
@@ -317,7 +317,7 @@ static inline uint16_t blend(uint16_t bg, uint16_t fg, int a15) {
   return (uint16_t)((r << 11) | (g << 5) | b);
 }
 
-PK_HOT int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16_t color, pk_anchor_t anchor) {
+int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16_t color, pk_anchor_t anchor) {
   int w = pk_text_width(s, f);
   if (anchor == PK_CENTER) x -= w / 2;
   else if (anchor == PK_RIGHT) x -= w;

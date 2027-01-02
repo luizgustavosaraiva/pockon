@@ -5,8 +5,9 @@ import re
 import unittest
 
 MAIN = pathlib.Path(__file__).resolve().parent.parent / "bench/ui/main"
-# Tasks whose stack may take internal RAM: the one that writes to the flash, and the debug builds' console.
-INTERNAL = {"flash", "console"}
+# Tasks whose stack may take internal RAM: the one that writes to the flash, the debug builds' console,
+# and the one that hands the picture to the panel, for every picture.
+INTERNAL = {"flash", "console", "panel"}
 # What writes to the flash, or maps it to read: only inside a function that flash_do() runs, whose name ends in _now, or
 # that the screen's task runs at the start.
 WRITES = r"\b(nvs_set_\w+|nvs_erase_\w+|nvs_commit|esp_partition_write|esp_partition_erase_range|esp_ota_(?!get_app)\w+)\("

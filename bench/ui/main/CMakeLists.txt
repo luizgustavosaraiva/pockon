@@ -32,7 +32,7 @@ endforeach()
 # The core's large state that needs no speed goes to PSRAM: internal RAM is for Wi-Fi, TLS and drawing.
 set_source_files_properties("../../../gadget/src/ui.c" "../../../gadget/src/boot.c" "../../../gadget/src/talk.c" "../../../gadget/src/ask.c" "../../../gadget/src/rec.c" "../../../gadget/src/drain.c" "../../../gadget/src/notices.c" "../../../gadget/src/cloud.c" PROPERTIES COMPILE_OPTIONS
                             "-include;esp_attr.h;-DPK_SLOW_RAM=EXT_RAM_BSS_ATTR")
-# And what runs for each dot and letter of a picture goes to the internal RAM.
+# And what runs for each dot of a picture goes to the internal RAM.
 set_source_files_properties("../../../gadget/src/gfx.c" PROPERTIES COMPILE_OPTIONS "-include;esp_attr.h;-DPK_HOT=IRAM_ATTR")
 
 # Lua, for the plugins written in it: whole numbers and fractions of 32 bits, as this chip has them.
