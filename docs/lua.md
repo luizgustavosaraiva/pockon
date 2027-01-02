@@ -94,6 +94,21 @@ Measured on an LCD-1.54 with the Wi-Fi on and the gadget linked:
 Ten scripts made to break the gadget (endless loops, recursion, all the memory, slow searches) ended with an error, and
 none restarted it. `gadget/tests/test_script.c` has them and some more.
 
+## The limits, and why each one
+
+| Limit | Why | Can it change? |
+|---|---|---|
+| 250 ms a call, 1.5 s to open | An endless loop does not hold the gadget | Yes |
+| The memory of `ram_kb`, up to 2 MB | The same rule as for native plugins | A rule of the system |
+| JSON of up to 16 KB and 24 levels; up to 4 KB at a time come from the service | Small stack and memory | In part |
+| 480 bytes kept | The same rule as for native plugins | A rule of the system |
+| No file, network, `load` or `require` | Safety: what leaves the gadget goes through the service and the permissions | Not wanted |
+| Numbers of 32 bits | What the chip does fast | Possible, slower |
+
+**Letters of its own** (`pk.write`): any family and weight whose license allows it, turned into a picture beforehand. Each size and each
+weight is a file. There is no free change of size and no rotation on the fly. Each text has some 40 characters at most and, **for now, no
+accents**, which has to be solved. The system's letters (`pk.text`) have accents and eight sizes.
+
 ## Not ready
 
 - Ready pictures in the package (photos, a platform's icons); today there are `art`, `icon` and `write`.
