@@ -94,6 +94,19 @@ Medido numa LCD-1.54 com o Wi-Fi ligado e o gadget conectado:
 Dez scripts feitos para quebrar o gadget (laços sem fim, recursão, toda a memória, buscas lentas) terminaram com um erro, e
 nenhum o reiniciou. `gadget/tests/test_script.c` tem esses e mais alguns.
 
+## A regra do dono sobre limites (01/01/2027)
+
+A pessoa cria o que quiser, e o limite é o aparelho: cabe a ela o bom senso de não gastar a memória toda. Os limites abaixo que são só
+escolha nossa devem subir ao que o gadget aguenta. Ficam o freio de tempo, porque sem ele um erro trava a tela, e as permissões.
+
+| Exemplo dele | O que falta |
+|---|---|
+| Jogo de inclinar, como o Enduro ou o avião do Atari | Imagens do pacote e toque contínuo; o giroscópio, se só a gravidade não bastar |
+| Nível só na horizontal, calibrado | Nada na API; falta fazer |
+| Lembrete de água a cada hora | Testar um script com a tela em outro lugar |
+| Monitor de passagens | De onde vêm os preços, e o teste de um script com a parte do serviço |
+| Qualquer app animado, com qualquer imagem | Imagens do pacote, acentos nas letras próprias |
+
 ## Os limites, e o motivo de cada um
 
 | Limite | Por quê | Dá para mudar? |

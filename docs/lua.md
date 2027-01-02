@@ -94,6 +94,20 @@ Measured on an LCD-1.54 with the Wi-Fi on and the gadget linked:
 Ten scripts made to break the gadget (endless loops, recursion, all the memory, slow searches) ended with an error, and
 none restarted it. `gadget/tests/test_script.c` has them and some more.
 
+## The owner's rule on limits (2027-01-01)
+
+People make what they want, and the limit is the device: it is up to them not to use all of its memory. The limits below that are only
+our choice should rise to what the gadget can take. The brake on time stays, since without it a mistake freezes the screen, and so do
+the permissions.
+
+| His example | What is missing |
+|---|---|
+| A game played by tilting, as Enduro or the plane on the Atari | Pictures of the package and continuous touch; the gyroscope, if gravity alone is not enough |
+| A level for the horizontal only, calibrated | Nothing in the API; it has to be made |
+| A reminder to drink water every hour | Testing a script while another screen is up |
+| Watching flight prices | Where the prices come from, and testing a script with the service's half |
+| Any animated app, with any picture | Pictures of the package, accents in letters of its own |
+
 ## The limits, and why each one
 
 | Limit | Why | Can it change? |

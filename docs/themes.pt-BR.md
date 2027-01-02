@@ -9,6 +9,13 @@ preto, mínimo, pixel art, 1 bit como um Game Boy, 16 bits.
 
 **É viável, em camadas.** Não vale a pena reescrever o sistema todo em Lua.
 
+## O que o dono quer (01/01/2027, corrige o estudo abaixo)
+
+- Um tema troca **tudo o que se vê**: ícones, letras e menus novos, não só cores. Como um programa que muda boa parte da interface
+  de um computador.
+- O sistema por baixo fica como está: está polido e economiza bateria. Muda só a parte visual.
+- Logo, a camada 2 não é só Início e relógio: ela inclui os **menus**. O tema desenha em Lua, e o sistema em C continua fazendo o trabalho.
+
 ## Como é hoje
 
 - As telas do sistema estão em `gadget/src/ui.c`: 5.373 linhas de C.

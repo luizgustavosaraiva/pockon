@@ -9,6 +9,13 @@ black, minimal, pixel art, 1 bit as on a Game Boy, 16 bits.
 
 **It can, in layers.** Writing the whole system again in Lua is not worth it.
 
+## What the owner wants (2027-01-01, it corrects the study below)
+
+- A theme changes **all that is seen**: new icons, letters and menus, not only colors. As a program that changes much of a computer's
+  interface.
+- The system under it stays as it is: it is polished and saves battery. Only the visual part changes.
+- So layer 2 is not only Home and the clock: it has the **menus** too. The theme draws in Lua, and the system in C goes on doing the work.
+
 ## How it is today
 
 - The system's screens are in `gadget/src/ui.c`: 5,373 lines of C.
