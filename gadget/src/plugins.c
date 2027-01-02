@@ -779,6 +779,10 @@ static void load_all(void) {
   for (int i = 0; i < all.count; i++) settle(i);
 }
 
+uint32_t pk_picture;
+void pk_plugins_lens(int x, int y, int scale, int fade) {
+  if (does->lens) does->lens(x, y, scale, fade);
+}
 void pk_plugins_device(pk_device_t *out) {
   static int8_t moves = -1;  // the sensor is asked once: a plugin may call this for each picture
   int16_t xyz[3];

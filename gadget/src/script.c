@@ -25,8 +25,12 @@ typedef struct {
   char why[160];
   struct { char key[48]; pk_color_t ink, under; int w, h; pk_color_t *px; } word[PICTURES];
   int word_next;
+  // The drawing of the last picture, as the calls that it made: a picture is drawn in strips, and the script runs in the first only.
+  struct { uint8_t *at; int n; bool on, whole; uint32_t picture; uint16_t screen, page; } tape;
+  pk_api_t taped;
 } script_t;
-static const pk_api_t *api;
+#define TAPE (12 * 1024)
+static const pk_api_t *api, *real;  // `api`: while a picture is taped, `me->taped`
 static script_t *me;  // whose code is running
 
 static void *memory(void *ud, void *p, size_t had, size_t want) {
@@ -53,6 +57,117 @@ void pk_script_tick(lua_State *L, size_t cost) {  // from the loops that run no 
   if (pk_script_deep()) luaL_error(L, "C stack overflow");
   if ((n += cost) < 1024) return;
   n = 0, brake(L, NULL);
+}
+
+// ---------------------------------------------------------------- the tape
+
+typedef enum { T_TITLE, T_STATUS, T_RECT, T_AREA, T_RING, T_TEXT, T_PARAGRAPH, T_ICON, T_BUTTON, T_PIXEL_TEXT, T_ART, T_IMAGE, T_SCROLL, T_SCROLL_END, T_FIXED, T_LENS } taped_t;
+typedef struct { uint8_t op, a, b; pk_color_t color; int16_t v[6]; const void *px; uint16_t len; } step_t;  // `len`: the text that follows
+
+static char *tape(step_t s, size_t len) {  // where its text goes, or NULL
+  size_t size = (sizeof s + len + 3) & ~(size_t)3;
+  if (!me->tape.whole || me->tape.n + size > TAPE) return me->tape.whole = false, NULL;
+  s.len = (uint16_t)len;
+  uint8_t *at = me->tape.at + me->tape.n;
+  me->tape.n += (int)size;
+  return memcpy(at, &s, sizeof s), (char *)at + sizeof s;
+}
+static void tape_text(step_t s, const char *t) {
+  size_t n = strlen(t) + 1;
+  char *to = tape(s, n);
+  if (to) memcpy(to, t, n);
+}
+static void t_title(const char *t) { tape_text((step_t){.op = T_TITLE}, t), real->title(t); }
+static void t_status(void) { tape((step_t){.op = T_STATUS}, 0), real->status(); }
+static void t_rect(int16_t x, int16_t y, int16_t w, int16_t h, bool corners, pk_color_t c) {
+  tape((step_t){.op = T_RECT, .a = corners, .color = c, .v = {x, y, w, h}}, 0), real->rect(x, y, w, h, corners, c);
+}
+static bool t_area(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t id) {
+  return tape((step_t){.op = T_AREA, .color = id, .v = {x, y, w, h}}, 0), real->area(x, y, w, h, id);
+}
+static void t_ring(int count, int from, int to, int16_t start, int16_t sweep, pk_color_t c) {
+  tape((step_t){.op = T_RING, .color = c, .v = {(int16_t)count, (int16_t)from, (int16_t)to, start, sweep}}, 0), real->ring(count, from, to, start, sweep, c);
+}
+static int16_t t_text(pk_size_t size, int16_t x, int16_t y, pk_align_t align, pk_color_t c, const char *t) {
+  return tape_text((step_t){.op = T_TEXT, .a = size, .b = align, .color = c, .v = {x, y}}, t), real->text(size, x, y, align, c, t);
+}
+static int t_paragraph(pk_size_t size, int16_t y, int lines, pk_color_t c, const char *t) {
+  return tape_text((step_t){.op = T_PARAGRAPH, .a = size, .color = c, .v = {y, (int16_t)lines}}, t), real->paragraph(size, y, lines, c, t);
+}
+static void t_icon(const char *name, int16_t x, int16_t y, uint8_t dot, pk_color_t c) {
+  tape_text((step_t){.op = T_ICON, .a = dot, .color = c, .v = {x, y}}, name), real->icon(name, x, y, dot, c);
+}
+static void t_button(pk_place_t place, pk_button_kind_t kind, const char *label, uint16_t id) {
+  tape_text((step_t){.op = T_BUTTON, .a = place, .b = kind, .color = id}, label), real->button(place, kind, label, id);
+}
+static int16_t t_pixel_text(int16_t x, int16_t y, uint8_t dot, pk_align_t align, pk_color_t c, const char *t) {
+  return tape_text((step_t){.op = T_PIXEL_TEXT, .a = dot, .b = align, .color = c, .v = {x, y}}, t), real->pixel_text(x, y, dot, align, c, t);
+}
+static void t_art(int16_t x, int16_t y, uint8_t dot, const char *const *rows, int count, pk_color_t c) {
+  size_t n = 0;
+  for (int i = 0; i < count; i++) n += strlen(rows[i]) + 1;
+  char *to = tape((step_t){.op = T_ART, .a = dot, .b = (uint8_t)count, .color = c, .v = {x, y}}, n);
+  for (int i = 0; to && i < count; i++) to = stpcpy(to, rows[i]) + 1;
+  real->art(x, y, dot, rows, count, c);
+}
+static void t_image(int16_t x, int16_t y, int w, int h, const pk_color_t *px) {
+  tape((step_t){.op = T_IMAGE, .v = {x, y, (int16_t)w, (int16_t)h}, .px = px}, 0), real->image(x, y, w, h, px);
+}
+static int16_t t_scroll(int16_t y0, int16_t y1, int16_t content) {
+  return tape((step_t){.op = T_SCROLL, .v = {y0, y1, content}}, 0), real->scroll(y0, y1, content);
+}
+static void t_scroll_end(void) { tape((step_t){.op = T_SCROLL_END}, 0), real->scroll_end(); }
+static void t_fixed(bool on) { tape((step_t){.op = T_FIXED, .a = on}, 0), real->fixed(on); }
+static void lens(int x, int y, int scale, int fade) {
+  if (me->tape.on) tape((step_t){.op = T_LENS, .v = {(int16_t)x, (int16_t)y, (int16_t)scale, (int16_t)fade}}, 0);
+  pk_plugins_lens(x, y, scale, fade);
+}
+
+static void tape_start(uint16_t screen, uint16_t page) {
+  if (!me->tape.at) {
+    me->tape.at = real->alloc(TAPE);
+    if (!me->tape.at) return;  // no room: the script runs in each strip
+    pk_api_t *t = &me->taped;
+    *t = *real;
+    t->title = t_title, t->status = t_status, t->rect = t_rect, t->area = t_area, t->ring = t_ring, t->text = t_text, t->paragraph = t_paragraph;
+    t->icon = t_icon, t->button = t_button, t->pixel_text = t_pixel_text, t->art = t_art, t->image = t_image;
+    t->scroll = t_scroll, t->scroll_end = t_scroll_end, t->fixed = t_fixed;
+  }
+  me->tape.n = 0, me->tape.on = me->tape.whole = true;
+  me->tape.picture = pk_picture, me->tape.screen = screen, me->tape.page = page;
+  api = &me->taped;
+}
+static void tape_play(void) {
+  for (int at = 0; at < me->tape.n;) {
+    step_t s;
+    memcpy(&s, me->tape.at + at, sizeof s);
+    const char *t = (const char *)me->tape.at + at + sizeof s;
+    const int16_t *v = s.v;
+    switch ((taped_t)s.op) {
+      case T_TITLE: real->title(t); break;
+      case T_STATUS: real->status(); break;
+      case T_RECT: real->rect(v[0], v[1], v[2], v[3], s.a, s.color); break;
+      case T_AREA: real->area(v[0], v[1], v[2], v[3], s.color); break;
+      case T_RING: real->ring(v[0], v[1], v[2], v[3], v[4], s.color); break;
+      case T_TEXT: real->text((pk_size_t)s.a, v[0], v[1], (pk_align_t)s.b, s.color, t); break;
+      case T_PARAGRAPH: real->paragraph((pk_size_t)s.a, v[0], v[1], s.color, t); break;
+      case T_ICON: real->icon(t, v[0], v[1], s.a, s.color); break;
+      case T_BUTTON: real->button((pk_place_t)s.a, (pk_button_kind_t)s.b, t, s.color); break;
+      case T_PIXEL_TEXT: real->pixel_text(v[0], v[1], s.a, (pk_align_t)s.b, s.color, t); break;
+      case T_ART: {
+        const char *rows[64];
+        for (int i = 0; i < s.b; i++) rows[i] = t, t += strlen(t) + 1;
+        real->art(v[0], v[1], s.a, rows, s.b, s.color);
+        break;
+      }
+      case T_IMAGE: real->image(v[0], v[1], v[2], v[3], s.px); break;
+      case T_SCROLL: real->scroll(v[0], v[1], v[2]); break;
+      case T_SCROLL_END: real->scroll_end(); break;
+      case T_FIXED: real->fixed(s.a); break;
+      case T_LENS: pk_plugins_lens(v[0], v[1], v[2], v[3]); break;
+    }
+    at += (int)((sizeof s + s.len + 3) & ~(size_t)3);
+  }
 }
 
 #define INT(n) ((int)luaL_checknumber(L, n))
@@ -221,7 +336,7 @@ FN(f_write) {
     }
     if (!w || w > 1000) return 0;
     at = me->word_next, me->word_next = (at + 1) % PICTURES;
-    api->free(me->word[at].px);
+    if (me->word[at].px) api->free(me->word[at].px), me->tape.whole = false;  // the picture may have it already
     pk_color_t *px = me->word[at].px = api->alloc((size_t)w * h * sizeof *px);
     if (!px) return luaL_error(L, "no memory for the letters");
     int left = 0;
@@ -265,6 +380,7 @@ FN(f_art) {  // pk.art(x, y, dot, {"#..", ".#."}, color)
   api->art(x, y, dot, rows, n, color);
   return 0;
 }
+FN(f_lens) { lua_gettop(L) ? lens(INT(1), INT(2), INT(3), INT(4)) : lens(0, 0, 0, 0); return 0; }  // pk.lens() ends it
 FN(f_redraw_rows) { api->redraw_rows(INT(1), INT(2)); return 0; }
 FN(f_scroll) { lua_pushinteger(L, api->scroll(INT(1), INT(2), INT(3))); return 1; }
 FN(f_scroll_end) { (void)L; api->scroll_end(); return 0; }
@@ -322,7 +438,7 @@ static const luaL_Reg PK[] = {
     {"write", f_write}, {"pixels", f_pixels}, {"redraw", f_redraw}, {"push", f_push}, {"pop", f_pop}, {"toast", f_toast}, {"cue", f_cue},
     {"play", f_play}, {"say", f_say}, {"notice", f_notice}, {"ask", f_ask}, {"timer", f_timer}, {"stop", f_stop}, {"now", f_now}, {"log", f_log},
     {"t", f_t}, {"language", f_language}, {"keep", f_keep}, {"kept", f_kept}, {"canvas", f_canvas}, {"device", f_device}, {"clock", f_clock}, {"motion", f_motion},
-    {"span", f_span}, {"pixel_text", f_pixel_text}, {"pixel_width", f_pixel_width}, {"art", f_art}, {"redraw_rows", f_redraw_rows},
+    {"span", f_span}, {"pixel_text", f_pixel_text}, {"pixel_width", f_pixel_width}, {"art", f_art}, {"lens", f_lens}, {"redraw_rows", f_redraw_rows},
     {"scroll", f_scroll}, {"scroll_end", f_scroll_end}, {"scroll_rest", f_scroll_rest}, {"scroll_to", f_scroll_to}, {"pages", f_pages},
     {"fixed", f_fixed}, {"show", f_show}, {"listen", f_listen}, {"hush", f_hush}, {"say_as", f_say_as}, {"busy", f_busy}, {"voice", f_voice},
     {"sound_for", f_sound_for}, {"readable", f_readable}, {"notify", f_notify}, {"notice_over", f_notice_over}, {"json", f_json}, {NULL, NULL}};
@@ -387,22 +503,34 @@ static void call_data(const char *fn, const pk_event_t *ev) {
 }
 
 static bool init(const pk_api_t *a) {
-  api = a;
+  api = real = a;
   return true;
 }
 static void on_event(const pk_event_t *ev) {
   me = *pk_plugins_script();
   if (me) me->base = __builtin_frame_address(0);
+  api = real;
+  if (me && ev->kind != PK_EV_DRAW) me->tape.whole = false;
   switch (ev->kind) {
     case PK_EV_START: start(); break;
     case PK_EV_STOP:
       call("stop", 0, 0, 0);
       if (me && me->L) limit(CALL_MS), lua_close(me->L), me->L = NULL;
+      if (me) real->free(me->tape.at), me->tape.at = NULL;
       break;
     case PK_EV_OPEN: call("open", 1, ev->screen, 0); break;
     case PK_EV_CLOSE: call("close", 1, ev->screen, 0); break;
     case PK_EV_DRAW:
-      if (me && !*me->why) call("draw", 2, ev->screen, ev->id);
+      if (me && !*me->why) {
+        if (me->tape.whole && me->tape.picture == pk_picture && me->tape.screen == ev->screen && me->tape.page == ev->id) {
+          tape_play();
+          break;
+        }
+        tape_start(ev->screen, ev->id);
+        call("draw", 2, ev->screen, ev->id);
+        api = real, me->tape.on = false;
+        if (*me->why) me->tape.whole = false;
+      }
       if (me && *me->why) api->title("LUA"), api->paragraph(PK_SIZE_BODY, api->canvas()->top + 24, 6, api->tone(PK_TONE_PAPER), me->why);
       break;
     case PK_EV_ACTION: call("press", 2, ev->id, ev->screen); break;

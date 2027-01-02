@@ -29,6 +29,8 @@ void *pk_plugins_memory(void *p, size_t had, size_t want) {
   if (used > most) most = used;
   return q;
 }
+uint32_t pk_picture;
+void pk_plugins_lens(int x, int y, int scale, int fade) { (void)x, (void)y, (void)scale, (void)fade; }
 void pk_plugins_device(pk_device_t *d) {
   *d = (pk_device_t){.board = "Board", .version = "1.2.3", .width = 466, .height = 466, .density = 1048, .round = true, .battery = 76, .ram = 262144, .ram_used = used};
 }
@@ -64,6 +66,22 @@ static void leave(void) {
   send((pk_event_t){.kind = PK_EV_STOP});
   CHECK(used == 0);  // it gave everything back
   free(kept), kept = NULL;
+}
+
+// A picture is drawn in strips: the script runs in the first, and the others get the same calls.
+static void strips(void) {
+  load("local n = 0\n"
+       "function draw() n = n + 1 pk.rect(1, 2, 3, 4, 5) pk.art(0, 0, 3, {'#.', '.#'}, 7) pk.paragraph('body', 1, 2, 3, 'run ' .. n) end");
+  rects = 0;
+  for (int i = 0; i < 3; i++) art_rows = 0, shown[0] = 0, send((pk_event_t){.kind = PK_EV_DRAW}), CHECK(art_rows == 2 && !strcmp(shown, "run 1"));
+  CHECK(rects == 3);
+  pk_picture++, send((pk_event_t){.kind = PK_EV_DRAW}), CHECK(!strcmp(shown, "run 2"));
+  send((pk_event_t){.kind = PK_EV_DRAW, .id = 1}), CHECK(!strcmp(shown, "run 3"));   // another page
+  send((pk_event_t){.kind = PK_EV_ACTION}), send((pk_event_t){.kind = PK_EV_DRAW, .id = 1}), CHECK(!strcmp(shown, "run 4"));
+  leave();
+  load("local n = 0 function draw() n = n + 1 for i = 1, 2000 do pk.rect(1, 1, 1, 1, 1) end pk.paragraph('body', 1, 2, 3, 'run ' .. n) end");
+  send((pk_event_t){.kind = PK_EV_DRAW}), send((pk_event_t){.kind = PK_EV_DRAW}), CHECK(!strcmp(shown, "run 2"));  // too much for the tape
+  leave();
 }
 
 static void works(void) {
@@ -128,7 +146,7 @@ static void trouble(void) {
 int main(void) {
   setbuf(stdout, NULL);
   CHECK(pk_script_plugin.init(&API));
-  works(), trouble();
+  strips(), works(), trouble();
   printf("test_script: %s, %u KB at most\n", bad ? "FAILED" : "ok", (unsigned)(most / 1024));
   return bad != 0;
 }

@@ -108,6 +108,22 @@ the permissions.
 | Watching flight prices | Where the prices come from, and testing a script with the service's half |
 | Any animated app, with any picture | Pictures of the package, accents in letters of its own |
 
+## A screen of the system, in Lua
+
+The app grid was written again in Lua, with its own icons, to see whether the system's look can be made this way while the rest stays in C
+(2027-01-01, a finger moving all the time, 30 pictures a second at most):
+
+| The time at work while it moves | In C | In Lua, the script run for each strip | In Lua, run once a picture |
+|---|---|---|---|
+| LCD-1.54 | 65% | 73% | 68% |
+| AMOLED-1.75C | 82% | 88% | 84% |
+
+The screen is drawn in strips, up to ten on the round board, and the script used to run in each. Now it runs in the first one and what it
+draws is kept, up to 12 KiB in the PSRAM; the other strips repeat it in C. What does not fit runs as before. The picture is the same.
+
+`pk.lens(x, y, scale, fade)` draws what follows smaller and darker around a point, and `pk.lens()` ends it: it is how the blocks shrink near the
+edge of a round screen. The endless style of the apps was not made: it needs the finger's whole movement, which Lua does not have yet.
+
 ## The limits, and why each one
 
 | Limit | Why | Can it change? |

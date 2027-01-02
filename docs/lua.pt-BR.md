@@ -107,6 +107,22 @@ escolha nossa devem subir ao que o gadget aguenta. Ficam o freio de tempo, porqu
 | Monitor de passagens | De onde vêm os preços, e o teste de um script com a parte do serviço |
 | Qualquer app animado, com qualquer imagem | Imagens do pacote, acentos nas letras próprias |
 
+## Uma tela do sistema, em Lua
+
+A grade de apps foi escrita de novo em Lua, com ícones próprios, para ver se a aparência do sistema pode ser feita assim enquanto o resto fica
+em C (01/01/2027, com o dedo sempre em movimento, no máximo 30 imagens por segundo):
+
+| O tempo trabalhando enquanto se move | Em C | Em Lua, com o script rodando em cada faixa | Em Lua, uma vez por imagem |
+|---|---|---|---|
+| LCD-1.54 | 65% | 73% | 68% |
+| AMOLED-1.75C | 82% | 88% | 84% |
+
+A tela é desenhada em faixas, até dez na placa redonda, e o script rodava em cada uma. Agora ele roda na primeira e o que ele desenha fica
+guardado, até 12 KiB na PSRAM; as outras faixas repetem isso em C. O que não couber roda como antes. A imagem é a mesma.
+
+`pk.lens(x, y, escala, luz)` desenha o que vem depois menor e mais escuro em volta de um ponto, e `pk.lens()` encerra: é assim que os blocos
+encolhem perto da borda da tela redonda. O estilo infinito dos apps não foi feito: precisa do movimento inteiro do dedo, que o Lua ainda não tem.
+
 ## Os limites, e o motivo de cada um
 
 | Limite | Por quê | Dá para mudar? |

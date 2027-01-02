@@ -57,6 +57,8 @@ typedef struct {
   uint32_t ram, ram_used;      // the plugin's own, in bytes
 } pk_device_t;
 void pk_plugins_device(pk_device_t *out);
+void pk_plugins_lens(int x, int y, int scale, int fade);  // for a script (script.c)
+extern uint32_t pk_picture;  // counts the pictures: the same number in all the strips of one
 
 // Finds them. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest. `does`: what the screen does for them.
 typedef struct {
@@ -71,6 +73,7 @@ typedef struct {
   void (*voice)(int i, pk_voice_t *out);
   bool (*play)(int i, const pk_clip_t *c, bool coming);  // `coming`: it asked to show and is not up yet
   void (*device)(pk_device_t *out);              // the screen's half of it
+  void (*lens)(int x, int y, int scale, int fade);  // what is drawn from here on is smaller and darker, around a point; scale 0: as before
 } pk_plugins_screen_t;
 void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *does);
 int pk_plugins_broke(void);  // the plugin that made the gadget restart, to show the person once; else -1

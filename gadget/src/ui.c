@@ -3754,10 +3754,12 @@ static void p_fixed(bool on);
 static bool paging(void) {
   return slide.on && slide.still.screen == S_PLUGIN_APP && (slide.kind == SL_NEXT || slide.kind == SL_PREV);
 }
+static void do_lens(int x, int y, int scale, int fade);
 static void scr_plugin_app(pk_fb_t *fb) {
   plug_t p = showing();
   canvas = fb, part.shown = false, part.by = 0;
   pk_plugins_send(p.i, (pk_event_t){.kind = PK_EV_DRAW, .screen = p.screen, .id = p.page});
+  do_lens(0, 0, 0, 0);  // a script that stopped half way leaves it on
   if (part.on) pk_unclip(fb);
   p_fixed(false);
   canvas = NULL, part.on = false, part.by = 0;
@@ -4084,13 +4086,22 @@ static void voice_step(void) {
   else if (tk.state == PK_TALK_DONE) voice_tell(kind, !voice.says || !tk.why[0], voice.says ? tk.why : tk.heard);
   else if (tk.state == PK_TALK_IDLE) voice.on = false;  // too short, or thrown away: nothing was said
 }
+// Around the point (x, y) of the screen, in units: what is drawn in its middle is seen there. It does not add up, nor scroll.
+static void do_lens(int x, int y, int scale, int fade) {
+  static struct { int ox, oy, scale, fade, by; bool on; } was;
+  if (!canvas) return (void)(was.on = false);
+  if (was.on) canvas->ox = was.ox, canvas->oy = was.oy, canvas->scale = was.scale, canvas->fade = was.fade, part.by = was.by, was.on = false;
+  if (scale <= 0) return;
+  was = (typeof(was)){canvas->ox, canvas->oy, canvas->scale, canvas->fade, part.by, true};
+  pk_lens(canvas, P(x), P(y), scale > 256 ? 256 : scale, fade < 0 ? 0 : fade > 256 ? 256 : fade), part.by = 0;
+}
 static void do_device(pk_device_t *out) {
   const pk_ui_status_t *st = status_now();
   out->board = st->board, out->version = st->version, out->battery = st->battery, out->charging = st->charging;
   out->width = L.w, out->height = L.h, out->density = L.density, out->round = L.round;
   out->online = st->wifi == PK_WIFI_CONNECTED && !st->cloud.no_internet;
 }
-static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, notice_over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play, do_device};
+static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, notice_over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play, do_device, do_lens};
 
 static bool plugin_in_use(int i) {
   if (i == home_plug || (screen == S_PLUGIN_APP && plug.i == i)) return true;
@@ -5299,6 +5310,10 @@ static void draw_slide(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now) {
 }
 
 void pk_ui_draw(pk_fb_t *fb, uint32_t now) {
+  static uint32_t was_now;
+  static int was_y0;
+  if (now != was_now || fb->y0 <= was_y0) pk_picture++;  // its strips come from the top down
+  was_now = now, was_y0 = fb->y0;
   const pk_ui_status_t *st = status_now();
   int keep = pressed;  // targets are rebuilt below; the pressed one keeps its place
   target_t was = keep >= 0 ? targets[keep] : (target_t){0};
