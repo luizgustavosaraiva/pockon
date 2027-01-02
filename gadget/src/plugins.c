@@ -780,6 +780,15 @@ static void load_all(void) {
 }
 
 uint32_t pk_picture;
+bool pk_script_takes;
+void pk_plugins_fade(int y, int h) {
+  if (does->fade) does->fade(y, h);
+}
+bool pk_plugins_drag(int i, pk_event_t ev) {
+  ev.kind = PK_EV_DRAG, pk_script_takes = false;
+  pk_plugins_send(i, ev);  // a plugin in C does not know it, and does nothing
+  return pk_script_takes;
+}
 void pk_plugins_lens(int x, int y, int scale, int fade) {
   if (does->lens) does->lens(x, y, scale, fade);
 }

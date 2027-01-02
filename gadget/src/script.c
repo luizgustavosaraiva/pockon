@@ -61,7 +61,7 @@ void pk_script_tick(lua_State *L, size_t cost) {  // from the loops that run no 
 
 // ---------------------------------------------------------------- the tape
 
-typedef enum { T_TITLE, T_STATUS, T_RECT, T_AREA, T_RING, T_TEXT, T_PARAGRAPH, T_ICON, T_BUTTON, T_PIXEL_TEXT, T_ART, T_IMAGE, T_SCROLL, T_SCROLL_END, T_FIXED, T_LENS } taped_t;
+typedef enum { T_TITLE, T_STATUS, T_RECT, T_AREA, T_RING, T_TEXT, T_PARAGRAPH, T_ICON, T_BUTTON, T_PIXEL_TEXT, T_ART, T_IMAGE, T_SCROLL, T_SCROLL_END, T_FIXED, T_LENS, T_FADE } taped_t;
 typedef struct { uint8_t op, a, b; pk_color_t color; int16_t v[6]; const void *px; uint16_t len; } step_t;  // `len`: the text that follows
 
 static char *tape(step_t s, size_t len) {  // where its text goes, or NULL
@@ -123,6 +123,11 @@ static void lens(int x, int y, int scale, int fade) {
   pk_plugins_lens(x, y, scale, fade);
 }
 
+static void fade(int y, int h) {
+  if (me->tape.on) tape((step_t){.op = T_FADE, .v = {(int16_t)y, (int16_t)h}}, 0);
+  pk_plugins_fade(y, h);
+}
+
 static void tape_start(uint16_t screen, uint16_t page) {
   if (!me->tape.at) {
     me->tape.at = real->alloc(TAPE);
@@ -164,6 +169,7 @@ static void tape_play(void) {
       case T_SCROLL: real->scroll(v[0], v[1], v[2]); break;
       case T_SCROLL_END: real->scroll_end(); break;
       case T_FIXED: real->fixed(s.a); break;
+      case T_FADE: pk_plugins_fade(v[0], v[1]); break;
       case T_LENS: pk_plugins_lens(v[0], v[1], v[2], v[3]); break;
     }
     at += (int)((sizeof s + s.len + 3) & ~(size_t)3);
@@ -380,6 +386,7 @@ FN(f_art) {  // pk.art(x, y, dot, {"#..", ".#."}, color)
   api->art(x, y, dot, rows, n, color);
   return 0;
 }
+FN(f_fade) { fade(INT(1), INT(2)); return 0; }  // pk.fade(y, h)
 FN(f_lens) { lua_gettop(L) ? lens(INT(1), INT(2), INT(3), INT(4)) : lens(0, 0, 0, 0); return 0; }  // pk.lens() ends it
 FN(f_redraw_rows) { api->redraw_rows(INT(1), INT(2)); return 0; }
 FN(f_scroll) { lua_pushinteger(L, api->scroll(INT(1), INT(2), INT(3))); return 1; }
@@ -438,7 +445,7 @@ static const luaL_Reg PK[] = {
     {"write", f_write}, {"pixels", f_pixels}, {"redraw", f_redraw}, {"push", f_push}, {"pop", f_pop}, {"toast", f_toast}, {"cue", f_cue},
     {"play", f_play}, {"say", f_say}, {"notice", f_notice}, {"ask", f_ask}, {"timer", f_timer}, {"stop", f_stop}, {"now", f_now}, {"log", f_log},
     {"t", f_t}, {"language", f_language}, {"keep", f_keep}, {"kept", f_kept}, {"canvas", f_canvas}, {"device", f_device}, {"clock", f_clock}, {"motion", f_motion},
-    {"span", f_span}, {"pixel_text", f_pixel_text}, {"pixel_width", f_pixel_width}, {"art", f_art}, {"lens", f_lens}, {"redraw_rows", f_redraw_rows},
+    {"span", f_span}, {"pixel_text", f_pixel_text}, {"pixel_width", f_pixel_width}, {"art", f_art}, {"lens", f_lens}, {"fade", f_fade}, {"redraw_rows", f_redraw_rows},
     {"scroll", f_scroll}, {"scroll_end", f_scroll_end}, {"scroll_rest", f_scroll_rest}, {"scroll_to", f_scroll_to}, {"pages", f_pages},
     {"fixed", f_fixed}, {"show", f_show}, {"listen", f_listen}, {"hush", f_hush}, {"say_as", f_say_as}, {"busy", f_busy}, {"voice", f_voice},
     {"sound_for", f_sound_for}, {"readable", f_readable}, {"notify", f_notify}, {"notice_over", f_notice_over}, {"json", f_json}, {NULL, NULL}};
@@ -511,7 +518,7 @@ static void on_event(const pk_event_t *ev) {
   if (me) me->base = __builtin_frame_address(0);
   api = real;
   if (me && ev->kind != PK_EV_DRAW) me->tape.whole = false;
-  switch (ev->kind) {
+  switch ((int)ev->kind) {
     case PK_EV_START: start(); break;
     case PK_EV_STOP:
       call("stop", 0, 0, 0);
@@ -535,6 +542,18 @@ static void on_event(const pk_event_t *ev) {
       break;
     case PK_EV_ACTION: call("press", 2, ev->id, ev->screen); break;
     case PK_EV_PAGE: call("page", 2, ev->id, ev->screen); break;
+    case PK_EV_DRAG: {  // drag("start", x, y): false leaves the finger to the system; drag("move", x, y); drag("end", x, y, vx, vy)
+      static const char *const WHAT[] = {"start", "move", "end"};
+      int16_t speed[2] = {0, 0};
+      if (ev->id > PK_DRAG_END || !begin("drag", CALL_MS)) break;
+      if (ev->data && ev->len == sizeof speed) memcpy(speed, ev->data, sizeof speed);
+      lua_pushstring(me->L, WHAT[ev->id]), lua_pushinteger(me->L, ev->x), lua_pushinteger(me->L, ev->y);
+      lua_pushinteger(me->L, speed[0]), lua_pushinteger(me->L, speed[1]);
+      if (lua_pcall(me->L, 5, 1, 0)) failed();
+      else pk_script_takes = lua_isnil(me->L, -1) || lua_toboolean(me->L, -1);
+      lua_settop(me->L, 0);
+      break;
+    }
     case PK_EV_TAP: call("tap", 2, ev->x, ev->y); break;
     case PK_EV_TIMER: call("tick", 1, ev->id, 0); break;
     case PK_EV_LANGUAGE: call("language", 0, 0, 0); break;

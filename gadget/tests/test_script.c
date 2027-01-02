@@ -30,6 +30,8 @@ void *pk_plugins_memory(void *p, size_t had, size_t want) {
   return q;
 }
 uint32_t pk_picture;
+bool pk_script_takes;
+void pk_plugins_fade(int y, int h) { (void)y, (void)h; }
 void pk_plugins_lens(int x, int y, int scale, int fade) { (void)x, (void)y, (void)scale, (void)fade; }
 void pk_plugins_device(pk_device_t *d) {
   *d = (pk_device_t){.board = "Board", .version = "1.2.3", .width = 466, .height = 466, .density = 1048, .round = true, .battery = 76, .ram = 262144, .ram_used = used};
@@ -81,6 +83,14 @@ static void strips(void) {
   leave();
   load("local n = 0 function draw() n = n + 1 for i = 1, 2000 do pk.rect(1, 1, 1, 1, 1) end pk.paragraph('body', 1, 2, 3, 'run ' .. n) end");
   send((pk_event_t){.kind = PK_EV_DRAW}), send((pk_event_t){.kind = PK_EV_DRAW}), CHECK(!strcmp(shown, "run 2"));  // too much for the tape
+  leave();
+  load("function drag(what, x, y, vx, vy) if what == 'start' then return x > 10 end pk.log(what .. ' ' .. x .. ' ' .. y .. ' ' .. vx .. ' ' .. vy) end");
+  int16_t speed[2] = {-30, 7};
+  pk_script_takes = false, send((pk_event_t){.kind = PK_EV_DRAG, .x = 5}), CHECK(!pk_script_takes);
+  send((pk_event_t){.kind = PK_EV_DRAG, .x = 50}), CHECK(pk_script_takes);
+  send((pk_event_t){.kind = PK_EV_DRAG, .id = PK_DRAG_END, .x = 60, .y = 70, .data = (const char *)speed, .len = sizeof speed}), CHECK(!strcmp(said, "end 60 70 -30 7"));
+  leave();
+  load("function draw() end"), pk_script_takes = false, send((pk_event_t){.kind = PK_EV_DRAG}), CHECK(!pk_script_takes);  // it has none
   leave();
 }
 

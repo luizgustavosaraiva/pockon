@@ -39,7 +39,7 @@ Lua alone reads no sensor, makes no HTTP request and opens no JSON: it has only 
 | Resource | LCD-1.54 | AMOLED-1.75C | MUMA 1.54 | In Lua |
 |---|---|---|---|---|
 | Screen | 240 x 240 | 466 x 466, round | 240 x 240 | Yes, any color, font and background |
-| Touch | Yes | Yes | Yes | Yes: `pk.area`, `tap` |
+| Touch | Yes | Yes | Yes | Yes: `pk.area`, `tap`, and the whole movement in `drag` |
 | Motion (gravity) | Yes | Yes, axes to confirm | None | `pk.motion()`, with `motion:read` |
 | Gyroscope | It has one | It has one | None | **Not yet**: the system does not read it |
 | Speaker | Yes | Yes | Yes | `pk.cue`, `pk.play`, `pk.say` |
@@ -56,7 +56,7 @@ All of the [API](core-api.md) but `provide` and `capability`, which trade functi
 
 | For | In `pk` |
 |---|---|
-| Colors and shapes | `rgb` `tone` `rect` `circle` `ring` `art` `icon` |
+| Colors and shapes | `rgb` `tone` `rect` `circle` `ring` `art` `icon` `lens` `fade` |
 | Letters | `text` `width` `paragraph` `pixel_text` `pixel_width` `readable`; `write` with a font of the package |
 | Screen | `canvas` `device` `pixels` `span` `title` `status` `button` `area` `redraw` `redraw_rows` |
 | Moving around | `push` `pop` `pages` `fixed` `scroll` `scroll_end` `scroll_rest` `scroll_to` `show` `busy` `toast` |
@@ -67,7 +67,7 @@ All of the [API](core-api.md) but `provide` and `capability`, which trade functi
 | Service | `ask` (2048 bytes there, 4096 back, one at a time), `json` |
 | Others | `motion` `t` `language` `log` |
 
-Pockon calls the functions that the script has: `open` `close` `draw` `press` `tap` `tick` `page` `answer` `message` `heard` `said`
+Pockon calls the functions that the script has: `open` `close` `draw` `press` `tap` `drag` `tick` `page` `answer` `message` `heard` `said`
 `notice` `language` `stop`. Of Lua there are `math`, `string`, `table` and `utf8`.
 
 ## What is held back
@@ -102,7 +102,7 @@ the permissions.
 
 | His example | What is missing |
 |---|---|
-| A game played by tilting, as Enduro or the plane on the Atari | Pictures of the package and continuous touch; the gyroscope, if gravity alone is not enough |
+| A game played by tilting, as Enduro or the plane on the Atari | Pictures of the package; the gyroscope, if gravity alone is not enough |
 | A level for the horizontal only, calibrated | Nothing in the API; it has to be made |
 | A reminder to drink water every hour | Testing a script while another screen is up |
 | Watching flight prices | Where the prices come from, and testing a script with the service's half |
@@ -122,7 +122,27 @@ The screen is drawn in strips, up to ten on the round board, and the script used
 draws is kept, up to 12 KiB in the PSRAM; the other strips repeat it in C. What does not fit runs as before. The picture is the same.
 
 `pk.lens(x, y, scale, fade)` draws what follows smaller and darker around a point, and `pk.lens()` ends it: it is how the blocks shrink near the
-edge of a round screen. The endless style of the apps was not made: it needs the finger's whole movement, which Lua does not have yet.
+edge of a round screen. `pk.fade(y, h)` darkens what was drawn
+from `y` on until it is black, as the lists do above the mark that is dragged up to go Home.
+
+### The finger's whole movement
+
+`drag(what, x, y, vx, vy)` follows a finger that moves, in the same units as the drawing:
+
+- `"start"`: where it touched. Answering `false` leaves the finger to the system, to scroll or to go back; any other answer takes it until it leaves.
+- `"move"`: where it is now, at most once a picture.
+- `"end"`: where it left, and its speed in units a second.
+
+A finger that touches the glass at its edge never comes here: from there the system goes Home, back, and to the quick settings, so no plugin
+can hold the person. A script without `drag` works as before.
+
+With it the endless style of the apps was written in Lua too: it drags to all sides, keeps its speed, and settles on the nearest app.
+
+| The time at work while it moves, endless style | In C | In Lua |
+|---|---|---|
+| LCD-1.54 (two runs) | 44% and 46% | 47% and 47% |
+| AMOLED-1.75C (one clean run: a plugin was installing in the others) | 72% | 75% |
+
 
 ## The limits, and why each one
 

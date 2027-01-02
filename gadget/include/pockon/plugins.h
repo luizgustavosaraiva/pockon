@@ -58,6 +58,12 @@ typedef struct {
 } pk_device_t;
 void pk_plugins_device(pk_device_t *out);
 void pk_plugins_lens(int x, int y, int scale, int fade);  // for a script (script.c)
+void pk_plugins_fade(int y, int h);  // what was drawn gets darker from row y to y + h, and is black from there down
+// A finger that moves over a script's screen, for its `drag`. Not one that began at the glass's edge: that is the system's.
+#define PK_EV_DRAG ((pk_event_kind_t)200)  // `id`: pk_drag_t; `data`: the speed, two int16_t in units a second
+typedef enum { PK_DRAG_START, PK_DRAG_MOVE, PK_DRAG_END } pk_drag_t;
+bool pk_plugins_drag(int i, pk_event_t ev);  // to a start: whether it takes the finger, until it leaves
+extern bool pk_script_takes;                 // the script's answer to a start
 extern uint32_t pk_picture;  // counts the pictures: the same number in all the strips of one
 
 // Finds them. `screen`: the drawing half of the API (ui.c); plugins.c fills in the rest. `does`: what the screen does for them.
@@ -73,6 +79,7 @@ typedef struct {
   void (*voice)(int i, pk_voice_t *out);
   bool (*play)(int i, const pk_clip_t *c, bool coming);  // `coming`: it asked to show and is not up yet
   void (*device)(pk_device_t *out);              // the screen's half of it
+  void (*fade)(int y, int h);
   void (*lens)(int x, int y, int scale, int fade);  // what is drawn from here on is smaller and darker, around a point; scale 0: as before
 } pk_plugins_screen_t;
 void pk_plugins_start(const pk_api_t *screen, const pk_plugins_screen_t *does);

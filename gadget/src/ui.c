@@ -4086,6 +4086,11 @@ static void voice_step(void) {
   else if (tk.state == PK_TALK_DONE) voice_tell(kind, !voice.says || !tk.why[0], voice.says ? tk.why : tk.heard);
   else if (tk.state == PK_TALK_IDLE) voice.on = false;  // too short, or thrown away: nothing was said
 }
+static void do_fade(int y, int h) {
+  if (!canvas) return;
+  pk_sink(canvas, P(y), P(y + h) - P(y));
+  pk_rect(canvas, 0, P(y + h), W, H - P(y + h), C(BLACK));
+}
 // Around the point (x, y) of the screen, in units: what is drawn in its middle is seen there. It does not add up, nor scroll.
 static void do_lens(int x, int y, int scale, int fade) {
   static struct { int ox, oy, scale, fade, by; bool on; } was;
@@ -4101,7 +4106,7 @@ static void do_device(pk_device_t *out) {
   out->width = L.w, out->height = L.h, out->density = L.density, out->round = L.round;
   out->online = st->wifi == PK_WIFI_CONNECTED && !st->cloud.no_internet;
 }
-static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, notice_over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play, do_device, do_lens};
+static const pk_plugins_screen_t PLUGIN_DOES = {notice_of_plugin, notice_over, do_show, do_pages, do_listen, do_say, do_hush, do_voice, do_play, do_device, do_fade, do_lens};
 
 static bool plugin_in_use(int i) {
   if (i == home_plug || (screen == S_PLUGIN_APP && plug.i == i)) return true;
@@ -4725,6 +4730,33 @@ static int slop(void) {
 static bool in_list(void) { return screen == S_SETTINGS || screen == S_LANGUAGE || screen == S_WIFI || screen == S_NETS || screen == S_PANELS || screen == S_PLUGINS || screen == S_PLUGIN || screen == S_NOTICES || list_page() ||
   screen == S_DAY || screen == S_AGENDA || screen == S_LISTS || screen == S_LIST || screen == S_MEMOS || screen == S_SAID; }
 
+// The finger that a plugin's script took (pk_plugins_drag): it hears of it once a picture, and when it leaves.
+static struct { bool on, news; int x, y, lx, ly, vx, vy; uint32_t lt; plug_t of; } pulls;
+static bool pull(pk_drag_t what) {
+  int16_t speed[2] = {(int16_t)units(pulls.vx), (int16_t)units(pulls.vy)};
+  pulls.news = false;
+  return pk_plugins_drag(pulls.of.i, (pk_event_t){.id = what, .screen = pulls.of.screen, .x = (int16_t)units(pulls.x), .y = (int16_t)units(pulls.y), .data = (const char *)speed, .len = sizeof speed});
+}
+static bool pull_goes_on(void) { return pulls.on && screen == S_PLUGIN_APP && plug.i == pulls.of.i && plug.screen == pulls.of.screen; }
+static void pull_step(void) {
+  if (pull_goes_on() && pulls.news) pull(PK_DRAG_MOVE);
+}
+static bool pull_start(int x, int y, uint32_t now) {
+  if (screen != S_PLUGIN_APP || touch.edge || touch.held) return false;
+  pulls = (typeof(pulls)){.x = x, .y = y, .lx = x, .ly = y, .lt = now, .of = plug};
+  return pulls.on = pull(PK_DRAG_START);
+}
+static void pull_to(int x, int y, uint32_t now) {
+  int dt = (int)(now - pulls.lt);
+  if (dt >= 20) pulls.vx = (x - pulls.lx) * 1000 / dt, pulls.vy = (y - pulls.ly) * 1000 / dt, pulls.lx = x, pulls.ly = y, pulls.lt = now;
+  if (x != pulls.x || y != pulls.y) pulls.x = x, pulls.y = y, pulls.news = true;
+}
+static void pull_end(uint32_t now) {
+  if (now - pulls.lt > 80) pulls.vx = pulls.vy = 0;  // it rested before leaving
+  if (pull_goes_on()) pull(PK_DRAG_END);
+  pulls.on = false;
+}
+
 void pk_ui_touch(bool down, int x, int y, uint32_t now) {
   // Any touch stops the ringing, and that touch does nothing else, up to the finger leaving the screen.
   static bool swallow;
@@ -4752,7 +4784,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     return;
   }
   if (down && !touch.down) {
-    slide.on = false;  // a move still finishing jumps to its end: the finger is on the new screen
+    slide.on = pulls.on = false;  // a move still finishing jumps to its end: the finger is on the new screen
     focus.keys = focus.first = focus.at.on = false;
     touch = (typeof(touch)){.down = true, .x0 = x, .y0 = y, .x = x, .y = y, .t0 = now, .scroll0 = scroll,
                               .edge = edge_at(x, y)};
@@ -4776,6 +4808,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     if (!touch.moved && (dx * dx + dy * dy > slop() * slop())) {
       touch.moved = true, pressed = -1;
       if (endless_page() && !touch.edge) apps_drag(touch.x0, touch.y0, now);
+      else if (pull_start(touch.x0, touch.y0, now)) {}
       else if (!slide_start(dx, dy))
         touch.scrolling = (in_list() || screen == S_MESSAGE || screen == S_MEMO || screen == S_SAID_ONE || screen == S_TALK || screen == S_REC || screen == S_PLUGIN_ASK || screen == S_PLUGIN_CAN ||
                            (screen == S_PLUGIN_APP && part.shown)) &&
@@ -4785,6 +4818,7 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     }
     if (touch.scrolling) scroll = touch.scroll0 - dy;
     if (apps.dragging) apps_drag(x, y, now);
+    if (pulls.on) pull_to(x, y, now);
     if (slide.on) {
       slide.pos = slide_along(dx, dy);
       if (slide.pos > slide.peak) slide.peak = slide.pos;
@@ -4798,6 +4832,8 @@ void pk_ui_touch(bool down, int x, int y, uint32_t now) {
     talk_release(!talk.cancel);
   } else if (apps.dragging) {
     apps_settle(now, now - apps.lt > 80 ? 0 : apps.vx, now - apps.lt > 80 ? 0 : apps.vy);
+  } else if (pulls.on) {
+    pull_end(now);
   } else if (slide.on) {
     slide_end(now);
   } else if (touch.held) {
@@ -5046,6 +5082,7 @@ bool pk_ui_tick(uint32_t now) {
   if (apps.settling && now - apps.t0 >= APPS_SETTLE_MS) apps_at(now, &apps.x, &apps.y), apps.settling = false;
   if (slide.on && slide.settling && now - slide.t0 >= slide.ms) slide.on = false;
   tick_now = now;
+  pull_step();
   uint32_t plugins_rev = pk_plugins_tick();
   int y0, y1;
   bool some = pk_plugins_rows(&y0, &y1);

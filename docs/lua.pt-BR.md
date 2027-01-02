@@ -39,7 +39,7 @@ Lua sozinho não lê sensor, não faz HTTP e não abre JSON: ele só tem o que o
 | Recurso | LCD-1.54 | AMOLED-1.75C | MUMA 1.54 | Em Lua |
 |---|---|---|---|---|
 | Tela | 240 x 240 | 466 x 466, redonda | 240 x 240 | Sim, qualquer cor, fonte e fundo |
-| Toque | Sim | Sim | Sim | Sim: `pk.area`, `tap` |
+| Toque | Sim | Sim | Sim | Sim: `pk.area`, `tap`, e o movimento inteiro em `drag` |
 | Movimento (gravidade) | Sim | Sim, eixos a conferir | Não tem | `pk.motion()`, com `motion:read` |
 | Giroscópio | Tem | Tem | Não tem | **Ainda não**: o sistema não o lê |
 | Alto-falante | Sim | Sim | Sim | `pk.cue`, `pk.play`, `pk.say` |
@@ -56,7 +56,7 @@ Tudo da [API](core-api.pt-BR.md), menos `provide` e `capability`, que trocam fun
 
 | Para | Em `pk` |
 |---|---|
-| Cores e formas | `rgb` `tone` `rect` `circle` `ring` `art` `icon` |
+| Cores e formas | `rgb` `tone` `rect` `circle` `ring` `art` `icon` `lens` `fade` |
 | Letras | `text` `width` `paragraph` `pixel_text` `pixel_width` `readable`; `write` com uma fonte do pacote |
 | Tela | `canvas` `device` `pixels` `span` `title` `status` `button` `area` `redraw` `redraw_rows` |
 | Navegar | `push` `pop` `pages` `fixed` `scroll` `scroll_end` `scroll_rest` `scroll_to` `show` `busy` `toast` |
@@ -67,7 +67,7 @@ Tudo da [API](core-api.pt-BR.md), menos `provide` e `capability`, que trocam fun
 | Serviço | `ask` (2048 bytes vão, 4096 voltam, um por vez), `json` |
 | Outros | `motion` `t` `language` `log` |
 
-O Pockon chama as funções que o script tiver: `open` `close` `draw` `press` `tap` `tick` `page` `answer` `message` `heard` `said`
+O Pockon chama as funções que o script tiver: `open` `close` `draw` `press` `tap` `drag` `tick` `page` `answer` `message` `heard` `said`
 `notice` `language` `stop`. De Lua há `math`, `string`, `table` e `utf8`.
 
 ## O que é barrado
@@ -101,7 +101,7 @@ escolha nossa devem subir ao que o gadget aguenta. Ficam o freio de tempo, porqu
 
 | Exemplo dele | O que falta |
 |---|---|
-| Jogo de inclinar, como o Enduro ou o avião do Atari | Imagens do pacote e toque contínuo; o giroscópio, se só a gravidade não bastar |
+| Jogo de inclinar, como o Enduro ou o avião do Atari | Imagens do pacote; o giroscópio, se só a gravidade não bastar |
 | Nível só na horizontal, calibrado | Nada na API; falta fazer |
 | Lembrete de água a cada hora | Testar um script com a tela em outro lugar |
 | Monitor de passagens | De onde vêm os preços, e o teste de um script com a parte do serviço |
@@ -121,7 +121,27 @@ A tela é desenhada em faixas, até dez na placa redonda, e o script rodava em c
 guardado, até 12 KiB na PSRAM; as outras faixas repetem isso em C. O que não couber roda como antes. A imagem é a mesma.
 
 `pk.lens(x, y, escala, luz)` desenha o que vem depois menor e mais escuro em volta de um ponto, e `pk.lens()` encerra: é assim que os blocos
-encolhem perto da borda da tela redonda. O estilo infinito dos apps não foi feito: precisa do movimento inteiro do dedo, que o Lua ainda não tem.
+encolhem perto da borda da tela redonda. `pk.fade(y, h)` escurece o que já foi
+desenhado a partir de `y` até ficar preto, como as listas fazem acima da faixa que se arrasta para ir à Home.
+
+### O movimento inteiro do dedo
+
+`drag(what, x, y, vx, vy)` acompanha um dedo em movimento, nas mesmas unidades do desenho:
+
+- `"start"`: onde ele tocou. Responder `false` deixa o dedo para o sistema, para rolar ou voltar; qualquer outra resposta fica com ele até sair.
+- `"move"`: onde está agora, no máximo uma vez por imagem.
+- `"end"`: onde saiu, e a velocidade em unidades por segundo.
+
+Um dedo que toca na borda do vidro nunca chega aqui: dali o sistema vai à Home, volta e abre os ajustes rápidos, então nenhum plugin prende
+a pessoa. Um script sem `drag` funciona como antes.
+
+Com ele o estilo infinito dos apps também foi escrito em Lua: arrasta para todos os lados, mantém a velocidade e assenta no app mais próximo.
+
+| O tempo trabalhando enquanto se move, estilo infinito | Em C | Em Lua |
+|---|---|---|
+| LCD-1.54 (duas medidas) | 44% e 46% | 47% e 47% |
+| AMOLED-1.75C (uma medida limpa: nas outras um plugin estava sendo instalado) | 72% | 75% |
+
 
 ## Os limites, e o motivo de cada um
 
