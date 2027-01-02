@@ -180,7 +180,8 @@ typedef struct {
   // A plugin the dashboard asked to install or remove (docs/plugins.md): what is going on, once for each `job_n`.
   enum { PK_JOB_NONE, PK_JOB_INSTALLING, PK_JOB_INSTALLED, PK_JOB_REMOVED, PK_JOB_FAILED } job;
   uint32_t job_n;
-  char job_name[40];
+  char job_name[40], job_plugin[24];
+  int job_pct;          // INSTALLING: how much of it came
   pk_note_t job_why;    // FAILED
   // Notices and approvals open on this gadget (host->message gives each), and another number whenever they change.
   int messages;

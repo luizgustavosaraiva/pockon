@@ -77,20 +77,6 @@ const uint8_t *pk_port_rec_area(size_t *size) {
 bool pk_port_rec_erase(size_t offset, size_t len) { return change(rec_area(), offset, NULL, len); }
 bool pk_port_rec_write(size_t offset, const void *data, size_t len) { return change(rec_area(), offset, data, len); }
 
-bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]) {
-  uint8_t point[65] = {4};  // not compressed
-  memcpy(point + 1, xy, 64);
-  psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT;
-  psa_set_key_type(&a, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
-  psa_set_key_usage_flags(&a, PSA_KEY_USAGE_VERIFY_HASH);
-  psa_set_key_algorithm(&a, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
-  psa_key_id_t key;
-  if (psa_crypto_init() != PSA_SUCCESS || psa_import_key(&a, point, sizeof point, &key) != PSA_SUCCESS) return false;
-  bool ok = psa_verify_hash(key, PSA_ALG_ECDSA(PSA_ALG_SHA_256), hash, 32, rs, 64) == PSA_SUCCESS;
-  psa_destroy_key(key);
-  return ok;
-}
-
 void pk_port_memory(pk_memory_t *internal, pk_memory_t *big) {
   *internal = (pk_memory_t){heap_caps_get_free_size(MALLOC_CAP_INTERNAL), heap_caps_get_total_size(MALLOC_CAP_INTERNAL)};
   *big = (pk_memory_t){heap_caps_get_free_size(MALLOC_CAP_SPIRAM), heap_caps_get_total_size(MALLOC_CAP_SPIRAM)};
@@ -163,10 +149,8 @@ static void run(void *arg) {
   }
 }
 
-// At full speed: a picture that takes a third of the time leaves the processor resting for the rest of it.
-bool pk_port_plugin_run(void (*fn)(void *), void *arg, uint32_t ms, const char *id) {
-  static esp_pm_lock_handle_t fast;
-  if (!fast) esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "plugin", &fast);
+// Calls `fn` there and waits for it: false when it did not return in time, or there is no task.
+static bool on_runner(void (*fn)(void *), void *arg, TickType_t wait) {
   waiter = xTaskGetCurrentTaskHandle();
   // On the screen's core and with its priority: one that hangs shares the core with the wait, which still ends in time.
   if (!runner && xTaskCreatePinnedToCoreWithCaps(run, "plugin", STACK, NULL, uxTaskPriorityGet(NULL), &runner,
@@ -175,11 +159,18 @@ bool pk_port_plugin_run(void (*fn)(void *), void *arg, uint32_t ms, const char *
     return false;
   }
   job.fn = fn, job.arg = arg;
+  xTaskNotifyGive(runner);
+  return ulTaskNotifyTake(pdTRUE, wait) != 0;
+}
+
+// At full speed: a picture that takes a third of the time leaves the processor resting for the rest of it.
+bool pk_port_plugin_run(void (*fn)(void *), void *arg, uint32_t ms, const char *id) {
+  static esp_pm_lock_handle_t fast;
+  if (!fast) esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "plugin", &fast);
   snprintf(inside.id, sizeof inside.id, "%s", id);
   inside.mark = INSIDE;
   if (fast) esp_pm_lock_acquire(fast);
-  xTaskNotifyGive(runner);
-  bool ok = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ms)) != 0;
+  bool ok = on_runner(fn, arg, pdMS_TO_TICKS(ms));
   if (fast) esp_pm_lock_release(fast);
   inside.mark = 0;
   if (!ok) printf("UI plugins: %s did not return in %lu ms\n", id, (unsigned long)ms);
@@ -192,4 +183,24 @@ bool pk_port_plugin_crashed(char *id, size_t len) {
   if (broke) inside.id[sizeof inside.id - 1] = 0, snprintf(id, len, "%s", inside.id);
   inside.mark = 0;
   return broke;
+}
+
+// Never on the screen's task: the curve's math takes more stack than it has, and what overflows breaks the locks beside it.
+typedef struct { const uint8_t *hash, *rs, *xy; bool ok; } verify_t;
+static void verify_now(void *arg) {
+  verify_t *v = arg;
+  uint8_t point[65] = {4};  // not compressed
+  memcpy(point + 1, v->xy, 64);
+  psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT;
+  psa_set_key_type(&a, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
+  psa_set_key_usage_flags(&a, PSA_KEY_USAGE_VERIFY_HASH);
+  psa_set_key_algorithm(&a, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+  psa_key_id_t key;
+  if (psa_crypto_init() != PSA_SUCCESS || psa_import_key(&a, point, sizeof point, &key) != PSA_SUCCESS) return;
+  v->ok = psa_verify_hash(key, PSA_ALG_ECDSA(PSA_ALG_SHA_256), v->hash, 32, v->rs, 64) == PSA_SUCCESS;
+  psa_destroy_key(key);
+}
+bool pk_port_verify(const uint8_t hash[32], const uint8_t rs[64], const uint8_t xy[64]) {
+  verify_t v = {hash, rs, xy, false};
+  return on_runner(verify_now, &v, portMAX_DELAY) && v.ok;
 }

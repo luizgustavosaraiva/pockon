@@ -427,9 +427,10 @@ static size_t boxed(const char *id, const char *version, size_t asset) {
   return n;
 }
 static bool accepted;  // in the dashboard, before it came
+static bool first_left;        // the version before had to leave for it
 static bool arrives(const char *id, size_t n, pk_note_t *why) {
   *why = (pk_note_t){0};
-  if (!pk_plugins_put_begin(id, n, why)) return false;
+  if (!pk_plugins_put_begin(id, n, &first_left, why)) return false;
   for (size_t at = 0; at < n; at += 1000)
     if (!pk_plugins_put(box + at, n - at < 1000 ? n - at : 1000, why)) return false;
   return pk_plugins_put_end(accepted, why);
@@ -477,6 +478,7 @@ static void installing(void) {
   later(1100);
   CHECK(arrives("p3", boxed("p3", "1.1.0", 5 * K), &why));
   pk_plugins_tick();
+  CHECK(!first_left);
   CHECK(pk_plugins_count() == 20 && !strcmp(info(3).version, "1.1.0") && info(3).state == PK_PLUGIN_ON && pk_plugins_open(3));
   in_event = kept, pk_plugins_send(3, (pk_event_t){.kind = PK_EV_OPEN});
   later(2000);
@@ -487,7 +489,7 @@ static void installing(void) {
   n = boxed("p4", "2.0.0", 2 * K);
   CHECK(!arrives("p5", n, &why) && why.id == TX_PLUGIN_DAMAGED);
   boxed("p4", "2.0.0", 2 * K);
-  CHECK(pk_plugins_put_begin("p4", n, &why) && pk_plugins_put(box, 5000, &why) && !pk_plugins_put_end(false, &why));  // cut
+  CHECK(pk_plugins_put_begin("p4", n, &first_left, &why) && pk_plugins_put(box, 5000, &why) && !pk_plugins_put_end(false, &why));  // cut
   pk_plugins_tick();
   CHECK(pk_plugins_count() == 20 && !strcmp(info(4).version, "1.0.0"));
   boot();
@@ -495,7 +497,7 @@ static void installing(void) {
   // The biggest fits only without the version before, which leaves first.
   clean(), boot();
   CHECK(arrives("one", boxed("one", "1.0.0", 38 * K), &why)), pk_plugins_tick(), allow();
-  CHECK(arrives("one", boxed("one", "2.0.0", 38 * K), &why)), pk_plugins_tick();
+  CHECK(arrives("one", boxed("one", "2.0.0", 38 * K), &why) && first_left), pk_plugins_tick();
   CHECK(pk_plugins_count() == 1 && !strcmp(info(0).version, "2.0.0") && info(0).state == PK_PLUGIN_ON);
   boot();
   CHECK(pk_plugins_count() == 1 && !strcmp(info(0).version, "2.0.0"));

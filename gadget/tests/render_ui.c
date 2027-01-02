@@ -2118,6 +2118,37 @@ int main(int argc, char **argv) {
     if (saved_apps) drag(120, 200, 60, l), AT(300), drag(120, 200, 60, l), AT(300);
     save(&fb, dir, name);
   }
+  // One that is being installed: dark, with how much of it came, and it does not open until it is in.
+  cloud.job = PK_JOB_INSTALLING, cloud.job_n++, cloud.job_pct = 0;
+  snprintf(cloud.job_name, sizeof cloud.job_name, "Tucano");
+  for (int fresh = 0; fresh < 2; fresh++) {
+    snprintf(cloud.job_plugin, sizeof cloud.job_plugin, "%s", fresh ? "tucano" : "dice");
+    for (saved_apps = 0; saved_apps < 3; saved_apps++) {
+      static uint16_t none[466 * 466];
+      char name[40];
+      cloud.job_pct = 0;
+      pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("apps", l), AT(3500);
+      if (saved_apps) for (int n = 0; n < 6; n++) drag(120, 180, 50, l += 600), AT(400);
+      else if (fresh) for (int n = 0; n < 2; n++) drag(120, 150, 90, l += 600), AT(600);
+      memcpy(none, fb.px, sizeof *none * (size_t)fb.w * fb.h);
+      cloud.job_pct = 78, l += 100, clock_us = l * 1000LL;
+      EXPECT(pk_ui_tick(l), "style %d: it does not say how much more came", saved_apps);
+      draw(&fb, l);
+      EXPECT(memcmp(none, fb.px, sizeof *none * (size_t)fb.w * fb.h), "style %d: 78%% looks as 0%%", saved_apps);
+      snprintf(name, sizeof name, "plugin-%s-%s", fresh ? "installing" : "updating", STYLE[saved_apps]), save(&fb, dir, name);
+    }
+  }
+  // By the buttons, from Lembretes on: the plugin there says so in place of opening, and so does the one still to come.
+  for (int fresh = 0; fresh < 2; fresh++) {
+    snprintf(cloud.job_plugin, sizeof cloud.job_plugin, "%s", fresh ? "tucano" : "dice");
+    saved_apps = 1, pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("apps", l), AT(3500);
+    press(PK_KEY_BOOT, 60, l), AT(100);
+    for (int n = 0; n < 8 + (fresh ? pk_plugins_count() : pk_plugins_find("dice")); n++) press(PK_KEY_PLUS, 60, l += 200), AT(100);
+    press(PK_KEY_BOOT, 60, l += 200), AT(100);
+    save(&fb, dir, fresh ? "plugin-installing-tap" : "plugin-updating-tap");
+    ON("apps");
+  }
+  cloud.job = PK_JOB_INSTALLED, cloud.job_n++, AT(4000);
   // The buttons reach every app, the plugins between Lembretes and Ajustes.
   saved_apps = 1, pk_ui_init(&HOST, panel, 70, 60, true), pk_ui_open("apps", l), AT(100);
   for (int i = 0; i < 9; i++) press(PK_KEY_PLUS, 60, l), AT(500);

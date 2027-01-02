@@ -105,7 +105,7 @@ void pk_plugins_taken(size_t block, bool *taken, int n);
 
 // Installing from the internet, in the link's task: a package of `size` bytes comes in pieces, in order. It goes beside the
 // version before, which leaves once this one is whole; when both do not fit, that one leaves first. end checks all of it.
-bool pk_plugins_put_begin(const char *id, size_t size, pk_note_t *why);
+bool pk_plugins_put_begin(const char *id, size_t size, bool *left, pk_note_t *why);
 bool pk_plugins_put(const uint8_t *data, size_t len, pk_note_t *why);
 // `allowed`: the person already accepted what it asks for, in the dashboard. That counts only for a signed one.
 bool pk_plugins_put_end(bool allowed, pk_note_t *why);

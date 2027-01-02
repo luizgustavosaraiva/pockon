@@ -944,14 +944,15 @@ bool pk_plugins_drop(const char *id) {
   return wait_settled();
 }
 
-bool pk_plugins_put_begin(const char *id, size_t size, pk_note_t *why) {
+bool pk_plugins_put_begin(const char *id, size_t size, bool *left, pk_note_t *why) {
   size_t most = 0, free;
+  *left = false;
   pk_port_big_free(put.first), memset(&put, 0, sizeof put);
   snprintf(put.id, sizeof put.id, "%s", id), put.size = size;
   long at = all.area ? place(size, NULL, NULL, NULL) : -1;
   if (at < 0 && all.area && (at = place(size, id, &free, &most)) >= 0) {
     // Only without the version before: the screen's task stops it and takes it out.
-    ask_out(id, false);
+    ask_out(id, false), *left = true;
     if (!wait_settled()) at = -1;
   }
   if (at < 0) {

@@ -1085,8 +1085,23 @@ static int plugins_on(void) {
   for (int i = 0; pk_plugins_get(i, &p); i++) n += p.state == PK_PLUGIN_ON;
   return n;
 }
+// The plugin that the dashboard is putting here; `fresh`: no version of it is here yet. Read once a tick.
+static PK_SLOW_RAM struct { bool on, fresh; int pct; char id[24], name[40]; } coming;
+static void coming_step(const pk_cloud_t *c) {
+  coming.on = c->job == PK_JOB_INSTALLING;
+  if (!coming.on) return (void)(coming.fresh = false);
+  coming.pct = c->job_pct;
+  snprintf(coming.id, sizeof coming.id, "%s", c->job_plugin), snprintf(coming.name, sizeof coming.name, "%s", c->job_name);
+  coming.fresh = pk_plugins_find(coming.id) < 0;
+}
 static int napps(void) {
-  return NTILES + plugins_on();
+  return NTILES + plugins_on() + coming.fresh;
+}
+#define NEW_ONE (-1)  // its `arg`
+static bool app_waits(const app_t *t) {
+  pk_plugin_info_t p;
+  if (t->act != A_PLUGIN_APP || !coming.on) return false;
+  return t->arg == NEW_ONE || (pk_plugins_get(t->arg, &p) && !strcmp(p.id, coming.id));
 }
 // Its icon, 16 dots wide: a plugin's with a picture shows the picture there, over `under`.
 static void plugin_art(pk_fb_t *fb, int i, const pk_art_t *art, int x, int y, int dot, uint16_t under) {
@@ -1095,8 +1110,19 @@ static void plugin_art(pk_fb_t *fb, int i, const pk_art_t *art, int x, int y, in
   else pk_art(fb, art, x, y, dot, C(PAPER));
 }
 static void app_art(pk_fb_t *fb, const app_t *t, int x, int y, int dot, uint16_t under) {
-  if (t->act == A_PLUGIN_APP) plugin_art(fb, t->arg, t->art, x, y, dot, under);
-  else pk_art(fb, t->art, x, y, dot, C(PAPER));
+  pk_fb_t dim = *fb;
+  bool waits = app_waits(t);
+  if (waits) dim.fade = dim.fade * 72 >> 8;  // dark, under how much of it came
+  if (t->act == A_PLUGIN_APP && t->arg != NEW_ONE) plugin_art(&dim, t->arg, t->art, x, y, dot, under);
+  else if (waits) pk_art(&dim, t->art, x, y, dot, C(PAPER));
+  if (waits) {
+    int pct = coming.pct, side = 16 * dot, h = P(4), at = y + side - h;
+    char n[8];
+    snprintf(n, sizeof n, "%d%%", pct);
+    pk_text(fb, n, x + side / 2, y + side / 2 + P(3), FONT(17_600), C(PAPER), PK_CENTER);
+    pk_rect(fb, x, at, side, h, C(RAISED)), pk_rect(fb, x, at, side * pct / 100, h, C(YELLOW));
+  }
+  if (t->act != A_PLUGIN_APP) pk_art(fb, t->art, x, y, dot, C(PAPER));
 }
 static app_t app_at(int i) {
   if (i >= NTILES - 1) {
@@ -1104,6 +1130,7 @@ static app_t app_at(int i) {
     pk_plugin_info_t p;
     for (int k = 0; pk_plugins_get(k, &p); k++)
       if (p.state == PK_PLUGIN_ON && !left--) return (app_t){p.icon, p.name, A_PLUGIN_APP, k};
+    if (coming.fresh && !left) return (app_t){pk_app("plugin"), coming.name, A_PLUGIN_APP, NEW_ONE};
     i = NTILES - 1;
   }
   const tile_t *t = &TILES[i];
@@ -4524,7 +4551,16 @@ static void act(const target_t *t, uint32_t now) {
       }
       break;
     }
-    case A_PLUGIN_APP: go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)t->arg, 0, 0}); break;
+    case A_PLUGIN_APP:
+      if (app_waits(&(app_t){.act = A_PLUGIN_APP, .arg = t->arg})) {
+        char words[64];
+        if (coming.fresh) pk_say(words, sizeof words, TX_PLUGIN_COMES, PK_NUM(coming.pct));
+        else pk_say(words, sizeof words, TX_PLUGIN_UPDATES, PK_NUM(coming.pct));
+        p_toast(words);
+        break;
+      }
+      if (t->arg != NEW_ONE) go_plug(S_PLUGIN_APP, (plug_t){(uint16_t)t->arg, 0, 0});
+      break;
     case A_PLUGIN_DO:
       pk_plugins_send(showing().i, (pk_event_t){.kind = PK_EV_ACTION, .id = (uint16_t)t->arg, .screen = showing().screen});
       break;
@@ -5047,7 +5083,7 @@ bool pk_ui_tick(uint32_t now) {
   bool was_ringing = find.on;
   find_check(&st->cloud, now);
   if (find.on && !was_ringing) pk_ui_wake(now);  // news from the service lights the screen
-  job_step(&st->cloud, now);
+  coming_step(&st->cloud), job_step(&st->cloud, now);
   rec_step(&st->cloud, now);
   if (work_at >= st->cloud.works) work_at = 0;
   if (screen == S_WORK && !st->cloud.works) back();  // it ended: its result comes on a card
@@ -5113,6 +5149,7 @@ bool pk_ui_tick(uint32_t now) {
   k = hash(k, (toast.text || toast.words[0]) && now < toast.until);
   for (const char *p = toast.words; *p; p++) k = hash(k, (uint8_t)*p);
   k = hash(k, find.on ? (now - find.since) / 500 + 1 : 0);
+  if (screen == S_PAGER && page) k = hash(k, coming.on ? (uint32_t)coming.pct + 1 : 0);
   k = hash(k, pk_queue_rev()), k = hash(k, shown.seq), k = hash(k, shown.step), k = hash(k, band.q ? band.seq : 0);
   k = hash(k, st->cloud.update), k = hash(k, (uint32_t)st->cloud.update_pct), k = hash(k, (uint32_t)st->cloud.update_size);
   for (const char *p = st->cloud.update_version; *p; p++) k = hash(k, (uint8_t)*p);
