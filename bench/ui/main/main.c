@@ -96,18 +96,23 @@ static void save_setting(const char *key, int value) {
 
 // ---------------------------------------------------------------- display
 
-// Two rows with the same fingerprint are taken as the same picture. Two 32-bit hashes side by side, each step
-// undoable, so one changed pixel always shows; a 64-bit multiply is several times slower on this chip.
-static row_t row_print(const uint16_t *row) {
+// Two rows with the same fingerprint are taken as the same picture. Two 32-bit halves, each fed by every other word and
+// mixed into the other: each step can be undone, so one changed word always shows, and more than one goes unseen once in
+// some 2^64. A 64-bit multiply is several times slower on this chip.
+static IRAM_ATTR row_t row_print(const uint16_t *row) {
   const uint32_t *p = (const uint32_t *)row;
   int i = 0, n = LCD_W / 2;
   while (n && !p[n - 1]) n--;
   while (i < n && !p[i]) i++;
-  row_t r = {2166136261u, 0x9E3779B9u, (int16_t)(2 * i), (int16_t)(2 * n)};
-  for (; i < n; i++) {
-    r.a = (r.a ^ p[i]) * 16777619u;
-    r.b = ((r.b << 5 | r.b >> 27) ^ p[i]) * 0x85EBCA6Bu;
+  uint32_t a = 2166136261u, b = 0x9E3779B9u;
+  row_t r = {.x0 = (int16_t)(2 * i), .x1 = (int16_t)(2 * n)};
+  for (; i + 1 < n; i += 2) {
+    a = (a ^ p[i]) * 16777619u;
+    b = ((b ^ p[i + 1]) * 0x85EBCA6Bu) ^ a;
+    a += b << 5 | b >> 27;
   }
+  if (i < n) a = (a ^ p[i]) * 16777619u, b = (b << 5 | b >> 27) ^ a;
+  r.a = a, r.b = b;
   return r;
 }
 
@@ -115,53 +120,94 @@ static bool same_row(const row_t *a, const row_t *b) {
   return a->a == b->a && a->b == b->b && a->x0 == b->x0 && a->x1 == b->x1;
 }
 
-// Draws the picture strip by strip and sends only the rows that changed since the last one, and of them only the
-// columns that have or had something: the black around is already there. The last rows go out while the next strip is
-// drawn. `paint` draws the rows y0..y0+rows into `px`. Outside y0..y1 nothing changed. Returns the rows sent.
+// Two cores make a picture, the same way on every board. This one draws a strip; the other compares the strip before with
+// what the panel has and sends only the rows that changed, and of them only the columns that have or had something: the
+// black around is already there. So drawing never waits for the panel, unless the panel is the slower of the two.
+typedef struct { uint16_t *px; int top, end, printed; bool all; } strip_job_t;  // rows before `printed` have their fingerprint
+static strip_job_t jobs[2];               // one is drawn while the other goes out
+static SemaphoreHandle_t job_free, job_ready;
+static int rows_sent;
+static int64_t print_us, send_us;  // of the last picture, on the other core: comparing the rows, and handing them to the panel
+
+static void send_strip(const strip_job_t *j) {
+  bool all = j->all;
+  int64_t t0 = esp_timer_get_time();
+  for (int y = j->printed; y < j->end; y++) drawn[y] = row_print(j->px + (y - j->top) * LCD_W);
+  int64_t t1 = esp_timer_get_time();
+  print_us += t1 - t0;
+  for (int y = j->top; y < j->end;) {
+    if (!all && same_row(&drawn[y], &shown[y])) {
+      y++;
+      continue;
+    }
+    // A run of changed rows whose columns are much the same goes as one block.
+    int rows = 0, x0 = LCD_W, x1 = 0;
+    for (; y + rows < j->end; rows++) {
+      const row_t *d = &drawn[y + rows], *w = &shown[y + rows];
+      if (!all && same_row(d, w)) break;
+      int r0 = all ? 0 : d->x0 < w->x0 ? d->x0 : w->x0, r1 = all ? LCD_W : d->x1 > w->x1 ? d->x1 : w->x1;
+      if (d->x0 >= d->x1 && !all) r0 = w->x0, r1 = w->x1;        // now black: what was there goes
+      else if (w->x0 >= w->x1 && !all) r0 = d->x0, r1 = d->x1;   // was black
+      int u0 = r0 < x0 ? r0 : x0, u1 = r1 > x1 ? r1 : x1;
+      if (rows && (u1 - u0) - (x1 - x0) + (u1 - u0) - (r1 - r0) > LCD_W / 3) break;
+      x0 = u0, x1 = u1;
+    }
+    board_send(j->px + (y - j->top) * LCD_W, y, rows, x0, x1);
+    memcpy(shown + y, drawn + y, rows * sizeof shown[0]);
+    y += rows, rows_sent += rows;
+  }
+  send_us += esp_timer_get_time() - t1;
+}
+
+static void send_task(void *arg) {
+  for (int k = 0;; k ^= 1) {
+    xSemaphoreTake(job_ready, portMAX_DELAY);
+    send_strip(&jobs[k]);
+    xSemaphoreGive(job_free);
+  }
+}
+
+static bool strips_alloc(int rows) {
+  for (int k = 0; k < 2; k++) {
+    heap_caps_free(jobs[k].px);
+    jobs[k].px = heap_caps_aligned_alloc(4, rows * LCD_W * sizeof *strip, MALLOC_CAP_INTERNAL);
+  }
+  strip = jobs[0].px, strip_rows = rows;
+  return jobs[0].px && jobs[1].px;
+}
+
+// `paint` draws the rows y0..y0+rows into `px`. Outside y0..y1 nothing changed. Returns the rows sent, the last of them
+// maybe still on their way.
 typedef void (*paint_t)(uint16_t *px, int y0, int rows, void *arg);
 
 static int64_t paint_us;  // of the last picture, for the log
 
 #if POCKON_DEBUG
 // What the main loop did since the last "perf": how long it worked, and the pictures it made.
-static struct { int64_t since, busy, tick, frame, paint, worst; int frames, rows; } perf;
+static struct { int64_t since, busy, tick, frame, paint, print, send, worst; int frames, rows; } perf;
 #endif
 
 static int show(paint_t paint, void *arg, bool all, int y0, int y1) {
+  static int k;  // the strip to draw, in turns as in send_task
   if (send_all) all = true, send_all = false;
   if (all) y0 = 0, y1 = LCD_H;
   y0 &= ~1, y1 = (y1 + 1) & ~1;  // some panels take rows in pairs
-  int count = 0;
-  paint_us = 0;
-  for (int top = y0; top < y1; top += strip_rows) {
+  paint_us = print_us = send_us = 0, rows_sent = 0;
+  for (int top = y0; top < y1; top += strip_rows, k ^= 1) {
     int end = top + strip_rows < y1 ? top + strip_rows : y1;
+    xSemaphoreTake(job_free, portMAX_DELAY);
     int64_t t0 = esp_timer_get_time();
-    paint(strip, top, end - top, arg);
+    paint(jobs[k].px, top, end - top, arg);
     paint_us += esp_timer_get_time() - t0;
-    for (int y = top; y < end; y++) drawn[y] = row_print(strip + (y - top) * LCD_W);
-    for (int y = top; y < end;) {
-      if (!all && same_row(&drawn[y], &shown[y])) {
-        y++;
-        continue;
-      }
-      // A run of changed rows whose columns are much the same goes as one block.
-      int rows = 0, x0 = LCD_W, x1 = 0;
-      for (; y + rows < end; rows++) {
-        const row_t *d = &drawn[y + rows], *w = &shown[y + rows];
-        if (!all && same_row(d, w)) break;
-        int r0 = all ? 0 : d->x0 < w->x0 ? d->x0 : w->x0, r1 = all ? LCD_W : d->x1 > w->x1 ? d->x1 : w->x1;
-        if (d->x0 >= d->x1 && !all) r0 = w->x0, r1 = w->x1;        // now black: what was there goes
-        else if (w->x0 >= w->x1 && !all) r0 = d->x0, r1 = d->x1;   // was black
-        int u0 = r0 < x0 ? r0 : x0, u1 = r1 > x1 ? r1 : x1;
-        if (rows && (u1 - u0) - (x1 - x0) + (u1 - u0) - (r1 - r0) > LCD_W / 3) break;
-        x0 = u0, x1 = u1;
-      }
-      board_send(strip + (y - top) * LCD_W, y, rows, x0, x1);
-      memcpy(shown + y, drawn + y, rows * sizeof shown[0]);
-      y += rows, count += rows;
-    }
+    // The other core is still sending: what it would do next starts here, row by row, until it is free.
+    int y = top;
+    for (; y < end && !uxSemaphoreGetCount(job_free); y++) drawn[y] = row_print(jobs[k].px + (y - top) * LCD_W);
+    jobs[k].top = top, jobs[k].end = end, jobs[k].printed = y, jobs[k].all = all;
+    xSemaphoreGive(job_ready);
   }
-  return count;
+  for (int i = 0; i < 2; i++) xSemaphoreTake(job_free, portMAX_DELAY);
+  for (int i = 0; i < 2; i++) xSemaphoreGive(job_free);
+  return rows_sent;
 }
 
 static void paint_black(uint16_t *px, int y0, int rows, void *arg) { memset(px, 0, rows * LCD_W * sizeof *px); }
@@ -647,8 +693,8 @@ static bool debug_step(uint32_t now) {
     case 'f': {
       int64_t t = esp_timer_get_time(), all = t - perf.since;
       int n = perf.frames ? perf.frames : 1;
-      printf("UI perf: %.1f s, %.1f frames/s, %.1f ms each (%.1f drawing, worst %.1f), %d rows each, %.0f%% of the time at work, %.0f%% before drawing\n",
-             all / 1e6, perf.frames * 1e6 / all, perf.frame / 1e3 / n, perf.paint / 1e3 / n, perf.worst / 1e3, perf.rows / n,
+      printf("UI perf: %.1f s, %.1f frames/s, %.1f ms each (%.1f drawing, %.1f comparing, %.1f sending, worst %.1f), %d rows each, %.0f%% of the time at work, %.0f%% before drawing\n",
+             all / 1e6, perf.frames * 1e6 / all, perf.frame / 1e3 / n, perf.paint / 1e3 / n, perf.print / 1e3 / n, perf.send / 1e3 / n, perf.worst / 1e3, perf.rows / n,
              perf.busy * 100.0 / all, perf.tick * 100.0 / all);
       perf = (typeof(perf)){.since = t};
       answer = "OK perf";
@@ -656,10 +702,8 @@ static bool debug_step(uint32_t now) {
     }
     case 'r': {  // the picture's strip, in rows: what fewer cost in time
       int rows = c.x0 < 8 ? 8 : c.x0 > LCD_H ? LCD_H : c.x0 & ~1;
-      heap_caps_free(strip);
-      strip = heap_caps_aligned_alloc(4, rows * LCD_W * sizeof *strip, MALLOC_CAP_INTERNAL);
-      if (!strip) strip = heap_caps_aligned_alloc(4, (rows = 8) * LCD_W * sizeof *strip, MALLOC_CAP_INTERNAL);
-      strip_rows = rows, send_all = true;
+      if (!strips_alloc(rows)) strips_alloc(rows = 8);
+      send_all = true;
       printf("OK strip %d\n", rows);
       break;
     }
@@ -871,12 +915,12 @@ void app_main(void) {
   motion_init(i2c);
   MEM_STEP("panel and motion");
   // The picture is drawn in the fast internal memory, a strip at a time; the rows' fingerprints wait in the PSRAM.
-  size_t row = LCD_W * sizeof(uint16_t);
-  strip_rows = BOARD_STRIP;
-  strip = heap_caps_aligned_alloc(4, strip_rows * row, MALLOC_CAP_INTERNAL);
+  bool strips = strips_alloc(BOARD_STRIP);
   shown = heap_caps_calloc(LCD_H, sizeof *shown, MALLOC_CAP_SPIRAM);
   drawn = heap_caps_calloc(LCD_H, sizeof *drawn, MALLOC_CAP_SPIRAM);
-  assert(strip && shown && drawn);
+  assert(strips && shown && drawn);
+  job_free = xSemaphoreCreateCounting(2, 2), job_ready = xSemaphoreCreateCounting(2, 0);
+  xTaskCreatePinnedToCore(send_task, "panel", 2560, NULL, 6, NULL, !xPortGetCoreID());
   MEM_STEP("drawing strip");
   audio_init();
   MEM_STEP("sound");
@@ -969,7 +1013,7 @@ void app_main(void) {
         printf("UI frame: %lld us, %lld of them drawing; %d rows sent\n", esp_timer_get_time() - t0, paint_us, rows);
 #if POCKON_DEBUG
       int64_t took_us = esp_timer_get_time() - t0;
-      perf.frames++, perf.rows += rows, perf.frame += took_us, perf.paint += paint_us;
+      perf.frames++, perf.rows += rows, perf.frame += took_us, perf.paint += paint_us, perf.print += print_us, perf.send += send_us;
       if (took_us > perf.worst) perf.worst = took_us;
 #endif
     }

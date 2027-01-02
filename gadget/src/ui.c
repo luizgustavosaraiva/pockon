@@ -5249,7 +5249,7 @@ static void draw_view(pk_fb_t *fb, const pk_ui_status_t *st, uint32_t now, const
   bool here = v->screen == screen && (screen != S_PAGER || v->page == page) &&
               (screen != S_PLUGIN_APP || (v->plug.screen == plug.screen && v->plug.page == plug.page));
   pk_window(fb, ox, oy, x, y, w, h);
-  pk_fill(fb, C(BLACK));
+  if (far >= 256 && far != BESIDE) pk_fill(fb, C(BLACK));  // else draw_screen does it
   if (far != BESIDE) pk_depth(fb, 256 - far * 80 / 256, 256 - far, P(24));
   if (!here && (fb->wx0 >= fb->wx1 || fb->wy0 >= fb->wy1)) return;  // nothing of it in this strip
   view_t was = {screen, page, scroll, plug};

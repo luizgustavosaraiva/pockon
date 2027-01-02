@@ -2,6 +2,10 @@
 
 #include <string.h>
 
+#ifndef PK_HOT
+#define PK_HOT  // on a board: code that runs for each dot and letter, in the internal RAM (bench/ui/main/CMakeLists.txt)
+#endif
+
 void pk_fb_init(pk_fb_t *fb, uint16_t *px, int w, int h) {
   fb->px = px, fb->w = w, fb->h = h, fb->step = 3;
   pk_fb_strip(fb, px, 0, h);
@@ -58,6 +62,18 @@ static inline uint16_t dim(uint16_t c, int light) {
   return (uint16_t)(rb | g);
 }
 
+// A run of one color, two pixels at a time.
+typedef uint32_t __attribute__((may_alias)) two_px_t;
+static inline __attribute__((always_inline)) void run_px(uint16_t *p, int n, uint16_t color) {
+  if (n <= 0) return;
+  if ((uintptr_t)p & 2) *p++ = color, n--;
+  uint32_t two = (uint32_t)color << 16 | color;
+  two_px_t *q = (two_px_t *)(void *)p;
+  for (; n >= 8; n -= 8, q += 4) q[0] = two, q[1] = two, q[2] = two, q[3] = two;
+  for (; n >= 2; n -= 2) *q++ = two;
+  if (n) *(uint16_t *)(void *)q = color;
+}
+
 static inline uint16_t *row_px(pk_fb_t *fb, int y) { return fb->px + (y - fb->y0) * fb->w; }
 
 void pk_clip(pk_fb_t *fb, int x, int y, int w, int h) {
@@ -71,8 +87,7 @@ void pk_unclip(pk_fb_t *fb) { fb->cx0 = fb->wx0, fb->cy0 = fb->wy0, fb->cx1 = fb
 
 void pk_fill(pk_fb_t *fb, uint16_t color) {
   for (int y = fb->wy0; y < fb->wy1; y++) {
-    uint16_t *p = row_px(fb, y);
-    for (int x = fb->wx0; x < fb->wx1; x++) p[x] = color;
+    run_px(row_px(fb, y) + fb->wx0, fb->wx1 - fb->wx0, color);
   }
 }
 
@@ -91,17 +106,18 @@ void pk_sink(pk_fb_t *fb, int y, int h) {
   }
 }
 
-void pk_rect(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color) {
+PK_HOT void pk_rect(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color) {
   int right = at_x(fb, x + w), bottom = at_y(fb, y + h);
   x = at_x(fb, x), y = at_y(fb, y), w = right - x, h = bottom - y;
   int x0 = x < fb->cx0 ? fb->cx0 : x, y0 = y < fb->cy0 ? fb->cy0 : y;
   int x1 = x + w > fb->cx1 ? fb->cx1 : x + w, y1 = y + h > fb->cy1 ? fb->cy1 : y + h;
+  if (x0 >= x1) return;
+  if (plain(fb)) {
+    for (int yy = y0; yy < y1; yy++) run_px(row_px(fb, yy) + x0, x1 - x0, color);
+    return;
+  }
   for (int yy = y0; yy < y1; yy++) {
     uint16_t *p = row_px(fb, yy);
-    if (plain(fb)) {
-      for (int xx = x0; xx < x1; xx++) p[xx] = color;
-      continue;
-    }
     uint16_t c = dim(color, light_y(fb, yy));
     if (!c) {
       memset(p + x0, 0, (size_t)(x1 > x0 ? x1 - x0 : 0) * 2);
@@ -109,7 +125,7 @@ void pk_rect(pk_fb_t *fb, int x, int y, int w, int h, uint16_t color) {
     }
     int xx = x0, end = x1 < fb->lx1 ? x1 : fb->lx1;
     for (; xx < x1 && xx < fb->lx0; xx++) p[xx] = dim(c, light_x(fb, xx));
-    for (; xx < end; xx++) p[xx] = c;
+    if (xx < end) run_px(p + xx, end - xx, c), xx = end;
     for (; xx < x1; xx++) p[xx] = dim(c, light_x(fb, xx));
   }
 }
@@ -150,11 +166,17 @@ static uint16_t letter_color(char ch, uint16_t base) {
   }
 }
 
-static void rows_at(pk_fb_t *fb, const char *const *rows, int n, int x, int y, int dot, uint16_t color) {
+static PK_HOT void rows_at(pk_fb_t *fb, const char *const *rows, int n, int x, int y, int dot, uint16_t color) {
   if (at_y(fb, y) >= fb->cy1 || at_y(fb, y + n * dot) <= fb->cy0) return;
-  for (int r = 0; r < n; r++)
-    for (int c = 0; rows[r][c]; c++)
-      if (rows[r][c] != '.') pk_rect(fb, x + c * dot, y + r * dot, dot, dot, letter_color(rows[r][c], color));
+  for (int r = 0; r < n; r++) {
+    if (at_y(fb, y + r * dot) >= fb->cy1) return;
+    if (at_y(fb, y + (r + 1) * dot) <= fb->cy0) continue;
+    const char *row = rows[r];
+    for (int c = 0, to; row[c]; c = to) {  // the dots of one color side by side go as one
+      for (to = c + 1; row[to] == row[c]; to++) {}
+      if (row[c] != '.') pk_rect(fb, x + c * dot, y + r * dot, (to - c) * dot, dot, letter_color(row[c], color));
+    }
+  }
 }
 
 void pk_art(pk_fb_t *fb, const pk_art_t *art, int x, int y, int dot, uint16_t color) {
@@ -295,12 +317,14 @@ static inline uint16_t blend(uint16_t bg, uint16_t fg, int a15) {
   return (uint16_t)((r << 11) | (g << 5) | b);
 }
 
-int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16_t color, pk_anchor_t anchor) {
+PK_HOT int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16_t color, pk_anchor_t anchor) {
   int w = pk_text_width(s, f);
   if (anchor == PK_CENTER) x -= w / 2;
   else if (anchor == PK_RIGHT) x -= w;
   if (at_y(fb, y - 2 * f->size) >= fb->cy1 || at_y(fb, y + f->size) <= fb->cy0) return w;  // nothing of it here
   int pen16 = x * 16;
+  uint16_t on_black[16], of = 0;  // the color at each cover over black, where most text is
+  bool made = false;
   uint32_t cp;
   while ((cp = pk_utf8_next(&s))) {
     const pk_glyph_t *g = font_glyph(f, cp);
@@ -315,10 +339,16 @@ int pk_text(pk_fb_t *fb, const char *s, int x, int y, const pk_font_t *f, uint16
       if (r >= g->h) r = g->h - 1;
       uint16_t *row = row_px(fb, yy);
       uint16_t c = plain(fb) ? color : dim(color, light_y(fb, yy));
+      if (!made || c != of) {
+        for (int a = 0; a < 16; a++) on_black[a] = blend(0, c, a);
+        made = true, of = c;
+      }
       for (int xx = x0 < fb->cx0 ? fb->cx0 : x0; xx < x1 && xx < fb->cx1; xx++) {
         int col = (xx - x0) * step >> 8, i = r * g->w + (col < g->w ? col : g->w - 1);
         int a = (i & 1) ? bits[i >> 1] & 15 : bits[i >> 1] >> 4;
-        if (a) row[xx] = blend(row[xx], fb->feather ? dim(c, light_x(fb, xx)) : c, a);
+        if (!a) continue;
+        if (fb->feather) row[xx] = blend(row[xx], dim(c, light_x(fb, xx)), a);
+        else row[xx] = row[xx] ? blend(row[xx], c, a) : on_black[a];
       }
     }
     pen16 += g->adv16;
