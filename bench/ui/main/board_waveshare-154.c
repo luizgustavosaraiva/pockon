@@ -48,7 +48,7 @@ const int8_t BOARD_MOTION[3] = {-1, 2, -3};
 #define BAND_ROWS 12  // two of them: one is filled while the other goes out
 
 const pk_panel_t BOARD_PANEL = {.w = PANEL, .h = PANEL, .density = 866, .fonts = &pk_fonts_100};
-const int BOARD_STRIP = 40;
+const int BOARD_STRIP = 60;
 const board_audio_t BOARD_AUDIO = {.mclk = 8, .bclk = 9, .ws = 10, .dout = 12, .din = 11, .pa = 7, .pa_voltage = 3.3f};
 
 static esp_lcd_panel_handle_t panel;

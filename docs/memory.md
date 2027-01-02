@@ -34,28 +34,33 @@ Two checks run on every pull request: `tools/test_memory.py` finds a stack in th
 
 ## The picture in strips
 
-The screen is drawn a few rows at a time in the internal RAM, by the same code on every board, at the panel's full resolution. The two
-cores share the work: one draws a strip while the other compares the strip before with what is on the panel and sends only
-the rows that changed. When the sending is the slower half, the core that draws does part of the comparing. So there are two strips,
-of `BOARD_STRIP` rows each. A smaller strip leaves more RAM free and takes longer (2027-01-01, a finger moving all the time,
-`sdkconfig.measure`):
+The screen is drawn a few rows at a time in the internal RAM, and each strip goes to the panel while the next one is drawn. The
+picture is the same, at the panel's full resolution. A smaller strip leaves more RAM free and takes longer, so each
+board has its own, `BOARD_STRIP`, chosen by measuring (going from one Home page to another, 2026-12-29):
 
-| | Free | Home from side to side | Apps up and down |
-|---|---|---|---|
-| Square, before: one strip of 60, one core | 222 KiB | 16.8 ms, 49.5 a second | 17.1 ms, 47.5 |
-| Square, two of 60 | 188 | 11.8 ms, 55.4 | not read |
-| **Square, two of 40** | **207** | **12.4 ms, 57.5** | **14.0 ms, 50.9** |
-| Square, two of 32 | 215 | 14.0 ms, 55.9 | 15.0 ms, 50.9 |
-| Round, before: one strip of 48, one core | 198 KiB | 26.2 ms, 33.5 a second | 27.1 ms, 32.6 |
-| Round, two of 48 | 147 | 14.1 ms, 55.7 | 18.6 ms, 45.8 |
-| **Round, two of 40** | **163** | **15.7 ms, 52.6** | **19.5 ms, 43.8** |
-| Round, two of 24 | 191 | 21.4 ms, 40.4 | 21.4 ms, 40.5 |
+| Square 240 × 240 | Free | A frame | | Round 466 × 466 | Free | A frame |
+|---|---|---|---|---|---|---|
+| 240 rows (all) | 137 KiB | 14.8 ms | | 70 rows | 176 KiB | 25.6 ms |
+| 80 | 213 | 15.9 | | 58 | 182 | 28.2 |
+| **60** | **223** | **15.4** | | **48** | **190** | **25.5** |
+| 48 | 229 | 16.4 | | 36 | 201 | 28.2 |
+| 32 | 236 | 17.6 | | 24 | 212 | 30.4 |
 
-What gave the rest: the dots of one color side by side are painted as one, two pixels at a time, and the code that paints them is in the
-internal RAM (`PK_HOT`). The pictures are the same, pixel by pixel, as before.
+Then each picture was made cheaper and their number limited (2027-01-01, a finger moving all the time, `sdkconfig.measure`). The dots of one
+color side by side are painted as one, two pixels at a time, by code that is in the internal RAM (`PK_HOT`); the rows are compared
+in about half the steps; and no more than 30 pictures a second are drawn (`FRAME_MS`). The pictures are the same, pixel by pixel.
 
-On the round board the panel is now the limit when everything moves: a whole picture takes 11 ms to send at 40 MHz. Its maker allows a
-clock of 20 ns at the least, 50 MHz, and the chip can only make 40 or 80: it stays at 40.
+| The time at work while it moves | Before | After | Pictures a second, before | After |
+|---|---|---|---|---|
+| Square, Home from side to side | 87% | 41% | 50 | 27 |
+| Square, Apps up and down | 84% | 42% | 48 | 27 |
+| Round, Home from side to side | 90% | 61% | 34 | 28 |
+| Round, Apps up and down | 91% | 71% | 33 | 28 |
+
+It costs 1.5 KiB of internal RAM. Tried and left out: two strips, one drawn while the other core sends the other. It gave 44 to 57 pictures a
+second and took 13 to 35 KiB more: economy comes before more pictures. What the battery gains was not measured.
+
+The round panel stays at 40 MHz: its maker allows 50 at most, and the chip can only make 40 or 80.
 
 ## What it gave
 
