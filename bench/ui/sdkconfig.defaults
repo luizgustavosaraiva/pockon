@@ -47,6 +47,8 @@ CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y
 # The screen and touch (app_main) run on the second core. Wi-Fi, TLS and the service's link are on the first: there a
 # handshake froze the screen for 1.4 s.
 CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y
+# Taking in a plugin left 180 bytes of the 3584 it has by default (docs/memory.md).
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=4608
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 # Opus in fixed point: on this chip its floating point encoder took 30 ms for each 20 ms of voice; this one takes 12
 # (docs/voice.md).
