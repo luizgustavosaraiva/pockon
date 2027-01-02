@@ -30,6 +30,9 @@ it is on.
   run code of theirs on a gadget.
 - A gadget that is off does it when it comes back. Each one shows in the dashboard what it has, how much room is left, and
   why something did not work, in the gadget's words.
+- **While it comes**, its icon among the apps is dark, with how much of it came over it, and it does not open; a tap says so. A new
+  one is there from the start, with its own picture only at the end.
+- **When it does not work**, a notice says why, and the version before goes on. If that one had to leave to make room, the notice says it.
 - **Remove** works from there too.
 
 It goes like this ([the calls](service.md#plugins)):
@@ -40,6 +43,9 @@ It goes like this ([the calls](service.md#plugins)):
 3. It downloads from the service with its own token, into the flash, and checks the SHA-256 and every part of the package.
    The head is written last: cut off in the middle, nothing is installed, and it tries again.
 4. It says how it went, and which plugins it has now.
+
+A gadget that restarts before step 4 is asked for the same install again. It counts those times, and after three it stops trying
+and tells the person and the dashboard; asked again there, it starts from zero.
 
 The service reads a package's head, texts and icon. It never runs what is inside.
 

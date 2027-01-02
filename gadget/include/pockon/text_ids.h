@@ -433,6 +433,10 @@ typedef enum {
   TX_PLUGIN_NO_ROOM,  // It does not fit: {kb} KB missing. Remove another plugin.
   TX_PLUGIN_NOT_WRITTEN,  // It could not be saved. Try again.
   TX_PLUGIN_INSTALLING,  // Installing {name}
+  TX_PLUGIN_COMES,  // Installing, {value}%
+  TX_PLUGIN_UPDATES,  // Updating, {value}%
+  TX_PLUGIN_GAVE_UP,  // The gadget restarted {value} times while installing. Try again on the dashboard.
+  TX_PLUGIN_BEFORE_LEFT,  // The version before had to leave to make room.
   TX_PLUGIN_INSTALLED,  // {name} installed
   TX_PLUGIN_REMOVED,  // {name} removed
   TX_PLUGIN_NOT_INSTALLED,  // {name} was not installed
@@ -566,6 +570,9 @@ enum {
   TX_PLUGIN_BY_N = 1,  // author
   TX_PLUGIN_NO_ROOM_N = 1,  // kb
   TX_PLUGIN_INSTALLING_N = 1,  // name
+  TX_PLUGIN_COMES_N = 1,  // value
+  TX_PLUGIN_UPDATES_N = 1,  // value
+  TX_PLUGIN_GAVE_UP_N = 1,  // value
   TX_PLUGIN_INSTALLED_N = 1,  // name
   TX_PLUGIN_REMOVED_N = 1,  // name
   TX_PLUGIN_NOT_INSTALLED_N = 1,  // name

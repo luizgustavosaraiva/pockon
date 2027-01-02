@@ -199,7 +199,7 @@ const start = (folder: string, port: number) => {
   children.push(child);
   return child;
 };
-start(stateDir, simPort);
+let gadgetHost = start(stateDir, simPort);
 
 await until("o simulador", () => state(), (s) => !!s.board, 30000);
 
@@ -1318,6 +1318,34 @@ await step("uma versão nova entra no lugar da outra sem perguntar de novo", asy
   await Bun.sleep(300);
   await shot("dashboard-plugin-installed");
   expect((await view()) !== "plugin-ask", "perguntou de novo");
+});
+
+await step("depois de três quedas na mesma instalação o gadget desiste e diz por quê; pedida de novo, ela entra", async () => {
+  await sim("/api/open", { screen: "home" });
+  const id = await upload(await levelFile("1.0.2"));
+  const g = await onGadget();
+  const version = async (v: string) => (await onGadget()).plugins.list.some((p: { id: string; version: string }) => p.id === "level" && p.version === v);
+  const gone = gadgetHost.exited;
+  gadgetHost.kill();
+  await gone;
+  await api(`/api/plugins/${id}/install`, { body: { gadgets: [g.id] } });
+  // What three restarts in the middle leave, the version before out since the first one.
+  const db = new SQL({ url: base.toString() });
+  const [job] = await db`select id from plugin_job where device_id = ${g.id} and plugin_id = 'level'`;
+  await db.close();
+  writeFileSync(join(stateDir, "kv", "job_try"), `3 1 ${job.id}`);
+  gadgetHost = start(stateDir, simPort);
+  await until("o simulador", state, (s) => s.cloud.state === "paired", 30000);
+  const failed = await until("o painel saber que desistiu", async () => (await onGadget()).jobs[0], (j) => j?.state === "failed", 20000);
+  expect(/3/.test(failed.why) && failed.why.split(". ").length >= 3, `motivo: ${failed.why}`);
+  expect(!(await version("1.0.2")), "instalou assim mesmo");
+  await until("o aviso", view, (v) => v === "message", 8000);
+  await shot("dashboard-plugin-gave-up");
+  await until("a conta das quedas acabar", async () => existsSync(join(stateDir, "kv", "job_try")), (there) => !there, 5000);
+  await Bun.sleep(600);
+  await sim("/api/tap", SPOT.ok);
+  await api(`/api/plugins/${id}/install`, { body: { gadgets: [g.id] } });
+  await until("a versão nova", () => version("1.0.2"), Boolean, 25000);
 });
 
 await step("remover pelo painel tira o plugin do gadget, e a tela diz", async () => {

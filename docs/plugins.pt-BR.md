@@ -28,6 +28,9 @@ ele quer usar; depois de **Permitir e instalar**, o gadget baixa pelo Wi-Fi, em 
   código dele num gadget.
 - Um gadget desligado faz isso quando voltar. Cada um mostra no painel o que tem, quanto espaço sobra e por que algo não deu
   certo, nas palavras do gadget.
+- **Enquanto ele chega**, o ícone dele entre os apps fica escuro, com quanto já veio por cima, e não abre; um toque diz isso. Um
+  plugin novo já aparece desde o começo, mas só ganha a própria figura no fim.
+- **Quando não dá certo**, um aviso diz por quê, e a versão anterior continua. Se ela precisou sair para dar espaço, o aviso diz.
 - **Remover** também funciona por lá.
 
 Funciona assim ([as chamadas](service.pt-BR.md#plugins)):
@@ -38,6 +41,9 @@ Funciona assim ([as chamadas](service.pt-BR.md#plugins)):
 3. Ele baixa do serviço com o próprio token, direto na flash, e confere o SHA-256 e cada parte do pacote. A cabeça é gravada
    por último: se cortar no meio, nada é instalado, e ele tenta de novo.
 4. Ele diz como foi, e quais plugins tem agora.
+
+Um gadget que reinicia antes do passo 4 recebe o mesmo pedido de novo. Ele conta essas vezes e, depois de três, para de tentar e
+avisa a pessoa e o painel; pedida de novo por lá, a instalação começa do zero.
 
 O serviço lê a cabeça, os textos e o ícone de um pacote. Nunca roda o que está dentro.
 

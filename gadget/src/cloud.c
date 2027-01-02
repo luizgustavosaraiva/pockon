@@ -890,6 +890,7 @@ static void do_update(void) {
 
 static void job_is(int state, const pk_note_t *why) {
   pk_port_cloud_lock();
+  if (state == PK_JOB_INSTALLING) cloud.job_pct = 0, snprintf(cloud.job_plugin, sizeof cloud.job_plugin, "%s", job.plugin);
   cloud.job = state, cloud.job_why = why ? *why : (pk_note_t){0}, cloud.job_n++;
   pk_port_cloud_unlock();
 }
@@ -903,14 +904,41 @@ typedef struct {
 static bool take_package(const uint8_t *data, size_t len, void *arg) {
   fetch_t *f = arg;
   pk_sha256_update(&f->sha, data, len), f->got += len;
+  int pct = job.size ? (int)((uint64_t)f->got * 100 / job.size) : 0;
+  if (pct > 99) pct = 99;  // it is still checked, and then takes its place
+  if (pct != cloud.job_pct) pk_port_cloud_lock(), cloud.job_pct = pct, pk_port_cloud_unlock();
   return pk_plugins_put(data, len, &f->why);
+}
+
+// A gadget that restarts in the middle of an install is asked for it again. After a few times it stops trying and says so,
+// instead of never being at rest. Kept until the service heard how it went.
+#define TRIES 3
+#define TRY_KEY "job_try"
+static int tried;         // times this install began
+static bool before_left;  // the version before had to leave for it
+static void keep_try(void) {
+  char now[80];
+  snprintf(now, sizeof now, "%d %d %s", tried, before_left, job.id);
+  pk_port_kv_set(TRY_KEY, now);
+}
+static bool may_try(void) {
+  char was[80];
+  int left = 0, id = 0;
+  if (!pk_port_kv_get(TRY_KEY, was, sizeof was) || sscanf(was, "%d %d %n", &tried, &left, &id) != 2 || strcmp(was + id, job.id))
+    tried = left = 0;
+  before_left = left;
+  if (tried >= TRIES) return false;
+  tried++, keep_try();
+  return true;
 }
 
 static bool fetch_plugin(pk_note_t *why) {
   static fetch_t f;
   char path[96], url[200], bearer[sizeof token], sha[65];
   memset(&f, 0, sizeof f);
-  if (!pk_plugins_put_begin(job.plugin, job.size, why)) return false;
+  bool out = false, room = pk_plugins_put_begin(job.plugin, job.size, &out, why);
+  if (out) before_left = true, keep_try();
+  if (!room) return false;
   snprintf(path, sizeof path, "/api/device/plugins/%s", job.id);
   if (!pk_cloud_link(url, sizeof url, path, bearer, sizeof bearer)) return pk_note_plain(why, TX_TALK_UNLINKED_HELP), false;
   pk_sha256_init(&f.sha);
@@ -931,8 +959,12 @@ static void do_job(void) {
   pk_note_t why = {0};
   printf("UI plugin: %s %s\n", job.remove ? "removing" : "installing", job.plugin);
   if (!job.remove) job_is(PK_JOB_INSTALLING, NULL);
-  bool ok = job.remove ? pk_plugins_drop(job.plugin) : fetch_plugin(&why);
+  bool ok;
+  if (job.remove) ok = pk_plugins_drop(job.plugin);
+  else if (!(ok = may_try())) pk_note(&why, TX_PLUGIN_GAVE_UP, PK_NUM(TRIES));
+  else ok = fetch_plugin(&why);
   if (!ok && !why.id) pk_note_plain(&why, TX_PLUGIN_NOT_WRITTEN);
+  if (!ok && !job.remove && before_left) why.then = TX_PLUGIN_BEFORE_LEFT;
   char words[160];
   if (!ok) printf("UI plugin: %s failed: %s\n", job.plugin, pk_note_words_in(PK_LANG_EN, &why, words, sizeof words));
   memcpy(job_done.id, job.id, sizeof job_done.id), job_done.ok = ok, job_done.why = why;
@@ -964,6 +996,7 @@ static bool tell_plugins(void) {
   pk_port_big_free(body);
   // An older service does not know this address, and asks for nothing.
   if (st != 200 && st != 404 && st != 400) return false;
+  if (job_done.id[0]) pk_port_kv_set(TRY_KEY, "");
   again = false, job_done.id[0] = 0;
   return true;
 }
